@@ -337,7 +337,7 @@ struct SportUpcomingCard: View {
         .focusSection()
         .defaultFocus($focus, arrival(rows))
         .task {
-            // Once the card is up, if the default focus lost the race with the cover's own (as SportTVListCard).
+            // Once the card is up, if the default focus lost the race with the cover's own.
             try? await Task.sleep(for: .milliseconds(250))
             if focus == nil { focus = arrival(rows) }
         }

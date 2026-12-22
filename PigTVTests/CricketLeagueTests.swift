@@ -116,39 +116,11 @@ final class CricketLeagueTests: XCTestCase {
         let leagues = ["Cricket"]
         let all = CricketLeagueFilter.apply(page, scope: CricketLeagueScope(league: "Cricket", leagues: leagues, labels: labels))
         XCTAssertEqual(all.mine.map(\.id), ["1", "2", "3", "4", "5"], "the Apple TV and the iPhone: every match, as before")
-        let top = CricketLeagueScope(league: "Cricket", leagues: leagues, labels: labels, topFlightOnly: true,
-                                     cardInRow: ["4": true], followedNames: ["canada"])
-        XCTAssertEqual(CricketLeagueFilter.apply(page, scope: top).mine.map(\.id), ["1", "2", "3", "4"],
-                       "two full members; a followed side (Canada, in 2 and 3); a server inRow (4); not Italy v Namibia")
-        let names = CricketLeagueScope(league: "Cricket", leagues: leagues, labels: labels, topFlightOnly: true)
-        XCTAssertEqual(CricketLeagueFilter.apply(page, scope: names).mine.map(\.id), ["1"], "no card, no follow: two full members only")
-        let jersey = CricketLeagueScope(league: "Cricket", leagues: leagues, labels: labels, topFlightOnly: true,
-                                        cardInRow: ["2": false, "4": true])
-        XCTAssertEqual(CricketLeagueFilter.apply(page, scope: jersey).mine.map(\.id), ["1", "4"], "a card's inRow beats the names")
-    }
-
-    func testTheServersInRowDecidesOnTheIPadsPageAndTheLeadFollowsIt() throws {
-        func scope(_ edit: @escaping (inout [String: Any]) -> Void) throws -> CricketLeagueScope {
-            let front: SportFront = try SportPagesFixture.part(["front"]) { front in
-                var games = front["games"] as? [[String: Any]] ?? []
-                if let index = games.firstIndex(where: { $0["league"] as? String == "Cricket" }) { edit(&games[index]); front["games"] = games }
-            }
-            return CricketLeagueScope(league: "Cricket", leagues: ["Cricket", "WBBL"], labels: labels, games: front.games,
-                                      follows: [], topFlightOnly: true)
-        }
-        let page = try page()
-        let out = try scope { $0["inRow"] = false; $0["followed"] = false }
-        XCTAssertNil(CricketLeagueFilter.apply(page, scope: out).lead, "the server's inRow false leaves the Test out, and its tour")
-        XCTAssertNil(CricketLeagueFilter.apply(page, scope: out).series)
-        let kept = try scope { $0["inRow"] = true; $0["competitors"] = [["id": "a", "name": "Canada"], ["id": "b", "name": "Italy"]] }
-        XCTAssertEqual(CricketLeagueFilter.apply(page, scope: kept).lead?.id, "1525661", "the server's inRow true wins over the names")
     }
 
     // Codex round 2 / fix check 1: a kept lead's Tour row and strip follow the filter. A Test's day strip stays whole; a match
     // strip is windowed again from the kept matches (five, as the server does) with a valid selection.
     private func scope(_ top: Bool, out: [String]) -> CricketLeagueScope {
-        CricketLeagueScope(league: "Cricket", leagues: ["Cricket"], labels: labels, topFlightOnly: top,
-                           cardInRow: Dictionary(uniqueKeysWithValues: out.map { ($0, false) }))
     }
     private func chips(_ keys: [String], selected: String, upcoming: Bool = false) -> [SportPeriod] {
         keys.map { SportPeriod(key: $0, label: $0, state: $0 >= "1525660" && upcoming ? .upcoming : .finished, selected: $0 == selected) }
@@ -193,38 +165,5 @@ final class CricketLeagueTests: XCTestCase {
         let shown = CricketLeagueFilter.apply(page, scope: scope(true, out: ["1525658"]))
         XCTAssertEqual(shown.periods?.map(\.key), ["day1", "day2"])
         XCTAssertEqual(shown.periods?.first(where: \.selected)?.key, "day2")
-    }
-
-    // Codex round 1: the filter is for an iPad and the International / Women's groups only, on every route; a domestic league
-    // keeps every game even when the server marks one `inRow: false`.
-    func testTheTopFlightFilterIsIPadAndInternationalOnly() throws {
-        XCTAssertTrue(CricketLeagueFilter.topFlightOnly(league: "Cricket", pad: true))
-        XCTAssertTrue(CricketLeagueFilter.topFlightOnly(league: "Women's Cricket", pad: true))
-        XCTAssertFalse(CricketLeagueFilter.topFlightOnly(league: "Cricket", pad: false), "Apple TV and iPhone")
-        XCTAssertFalse(CricketLeagueFilter.topFlightOnly(league: "WBBL", pad: true), "a domestic league")
-        let front: SportFront = try SportPagesFixture.part(["front"]) { front in
-            var games = front["games"] as? [[String: Any]] ?? []
-            if let index = games.firstIndex(where: { $0["league"] as? String == "WBBL" }) { games[index]["inRow"] = false; front["games"] = games }
-        }
-        let flag = CricketLeagueFilter.topFlightOnly(league: "WBBL", pad: true)
-        XCTAssertEqual(SportPageRules.games(league: "WBBL", in: front, topFlightOnly: flag).count, 1)
-    }
-
-    func testTheIPadsInternationalFallbackGamesLeaveOutTheRowsExclusions() throws {
-        func front(_ names: (String, String), inRow: Bool?) throws -> SportFront {
-            try SportPagesFixture.part(["front"]) { front in
-                var games = front["games"] as? [[String: Any]] ?? []
-                guard let index = games.firstIndex(where: { $0["league"] as? String == "Cricket" }) else { return }
-                games[index]["competitors"] = [["id": "a", "name": names.0], ["id": "b", "name": names.1]]
-                games[index]["followed"] = false
-                if let inRow { games[index]["inRow"] = inRow }
-                front["games"] = games
-            }
-        }
-        let associates = try front(("Canada", "Italy"), inRow: nil)
-        XCTAssertEqual(SportPageRules.games(league: "Cricket", in: associates).count, 1, "every game, as before")
-        XCTAssertTrue(SportPageRules.games(league: "Cricket", in: associates, topFlightOnly: true).isEmpty)
-        XCTAssertEqual(SportPageRules.games(league: "Cricket", in: try front(("India", "England"), inRow: nil), topFlightOnly: true).count, 1)
-        XCTAssertEqual(SportPageRules.games(league: "Cricket", in: try front(("Canada", "Italy"), inRow: true), topFlightOnly: true).count, 1)
     }
 }

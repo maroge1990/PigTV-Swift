@@ -2,52 +2,14 @@ import SwiftUI
 import XCTest
 @testable import PigKit
 
-/// Round 50: the sport skeleton's pure rules (SportSkeletonModels.swift, SportFixtureSkeletonRules): nine and "All N"
-/// (rule 47), the chip status (rule 2), the heading's counts, the recording mark's kind (rule 14), the strip without the
+/// Round 50: the sport skeleton's pure rules (SportSkeletonModels.swift, SportFixtureSkeletonRules): kick-off order,
+/// the chip status (rule 2), the heading's counts, the recording mark's kind (rule 14), the strip without the
 /// server's periods, the layout's sizes, and the additive contract fields.
 final class SportSkeletonTests: XCTestCase {
-    private typealias Phase = SportSkeletonText.Phase
-    private struct Item: Equatable { var id: String; var start: Double; var followed = false; var phase: Phase }
-
-    private func key(_ item: Item) -> SportSkeletonText.PickKey {
-        SportSkeletonText.PickKey(start: item.start, followed: item.followed, phase: item.phase)
-    }
-
-    // MARK: Nine and "All N"
-
-    func testAListThatFitsIsShownWholeInKickOffOrder() {
-        let items = [Item(id: "b", start: 2, phase: .upcoming), Item(id: "a", start: 1, phase: .finished)]
-        let trimmed = SportSkeletonText.pick(items, slots: 10, key: key)
-        XCTAssertEqual(trimmed.shown.map(\.id), ["a", "b"])
-        XCTAssertFalse(trimmed.trimmed)
-        XCTAssertEqual(trimmed.total, 2)
-    }
-
-    func testSixteenGamesKeepNineFollowedLiveNextThenLatestInKickOffOrder() {
-        // 4 finished (starts 1-4), 2 live (5, 6), 10 to come (7-16); one followed game to come last (16).
-        var items = (1...4).map { Item(id: "f\($0)", start: Double($0), phase: .finished) }
-        items += (5...6).map { Item(id: "l\($0)", start: Double($0), phase: .live) }
-        items += (7...16).map { Item(id: "u\($0)", start: Double($0), phase: .upcoming) }
-        items[15].followed = true
-        let trimmed = SportSkeletonText.pick(items, slots: 10, key: key)
-        XCTAssertTrue(trimmed.trimmed)
-        XCTAssertEqual(trimmed.total, 16)
-        XCTAssertEqual(trimmed.shown.count, 9, "the tenth slot is the All 16 games row")
-        // followed u16, live l5 l6, then the next six to start u7...u12; no finished game fits.
-        XCTAssertEqual(trimmed.shown.map(\.id), ["l5", "l6", "u7", "u8", "u9", "u10", "u11", "u12", "u16"])
-    }
-
-    func testWhenFewAreToComeTheMostRecentlyFinishedFillTheRest() {
-        var items = (1...12).map { Item(id: "f\($0)", start: Double($0), phase: .finished) }
-        items.append(Item(id: "u13", start: 13, phase: .upcoming))
-        let trimmed = SportSkeletonText.pick(items, slots: 10, key: key)
-        XCTAssertEqual(trimmed.shown.map(\.id), ["f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "u13"])
-    }
-
-    func testColumnsFillFirstColumnsFull() {
-        XCTAssertEqual(SportSkeletonText.columns(Array(1...16), per: 6).map(\.count), [6, 6, 4])
-        XCTAssertEqual(SportSkeletonText.columns(Array(1...10), per: 5).map(\.count), [5, 5])
-        XCTAssertEqual(SportSkeletonText.columns([Int](), per: 5).count, 0)
+    /// By start; two at one time keep the answer's order.
+    func testItemsAreInKickOffOrder() {
+        let items = [("c", 3.0), ("a", 1), ("b2", 2), ("b1", 2)]
+        XCTAssertEqual(SportSkeletonText.inOrder(items, start: \.1).map(\.0), ["a", "b2", "b1", "c"])
     }
 
     func testMoreAndFullListWords() {
@@ -110,7 +72,7 @@ final class SportSkeletonTests: XCTestCase {
     func testPeriodsFromRoundsWindowAroundTheCurrentOne() {
         var sources: [SportSkeletonText.PeriodSource] = []
         for n in 1...8 {
-            let phases: [Phase] = n < 6 ? [.finished] : (n == 6 ? [.live, .upcoming] : [.upcoming])
+            let phases: [SportSkeletonText.Phase] = n < 6 ? [.finished] : (n == 6 ? [.live, .upcoming] : [.upcoming])
             let recs: [SportRec?] = n == 6 ? [.will, .unwatched] : []
             sources.append(SportSkeletonText.PeriodSource(key: "r\(n)", label: "Round \(n)", phases: phases,
                                                           starts: [Double(n)], current: n == 6, recs: recs))
@@ -167,8 +129,6 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(SportSkeletonMetrics.gameRow, 116)
         XCTAssertEqual(SportSkeletonMetrics.statusWidth, 196)
         XCTAssertEqual(SportSkeletonMetrics.tableRow, 36)
-        XCTAssertEqual(SportSkeletonMetrics.mainWidth + SportSkeletonMetrics.gutter + SportSkeletonMetrics.sideWidth, 1760,
-                       "main and side fill the safe width (80 to 1840)")
         XCTAssertEqual(SportSkeletonMetrics.recDisc, 22)
         XCTAssertEqual(SportSkeletonMetrics.recMark, 12)
         // The page never scrolls: header 1080 minus what is below fits the strip, the heading and five rows.
@@ -177,21 +137,6 @@ final class SportSkeletonTests: XCTestCase {
             + 5 * SportSkeletonMetrics.gameRow
         XCTAssertLessThanOrEqual(used, 1080 - 260, "from the mock-up strip heading line (y 260) the skeleton fits")
         XCTAssertEqual(SportB2Metrics.gameRow, 116)
-        #endif
-    }
-
-    /// 1.3.1: the TV's "All games" lists (fixture and events) draw three columns of one width with one gap between
-    /// each, across the main and side columns' width. Before, the main area's halves and the side column measured
-    /// 551 | 24 | 551 | 64 | 570 on the Apple TV.
-    func testTheFullListsThreeColumnsAreEqualWithEqualGaps() {
-        let total = SportSkeletonMetrics.mainWidth + SportSkeletonMetrics.gutter + SportSkeletonMetrics.sideWidth
-        let drawn = 3 * SportSkeletonMetrics.fullListWidth + 2 * SportSkeletonMetrics.columnGap
-        XCTAssertLessThanOrEqual(drawn, total, "the three columns and two gaps fit the width")
-        XCTAssertLessThan(total - drawn, 3, "and fill it, to the point")
-        #if os(tvOS)
-        XCTAssertEqual(SportSkeletonMetrics.fullListWidth, 570)
-        XCTAssertNotEqual(SportSkeletonMetrics.fullListWidth, (SportSkeletonMetrics.mainWidth - SportSkeletonMetrics.columnGap) / 2,
-                          "not the main area's half (551)")
         #endif
     }
 
@@ -305,30 +250,6 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(status.text, "Resumes")
         XCTAssertFalse(status.detail?.contains("Resumes") ?? true)
         XCTAssertLessThanOrEqual(status.detail?.count ?? 0, 13)
-    }
-
-    /// Round 50 phase 3: each screen's shape (rules 29, 31, 44, 47).
-    func testShapes() {
-        XCTAssertEqual(SportShape.of(regular: true, width: 1210, height: 834), .padLandscape)
-        XCTAssertEqual(SportShape.of(regular: true, width: 834, height: 1194), .padPortrait)
-        XCTAssertEqual(SportShape.of(regular: false, width: 393, height: 852), .phone)
-        let games = Array(0..<16)
-        let key: (Int) -> SportSkeletonText.PickKey = { SportSkeletonText.PickKey(start: Double($0), followed: false, phase: .upcoming) }
-        XCTAssertEqual(SportShape.padLandscape.trim(games, key: key).shown.count, 9, "nine and All 16")
-        XCTAssertEqual(SportShape.padPortrait.trim(games, key: key).shown.count, 9)
-        let phone = SportShape.phone.trim(games, key: key)
-        XCTAssertEqual(phone.shown.count, 16, "the iPhone never trims")
-        XCTAssertFalse(phone.trimmed)
-        XCTAssertEqual(SportShape.padPortrait.fullList(games).map(\.count), [8, 8], "portrait: 8 + 8")
-        XCTAssertEqual(SportShape.padLandscape.fullList(games).map(\.count), [6, 6, 4])
-        XCTAssertEqual(SportShape.tv.fullList(games).map(\.count), [6, 6, 4])
-        XCTAssertEqual(SportShape.phone.fullList(games).map(\.count), [16], "one card")
-        let table = Array(0..<20)
-        XCTAssertEqual(SportShape.padPortrait.table(table).map(\.count), [10, 10])
-        XCTAssertEqual(SportShape.phone.table(table).map(\.count), [10], "top ten, then All 20 teams")
-        XCTAssertEqual(SportShape.tv.table(table).map(\.count), [20])
-        XCTAssertTrue(SportShape.phone.scrolls)
-        XCTAssertFalse(SportShape.padPortrait.scrolls)
     }
 
     /// N4 (Mark, 10 Dec): arrival focus is the live row, else the followed team's next, else the first row.
@@ -534,10 +455,10 @@ final class SportSkeletonTests: XCTestCase {
 
     /// M9: the NFL's "All 16 teams" opens the conference shown, not the default (switched away from first).
     func testTheFullTableOpensTheConferenceShown() throws {
-        let route = SportListRoute(league: "NFL", kind: .table, group: "AFC")
+        let route = SportListRoute(league: "NFL", group: "AFC")
         let all = [SportFixtureSkeletonRules.Conference(name: "NFC", rows: []), SportFixtureSkeletonRules.Conference(name: "AFC", rows: [])]
         XCTAssertEqual(SportFixtureSkeletonRules.conference(all, chosen: route.group, focus: "NFC")?.name, "AFC")
-        XCTAssertNotEqual(route, SportListRoute(league: "NFL", kind: .table), "the route keeps its conference")
+        XCTAssertNotEqual(route, SportListRoute(league: "NFL"), "the route keeps its conference")
     }
 
     /// M10: a league of several groups keeps its group choice and every row (a 24-team table is not cut to 20).
@@ -569,19 +490,6 @@ final class SportSkeletonTests: XCTestCase {
         let series = try JSONDecoder().decode(CricketSeries.self, from: Data(#"{"id":"1","name":"Tour","matches":[],"hidden":true}"#.utf8))
         XCTAssertTrue(series.hidden)
         XCTAssertEqual(SportSkeletonFields.hiddenText("spoilerFree"), "Scores hidden")
-    }
-
-    /// 1.11.1 (item 8, Mark): the iPad's F1 page: the Constructors heading is level with Last race and Drivers, which sit
-    /// below the strip and `gapAbove`. Before, the side column began at the strip's top (no `sideTop`, so the heading's y
-    /// was 0 against the others' 66).
-    func testTheConstructorsHeadingIsLevelWithLastRaceAndDriversOnTheIPad() {
-        typealias R = SportF1SkeletonRules
-        let strip = SportPadPageLayout.chipHeight, gap = Double(SportSkeletonMetrics.gapAbove)
-        let main = R.mainHeadingTop(stripHeight: strip, gapAbove: gap)
-        XCTAssertEqual(main, strip + gap)
-        XCTAssertEqual(R.sideTop(padLandscape: true, stripHeight: strip, gapAbove: gap), main, "the three headings are level")
-        XCTAssertEqual(R.sideTop(padLandscape: false, stripHeight: strip, gapAbove: gap), 0,
-                       "portrait (below the main area), the Apple TV and the iPhone: no offset")
     }
 
     /// M3: under `unwatched` only the game's own recording hides it (other scores stay); `spoilerFree`/`unknown` hide
@@ -636,20 +544,6 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(rounds.key, "Quarterfinal")
         XCTAssertFalse(rounds.current.isEmpty)
         XCTAssertEqual(rounds.previousLabel, "R2")
-        XCTAssertTrue(SportEventsSkeletonRules.fullMatches(event, round: "Quarterfinal").allSatisfy { $0.round == "Quarterfinal" })
-    }
-
-    /// M7: a full list longer than the screen holds scrolls in even columns, every row in one (the last reachable).
-    func testALongFullListScrollsAndKeepsItsLastRow() {
-        let items = Array(1...30)
-        for shape in [SportShape.tv, .padLandscape, .padPortrait] {
-            XCTAssertTrue(shape.fullListScrolls(items.count))
-            let columns = shape.fullList(items)
-            XCTAssertEqual(columns.flatMap { $0 }, items, "\(shape): every row, the last included")
-            XCTAssertLessThanOrEqual(columns.count, shape == .padPortrait ? 2 : 3)
-        }
-        XCTAssertFalse(SportShape.tv.fullListScrolls(16))
-        XCTAssertFalse(SportShape.phone.fullListScrolls(30))
     }
 
     /// M11: the TV's game row follows the server's section order within live (Football's one live game before
@@ -676,11 +570,6 @@ final class SportSkeletonTests: XCTestCase {
         XCTAssertEqual(periods.first?.rec, .partial, "the marks stay")
         XCTAssertEqual(periods.first(where: \.selected)?.key, "day3")
         XCTAssertTrue(CricketSkeletonRules.periods(lead, series: page.series).allSatisfy { !$0.key.hasPrefix("d") || $0.key.hasPrefix("day") })
-        let six = Array(repeating: try XCTUnwrap(page.others.first), count: 6)
-        XCTAssertEqual(CricketSkeletonRules.others(six, phone: false).shown.count, 4)
-        XCTAssertEqual(CricketSkeletonRules.others(six, phone: false).more, 6)
-        XCTAssertEqual(CricketSkeletonRules.others(six, phone: true).shown.count, 6)
-        XCTAssertNil(CricketSkeletonRules.others(six, phone: true).more)
     }
 
     // MARK: Codex round 2
@@ -800,21 +689,6 @@ final class SportSkeletonTests: XCTestCase {
                                                  calendar: SportPagesFixture.utc)
         XCTAssertTrue(hidden.hasPrefix("Burnley, Fulham, Suspended"), hidden)
         XCTAssertFalse(hidden.contains("Finished") || hidden.contains("score hidden"), hidden)
-    }
-
-    /// Round 2 M3: a full list keeps the event it was opened on through a refresh that moved the page's focus to
-    /// another event, and says so once that event leaves the answer (before, it drew the other event's list).
-    func testAFullListKeepsItsEventThroughARefresh() throws {
-        let page = try SportPagesFixture.events("UFC")
-        XCTAssertEqual(page.events.count, 2)
-        let opened = page.events[1].id
-        var moved = page
-        moved.periodEvent = page.events[0].id
-        XCTAssertEqual(SportEventsSkeletonRules.listEvent(moved, eventID: opened), .event(page.events[1]))
-        var gone = page
-        gone.events = [page.events[0]]
-        XCTAssertEqual(SportEventsSkeletonRules.listEvent(gone, eventID: opened), .unavailable)
-        XCTAssertEqual(SportEventsSkeletonRules.listEvent(gone, eventID: nil), SportEventsSkeletonRules.event(gone).map { .event($0) })
     }
 
     /// Round 2 M2: a Test's day chips are status (not buttons); a tour's match chip resolves to its front card, so a
@@ -1020,15 +894,5 @@ final class SportSkeletonTests: XCTestCase {
         var closed = sent
         closed.skeleton.offSeason = .init(startsAt: nil, label: "Back in August")
         XCTAssertEqual(SportFixtureSkeletonRules.main(closed, committed: "w15", empty: false), .offSeason)
-    }
-
-    /// A13: the focused standings row is scrolled into view: the first to the top, the last to the bottom, any other
-    /// to the middle (so the rows around it show); an id the table does not hold moves nothing.
-    func testTheFocusedStandingsRowIsKeptOnScreen() {
-        let ids = ["a", "b", "c", "d"]
-        XCTAssertEqual(SportTableScroll.anchor("a", in: ids), .top)
-        XCTAssertEqual(SportTableScroll.anchor("c", in: ids), .center)
-        XCTAssertEqual(SportTableScroll.anchor("d", in: ids), .bottom)
-        XCTAssertNil(SportTableScroll.anchor("z", in: ids))
     }
 }

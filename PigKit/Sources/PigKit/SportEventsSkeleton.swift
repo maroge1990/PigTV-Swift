@@ -1,10 +1,8 @@
 import SwiftUI
 
-// Round 50 (9 Dec 2026, boards R50TvTennis, R50TvGolf): tennis and golf in the sport skeleton, and the full-list screens of
-// the event pages (rule 51: golf's whole field, a fight night's bouts, a tennis event's matches). Tennis: the strip is
-// the event's rounds with short labels (Qualifying, R1, Round 2, Quarters, Semis, Final, Other), the main area the
-// selected round and the one before it as two columns, the side its draw. Golf: the strip is R1–R4, the main area one
-// wide leaderboard (nine and "All 78 players ›"), the side This week and Next; between events, the last final board
+// Round 50 (9 Dec 2026): tennis and golf on the iPhone's sport page. Tennis: the strip is the event's rounds with short
+// labels (Qualifying, R1, Round 2, Quarters, Semis, Final, Other), then the selected round's matches, the one before it and
+// the draw. Golf: the strip is R1–R4, then the leaderboard and This week / Next; between events, the last final board
 // (rules 45, 49). The server's `periods` and `periodEvent` win when sent (C-AA as built). Rules: SportEventsSkeletonRules
 // (tests `SportSkeletonTests`).
 
@@ -128,7 +126,7 @@ nonisolated enum SportEventsSkeletonRules {
         name.components(separatedBy: " / ").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    // MARK: Tennis
+// MARK: Tennis
 
     /// A round's short label for a chip (rules 32, 42: never cut): "Quarterfinal" → "Quarters", "Semifinal" → "Semis",
     /// "Round of 16" → "R16", "Round 1" → "R1", any qualifying round → "Qualifying"; unknown → "Other".
@@ -183,15 +181,6 @@ nonisolated enum SportEventsSkeletonRules {
                                                   starts: matches.map(\.start), current: key == current, recs: matches.map(\.rec))
         }
         return SportSkeletonText.periods(from: sources, selected: chosen)
-    }
-
-    /// M6, M7: the full list's matches: the round's (by its raw key) when opened on one, else every match by draw order.
-    static func fullMatches(_ event: SportEventsEvent, round: String?) -> [TennisMatch] {
-        let scoped = round.map { key in event.matches.filter { roundKey($0) == key } } ?? event.matches
-        return scoped.sorted {
-            let (a, b) = (roundRank(roundKey($0), in: event), roundRank(roundKey($1), in: event))
-            return a != b ? a < b : $0.start < $1.start
-        }
     }
 
     /// The selected round's matches and the round before it (by the strip's order).
@@ -271,24 +260,13 @@ nonisolated enum SportEventsSkeletonRules {
 
     /// The fields' noun for "All N …".
     static let players = "players"
-
-    /// Round 2 M3: the event a full list draws: the one it was opened on (by id) whatever the refreshed answer's focus
-    /// is; that event gone from the answer, unavailable; a list opened with no event (an older route), the page's.
-    enum ListEvent: Equatable, Sendable { case event(SportEventsEvent), unavailable, none }
-
-    static func listEvent(_ page: SportEventsPage, eventID: String?) -> ListEvent {
-        if let eventID { return page.events.first { $0.id == eventID }.map(ListEvent.event) ?? .unavailable }
-        return event(page).map(ListEvent.event) ?? ListEvent.none
-    }
-
-    static let listGone = "This event is no longer listed."
 }
 
+#if os(iOS)
 // MARK: Tennis
 
 struct SportTennisSkeleton: View {
     let page: SportEventsPage
-    let sport: String
     let league: String
     let label: String
     let hidden: Bool
@@ -296,35 +274,7 @@ struct SportTennisSkeleton: View {
     let select: (SportPeriod) -> Void
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
-    @Environment(\.sportShape) private var shape
     @State private var opened = false
-    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
-    @Environment(\.sportPadPage) private var padPage
-    /// 1.8.0 C8: the round whose full list shows as a card (iPad).
-    @State private var padList: PadList?
-
-    /// Which round the card lists, resolved from the page's current (sanitised) answer each time it draws, never a copy
-    /// taken when it opened (Codex round 2: a copy kept results the page had since withheld).
-    struct PadList: Identifiable {
-        let title: String
-        /// The event and round the card was opened on (Codex fix check: a column can hold another round after a refresh).
-        let eventID: String
-        let round: String?
-        /// 1.12.0 (item 9): the TV card's title under the event's kicker ("All 32 Round 1 matches").
-        var all: String = ""
-        var id: String { title }
-    }
-
-    /// The card's matches from the current answer: the round it was opened on, in the event it was opened on, else none
-    /// (the card then closes).
-    private func padMatches(_ list: PadList?, event: SportEventsEvent,
-                            rounds: (current: [TennisMatch], label: String, previous: [TennisMatch],
-                                     previousLabel: String?, key: String)) -> [TennisMatch] {
-        guard let list, list.eventID == event.id else { return [] }
-        if rounds.key == list.round { return rounds.current }
-        if rounds.previous.first.map(SportEventsSkeletonRules.roundKey) == list.round { return rounds.previous }
-        return []
-    }
 
     var body: some View {
         if let event = SportEventsSkeletonRules.event(page) {
@@ -340,40 +290,17 @@ struct SportTennisSkeleton: View {
                 }
                 SportHeadingLine(title: rounds.label, identifier: "sport.tennis.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)
-                SportTwoColumns {
-                    column(rounds.label, rounds.current, event: event, id: "current", round: rounds.key)
-                } right: {
+                SportStackedLists {
+                    column(rounds.label, rounds.current, event: event, id: "current")
+                } second: {
                     if let previous = rounds.previousLabel {
-                        column(previous, rounds.previous, event: event, id: "previous", round: rounds.previous.first.map(SportEventsSkeletonRules.roundKey))
+                        column(previous, rounds.previous, event: event, id: "previous")
                     }
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
             } side: {
                 SportHeadingLine(title: "Draw", note: event.draws.first?.name, identifier: "sport.tennis.draw.heading")
                 draw(event).padding(.top, SportSkeletonMetrics.stripGap)
-            }
-            .sportPadListCover(isPresented: Binding(get: { padList != nil }, set: { if !$0 { padList = nil } })) {
-                #if os(tvOS)
-                // 1.12.0 (item 9, Q3 A): the TV's round as a card in columns (live first, across).
-                SportTVListCard(kicker: event.name, title: padList?.all ?? "",
-                                items: padMatches(padList, event: event, rounds: rounds).sorted { $0.start < $1.start },
-                                live: { SportEventsSkeletonRules.phase($0.status) == .live },
-                                upcoming: { SportEventsSkeletonRules.phase($0.status) == .upcoming }, start: { $0.start }) { match in
-                    SportTennisRow(match: match, event: event, hidden: hidden, now: now)
-                }
-                .environment(\.sportShape, shape)
-                #else
-                SportPadListCard(title: padList?.title ?? "",
-                                 items: padMatches(padList, event: event, rounds: rounds).sorted { $0.start < $1.start },
-                                 rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = nil }) { match in
-                    SportTennisRow(match: match, event: event, hidden: hidden, now: now)
-                }
-                .environment(\.sportPadPage, padPage)
-                .environment(\.sportShape, shape)
-                #endif
-            }
-            .onChange(of: padList != nil && padMatches(padList, event: event, rounds: rounds).isEmpty) { _, gone in
-                if gone { padList = nil }
             }
             .task(id: event.id) {
                 guard !opened else { return }
@@ -392,13 +319,7 @@ struct SportTennisSkeleton: View {
         }
     }
 
-    private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String, round: String?) -> some View {
-        let slots = shape.rowsPerColumn
-        // 1.8.0 C8: on the iPad every slot is a match and "All N … matches ›" is a link below the column.
-        let trimmed = SportSkeletonText.pick(matches, slots: slots, link: padPage != nil) {
-            SportSkeletonText.PickKey(start: $0.start, followed: $0.players.contains { SportEventsText.followed($0.name, in: event) },
-                                      phase: SportEventsSkeletonRules.phase($0.status))
-        }
+    private func column(_ title: String, _ matches: [TennisMatch], event: SportEventsEvent, id: String) -> some View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(title).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary)
                 .frame(height: SportSkeletonMetrics.headingHeight, alignment: .bottomLeading)
@@ -407,34 +328,11 @@ struct SportTennisSkeleton: View {
                 SportSkeletonNote(text: "No matches listed.")
             } else {
                 SportSkeletonCard {
-                    ForEach(Array(trimmed.shown.enumerated()), id: \.element.id) { offset, match in
+                    ForEach(Array(SportSkeletonText.inOrder(matches) { $0.start }.enumerated()), id: \.element.id) { offset, match in
                         if offset > 0 { SportRowLine() }
                         SportTennisRow(match: match, event: event, hidden: hidden, now: now)
                             .focused($focus, equals: .row(match.id))
                     }
-                    if trimmed.trimmed && padPage == nil {
-                        SportRowLine()
-                        Button {
-                            // 1.12.0 (item 9, Q3 A): on the TV the row slot opens the round as a card; over ~45 a page.
-                            if SportListCardRules.opensOnTV(trimmed.total) {
-                                padList = PadList(title: [event.name, title].joined(separator: " · "), eventID: event.id,
-                                                  round: round, all: "All \(trimmed.total) \(title) matches")
-                                return
-                            }
-                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .matches,
-                                                                                                 group: round, event: event.id)))
-                        } label: {
-                            SportMoreRowLabel(text: "All \(trimmed.total) \(title) matches")
-                        }
-                        .sportRowButton()
-                        .accessibilityIdentifier("sport.tennis.\(id).all")
-                    }
-                }
-                if trimmed.trimmed && padPage != nil {
-                    SportPadAllLink(text: "All \(trimmed.total) \(title) matches", identifier: "sport.tennis.\(id).all") {
-                        padList = PadList(title: [event.name, title].joined(separator: " · "), eventID: event.id, round: round)
-                    }
-                    .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
             }
         }
@@ -460,18 +358,6 @@ struct SportTennisSkeleton: View {
                 SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden, identifier: "sport.tennis.draw.hidden")
             } else if lines.isEmpty {
                 SportSkeletonNote(text: "No draw yet.")
-            } else if let padPage {
-                // 1.8.0 C7: the draw splits into columns before it would run past the screen's foot (portrait: below
-                // the main area, two columns of six).
-                let shown = Array(lines.prefix(12))
-                let count = padPage.listColumns(lines: shown.count, row: SportPadPageLayout.listRow + 1,
-                                                top: padPage.eventSideTop)
-                HStack(alignment: .top, spacing: CGFloat(SportPadPageLayout.gap)) {
-                    ForEach(Array(SportSkeletonText.columns(shown, per: (shown.count + count - 1) / count).enumerated()),
-                            id: \.offset) { _, column in
-                        drawCard(column).frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
-                    }
-                }
             } else {
                 drawCard(Array(lines.prefix(12)))
             }
@@ -528,7 +414,6 @@ struct SportTennisRow: View {
 
 struct SportGolfSkeleton: View {
     let page: SportEventsPage
-    let sport: String
     let league: String
     let label: String
     let hidden: Bool
@@ -538,12 +423,6 @@ struct SportGolfSkeleton: View {
     let select: (SportPeriod) -> Void
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
-    @Environment(\.sportShape) private var shape
-    @State private var opened = false
-    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
-    @Environment(\.sportPadPage) private var padPage
-    /// 1.8.0 C8: the whole field as a card (iPad).
-    @State private var padList = false
 
     var body: some View {
         if let event = SportEventsSkeletonRules.event(page) {
@@ -570,7 +449,7 @@ struct SportGolfSkeleton: View {
                     } else if board.isEmpty {
                         SportSkeletonNote(text: "No scores yet.")
                     } else {
-                        leaderboard(event, field: field, column: SportEventsSkeletonRules.golfPhoneColumn(periods))
+                        leaderboard(event, column: SportEventsSkeletonRules.golfPhoneColumn(periods))
                     }
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
@@ -596,42 +475,6 @@ struct SportGolfSkeleton: View {
                     .accessibilityIdentifier("sport.golf.next")
                 }
             }
-            .sportPadListCover(isPresented: $padList) {
-                #if os(tvOS)
-                // 1.12.0 (Codex R1 #13, item 9 Q3 A): the TV's field of ~45 or fewer as a card in columns, as every other
-                // list; the spoiler decision holds (hidden results list nobody). Rows are display only, focusable to read.
-                SportTVListCard(kicker: event.name,
-                                title: SportSkeletonText.moreLabel(max(field, board.count), noun: SportEventsSkeletonRules.players),
-                                items: shownHidden ? [] : event.leaderboard.enumerated().map {
-                                    SportGolfCardRow(line: SportEventsSkeletonRules.golfLine(
-                                        $0.element, followed: SportEventsText.followed($0.element.name, in: event), index: $0.offset))
-                                },
-                                live: { _ in false }, upcoming: { _ in false }, start: { _ in 0 }) { row in
-                    SportGolfTable(rows: [row.line], header: false)
-                        .sportDisplayRow()
-                }
-                .environment(\.sportShape, shape)
-                #else
-                // The page's spoiler decision holds in the card too (Codex round 1): hidden results list nobody.
-                SportPadListCard(title: event.name, items: shownHidden ? [] : event.leaderboard.enumerated().map {
-                    SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
-                                                      index: $0.offset)
-                }, rowHeight: CGFloat(SportPadPageLayout.listRow), minColumn: SportGolfTable.padRowWidth, tiles: false,
-                   close: { padList = false }) { row in
-                    SportGolfTable(rows: [row], header: false)
-                }
-                .environment(\.sportPadPage, padPage)
-                .environment(\.sportShape, shape)
-                #endif
-            }
-            .onChange(of: shownHidden) { _, hides in if hides { padList = false } }
-            .task(id: event.id) {
-                guard !opened else { return }
-                try? await Task.sleep(for: .milliseconds(250))
-                opened = true
-                // N4: never a chip; the leaderboard's rows are display only, so its "All N players" row.
-                if event.leaderboard.count > 10 || (event.fieldCount ?? 0) > 10 { focus = .more(league) }
-            }
         } else {
             SportSkeletonLayout {
                 SportHeadingLine(title: PageWords.offSeasonTitle(label), identifier: "sport.league.empty")
@@ -639,69 +482,28 @@ struct SportGolfSkeleton: View {
         }
     }
 
-    /// One wide board: nine rows (the followed first, then the top, shown by place) and "All N players ›".
-    private func leaderboard(_ event: SportEventsEvent, field: Int, column: Int) -> some View {
-        let indexed = Array(event.leaderboard.enumerated())
-        let followed = indexed.filter { SportEventsText.followed($0.element.name, in: event) }
-        // The iPhone shows every player (rule 31).
-        let fits = shape == .phone || (indexed.count <= 10 && field <= 10)
-        // 1.8.0 C8: on the iPad ten players and "All N players ›" as a link below the board (never a row).
-        let shown: [(offset: Int, element: GolfRow)] = fits ? indexed
-            : Array((followed + indexed.filter { row in !followed.contains { $0.offset == row.offset } }).prefix(padPage.map { $0.golfRows } ?? 9))
-                .sorted { $0.offset < $1.offset }
-        let rows = shown.map { SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event),
-                                                                 index: $0.offset) }
-        return VStack(alignment: .trailing, spacing: CGFloat(SportPadPageLayout.gap)) {
-          SportSkeletonCard {
-            SportGolfTable(rows: rows, column: column)
-            if !fits && padPage == nil {
-                SportRowLine()
-                Button {
-                    // 1.12.0 (Codex R1 #13, item 9): on the TV the row slot opens the field as a card; over ~45 a page.
-                    if SportListCardRules.golfOpensOnTV(field: field, rows: indexed.count) { padList = true; return }
-                    navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .players, event: event.id)))
-                } label: {
-                    SportMoreRowLabel(text: SportSkeletonText.moreLabel(max(field, indexed.count), noun: SportEventsSkeletonRules.players),
-                                      height: SportSkeletonMetrics.listRow)
-                }
-                .sportRowButton()
-                .focused($focus, equals: .more(league))
-                .accessibilityIdentifier("sport.golf.all")
-            }
-          }
-          if !fits && padPage != nil {
-              SportPadAllLink(text: SportSkeletonText.moreLabel(max(field, indexed.count), noun: SportEventsSkeletonRules.players),
-                              identifier: "sport.golf.all") { padList = true }
-          }
+    /// The board: every player (rule 31).
+    private func leaderboard(_ event: SportEventsEvent, column: Int) -> some View {
+        let rows = event.leaderboard.enumerated().map {
+            SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event), index: $0.offset)
         }
+        return SportSkeletonCard { SportGolfTable(rows: rows, column: column) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.golf.leaderboard")
     }
 }
 
-#if os(tvOS)
-/// 1.12.0 (Codex R1 #13): one golf line as an item of the TV's full-list card (its items are Identifiable).
-struct SportGolfCardRow: Identifiable {
-    let line: SportTableLine
-    var id: String { line.id }
-}
-#endif
-
 /// Golf's rows: place, name and star, to par (bold), R1–R4; `listRow` points each.
 struct SportGolfTable: View {
     let rows: [SportTableLine]
-    var header = true
-    /// M8: the iPhone shows one score column (this value index) beside the position and the player.
+    /// M8: the one score column shown (this value index) beside the position and the player.
     var column = 0
-    @Environment(\.sportShape) private var shape
-
-    private var shown: [Int] { shape == .phone ? [column] : Array(SportEventsSkeletonRules.golfHeads.indices) }
 
     var body: some View {
         VStack(spacing: 0) {
-            if header { head }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in
-                if header || offset > 0 { SportRowLine() }
+            head
+            ForEach(rows, id: \.id) { row in
+                SportRowLine()
                 line(row)
             }
         }
@@ -712,7 +514,7 @@ struct SportGolfTable: View {
                 Text("Pos").frame(width: SportSkeletonMetrics.statusWidth / 3, alignment: .leading)
                 Text("Player")
                 Spacer(minLength: PigSpacing.xs)
-                ForEach(shown, id: \.self) { Text(SportEventsSkeletonRules.golfHeads[$0]).frame(width: Self.value, alignment: .trailing) }
+                Text(SportEventsSkeletonRules.golfHeads[column]).frame(width: Self.value, alignment: .trailing)
             }
             .font(SportSkeletonType.tableHead).foregroundStyle(Color.pigSecondary)
             .padding(.horizontal, SportSkeletonMetrics.rowInset)
@@ -730,11 +532,9 @@ struct SportGolfTable: View {
                             .accessibilityLabel("Following")
                     }
                     Spacer(minLength: PigSpacing.xs)
-                    ForEach(shown, id: \.self) { index in
-                        Text(index < row.values.count ? row.values[index] : "–")
-                            .font(index == 0 ? SportSkeletonType.score : SportSkeletonType.table).pigFigures()
-                            .frame(width: Self.value, alignment: .trailing)
-                    }
+                    Text(column < row.values.count ? row.values[column] : "–")
+                        .font(column == 0 ? SportSkeletonType.score : SportSkeletonType.table).pigFigures()
+                        .frame(width: Self.value, alignment: .trailing)
                 }
                 .padding(.horizontal, SportSkeletonMetrics.rowInset)
                 .frame(height: SportSkeletonMetrics.listRow)
@@ -743,18 +543,7 @@ struct SportGolfTable: View {
                 .accessibilityIdentifier("sport.golf.player.\(row.name)")
     }
 
-    #if os(tvOS)
-    static let value: CGFloat = 92
-    #else
     static let value: CGFloat = 56
-    #endif
-
-    /// The narrowest an iPad row reads at: its insets, the place, a 120 pt name, the five scores and the gaps between.
-    static var padRowWidth: Double {
-        let values = Double(SportEventsSkeletonRules.golfHeads.count)
-        return Double(2 * SportSkeletonMetrics.rowInset + SportSkeletonMetrics.statusWidth / 3) + 120
-            + values * Double(value) + (values + 2) * Double(PigSpacing.s)
-    }
 }
 
 /// Side lines for other events: name and the state or leader.
@@ -790,144 +579,4 @@ struct SportEventLines: View {
         .accessibilityIdentifier(identifier)
     }
 }
-
-// MARK: The events' full-list screens (rule 51)
-
-/// One full list under the page's header: golf's whole field (it scrolls there, rule 51), a fight night's bouts in
-/// running order, a tennis event's matches by round (6 + 6 + 4 across).
-struct SportEventsFullList: View {
-    let page: SportEventsPage
-    let kind: SportListRoute.Kind
-    let hidden: Bool
-    let now: Date
-    let league: String
-    /// M6, M7: the tennis round (and event) the list was opened on.
-    var round: String? = nil
-    var eventID: String? = nil
-    @Environment(\.sportShape) private var shape
-
-    var body: some View {
-        switch SportEventsSkeletonRules.listEvent(page, eventID: eventID) {
-        case .event(let event):
-            switch kind {
-            case .players: players(event)
-            case .bouts: bouts(event)
-            default: matches(event)
-            }
-        case .unavailable:
-            // M3: the event left the answer (a new week): said, never another event's list in its place.
-            VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-                SportHeadingLine(title: "Not available", identifier: "sport.list.heading")
-                SportSkeletonNote(text: SportEventsSkeletonRules.listGone, identifier: "sport.list.unavailable")
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("sport.list.\(league)")
-        case .none:
-            EmptyView()
-        }
-    }
-
-    private func players(_ event: SportEventsEvent) -> some View {
-        let rows = event.leaderboard.enumerated().map {
-            SportEventsSkeletonRules.golfLine($0.element, followed: SportEventsText.followed($0.element.name, in: event), index: $0.offset)
-        }
-        return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            SportHeadingLine(title: event.name, identifier: "sport.list.heading")
-            if hidden || event.hidesResults {
-                SportSkeletonNote(text: SportFixtureSkeletonRules.tableHidden)
-            } else {
-                SportGolfTable(rows: [], header: true)
-                ScrollView(.vertical) {
-                    // Each row focusable, so the remote scrolls the field.
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows, id: \.id) { row in
-                            SportGolfTable(rows: [row], header: false)
-                                .sportDisplayRow()
-                        }
-                    }
-                    .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-                }
-                .scrollClipDisabled()
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.list.\(league)")
-    }
-
-    private func bouts(_ event: SportEventsEvent) -> some View {
-        let cards = SportFightSkeletonRules.cards(event)
-        let all = cards.early + cards.prelims + cards.main
-        let mainEvent = cards.main.last?.id
-        return grid(title: event.name, items: all) { bout in
-            let winner = SportEventsText.winner(bout, spoilerFree: hidden)
-            SportSkeletonRowLabel(sides: bout.fighters.enumerated().map { index, fighter in
-                SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
-                                  dimmed: winner != nil && winner != index, tick: winner == index, badge: false)
-            }, league: league, status: SportFightSkeletonRules.status(bout, isMainEvent: bout.id == mainEvent, hidden: hidden, now: now),
-            rec: bout.rec, kicker: bout.weightClass, client: nil)
-            .sportDisplayRow()
-            .accessibilityIdentifier("sport.bout.\(bout.id)")
-        }
-    }
-
-    private func matches(_ event: SportEventsEvent) -> some View {
-        let all = SportEventsSkeletonRules.fullMatches(event, round: round)
-        let title = round.map { [event.name, SportEventsSkeletonRules.shortRound($0 == "Other" ? nil : $0)].joined(separator: " · ") } ?? event.name
-        return grid(title: title, items: all) { match in
-            SportTennisRow(match: match, event: event, hidden: hidden, now: now)
-        }
-    }
-
-    /// 6 + 6 + 4 across the main and side columns, as the fixture list.
-    private func grid<T: Identifiable, Row: View>(title: String, items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
-        let columns = shape.fullList(items)
-        return VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            SportHeadingLine(title: title, identifier: "sport.list.heading")
-            // Round 2 M5 (validation): bounded by the height it is given, not a count: a short window scrolls even 7 rows;
-            // each row takes focus, so touch and the remote reach the last.
-            SportBounded(identifier: "sport.list.scroll") { _ in gridColumns(columns, row: row) }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.list.\(league)")
-    }
-
-    @ViewBuilder
-    private func gridColumns<T: Identifiable, Row: View>(_ columns: [[T]], @ViewBuilder row: @escaping (T) -> Row) -> some View {
-            Group {
-                switch shape {
-                case .tv, .padLandscape:
-                    // 1.3.1: three equal columns with equal gaps (before, the main halves and the side: 551 | 24 | 551 | 64 | 570).
-                    SportThreeColumns(width: shape == .tv ? SportSkeletonMetrics.fullListWidth : nil) {
-                        listColumn(columns.first ?? [], row: row)
-                    } second: {
-                        listColumn(columns.count > 1 ? columns[1] : [], row: row)
-                    } third: {
-                        listColumn(columns.count > 2 ? Array(columns[2...].joined()) : [], row: row)
-                    }
-                case .padPortrait:
-                    HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
-                        ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                            listColumn(column, row: row).frame(maxWidth: .infinity)
-                        }
-                    }
-                case .phone:
-                    listColumn(columns.first ?? [], row: row)
-                }
-            }
-            .tvFocusSection()
-    }
-
-    private func listColumn<T: Identifiable, Row: View>(_ items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
-        VStack(spacing: 0) {
-            if !items.isEmpty {
-                SportSkeletonCard {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { offset, item in
-                        if offset > 0 { SportRowLine() }
-                        row(item)
-                    }
-                }
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-}
+#endif

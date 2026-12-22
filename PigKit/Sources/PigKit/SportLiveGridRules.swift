@@ -152,9 +152,9 @@ nonisolated enum SportLiveGridRules {
 
     /// Apple TV: the card is the full list's widest (1680) with its side and end padding; the header (title, count,
     /// pills) is 64 high, 24 above the grid; the card keeps 60 pt clear above and below on the 1080 pt screen.
-    static let tvCardWidth: Double = SportListCardRules.wideWidth
-    static let tvSidePadding: Double = SportListCardRules.sidePadding
-    static let tvEndPadding: Double = SportListCardRules.endPadding
+    static let tvCardWidth: Double = 1680
+    static let tvSidePadding: Double = 40
+    static let tvEndPadding: Double = 36
     static let tvHeader: Double = 64
     static let tvHeaderGap: Double = 24
     static let tvScreenHeight: Double = 1080

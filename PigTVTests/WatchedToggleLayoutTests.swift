@@ -37,22 +37,4 @@ final class WatchedToggleLayoutTests: XCTestCase {
         XCTAssertEqual(RecordingProgress(fraction: 0.25, watched: false).barFraction, 0.25)
         XCTAssertEqual(RecordingProgress(fraction: nil, watched: true).barFraction, 1, "full once watched")
     }
-
-    #if os(tvOS)
-    private func banner(position: Double, watched: Bool) throws -> some View {
-        let json = #"{"id":7,"title":"Arsenal v Real Madrid","channel_name":"Premier Sports 1","status":"completed","duration_sec":6800,"position_sec":\#(position),"watched":\#(watched)}"#
-        let item = try JSONDecoder().decode(Recording.self, from: Data(json.utf8))
-        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture")
-        return RecordingsTVBanner(item: item, progress: item.progress(), teams: nil, client: client, canWatchFromStart: false,
-                                  watch: {}, watchFromStart: {}, watchFromLive: {}, toggleWatched: {}, details: {}, delete: {})
-    }
-
-    func testTheRecordingsBannerKeepsItsSizeWhateverItsProgress() throws {
-        let partly = size(try banner(position: 2400, watched: false))
-        let watched = size(try banner(position: 2400, watched: true))
-        let fresh = size(try banner(position: 0, watched: false))
-        XCTAssertEqual(watched.height, partly.height, accuracy: 0.5, "Watched: the bar stays (full)")
-        XCTAssertEqual(fresh.height, partly.height, accuracy: 0.5, "Unwatched: the bar stays (empty)")
-    }
-    #endif
 }

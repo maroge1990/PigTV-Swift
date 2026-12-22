@@ -14,9 +14,6 @@ final class RecordingMarkTests: XCTestCase {
         XCTAssertEqual(PigRecordingState.allCases.map(\.words), ["Set to record", "Recording", "Recorded", "Partly watched"])
         XCTAssertEqual(PigRecordingMarkMetrics.tileMark, 12)
         XCTAssertEqual(PigRecordingMarkMetrics.tileDisc, 22)
-        // 1.11.1 (R2.4): the iPad banner's own pair (before, every tile drew the 22 pt disc).
-        XCTAssertEqual(PigRecordingMarkMetrics.padBannerDisc, 16)
-        XCTAssertEqual(PigRecordingMarkMetrics.padBannerMark, 7)
     }
 
     func testTheMarkFileDrawsNoRed() throws {

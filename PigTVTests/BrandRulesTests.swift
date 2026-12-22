@@ -13,7 +13,6 @@ final class BrandRulesTests: XCTestCase {
     private static let radiusAllowlist: [String: String] = [
         "CricketPageView.swift": "build 99 (D-43 sport pages) is under Codex review; its radii move with the review's fixes",
         "SportFrontView.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportFrontTVPage.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportEventsViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportMotorViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportPageParts.swift": "build 99 (D-43 sport pages) is under Codex review",

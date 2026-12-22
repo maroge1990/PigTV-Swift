@@ -34,8 +34,6 @@ final class PadTopBandTests: XCTestCase {
     /// Before: the content started at y 80 (5 pt under the bar), and every page that reads contentTop followed it.
     func testEveryTabsContentStartsAtY100() {
         XCTAssertEqual(PadMetrics.contentTop, 100)
-        XCTAssertEqual(SportPadHomeLayout.bannerTop, 100, "the Sport home's banner")
-        XCTAssertEqual(SportPadPageLayout(width: 1376, height: 1032, landscape: true).backTop, 100, "sport pages")
         XCTAssertEqual(SearchPadLayout.fieldTop, 100, "Search")
         XCTAssertEqual(GuidePadLayout.bandTop, 100, "the Guide's band")
         XCTAssertEqual(PadCardMetrics.maxHeight(screen: 1032), 832, "a card keeps the tab line's room above and below")

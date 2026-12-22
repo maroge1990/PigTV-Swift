@@ -216,39 +216,31 @@ final class SportPhoneFrontUITests: XCTestCase {
         XCTAssertEqual(card(marked).frame.height, before.height, accuracy: 0.5, "\(card(marked).frame) against \(before)")
     }
 
-    /// #228 (Mark's iPad test, 4 Nov 2026): an 11-inch iPad in landscape keeps a league's standings beside the round's
-    /// games without covering them, a gap between the two. Run on an iPad simulator. Before Apple 144 a standings row was
-    /// wider than its 380 pt column, so the table spread left over the second column of game cards.
+    /// Round 50 §3, Codex round 2 M6: a league loading draws its placeholder under the page's header; one that failed,
+    /// its words and one "Try again"; one whose refresh failed after an answer keeps the page with its age, and an empty
+    /// one its off-season. (Until the per-sport pages left the Apple TV, `SportPagesUITests` checked this there.)
     @MainActor
-    func testAnIPadInLandscapeKeepsTheStandingsBesideTheGamesWithoutCoveringThem() throws {
-        let app = try launch(idiom: .pad, environment: ["PIGTV_UI_TEST_OPEN_SPORT": "Australian football"])
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let table = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
-        XCTAssertTrue(table.waitForExistence(timeout: 15), "the standings")
-        let grid = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
-        let window = app.windows.firstMatch.frame
-        guard window.width >= 1100 else { throw XCTSkip("stacked below 1100 pt (\(window.width))") }
-        XCTAssertLessThan(table.frame.minY, grid.frame.maxY, "beside the games")
-        XCTAssertGreaterThanOrEqual(table.frame.minX, grid.frame.maxX + 8, "a gap, not an overlap: \(table.frame) beside \(grid.frame)")
-        XCTAssertLessThanOrEqual(table.frame.maxX, window.maxX + 1, "inside the page")
-        shot(app, "228-ipad-landscape-standings")
-    }
-
-    /// D-44 (Apple 142): an iPad in portrait stacks a league's panels, so the AFL standings sit inside the page rather
-    /// than running off its right edge beside the round's games. Run on an iPad simulator. Before Apple 142 the table
-    /// was drawn beside the games at a fixed width, wider than the space left.
-    @MainActor
-    func testAnIPadInPortraitStacksTheStandingsInsideThePage() throws {
-        XCUIDevice.shared.orientation = .portrait
-        let app = try launch(idiom: .pad, environment: ["PIGTV_UI_TEST_OPEN_SPORT": "Australian football"])
-        let table = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
-        XCTAssertTrue(table.waitForExistence(timeout: 15), "the standings")
-        let window = app.windows.firstMatch.frame
-        XCTAssertGreaterThanOrEqual(table.frame.minX, window.minX, "the table starts inside the page")
-        XCTAssertLessThanOrEqual(table.frame.maxX, window.maxX + 1, "the table ends inside the page: \(table.frame) in \(window)")
-        let grid = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
-        XCTAssertGreaterThan(table.frame.minY, grid.frame.maxY - 1, "under the round's games, not beside them")
+    func testALeagueLoadingFailedAndStaleKeepThePage() throws {
+        let states: [(state: String, shows: [String])] = [
+            ("loading", ["sport.league.loading"]),
+            ("failed", ["sport.fixture.error.message"]),
+            ("stale", ["sport.fixture.stale", "sport.strip"]),
+            ("emptyStale", ["sport.fixture.stale", "sport.fixture.empty"]),
+        ]
+        for (state, shows) in states {
+            let app = try launch(environment: ["PIGTV_UI_TEST_OPEN_SPORT": "Football", "PIGTV_UI_TEST_LEAGUE_STATE": state])
+            let any = app.descendants(matching: .any)
+            XCTAssertTrue(any["sport.page.Football"].waitForExistence(timeout: 15), "\(state): the page")
+            for id in shows {
+                XCTAssertTrue(any[id].firstMatch.waitForExistence(timeout: 8), "\(state): \(id)")
+            }
+            XCTAssertTrue(app.buttons["sport.page.back"].firstMatch.exists, "\(state): the way back")
+            if state == "failed" || state == "emptyStale" {
+                XCTAssertTrue(app.buttons["Try again"].firstMatch.exists, "\(state): Try again")
+            }
+            shot(app, "phone-league-\(state)")
+            app.terminate()
+        }
     }
 
     /// #192 (Codex batch 7b, high, Apple 143): the answer says spoiler-free while the account's preference is confirmed

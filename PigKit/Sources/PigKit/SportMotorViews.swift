@@ -6,18 +6,11 @@ import ImageIO
 // (or the last race), the drivers' and the constructors' standings side by side, ten each. MotoGP and Supercars: their
 // C-R cards in the tile row. IndyCar and NASCAR: the entry list, the last winner and the next race (C-V `race`).
 
+#if os(iOS)
 enum SportMotorMetrics {
-    #if os(tvOS)
-    static let tileWidth: CGFloat = 262
-    /// Wide enough for "Lap record" and "1:17.774" beside the map (they were cut at 400); five 208 pt tiles and this
-    /// still take the 1,590 pt the row had.
-    static let circuitWidth: CGFloat = 460
-    static let map = CGSize(width: 150, height: 96)
-    #else
     static let tileWidth: CGFloat = 190
     static let circuitWidth: CGFloat = 320
     static let map = CGSize(width: 110, height: 70)
-    #endif
     static var tileSpacing: CGFloat { PigSpacing.m }
 }
 
@@ -31,8 +24,6 @@ struct SportF1Content: View {
     @Environment(\.sportPresenter) private var presenter
     /// #345: the session tiles' hold menu (RECORD, Remind me).
     @StateObject private var flow = SportRecordFlow()
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.sportNarrow) private var narrow
     @Environment(\.sportHidesSpoilers) private var pageHidesSpoilers
 
     init(app: AppModel, browse: BrowseModel) {
@@ -99,58 +90,6 @@ struct SportF1Content: View {
         case .recordWhenListed, .playRecording, .playRecordingFromStart, .none: break
         }
     }
-
-    private func lists(_ page: F1Page, spoilerFree: Bool) -> some View {
-        let lists = SportMotorText.lists(page, followed: SportMotorText.followedDrivers(model.preferences), spoilerFree: spoilerFree)
-        return SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
-            SportListCard(title: lists.gridTitle ?? "Last race", identifier: "f1.results") {
-                if lists.hidden { SportHiddenNote(title: "Scores hidden") }
-                else if lists.grid.isEmpty { emptyNote("No results yet.") }
-                else { rows(lists.grid) }
-            }
-            SportListCard(title: "Drivers", identifier: "f1.standings.drivers") {
-                if lists.hidden { SportHiddenNote(title: "Scores hidden") }
-                else if lists.drivers.isEmpty { emptyNote("No standings yet.") }
-                else { rows(lists.drivers) }
-            }
-            SportListCard(title: "Constructors", identifier: "f1.standings.constructors") {
-                if lists.hidden { SportHiddenNote(title: "Scores hidden") }
-                else if lists.constructors.isEmpty { emptyNote("No standings yet.") }
-                else { rows(lists.constructors) }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .tvFocusSection()
-    }
-
-    private func rows(_ rows: [SportMotorText.ListRow]) -> some View {
-        VStack(spacing: PigSpacing.xxs) {
-            ForEach(rows, id: \.pos) { row in
-                HStack(spacing: PigSpacing.s) {
-                    Text(String(row.pos)).font(SportPageMetrics.rowPos).foregroundStyle(.secondary).pigFigures()
-                        .frame(minWidth: 28, alignment: .trailing)
-                    RoundedRectangle(cornerRadius: 3).fill(Color(teamHex: row.teamColor) ?? Color.pigBorder).frame(width: 6, height: 22)
-                        .accessibilityHidden(true)
-                    SportFollowStar(followed: row.followed)
-                    Text(row.name).font(SportPageMetrics.rowName).lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let detail = row.detail, row.points == nil {
-                        Text(detail).font(SportPageMetrics.note).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if let points = row.points, !points.isEmpty {
-                        Text(points).font(SportPageMetrics.rowPos).pigFigures()
-                    }
-                }
-                .frame(minHeight: SportPageMetrics.row)
-                .sportFollowedRow(row.followed)
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-
-    private func emptyNote(_ text: String) -> some View {
-        Text(text).font(SportPageMetrics.rowDetail).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
-    }
 }
 
 /// MotoGP and Supercars: their C-R cards (sessions, or the event weekend) in the session-tile row, nothing invented.
@@ -196,18 +135,17 @@ struct SportRaceContent: View {
     let front: SportFront
     let hidden: Bool
     @Environment(\.sportPresenter) private var presenter
-    @Environment(\.sportNarrow) private var narrow
 
     var body: some View {
         let event = SportEventsText.focus(page.events)
         let race = SportEventsText.race(page, event: event, spoilerFree: hidden)
         let followed = Set(event?.followed ?? [])
-        SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
+        VStack(alignment: .leading, spacing: SportPageMetrics.gap) {
             SportListCard(title: "Entry list",
                           note: race.entries.isEmpty ? nil : "\(race.entries.count) drivers · alphabetical, not a running order",
                           identifier: "sport.race.entries") {
                 if !race.entries.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s, alignment: .leading), count: narrow ? 2 : 3),
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s, alignment: .leading), count: 2),
                               alignment: .leading, spacing: PigSpacing.xs) {
                         ForEach(race.entries, id: \.self) { name in
                             HStack(spacing: PigSpacing.s) {
@@ -236,7 +174,7 @@ struct SportRaceContent: View {
                     Text(race.next?.name ?? "No race scheduled").font(SportPageMetrics.tileTitle).lineLimit(2)
                 }
             }
-            .sportSideWidth(560, narrow: narrow)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .fixedSize(horizontal: false, vertical: true)
         .tvFocusSection()
@@ -249,3 +187,4 @@ struct SportRaceContent: View {
         SportCardActions.select(card: card, event: nil, app: app, presenter: presenter)
     }
 }
+#endif

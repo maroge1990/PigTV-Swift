@@ -1,11 +1,8 @@
 import XCTest
 
-// #298 (batch L, 11 Nov 2026): Sport pages laid out at the Apple TV's fixed widths on screens that have less room. An
-// 11-inch iPad in landscape: the Formula 1 page's session tiles needed about 1,330 pt of 1,146, so the page was wider
-// than the screen and the banner's back button went off the left. The Apple TV: the tiles ran about 40 pt past the page's
-// right edge. An iPad in portrait: the banner's buttons broke inside their words ("Watc/h"; 1.14.0: no banner). An iPhone at the largest
-// text size: the Sport header cut "Sport" to "S…". On PigTVTests/Fixtures/sport-pages-d43.json (times moved to the
-// clock), no server. Screenshots go to the attachments (T3).
+#if os(iOS)
+// #298 (batch L, 11 Nov 2026): an iPhone at the largest text size: the Sport header cut "Sport" to "S…". On
+// PigTVTests/Fixtures/sport-pages-d43.json (times moved to the clock), no server. Screenshots go to the attachments (T3).
 final class SportFitUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -20,14 +17,13 @@ final class SportFitUITests: XCTestCase {
         return value
     }
 
-    private func launch(_ environment: [String: String] = [:], arguments: [String] = []) throws -> XCUIApplication {
+    private func launch(arguments: [String]) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-pages-d43.json")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
-        for (key, value) in environment { app.launchEnvironment[key] = value }
         app.launchEnvironment["PIGTV_UI_TEST_PAGES_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launchArguments += arguments
@@ -41,78 +37,6 @@ final class SportFitUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
     }
-
-    #if os(iOS)
-    private var device: String { min(UIScreen.main.bounds.width, UIScreen.main.bounds.height) > 800 ? "ipad-11" : "ipad-mini" }
-    #endif
-
-    /// The Formula 1 page: every session tile and the circuit end inside the page (the standings' right edge) and the
-    /// banner's back button starts on screen. Apple TV, and an iPad in both orientations (in portrait the row scrolls
-    /// sideways, so only the banner is checked there).
-    @MainActor
-    func testTheFormula1PageFitsTheScreen() throws {
-        #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        let orientations: [(UIDeviceOrientation, String)] = [(.landscapeLeft, "landscape"), (.portrait, "portrait")]
-        #else
-        let orientations: [(Int, String)] = [(0, "tv")]
-        #endif
-        #if os(tvOS)
-        let isTV = true
-        #else
-        let isTV = false
-        #endif
-        for (orientation, name) in orientations {
-            #if os(iOS)
-            XCUIDevice.shared.orientation = orientation
-            #else
-            _ = orientation
-            #endif
-            let app = try launch(["PIGTV_UI_TEST_OPEN_SPORT": "Motorsport", "PIGTV_UI_TEST_FRONT_F1": "1"])
-            let any = app.descendants(matching: .any)
-            // Round 50 (phase 3): the F1 strip, sessions as chips, on every screen. 1.4.2: the iPad looked for the old
-            // session tiles (f1.session.*), gone since phase 3, so it failed on 1.4.0 and 1.4.1.
-            XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 15), "\(name): the session chips")
-            Thread.sleep(forTimeInterval: 1)
-            #if os(iOS)
-            attach(app, "298-f1-\(device)-\(name)")
-            #else
-            attach(app, "298-f1-tv")
-            #endif
-            let window = app.windows.firstMatch.frame
-            // B2: the back control (iPad) and the sport's title in the window (no banner).
-            let back = any["sport.page.back"]
-            if back.exists {
-                XCTAssertGreaterThanOrEqual(back.frame.minX, window.minX - 0.5, "\(name): the back button is off the left: \(back.frame)")
-            }
-            let title = any["sport.page.title"].frame
-            XCTAssertGreaterThanOrEqual(title.minX, window.minX - 0.5, "\(name): the title starts off screen: \(title)")
-            XCTAssertLessThanOrEqual(title.maxX, window.maxX + 0.5, "\(name): the title ends off screen: \(title)")
-            // In portrait, and on an iPad mini in landscape (1,085 pt: less than five tiles at their narrowest and the
-            // circuit), the row keeps its full tiles and scrolls sideways; elsewhere it fits the page.
-            #if os(iOS)
-            let fits = name != "portrait" && device != "ipad-mini"
-            #else
-            let fits = true
-            #endif
-            // Round 50: where the page fits, the strip's chips and the side column end inside the window (elsewhere the
-            // strip scrolls sideways).
-            if fits {
-                let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex
-                XCTAssertGreaterThanOrEqual(chips.count, 5, "\(name): the weekend's sessions")
-                for chip in chips {
-                    XCTAssertLessThanOrEqual(chip.frame.maxX, window.maxX + 0.5, "\(name): \(chip.identifier) runs off screen: \(chip.frame)")
-                }
-                let side = any["f1.standings.constructors"].firstMatch.frame
-                XCTAssertLessThanOrEqual(side.maxX, window.maxX + 0.5, "\(name): the side column runs off screen: \(side)")
-                if isTV { XCTAssertLessThanOrEqual(side.maxY, window.maxY + 0.5, "the side column fits") }
-            }
-            app.terminate()
-        }
-    }
-
-    #if os(iOS)
-    // 1.14.0: the iPad Sport home has no banner, so its buttons' fit test went with it (IPadSportHomeUITests is the page's).
 
     /// An iPhone at the largest text size: the Sport header's title and date and the sports' titles stay whole and on
     /// screen (before, "S… We… Sc…"). Build 2 (D7): the header has no Scores chip.
@@ -144,5 +68,5 @@ final class SportFitUITests: XCTestCase {
             XCTAssertLessThanOrEqual(header.frame.maxX, window.maxX + 0.5, "\(header.identifier) ends on screen")
         }
     }
-    #endif
 }
+#endif

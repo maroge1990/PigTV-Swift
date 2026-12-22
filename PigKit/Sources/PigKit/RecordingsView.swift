@@ -8,8 +8,6 @@ import SwiftUI
 
 /// Sizes for the Recordings tab.
 enum RecordingsMetrics {
-    /// S2 (D-85): the strength of the card the rail end cuts (RailHint).
-    nonisolated static let hintOpacity: Double = 0.45
     /// S7 (D-85): a clash's warning tint.
     nonisolated static let clashTint: Double = 0.14
     #if os(tvOS)
@@ -17,38 +15,22 @@ enum RecordingsMetrics {
     static let gap: CGFloat = 28
     static let featuredArtWidth: CGFloat = 760
     static let featuredArtHeight: CGFloat = 428
-    static let featuredBadge: CGFloat = 170
     static let cardWidth: CGFloat = 330
     static let cardBadge: CGFloat = 70
     static let spacing: CGFloat = PigSpacing.l
-    static let kicker: Font = .system(size: PigType.secondary, weight: .bold)
-    static let featuredTitle: Font = .system(size: PigType.hero, weight: .heavy)
-    static let featuredMeta: Font = .system(size: PigType.body)
     static let title: Font = .system(size: PigType.body, weight: .semibold)
     static let detail: Font = .system(size: PigType.caption)
-    static let strip: Font = .system(size: PigType.caption)
-    static let stripLabel: Font = .system(size: PigType.caption, weight: .heavy)
     #else
     static let pagePadding: CGFloat = 20
-    /// Codex review of 478 (finding G): the Ready to watch rail's clip reaches this far above and below the rail, so a
-    /// lifted (pointer-hovered or pressed) card is never cut at its top or bottom; it is cut at the rail's ends.
-    static let railLiftRoom: CGFloat = 40
     static let gap: CGFloat = 18
     static let featuredArtWidth: CGFloat = 500
     static let featuredArtHeight: CGFloat = 282
-    static let featuredBadge: CGFloat = 120
     static let cardWidth: CGFloat = 250
     static let cardBadge: CGFloat = 46
     static let spacing: CGFloat = PigSpacing.l
-    static let kicker: Font = .caption.weight(.bold)
-    static let featuredTitle: Font = .largeTitle.weight(.heavy)
-    static let featuredMeta: Font = .callout
     static let title: Font = .subheadline.weight(.semibold)
     static let detail: Font = .caption
-    static let strip: Font = .subheadline
-    static let stripLabel: Font = .caption.weight(.bold)
     #endif
-    static let radius = PigRadius.card
     static let artRatio: CGFloat = 16 / 9
     /// #229 (Mark, 4 Nov 2026): the iPhone's recording card, empty card and Coming up card share one edge, the page
     /// header's (PigPageHeaderMetrics.edge). Before Apple 149 they sat 28, 20 and 12 pt in: three widths.
@@ -73,8 +55,6 @@ enum RecordingsRoute: Hashable {
     case recording(Int)
     /// iPad and iPhone: the recordings downloaded to this device.
     case downloads
-    /// Round 53 (Apple TV): "All N recordings ›".
-    case all
 }
 
 /// A recording to play: resumed (the player asks), or the one being made from its start (C-L).
@@ -146,19 +126,12 @@ struct RecordingsView: View {
     @ObservedObject private var navigation: RecordingsNavigation
     @State private var path: [RecordingsRoute] = RecordingsView.initialPath
     @State private var playing: RecordingPlay?
-    /// B2: Delete on the featured recording while it is still recording asks first.
-    @State private var askingStop = false
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
     @State private var asking: WatchAsk?
     /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
     @State private var watchPress: UUID?
-    /// S2: the Ready to watch rail's width and its focused card (RailHint).
-    @State private var railWidth: CGFloat = 0
-    @FocusState private var railFocus: String?
     /// The iPhone's card stack: the recording shown.
     @State private var page: Int?
-    /// Round 53, F4 B: the All / Sport / Shows filter (Apple TV); build 2 (D2): its pills are a line under the hero.
-    @State private var filter: RecordingsTV.Filter = .all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// 1.11.0 (iPad, A2): the centred card up (cards never stack: a second replaces the first), and what runs once it
@@ -200,23 +173,21 @@ struct RecordingsView: View {
     /// A18: the teams the Sport data has logos for, for a recording whose game has left the front page's answer.
     private var knownTeams: [RecordTeam] { RecordingTeams.known(games: games, follows: model.sportFront.front?.follows ?? []) }
 
-    private var compact: Bool {
-        #if os(iOS)
-        sizeClass == .compact
-        #else
-        false
-        #endif
-    }
+    #if os(iOS)
+    /// The iPhone's stack, by device: every iPhone, whatever its width, and an iPad's narrow window.
+    private var compact: Bool { !PadIdiom.isPad || sizeClass == .compact }
+    #else
+    private var compact: Bool { false }
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
                 #if os(iOS)
                 // 1.11.0 (iPad parity R1-R4): the iPad's own page in both orientations; a compact window keeps the stack.
-                // 1.17.0: Recordings › Recorded on the iPad (the iPhone keeps its stack; a Mac-width window its page).
-                if compact { stack } else if PadIdiom.isPad { recordedPad } else { wide }
+                if compact { stack } else { recordedPad }
                 #else
-                if compact { stack } else { recorded }
+                recorded
                 #endif
             }
             #if os(iOS)
@@ -232,14 +203,6 @@ struct RecordingsView: View {
                 case .downloads:
                     #if os(iOS)
                     RecordingDownloadsPage(client: model.client)
-                    #else
-                    EmptyView()
-                    #endif
-                case .all:
-                    #if os(tvOS)
-                    RecordingsTVAllPage(items: tvShelf, progress: { model.progress(for: $0) },
-                                        teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-                                        league: { RecordingsTV.league($0, games: games) }, client: model.client, open: open)
                     #else
                     EmptyView()
                     #endif
@@ -268,16 +231,15 @@ struct RecordingsView: View {
             }
             #if os(iOS)
             // 1.11.0 (A3): no header row on the iPad; the pig sits on the tab line, top-left.
-            .overlay(alignment: .topLeading) { if PadIdiom.isPad && !compact && path.isEmpty { SportPadPig() } }
+            .overlay(alignment: .topLeading) { if !compact && path.isEmpty { SportPadPig() } }
             #endif
             .recordingPlayerCover($playing, model: model)
             .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
             .onDisappear { watchPress = nil }
             // 1.12.0 (fix 4): selecting the tab (coming back, or again while on it) shows the home page: no pushed page, the
-            // All filter, the iPhone's first card, no Watch card open.
+            // iPhone's first card, no Watch card open.
             .onChange(of: navigation.homeRequests) {
                 path = []
-                filter = .all
                 page = nil
                 asking = nil
                 navigation.section = .recorded
@@ -321,13 +283,6 @@ struct RecordingsView: View {
 
     /// #280: what the page shows (the model's answer, not worked out here): the list is empty when nothing is recorded.
     private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty) }
-
-    private var isEmptyState: Bool {
-        switch state {
-        case .empty, .emptyStale: true
-        default: false
-        }
-    }
 
     @ViewBuilder
     private var status: some View {
@@ -430,204 +385,6 @@ struct RecordingsView: View {
         #endif
     }
     #endif
-
-    // MARK: Apple TV and iPad (before 1.17.0)
-
-    #if os(tvOS)
-    /// Round 53, F4 B: the recordings of the pill chosen, and the hero and Latest drawn from them.
-    private var tvShelf: [Recording] { RecordingsTV.filtered(shelf, filter, games: games) }
-    private var tvFeatured: Recording? { RecordingsHome.featured(tvShelf) { model.progress(for: $0) } }
-    /// 1.4.3 (item 21): Coming up through the same pill.
-    private var tvComingUp: [ScheduledRecording] { RecordingsTV.comingUp(comingUp, filter, rules: store.rules) }
-
-    /// The All / Sport / Shows pills, one line under the hero.
-    private var tvPills: some View {
-        HStack(spacing: PigRootHeaderMetrics.pillSpacing) {
-            ForEach(RecordingsTV.Filter.allCases) { item in
-                Button { filter = item } label: { Text(item.title) }
-                    .buttonStyle(PigRootPillStyle(selected: filter == item))
-                    .accessibilityIdentifier("recordings.filter.\(item.rawValue)")
-                    .accessibilityAddTraits(filter == item ? .isSelected : [])
-            }
-        }
-        .focusSection()
-    }
-
-    /// Codex round 1 (1.4.3 items 21, 22): nothing recorded yet. With schedules the pills stay and Coming up goes
-    /// through them, the hero's place saying the pill has no recording; with none, the tab's own empty page.
-    @ViewBuilder
-    private var tvEmpty: some View {
-        let page = RecordingsTV.emptyPage(comingUp: comingUp, filter: filter, rules: store.rules)
-        if let title = RecordingsTV.emptyTitle(page.filter), let text = RecordingsTV.emptyText(page.filter) {
-            RecordingsTVFilterEmpty(title: title, text: text)
-        } else {
-            // Round 53 (R53TvRecEmpty): the message in the banner's place, Coming up's column below it.
-            RecordingsEmpty(openGuide: openGuide, inHero: true)
-                .recordingsHeroHeight()
-                .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-                .focusSection()
-        }
-        if page.showsPills { tvPills }
-        HStack {
-            Spacer(minLength: 0)
-            RecordingsTVComingUp(items: page.comingUp, empty: comingUpEmpty) { path.append(.scheduled) }
-        }
-    }
-
-    /// F4 B: the hero banner, then Latest beside Coming up.
-    @ViewBuilder
-    private var tvContent: some View {
-        if let featured = tvFeatured {
-            RecordingsTVBanner(item: featured, progress: model.progress(for: featured),
-                               teams: RecordingTeams.match(featured, games: games, known: knownTeams),
-                               client: model.client, canWatchFromStart: featured.canWatchFromStart,
-                               watch: { watch(featured) },
-                               watchFromStart: { playing = RecordingPlay(recording: featured, fromStart: true) },
-                               watchFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
-                               toggleWatched: { Task { await model.toggleWatched(featured) } },
-                               details: { open(featured) },
-                               delete: { model.deleteWithUndo(featured, presenter: presenter) })
-                .focusSection()
-        } else if let title = RecordingsTV.emptyTitle(filter), let text = RecordingsTV.emptyText(filter) {
-            // 1.4.3 (item 22): nothing in the pill: its empty state in the hero's place, no Latest under it.
-            RecordingsTVFilterEmpty(title: title, text: text)
-        }
-        // Build 2 (D2): the All / Sport / Shows filter lost its header row, so it is one line of pills under the hero.
-        if !isEmptyState { tvPills }
-        HStack(alignment: .top, spacing: RecordingsMetrics.gap) {
-            if tvShelf.isEmpty {
-                Spacer(minLength: 0) // Coming up keeps its place on the right (as the tab's empty page)
-            } else {
-                RecordingsTVLatest(items: RecordingsTV.latest(tvShelf), total: tvShelf.count,
-                                   summary: RecordingsTV.latestSummary(tvShelf) { model.progress(for: $0) },
-                                   progress: { model.progress(for: $0) },
-                                   teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-                                   league: { RecordingsTV.league($0, games: games) },
-                                   client: model.client,
-                                   open: open, openAll: { path.append(.all) })
-            }
-            RecordingsTVComingUp(items: tvComingUp, empty: comingUpEmpty) { path.append(.scheduled) }
-        }
-    }
-    #endif
-
-    private var wide: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            // Build 2 (D2): no header row on the Apple TV; the hero starts at y 140 (`pigTabRootTop`).
-            #if !os(tvOS)
-            PigPageHeader(title: "Recordings") { downloadsButton }
-            #endif
-            status
-            ScrollView {
-                VStack(alignment: .leading, spacing: RecordingsMetrics.gap) {
-                    switch state {
-                    case .loading:
-                        RecordingsPlaceholder()
-                        #if os(tvOS)
-                        ComingUpPlaceholder()
-                        #endif
-                    case .failed(let failure):
-                        PigErrorState(failure: failure, retry: { await model.loadRecordings() }, identifier: "recordings.error",
-                                      schedule: store.schedule)
-                            .pigStateFillsPage()
-                    case .empty, .emptyStale:
-                        #if os(tvOS)
-                        tvEmpty
-                        #else
-                        RecordingsEmpty(openGuide: openGuide).pigStateFillsPage()
-                        #endif
-                    case .content, .stale:
-                        #if os(tvOS)
-                        tvContent
-                        #else
-                        wideContent
-                        #endif
-                    }
-                }
-
-                #if os(tvOS)
-                // Round 53: the content's edges are the header's (x 80, the safe area), as in R53TvRecordings.
-                .padding(.bottom, PigSpacing.l)
-                #else
-                .padding(.horizontal, RecordingsMetrics.pagePadding)
-                .padding(.bottom, PigSpacing.l)
-                #endif
-            }
-            #if os(tvOS)
-            .scrollClipDisabled() // a focused row's ring and lift at the safe-area edge
-            #else
-            .refreshable { await model.loadRecordings(); await model.reloadRules() }
-            #endif
-        }
-        .pigTabRootTop("recordings")
-        #if !os(tvOS)
-        .safeAreaInset(edge: .bottom) {
-            Group {
-                switch state {
-                case .loading: ComingUpPlaceholder()
-                case .failed: EmptyView()
-                default: ComingUpStrip(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
-                }
-            }
-            .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.bottom, PigSpacing.s)
-        }
-        #endif
-    }
-
-    /// The recordings (the layout batch K settled), current or with the stale notice above.
-    @ViewBuilder
-    private var wideContent: some View {
-                    if let featured {
-                        FeaturedRecording(item: featured, progress: model.progress(for: featured),
-                                          teams: RecordingTeams.match(featured, games: games, known: knownTeams),
-                                          client: model.client, canWatchFromStart: featured.canWatchFromStart,
-                                          play: { playing = RecordingPlay(recording: featured, fromStart: $0) },
-                                          playFromLive: { playing = RecordingPlay(recording: featured, fromLive: true) },
-                                          details: { open(featured) },
-                                          delete: {
-                                              if featured.status == "recording" { askingStop = true }
-                                              else { model.deleteWithUndo(featured, presenter: presenter) }
-                                          })
-                            .tvFocusSection()
-                            .stopAndDeleteQuestion(featured, isPresented: $askingStop) {
-                                model.deleteWithUndo(featured, presenter: presenter)
-                            }
-                    }
-                    if !cards.isEmpty {
-                        VStack(alignment: .leading, spacing: PigSpacing.s) {
-                            PigSectionHeader(title: "Ready to watch")
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(alignment: .top, spacing: RecordingsMetrics.spacing) {
-                                    ForEach(cards) { item in
-                                        RecordingCard(item: item, progress: model.progress(for: item),
-                                                      teams: RecordingTeams.match(item, games: games, known: knownTeams),
-                                                      client: model.client) { open(item) }
-                                            .frame(width: RecordingsMetrics.cardWidth)
-                                            .focused($railFocus, equals: RecordingsHome.key(item))
-                                            // S2 (D-85; Codex review of 465, finding 8): only the card the rail's end
-                                            // cuts is dimmed, and not once it is whole on screen or focused.
-                                            .modifier(RailHint(railWidth: railWidth, focused: railFocus == RecordingsHome.key(item)))
-                                    }
-                                }
-                                .padding(.vertical, PigSpacing.s).padding(.horizontal, PigSpacing.xs)
-                            }
-                            .scrollClipDisabled()
-                            #if os(iOS)
-                            // Codex review of 478 (finding G): on the iPad the cards stop at the rail's own edges, not in
-                            // the 20 pt gutters. The clip is horizontal only, so a lifted card keeps its room above and
-                            // below (why the scroll view's own clip is off); RailHint still dims the card the end cuts.
-                            .mask { Rectangle().padding(.vertical, -RecordingsMetrics.railLiftRoom) }
-                            #endif
-                            .coordinateSpace(name: RailHint.space)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { railWidth = $0 }
-                        }
-                        .tvFocusSection()
-                    }
-                    #if os(tvOS)
-                    ComingUpStrip(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
-                        .tvFocusSection()
-                    #endif
-    }
 
     // MARK: iPad (1.11.0)
 
@@ -758,16 +515,13 @@ enum RecordingsPadCard: Hashable, Identifiable {
 /// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action.
 struct RecordingsEmpty: View {
     let openGuide: () -> Void
-    /// 1.6.2 (item 31): in the Apple TV hero's place, whose height is the banner's: the empty state's own 80 pt above
-    /// and below would not fit in it, so the hero's inset (the words are centred in it).
-    var inHero = false
     /// 1.17.0 (item 9): the iPhone keeps the hint line; the Apple TV and the iPad drop it.
     var phone = false
     var body: some View {
         PigEmptyState(title: PageWords.noRecordingsTitle, text: RecordedRules.emptyText(phone: phone),
                       action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
                       showsMark: Self.showsMark,
-                      verticalPadding: inHero ? RecordingsTVMetrics.bannerInset : PigSpacing.empty)
+                      verticalPadding: PigSpacing.empty)
     }
     #if os(tvOS)
     static let showsMark = false // R53TvRecEmpty: the words in the banner's place, no pig
@@ -826,21 +580,6 @@ private struct RecNowBadge: View {
     }
 }
 
-/// S2 (D-85; Codex review of 465, finding 8): a rail card the rail's trailing end cuts is drawn at
-/// `RecordingsMetrics.hintOpacity`; whole on screen, or focused, it is drawn in full.
-private struct RailHint: ViewModifier {
-    static let space = "recordings.rail"
-    let railWidth: CGFloat
-    let focused: Bool
-    @State private var frame: CGRect = .zero
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frame = $0 }
-            .opacity(RecordingsHome.hintOpacity(minX: frame.minX, maxX: frame.maxX, railWidth: railWidth, focused: focused))
-    }
-}
-
 private enum CardBadgeFont {
     #if os(tvOS)
     static let font: Font = .system(size: PigType.caption, weight: .heavy)
@@ -864,259 +603,9 @@ nonisolated enum RecordingLabel {
 
 // MARK: Featured
 
-/// The featured recording (Apple TV, iPad): its art with the resume bar, the kicker, title and line, and its actions.
-private struct FeaturedRecording: View {
-    let item: Recording
-    let progress: RecordingProgress
-    let teams: [RecordTeam]?
-    let client: APIClient
-    let canWatchFromStart: Bool
-    let play: (_ fromStart: Bool) -> Void
-    /// #17: Play from live, beside Watch from start.
-    let playFromLive: () -> Void
-    let details: () -> Void
-    /// Apple 122: at once, with Undo.
-    let delete: () -> Void
-    @FocusState private var primaryFocused: Bool
-
-    var body: some View {
-        HStack(alignment: .center, spacing: RecordingsMetrics.gap * 1.6) {
-            RecordingArt(item: item, teams: teams, client: client, badge: RecordingsMetrics.featuredBadge)
-                .frame(width: RecordingsMetrics.featuredArtWidth, height: RecordingsMetrics.featuredArtHeight)
-                .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    if let fraction = progress.fraction {
-                        PigProgressBar(fraction: fraction, height: 8).padding(PigSpacing.l)
-                    }
-                }
-                .overlay(alignment: .topLeading) { if item.status == "recording" { RecNowBadge().padding(PigSpacing.m) } }
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                Text(RecordingsHome.kicker(item, progress: progress, now: Date()))
-                    .font(RecordingsMetrics.kicker).tracking(1).foregroundStyle(Color.pigAccentText)
-                Text(item.title).font(RecordingsMetrics.featuredTitle).lineLimit(2).pigMinimumScale(0.7, size: PigType.hero)
-                Text(RecordingsHome.meta(item, progress: progress))
-                    .font(RecordingsMetrics.featuredMeta).pigFigures().foregroundStyle(.secondary)
-                if item.isPreparingForPlayback {
-                    Text("Preparing for playback…").font(RecordingsMetrics.featuredMeta).foregroundStyle(.secondary)
-                }
-                #if os(iOS)
-                // 1.8.0 (#387, A6): on a narrow column (the 11-inch iPad upright) the buttons never squeeze their words
-                // ("Resume" one letter a line): each keeps one line, and the row breaks in two, else stacks.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: PigSpacing.m) { primaryButtons; secondaryButtons }
-                    VStack(alignment: .leading, spacing: PigSpacing.m) {
-                        HStack(spacing: PigSpacing.m) { primaryButtons }
-                        HStack(spacing: PigSpacing.m) { secondaryButtons }
-                    }
-                    VStack(alignment: .leading, spacing: PigSpacing.m) { primaryButtons; secondaryButtons }
-                }
-                .lineLimit(1)
-                .padding(.top, PigSpacing.m)
-                .defaultFocus($primaryFocused, true)
-                #else
-                HStack(spacing: PigSpacing.m) {
-                    if let label = item.playLabel {
-                        Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
-                            .pigPrimaryButton()
-                            .focused($primaryFocused)
-                            .accessibilityLabel(progress.fraction == nil ? label : "Resume \(item.title)")
-                            .accessibilityIdentifier("recordings.featured.play")
-                    } else if canWatchFromStart {
-                        Button("Watch from start", systemImage: "play.fill") { play(true) }
-                            .pigPrimaryButton()
-                            .focused($primaryFocused)
-                            .accessibilityIdentifier("recordings.featured.watchFromStart")
-                        Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
-                            .accessibilityIdentifier("recordings.featured.playFromLive")
-                    }
-                    #if os(iOS)
-                    // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
-                    RecordingDownloadButton(recording: item, client: client).pigSecondaryButton()
-                    #endif
-                    Button("Details") { details() }
-                        .pigSecondaryButton()
-                        .accessibilityLabel("Details of \(item.title)")
-                        .accessibilityIdentifier("recordings.featured.details")
-                    Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDanger) }
-                        .pigSecondaryButton()
-                        .accessibilityLabel("Delete \(item.title)")
-                        .accessibilityIdentifier("recordings.featured.delete")
-                }
-                .padding(.top, PigSpacing.m)
-                .defaultFocus($primaryFocused, true)
-                #endif
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(RecordingLabel.text(item, progress: progress))
-        .accessibilityIdentifier("recordings.featured")
-    }
-
-    #if os(iOS)
-    /// Play or Resume (or Watch from start and from live), and Download: each at its own width, one line (#387).
-    @ViewBuilder
-    private var primaryButtons: some View {
-        if let label = item.playLabel {
-            Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
-                .pigPrimaryButton()
-                .fixedSize()
-                .focused($primaryFocused)
-                .accessibilityLabel(progress.fraction == nil ? label : "Resume \(item.title)")
-                .accessibilityIdentifier("recordings.featured.play")
-        } else if canWatchFromStart {
-            Button("Watch from start", systemImage: "play.fill") { play(true) }
-                .pigPrimaryButton()
-                .fixedSize()
-                .focused($primaryFocused)
-                .accessibilityIdentifier("recordings.featured.watchFromStart")
-            Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
-                .fixedSize()
-                .accessibilityIdentifier("recordings.featured.playFromLive")
-        }
-        // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
-        RecordingDownloadButton(recording: item, client: client).pigSecondaryButton().fixedSize()
-    }
-
-    /// Details and Delete (#387: one line each).
-    @ViewBuilder
-    private var secondaryButtons: some View {
-        Button("Details") { details() }
-            .pigSecondaryButton()
-            .fixedSize()
-            .accessibilityLabel("Details of \(item.title)")
-            .accessibilityIdentifier("recordings.featured.details")
-        Button { delete() } label: { Text("Delete").foregroundStyle(Color.pigDanger) }
-            .pigSecondaryButton()
-            .fixedSize()
-            .accessibilityLabel("Delete \(item.title)")
-            .accessibilityIdentifier("recordings.featured.delete")
-    }
-    #endif
-}
-
 // MARK: Cards
 
-/// A recording as a large card: its art (Recording, Watched), title, line and resume bar.
-private struct RecordingCard: View {
-    let item: Recording
-    let progress: RecordingProgress
-    let teams: [RecordTeam]?
-    let client: APIClient
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                RecordingArt(item: item, teams: teams, client: client)
-                    .aspectRatio(RecordingsMetrics.artRatio, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
-                    .overlay(alignment: .topLeading) { if item.status == "recording" { RecNowBadge().padding(PigSpacing.s) } }
-                    #if os(iOS)
-                    .overlay(alignment: .bottomTrailing) { RecordingDownloadMark(recording: item, client: client).padding(PigSpacing.s) }
-                    #endif
-                    .overlay(alignment: .topTrailing) {
-                        if progress.watched {
-                            Text("Watched").font(CardBadgeFont.font).foregroundStyle(.secondary)
-                                .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
-                                .background(Color.pigCanvas, in: RoundedRectangle(cornerRadius: PigRadius.inner))
-                                .padding(PigSpacing.s)
-                        }
-                    }
-                VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                    Text(item.title).font(RecordingsMetrics.title).lineLimit(1)
-                    if item.isPreparingForPlayback {
-                        Text("Preparing for playback…").font(RecordingsMetrics.detail).foregroundStyle(.secondary).lineLimit(1)
-                    } else {
-                        HStack(spacing: PigSpacing.xs) {
-                            // D-85: the rose mark before the line while it records; the words stay grey.
-                            if item.status == "recording" { PigRecordingMark(state: .recording).accessibilityHidden(true) }
-                            Text(RecordingsHome.meta(item, progress: progress))
-                                .font(RecordingsMetrics.detail).pigFigures()
-                                .foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        }
-                    }
-                    PigProgressBar(fraction: progress.fraction ?? 0, height: 5)
-                        .opacity(progress.fraction == nil ? 0 : 1)
-                }
-                .padding(.horizontal, PigSpacing.xxs)
-            }
-            .padding(PigSpacing.s)
-            .opacity(progress.watched ? 0.55 : 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: RecordingsMetrics.radius))
-        .accessibilityLabel(RecordingLabel.text(item, progress: progress))
-        #if os(iOS)
-        // Mark, 9 Dec 2026: Download from the card itself (a long press), with a mark once it is on this device.
-        .contextMenu { RecordingDownloadMenuItems(recording: item, client: client) }
-        #endif
-    }
-}
-
 // MARK: Coming up
-
-/// The slim strip at the bottom (Apple TV, iPad): Coming up, the next few schedules (a clash on the amber tint, S7), and
-/// "All ›", which opens Scheduled; so does every chip.
-private struct ComingUpStrip: View {
-    let items: [ScheduledRecording]
-    let now: Date
-    var empty = "Nothing scheduled"
-    let open: () -> Void
-
-    #if os(tvOS)
-    private let shown = 4
-    #else
-    private let shown = 3
-    #endif
-
-    var body: some View {
-        HStack(spacing: PigSpacing.s) {
-            Text("Coming up").font(RecordingsMetrics.stripLabel).foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            if items.isEmpty {
-                Text(empty).font(RecordingsMetrics.strip).foregroundStyle(.secondary)
-            }
-            ForEach(items.prefix(shown)) { item in
-                let clash = RecordingsHome.clashes(item)
-                Button(action: open) {
-                    HStack(spacing: PigSpacing.s) {
-                        Text(RecordingsHome.chip(item, now: now))
-                            .pigFigures()
-                            .foregroundStyle(clash ? Color.pigWarning : Color.pigSecondary)
-                        Text(item.title).fontWeight(.bold).lineLimit(1)
-                        // 1.4.2 (Codex round 1): a game with no channel yet says so, never looks booked
-                        if item.isWaitingForChannel {
-                            Text(PendingGames.words).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    .font(RecordingsMetrics.strip)
-                    .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-                    // S7 (D-85): a clash is the warning tint and the warning words, never an outline.
-                    .background(clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint) : .clear,
-                                in: RoundedRectangle(cornerRadius: PigRadius.compact))
-                }
-                .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.compact))
-                .accessibilityLabel([item.title, RecordingsHome.chip(item, now: now), item.isWaitingForChannel ? PendingGames.words : nil]
-                    .compactMap { $0 }.joined(separator: ", "))
-                .accessibilityIdentifier("recordings.comingUp.item")
-            }
-            Spacer(minLength: 0)
-            Button(action: open) {
-                Text(items.isEmpty ? "All ›" : "All \(items.count) ›").font(RecordingsMetrics.strip.weight(.bold)).pigFigures()
-                    .foregroundStyle(Color.pigAccentText)
-                    .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-            }
-            .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: PigRadius.compact))
-            .accessibilityLabel("All scheduled recordings")
-            .accessibilityIdentifier("recordings.comingUp.all")
-        }
-        .padding(.leading, PigSpacing.l).padding(.trailing, PigSpacing.s).padding(.vertical, PigSpacing.s)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recordings.comingUp")
-    }
-}
 
 #if os(iOS)
 /// The iPhone's Coming up: a fixed card at the bottom; a tap opens Scheduled.
