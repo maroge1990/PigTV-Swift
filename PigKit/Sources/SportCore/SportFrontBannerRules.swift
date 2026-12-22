@@ -111,7 +111,7 @@ nonisolated package enum SportFrontBannerRules {
             case .unwatched: return [Button(label: noun.map { "Watch \($0)" } ?? "Watch", action: .fromStart)]
             case .partial:
                 return [Button(label: noun.map { "Resume \($0)" } ?? "Resume", action: .resume),
-                        Button(label: "From start", action: .fromStart)]
+                        Button(label: RecordingActions.startAgain, action: .fromStart)]
             case .watched: return [Button(label: "Watch again", action: .fromStart)]
             case .none: return []
             }
