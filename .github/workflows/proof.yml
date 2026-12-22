@@ -1,0 +1,34 @@
+# Advisory, on this branch only (never merged, never a gate): every open question about the new tests on one machine per
+# platform, one platform after the other, because GitHub cancels a job that waits 15 minutes for a Mac.
+name: Proof
+
+on:
+  push:
+    branches: ['claude/project-thread-v3apv0']
+    paths: ['.github/workflows/proof.yml', '.github/scripts/proof.sh']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  tvos:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh tvos
+  ios:
+    needs: tvos
+    if: always()
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/proof.sh ios
