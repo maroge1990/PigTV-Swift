@@ -194,10 +194,8 @@ struct SportRecordMenu: View {
                         let run: @MainActor () -> Void = { flow.run(item, event: event, game: game, team: team, card: card, pages: pages) }
                         if let gate { gate(run) } else { run() }
                     } label: {
-                        Label {
-                            Text(item.title)
-                            if let detail = item.detail { Text(detail) }
-                        } icon: { Image(systemName: item.systemImage) }
+                        Text(item.title)
+                        if let detail = item.detail { Text(detail) }
                     }
                     .accessibilityIdentifier("menu.\(item.id)")
                 }
@@ -331,7 +329,7 @@ struct SportCardMenu: View {
             let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
             let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: watching)
             ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
-                Button(row.title, systemImage: row.systemImage) {
+                Button(row.title) {
                     let open: @MainActor () -> Void
                     switch row {
                     case .record, .changeRecording:
@@ -344,13 +342,13 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                Button("Remind me", systemImage: "bell") { flow.remind(shown) }
+                Button("Remind me") { flow.remind(shown) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let shown {
             // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
             if hold.watchAnother, SportPage.offersChoice, let presenter {
-                Button("Watch another channel", systemImage: "play.rectangle.on.rectangle") {
+                Button("Watch another channel") {
                     let open: @MainActor () -> Void = { presenter.open(watchEvent ?? shown, .channels, gameID: game?.id ?? card) }
                     if let gate { gate(open) } else { open() }
                 }
@@ -358,7 +356,7 @@ struct SportCardMenu: View {
             }
             if hold.record { SportRecordMenu(flow: flow, event: shown, game: game, team: team, card: card) }
             if hold.remind {
-                Button("Remind me", systemImage: "bell") { flow.remind(shown) }
+                Button("Remind me") { flow.remind(shown) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
@@ -380,10 +378,9 @@ private struct SportListingMenu: View {
         if let presenter, let offer = presenter.futureOffer(game) {
             Section("Record") {
                 Button(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
-                       systemImage: offer == .record ? "record.circle" : "xmark.circle",
                        role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
                     .accessibilityIdentifier("menu.recordWhenListed")
-                Button(ProgrammeMenuItem.moreOptions.title, systemImage: ProgrammeMenuItem.moreOptions.systemImage) {
+                Button(ProgrammeMenuItem.moreOptions.title) {
                     let open: @MainActor () -> Void = { flow.recordWhenListed(game, team: team, presenter: presenter) }
                     if let gate { gate(open) } else { open() }
                 }
@@ -481,7 +478,7 @@ struct SportGameCard: View {
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportCardMetrics.radius))
         .contextMenu {
             if let flow { SportCardMenu(flow: flow, game: game) }
-            if let onPin { Button("Make this the hero", systemImage: "star") { onPin() } }
+            if let onPin { Button("Make this the hero") { onPin() } }
         }
         .accessibilityIdentifier("sport.front.game.\(game.id)")
     }

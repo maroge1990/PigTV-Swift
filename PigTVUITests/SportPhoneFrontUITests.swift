@@ -180,7 +180,7 @@ final class SportPhoneFrontUITests: XCTestCase {
         let resume = app.buttons["sport.front.banner.button.0"]
         let fromStart = app.buttons["sport.front.banner.button.1"]
         XCTAssertEqual(resume.label, "Resume")
-        XCTAssertEqual(fromStart.label, "From start")
+        XCTAssertEqual(fromStart.label, "Start again")
         XCTAssertEqual(resume.frame.width, fromStart.frame.width, accuracy: 1, "\(resume.frame) and \(fromStart.frame)")
         XCTAssertEqual(resume.frame.midY, fromStart.frame.midY, accuracy: 2, "side by side")
         shot(app, "phone-front-follow-card")
