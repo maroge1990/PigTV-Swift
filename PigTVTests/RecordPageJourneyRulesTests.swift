@@ -1,6 +1,10 @@
 import SwiftUI
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
 
 #if os(tvOS)
 /// The Record pop-up's content and presses on the real card in a window, on the offline fixtures RecordPageUITests uses.

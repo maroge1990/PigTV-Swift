@@ -1,6 +1,13 @@
 import SwiftUI
 import XCTest
+@testable import GuideCore
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 #if os(iOS)
 /// The iPad's and iPhone's pages inside the real tabs in a window, on the offline fixtures the touch UI suites use. Each

@@ -1,7 +1,10 @@
 import SwiftUI
 import UIKit
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// A real screen in a window inside the unit-test host, read through its accessibility tree: the same identifiers, words
 /// and frames a UI test reads, without launching the app for each check (a hosted screen takes about a second, a launch

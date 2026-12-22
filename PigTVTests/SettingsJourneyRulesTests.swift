@@ -1,6 +1,12 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 #if os(tvOS)
 /// Settings' content and presses on the real page in a window, on the offline fixture SettingsUITests, SportSettingsUITests

@@ -1,6 +1,11 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 /// The sport pages' content on the real page in a window, on the fixtures the UI suites use. Each test names the UI test
 /// whose checks it repeats (docs of the plan: the screen-test map); the remote's own moves stay in PigTVUITests.

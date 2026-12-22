@@ -1,6 +1,10 @@
 import SwiftUI
 import XCTest
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SettingsUI
 
 #if os(tvOS)
 /// Sign in and the offline page: what each step shows and what its controls open, on the real pages in a window. Each test

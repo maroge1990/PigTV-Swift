@@ -7,7 +7,7 @@ committed), then reads the test run and says whether the tests meant to catch ea
 """
 import json, pathlib, subprocess, sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[2] / "PigKit/Sources/PigKit"
+ROOT = pathlib.Path(__file__).resolve().parents[2] / "PigKit/Sources"
 
 # (file, the rule as it is, the rule broken, where: tvos / ios, the tests that must fail)
 FAULTS = [
@@ -87,18 +87,35 @@ FAULTS = [
      "ios", ["testARecordingBeingMadeOpensItsCardWithDeleteAndNoWatch"]),
     ("SportPhoneModels.swift", 'hidden ? "Scores hidden" : "Scores shown"', '"Scores shown"',
      "ios", ["testEachLeaguePageHidesItsScoresWhenSpoilerFree"]),
+    # Rules one area owns and another area's page shows.
+    ("RecordPage.swift", "let airings = (channels.isEmpty ? offered.best.map { [$0] } ?? [] : channels).map { channel in",
+     "let airings = (channels.first.map { [$0] } ?? offered.best.map { [$0] } ?? []).map { channel in",
+     "tvos", ["testAPressOnAGameToComeOpensRecord", "testAGameOpensItsQualityListAndTheChoiceShowsOnItsRow"]),
+    ("SportsGameModels.swift", 'return "Clashes with \\(titles.joined(separator: ", "))"', "return nil",
+     "tvos", ["testACardSaysItsRecordingAndTheClash"]),
+    ("SettingsSportHome.swift", '"Stopped recording \\(name) games"', '"\\(name)"',
+     "tvos", ["testRecordAllGamesOffTakesTheRingAndUndoBringsItBack"]),
 ]
+
+
+def source(name, old):
+    """The file holding the rule: X.swift, or one of the X+Area.swift files the split made of it."""
+    stem = name.removesuffix(".swift")
+    paths = [p for p in sorted(ROOT.rglob("*.swift")) if p.name == name or p.name.startswith(stem + "+")]
+    return [(p, n) for p in paths if (n := p.read_text().count(old))]
 
 
 def plant():
     wrong = 0
     for name, old, new, *_ in FAULTS:
-        path = ROOT / name
-        text = path.read_text()
-        if text.count(old) != 1:
-            print(f"FAULT NOT PLANTED ({text.count(old)} places) {name}: {old[:90]!r}")
+        places = source(name, old)
+        if [n for _, n in places] != [1]:
+            print(f"FAULT NOT PLANTED ({sum(n for _, n in places)} places) {name}: {old[:90]!r}")
             wrong += 1
             continue
+        path = places[0][0]
+        text = path.read_text()
+        print(f"{path.relative_to(ROOT).parts[0]}\t{path.name}")
         path.write_text(text.replace(old, new))
     print(f"{len(FAULTS) - wrong} of {len(FAULTS)} faults planted")
     return wrong

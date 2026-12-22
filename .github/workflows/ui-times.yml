@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # - { device: tvos, platform: tvOS, match: 'Apple TV 4K', plan: PigTV }
-          # - { device: ipad, platform: iOS, match: 'iPad Pro 13-inch', plan: PigTV }
-          - { device: iphone, platform: iOS, match: 'iPhone 17', plan: XcodeCloud }
+          - { device: tvos, platform: tvOS, match: 'Apple TV 4K', plan: PigTV }
+          - { device: ipad, platform: iOS, match: 'iPad Pro 13-inch', plan: PigTV }
+          - { device: iphone, platform: iOS, match: 'iPhone', plan: XcodeCloud }
     steps:
       - uses: actions/checkout@v5
       - name: Time the changed gate's screen tests
@@ -31,7 +31,6 @@ jobs:
           ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m '${{ matrix.match }}' \
             '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name|startswith($m))|.udid' | head -1)"
           [ -n "$ID" ] || { xcrun simctl list devices available; exit 1; }
-          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b > /dev/null
           VISUAL="$(sed -nE 's/^VISUAL="([^"]*)".*/\1/p' Tools/test.sh)"
           [ -n "$VISUAL" ] || { echo "VISUAL list not found in Tools/test.sh"; exit 1; }
           SKIP=""

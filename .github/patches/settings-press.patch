@@ -1,7 +1,7 @@
-diff --git a/PigKit/Sources/PigKit/SettingsSportHomeView.swift b/PigKit/Sources/PigKit/SettingsSportHomeView.swift
+diff --git a/PigKit/Sources/SportUI/SettingsSportHomeView.swift b/PigKit/Sources/SportUI/SettingsSportHomeView.swift
 index 9e7a4fe..66d9c37 100644
---- a/PigKit/Sources/PigKit/SettingsSportHomeView.swift
-+++ b/PigKit/Sources/PigKit/SettingsSportHomeView.swift
+--- a/PigKit/Sources/SportUI/SettingsSportHomeView.swift
++++ b/PigKit/Sources/SportUI/SettingsSportHomeView.swift
 @@ -530,6 +530,7 @@ struct SettingsSportHomePage: View {
          .accessibilityValue(value ?? "")
          .accessibilityAddTraits(.isButton)

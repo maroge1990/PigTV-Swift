@@ -1,6 +1,13 @@
 import SwiftUI
 import XCTest
-@testable import PigKit
+@testable import GuideCore
+@testable import GuideUI
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SportCore
 
 #if os(tvOS)
 /// The Recordings tab's content and presses on the real page in a window, on the offline fixture RecordingsUITests uses.

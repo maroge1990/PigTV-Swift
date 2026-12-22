@@ -1,6 +1,11 @@
 import SwiftUI
 import XCTest
+@testable import GuideCore
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportUI
 
 #if os(tvOS)
 /// The Guide's programme and channel cards on the real pop-ups in a window, as GuidePagesUITests opens them. Each test

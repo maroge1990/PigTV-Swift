@@ -1,6 +1,11 @@
 import SwiftUI
 import XCTest
+@testable import GuideCore
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
 
 #if os(iOS)
 /// The rest of the iPad's and iPhone's pages in the hosted tabs: the Guide's and Recordings' cards, Settings, the Record

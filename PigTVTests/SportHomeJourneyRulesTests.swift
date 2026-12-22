@@ -1,6 +1,12 @@
 import SwiftUI
 import XCTest
+@testable import GuideCore
+@testable import PigBase
 @testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
 
 #if os(tvOS)
 /// The Sport home and its Coming up list on the real page in a window, on the server's own front answer
