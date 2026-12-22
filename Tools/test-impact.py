@@ -4,6 +4,8 @@
     python3 Tools/test-impact.py select [--map F] [--base SHA | --worktree] [--state F] [--format text|env]
     python3 Tools/test-impact.py merge  --platform tvos|iphone|ipad --dir build/impact/<platform> [--map F] [--commit SHA]
     python3 Tools/test-impact.py suites --platform tvos|iphone|ipad
+    python3 Tools/test-impact.py select --areas [the options above]    choose by area instead of by the map
+    python3 Tools/test-impact.py compare --base SHA --head SHA         what the map runs and the areas would not
 
 The map (Tools/test-impact-map.json, committed) says, per platform, which app source files each UI test suite ran
 (code coverage, one suite at a time: `sh Tools/test.sh record <platform>`) and which files the app was built from there.
@@ -16,6 +18,11 @@ app's sources and the tests, a project change beyond the build number and file e
 the UI tests' shared helpers). A suite the map does not know (new) always runs where it compiles; a suite whose recording
 failed always runs. It never decides for a release: before every tf tag the cloud tier runs Xcode Cloud's whole iPhone
 plan.
+
+--areas (the split by area, not the gate's choice until it is proven): Tools/test-areas.json names, per UI suite, the areas
+whose behaviour it asserts. A change in PigKit/Sources/<area>/ runs the suites that name the area; one in a shared area
+(everything reads it), in a folder the table does not know, or a table that disagrees with the package's own list of areas,
+runs every suite. It reads the repository's own paths, both sides of a move, never the map's old names.
 
 --state F (resume): F is the state the last changed run on an ancestor commit left (build/impact-state.json, written
 by Tools/mac-gate.sh). A suite that passed there and that no change since that run touches is not run again; a suite
@@ -32,6 +39,10 @@ import sys
 ROOT = os.environ.get("PIGTV_REPO_ROOT") or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULT_MAP = os.path.join(ROOT, "Tools", "test-impact-map.json")
 MAP_VERSION = 1
+DEFAULT_AREAS = os.path.join(ROOT, "Tools", "test-areas.json")
+AREAS_VERSION = 1
+# A shared area's key in the area selection: never in a map, so it always runs every suite.
+SHARED = "PigTV/@shared:"
 PLATFORMS = ("tvos", "iphone", "ipad")
 # The compile condition each platform builds under.
 PLATFORM_OS = {"tvos": "tvOS", "iphone": "iOS", "ipad": "iOS"}
@@ -47,7 +58,7 @@ IGNORED = [r"^docs/", r"\.md$", r"^PigTVTests/(?!Fixtures/)", r"^\.github/", r"^
            r"^Tools/test-impact-map\.json$"]
 # Changed files that run every UI suite: what every UI test runs on, or the selection itself.
 FULL = [r"^PigTVUITests/(?!.*UITests\.swift$)", r"\.xctestplan$", r"^Tools/(test\.sh|mac-gate\.sh|test-impact\.py|"
-        r"test-contracts\.sh|RunContractChecks\.swift)$", r"^PigTV/Assets\.xcassets/", r"^PigTV\.xcodeproj/xcshareddata/",
+        r"test-contracts\.sh|RunContractChecks\.swift|test-areas\.json)$", r"^PigTV/Assets\.xcassets/", r"^PigTV\.xcodeproj/xcshareddata/",
         r"\.plist$", r"\.entitlements$", r"^Shared/", r"^PigTVTopShelf/", r"^PigKit/(?!Sources/)"]
 # Speed suites: only the perf tier runs them (Tools/test.sh PERF).
 PERF_SUITES = {"GuidePerfUITests"}
@@ -275,6 +286,8 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
             return full("fixture %s changed (UI suites read fixtures through shared helpers)" % os.path.basename(f))
         if any(re.search(r, f) for r in IGNORED):
             continue
+        if f.startswith(SHARED):
+            return full("%s changed (every screen uses it)" % f[len(SHARED):])
         if re.match(r"^PigTV/.*\.swift$", f):
             if f in known_here:
                 for s, files in pm["suites"].items():
@@ -295,7 +308,7 @@ def _plan_one(p, allp, changed, mapping, suites, project_ok):
         elif pm["suites"][s] is None:
             why.setdefault(s, []).append("(its recording failed)")
     run = sorted(why)
-    return {"mode": "selected" if run else "none", "reason": "from the map at %s" % mapping.get("commit", "?")[:9],
+    return {"mode": "selected" if run else "none", "reason": "by area" if mapping.get("commit") == "areas" else "from the map at %s" % mapping.get("commit", "?")[:9],
             "run": run, "why": why}
 
 
@@ -326,12 +339,74 @@ def _resume(entry, p, allp, since, mapping, suites, last):
     entry["mode"] = "selected" if keep else "none"
 
 
-def changed_files(base, worktree, head="HEAD"):
-    files = set(x for x in git("diff", "--name-only", "%s..%s" % (base, head)).splitlines() if x)
+def changed_files(base, worktree, head="HEAD", name=None):
+    """--no-renames: a moved file is a change where it was and where it is."""
+    files = set(x for x in git("diff", "--name-only", "--no-renames", "%s..%s" % (base, head)).splitlines() if x)
     if worktree:
-        files.update(x for x in git("diff", "--name-only", "HEAD").splitlines() if x)
+        files.update(x for x in git("diff", "--name-only", "--no-renames", "HEAD").splitlines() if x)
         files.update(x for x in git("ls-files", "--others", "--exclude-standard").splitlines() if x)
-    return sorted(set(canonical(x) for x in files))
+    return sorted(set((name or canonical)(x) for x in files))
+
+
+def load_areas(path, rev=None):
+    """(the area table, None) or (None, why it can't be used)."""
+    def text(p):
+        if rev:
+            return git("show", "%s:%s" % (rev, os.path.relpath(os.path.abspath(p), ROOT)))
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+    try:
+        table = json.loads(text(path))
+        manifest = text(os.path.join(ROOT, "PigKit", "Package.swift"))
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return None, "the area table or the package's manifest cannot be read"
+    problem = areas_problem(table, manifest)
+    return (None, problem) if problem else (table, None)
+
+
+def manifest_areas(text):
+    """{area: [areas it uses]} from PigKit/Package.swift's own list."""
+    m = re.search(r"(?ms)^let areas: .*?= \[\n(.*?)^\]", text)
+    return {} if not m else {a: re.findall(r'"(\w+)"', uses) for a, uses in re.findall(r'\("(\w+)", \[([^\]]*)\]\)', m.group(1))}
+
+
+def areas_problem(table, manifest):
+    """Why this table can't choose suites for this package; None when it can."""
+    if not isinstance(table, dict) or table.get("version") != AREAS_VERSION:
+        return "the area table has another version"
+    if not isinstance(table.get("suites"), dict) or not isinstance(table.get("shared"), dict) or not isinstance(table.get("areas"), list):
+        return "the area table is damaged"
+    areas, shared = set(table["areas"]), set(table["shared"])
+    built = set(manifest_areas(manifest))
+    if areas & shared or built != areas | shared:
+        return "the area table's areas are not the package's: %s" % " ".join(sorted(built ^ (areas | shared)) or sorted(areas & shared))
+    for suite, v in table["suites"].items():
+        if not isinstance(v, dict) or not isinstance(v.get("areas"), list) or not set(v["areas"]) <= areas:
+            return "%s names an area the package does not have" % suite
+    return None
+
+
+def area_name(table):
+    """A repository path -> its key in the area selection (`area_map`)."""
+    def name(path):
+        m = re.match(r"^PigKit/Sources/(\w+)/.*\.swift$", path)
+        if not m:
+            return path  # anything else in the package runs every suite, as it does with the map
+        area = m.group(1)
+        return "PigTV/@%s.swift" % area if area in table["areas"] else SHARED + area
+    return name
+
+
+def area_map(table, mapping):
+    """The table in the map's form, so both selections share one set of rules (fail open, new suites, resume). A suite that
+    skips itself whole on a device keeps the map's word for it."""
+    files = ["PigTV/@%s.swift" % a for a in table["areas"]]
+    out = {"version": MAP_VERSION, "commit": "areas", "platforms": {}}
+    for p in PLATFORMS:
+        old = (((mapping or {}).get("platforms") or {}).get(p) or {}).get("suites") or {}
+        out["platforms"][p] = {"files": files, "suites": {
+            s: "skip" if old.get(s) == "skip" else ["PigTV/@%s.swift" % a for a in v["areas"]] for s, v in table["suites"].items()}}
+    return out
 
 
 def project_ok(base, worktree, head="HEAD"):
@@ -341,13 +416,13 @@ def project_ok(base, worktree, head="HEAD"):
     return project_change_is_harmless(d)
 
 
-def read_state(path, head, worktree):
+def read_state(path, head, worktree, name=None):
     """(state, files changed since its run or None, bad): bad when the file exists but cannot be placed before head."""
     try:
         with open(path, encoding="utf-8") as f:
             state = json.load(f)
         git("merge-base", "--is-ancestor", state["commit"], head)
-        since = changed_files(state["commit"], worktree, head)
+        since = changed_files(state["commit"], worktree, head, name)
         if not project_ok(state["commit"], worktree, head):
             since = None
         return state, since, False
@@ -365,6 +440,10 @@ def cmd_select(a):
         suites = ui_suites(rev=rev)
     except subprocess.CalledProcessError:
         sys.exit("select: cannot read the UI tests at %s" % head)
+    table = no_table = name = None
+    if a.areas:
+        table, no_table = load_areas(a.areas_file, rev)
+        name = area_name(table) if table else None
     changed, ok, since, state, state_bad = None, True, None, None, False
     base = a.base or (mapping or {}).get("commit")
     try:
@@ -374,15 +453,20 @@ def cmd_select(a):
             if mapping and not a.base and age > MAX_MAP_AGE:
                 mapping = None  # too old: record again
             else:
-                changed = changed_files(base, a.worktree, head)
+                changed = changed_files(base, a.worktree, head, name)
                 ok = project_ok(base, a.worktree, head)
     except (subprocess.CalledProcessError, ValueError):
         changed = None
     if a.state and os.path.exists(a.state):
-        state, since, state_bad = read_state(a.state, head, a.worktree)
+        state, since, state_bad = read_state(a.state, head, a.worktree, name)
     excluded = plan_skipped_suites(suites, rev)
     never = never_suites(rev)
+    if a.areas:
+        mapping = area_map(table, mapping) if table and changed is not None else None
     result = plan(changed, mapping, suites, ok, state, since, excluded, never)
+    if no_table:
+        for p in PLATFORMS:
+            result[p]["reason"] = no_table
     if state_bad:
         # Codex fix check (high): a state file whose run cannot be placed before this commit (history rewritten, a
         # damaged file) may hold failures this selection would drop: run everything rather than guess.
@@ -406,6 +490,29 @@ def cmd_select(a):
                 print("  %s  <- %s" % (s, ", ".join(r["why"].get(s, ["(failed in the last run)"])[:4])))
             if r.get("reused"):
                 print("  reused from the last run: %s" % " ".join(r["reused"]))
+
+
+def compare(base, head, mapping, table, suites, excluded=None, never=None):
+    """{platform: (suites the map runs, suites the areas run)} for the push base..head; None for a side that runs every suite."""
+    ok = project_ok(base, False, head)
+    by_map = plan(changed_files(base, False, head), mapping, suites, ok, excluded=excluded, never=never)
+    by_area = plan(changed_files(base, False, head, area_name(table)), area_map(table, mapping), suites, ok, excluded=excluded, never=never)
+    side = lambda r: None if r["mode"] == "full" else set(r["run"])
+    return {p: (side(by_map[p]), side(by_area[p])) for p in PLATFORMS}
+
+
+def cmd_compare(a):
+    table, problem = load_areas(a.areas_file, a.head)
+    if not table:
+        sys.exit("compare: %s" % problem)
+    suites = ui_suites(rev=a.head)
+    result = compare(a.base, a.head, load_map(a.map, a.head), table, suites, plan_skipped_suites(suites, a.head), never_suites(a.head))
+    for p, (by_map, by_area) in result.items():
+        count = lambda side: "all" if side is None else str(len(side))
+        print("%s: the map runs %s, the areas %s" % (p, count(by_map), count(by_area)))
+        every = set(platform_suites(p, suites, plan_skipped_suites(suites, a.head), never_suites(a.head)))
+        for s in sorted((every if by_map is None else by_map) - (every if by_area is None else by_area)):
+            print("  not run by area: %s (%s)" % (s, (table["suites"].get(s) or {}).get("asserts", "?")))
 
 
 def env_lines(result):
@@ -501,6 +608,8 @@ def main(argv=None):
     s.add_argument("--worktree", action="store_true")
     s.add_argument("--head", default="HEAD", help="the commit to select for (mac-gate.sh passes the one it tests)")
     s.add_argument("--state")
+    s.add_argument("--areas", action="store_true", help="choose by area (Tools/test-areas.json) instead of by the map")
+    s.add_argument("--areas-file", default=DEFAULT_AREAS)
     s.add_argument("--format", default="text", choices=["text", "env", "json"])
     s.add_argument("--env-out", help="also write the env lines of this same selection to this file")
     s.set_defaults(fn=cmd_select)
@@ -510,6 +619,12 @@ def main(argv=None):
     m.add_argument("--map", default=DEFAULT_MAP)
     m.add_argument("--commit")
     m.set_defaults(fn=cmd_merge)
+    c = sub.add_parser("compare")
+    c.add_argument("--base", required=True)
+    c.add_argument("--head", default="HEAD")
+    c.add_argument("--map", default=DEFAULT_MAP)
+    c.add_argument("--areas-file", default=DEFAULT_AREAS)
+    c.set_defaults(fn=cmd_compare)
     u = sub.add_parser("suites")
     u.add_argument("--platform", required=True, choices=PLATFORMS)
     u.set_defaults(fn=cmd_suites)

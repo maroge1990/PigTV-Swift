@@ -326,5 +326,118 @@ class MergeTests(unittest.TestCase):
             self.assertIn("PigTV/Guide.swift", m["files"])
 
 
+
+TABLE = {
+    "version": 1, "shared": {"PigBase": "", "PigKit": ""}, "areas": ["GuideUI", "SportCore", "SportUI"],
+    "suites": {"GuideUITests": {"areas": ["GuideUI", "SportCore"], "asserts": "the Guide, its game marks"},
+               "SportUITests": {"areas": ["SportCore", "SportUI"], "asserts": "Sport"},
+               "IPadSportUITests": {"areas": ["SportCore", "SportUI"], "asserts": "Sport on the iPad"},
+               "SplashUITests": {"areas": [], "asserts": "the splash"}},
+}
+MANIFEST = """let areas: [(name: String, uses: [String])] = [
+    ("PigBase", []),
+    ("SportCore", ["PigBase"]),
+    ("SportUI", ["PigBase", "SportCore"]),
+    ("GuideUI", ["PigBase", "SportCore"]),
+    ("PigKit", ["PigBase", "SportUI", "GuideUI"]),
+]
+"""
+
+
+def by_area(raw, table=TABLE, suites=SUITES, **kw):
+    name = ti.area_name(table)
+    since = kw.pop("since_state", None)
+    return ti.plan(None if raw is None else [name(f) for f in raw], ti.area_map(table, MAP), suites,
+                   since_state=None if since is None else [name(f) for f in since], **kw)
+
+
+class AreaTests(unittest.TestCase):
+    """The split by area: a change runs the suites that assert that area's behaviour, and anything unclear runs them all."""
+
+    def test_a_screens_change_runs_its_own_suites_only(self):
+        r = by_area(["PigKit/Sources/SportUI/SportHomePage.swift"])
+        self.assertEqual(r["tvos"]["run"], ["SportUITests"])
+        self.assertEqual(r["ipad"]["run"], ["IPadSportUITests"])
+
+    def test_a_crossing_suite_runs_for_each_area_it_asserts(self):
+        for f in ("PigKit/Sources/SportCore/SportHomeRules.swift", "PigKit/Sources/SportCore/BrowseModel+SportCore.swift"):
+            self.assertEqual(by_area([f])["tvos"]["run"], ["GuideUITests", "SportUITests"], f)
+
+    def test_a_shared_area_or_the_package_or_an_unknown_folder_runs_everything(self):
+        for f in ("PigKit/Sources/PigBase/PigFocus.swift", "PigKit/Sources/PigBase/SportModels+PigBase.swift", "PigKit/Sources/PigKit/LibraryView.swift",
+                  "PigKit/Sources/NewArea/X.swift", "PigKit/Sources/SportUI/art.json", "PigKit/Package.swift", "PigTV/PigTVMain.swift",
+                  "Shared/X.swift", "PigTVTopShelf/ContentProvider.swift", "Tools/test-areas.json", "PigTVUITests/UIFixture.swift",
+                  "PigTVTests/Fixtures/x.json", "PigTV.xctestplan"):
+            r = by_area([f, "PigKit/Sources/SportUI/SportHomePage.swift"])
+            for p in ti.PLATFORMS:
+                self.assertEqual(r[p]["mode"], "full", "%s %s" % (p, f))
+
+    def test_two_parts_of_one_file_are_two_areas(self):
+        self.assertEqual(by_area(["PigKit/Sources/SportUI/SettingsPad+SportUI.swift"])["tvos"]["run"], ["SportUITests"])
+        self.assertEqual(by_area(["PigKit/Sources/GuideUI/SettingsPad+GuideUI.swift"])["tvos"]["run"], ["GuideUITests"])
+
+    def test_a_push_of_several_areas_runs_the_union_and_a_changed_suite(self):
+        r = by_area(["PigKit/Sources/GuideUI/GuideView.swift", "PigTVUITests/SportUITests.swift", "docs/x.md", "PigTVTests/A.swift"])
+        self.assertEqual(r["tvos"]["run"], ["GuideUITests", "SportUITests"])
+
+    def test_a_suite_the_table_does_not_name_always_runs(self):
+        t = dict(TABLE, suites={k: v for k, v in TABLE["suites"].items() if k != "SportUITests"})
+        self.assertEqual(by_area(["PigKit/Sources/GuideUI/GuideView.swift"], t)["tvos"]["run"], ["GuideUITests", "SportUITests"])
+
+    def test_the_last_runs_failure_runs_again_and_a_pass_after_a_change_is_not_reused(self):
+        change = ["PigKit/Sources/GuideUI/GuideView.swift"]
+        state = {"tvos": {"passed": ["GuideUITests"], "failed": ["SportUITests"]}}
+        r = by_area(change, state=state, since_state=[])
+        self.assertEqual((r["tvos"]["run"], r["tvos"]["reused"]), (["SportUITests"], ["GuideUITests"]))
+        self.assertEqual(by_area(change, state=state, since_state=change)["tvos"]["run"], ["GuideUITests", "SportUITests"])
+        self.assertEqual(by_area(change, state=state)["tvos"]["mode"], "full", "an unknown change since")
+        self.assertEqual(by_area(change, state=state, since_state=["PigKit/Sources/PigBase/X.swift"])["tvos"]["mode"], "full")
+
+    def test_a_table_that_disagrees_with_the_package_is_refused(self):
+        self.assertIsNone(ti.areas_problem(TABLE, MANIFEST))
+        for bad, why in ((dict(TABLE, version=2), "version"), (dict(TABLE, areas=["SportUI", "GuideUI"]), "SportCore"),
+                         (dict(TABLE, areas=TABLE["areas"] + ["Old"]), "Old"), (dict(TABLE, suites=None), "damaged"),
+                         (dict(TABLE, suites={"A": {"areas": ["PigBase"]}}), "A names")):
+            self.assertIn(why, ti.areas_problem(bad, MANIFEST))
+        self.assertIn("SportUI", ti.areas_problem(TABLE, "no list here"))
+
+    def test_the_real_table_names_every_suite_and_every_crossing_has_one(self):
+        table, problem = ti.load_areas(ti.DEFAULT_AREAS)
+        if not os.path.isdir(os.path.join(ti.ROOT, "PigKit", "Sources", "SportUI")):
+            self.skipTest("the package is not split yet")
+        self.assertIsNone(problem)
+        suites = ti.ui_suites()
+        gate = {p: set(ti.platform_suites(p, suites, ti.plan_skipped_suites(suites))) for p in ti.PLATFORMS}
+        every = set().union(*gate.values())
+        self.assertEqual(sorted(every - set(table["suites"])), [], "name the suite's areas in Tools/test-areas.json")
+        self.assertEqual(sorted(set(table["suites"]) - every), [], "no such suite in the gate")
+        with open(os.path.join(ti.ROOT, "PigKit", "Package.swift"), encoding="utf-8") as f:
+            uses = ti.manifest_areas(f.read())
+        for area, used in uses.items():
+            for low in set(used) & set(table["areas"]) if area in table["areas"] else ():
+                for p in ("tvos", "ipad"):
+                    self.assertTrue([s for s in gate[p] if {area, low} <= set(table["suites"][s]["areas"])],
+                                    "%s uses %s, and no %s suite asserts both" % (area, low, p))
+
+    def test_a_moved_file_is_a_change_in_both_areas(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as root:
+            run_git = lambda *a: subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+            os.makedirs(os.path.join(root, "PigKit/Sources/SportUI"))
+            os.makedirs(os.path.join(root, "PigKit/Sources/GuideUI"))
+            with open(os.path.join(root, "PigKit/Sources/SportUI/Card.swift"), "w") as f:
+                f.write("struct Card {}\n" * 30)
+            run_git("init", "-q")
+            run_git("add", "-A")
+            run_git("commit", "-qm", "a")
+            run_git("mv", "PigKit/Sources/SportUI/Card.swift", "PigKit/Sources/GuideUI/Card.swift")
+            run_git("commit", "-qm", "b")
+            saved, ti.ROOT = ti.ROOT, root
+            try:
+                self.assertEqual(ti.changed_files("HEAD~1", False, name=ti.area_name(TABLE)), ["PigTV/@GuideUI.swift", "PigTV/@SportUI.swift"])
+            finally:
+                ti.ROOT = saved
+
+
 if __name__ == "__main__":
     unittest.main()
