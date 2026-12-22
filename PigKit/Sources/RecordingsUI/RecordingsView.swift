@@ -238,7 +238,12 @@ package struct RecordingsView: View {
     }
 
     /// #280: what the page shows (the model's answer, not worked out here): the list is empty when nothing is recorded.
-    private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty) }
+    private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty && attention.isEmpty) }
+
+    /// #416: the missed and failed recordings Recorded shows (Apple TV and iPad; the iPhone lists them under Scheduled).
+    private var attention: [AttentionItem] {
+        compact ? [] : ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: store.pendingRemovals)
+    }
 
     private var isEmptyState: Bool {
         switch state {
@@ -299,7 +304,7 @@ package struct RecordingsView: View {
     /// 1.18.0 (item 5): the strip's Scheduled and Recurring are sections of this page (ScheduledSection.swift), no longer
     /// the pages and card 1.17.0 opened.
     private func recordedPage(openDetails: @escaping (Recording) -> Void) -> some View {
-        RecordedPage(model: model, presenter: presenter, shelf: shelf, hasContent: hasContent,
+        RecordedPage(model: model, presenter: presenter, shelf: shelf, attention: attention, hasContent: hasContent,
                      openDetails: openDetails, play: { playing = $0 },
                      showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) }) {
             recordedOther
