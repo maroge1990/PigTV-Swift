@@ -70,7 +70,7 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   anything the system draws cannot be checked there and stay UI tests. **A new check starts here; it is a UI test only if it needs the remote's focus or a gesture.**
 
 **UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideGridNavigationUITests`,
-`RecordingsUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
+`RecordingsJourneysUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
 appearance: `BrandDepthUITests`, `TabFlashUITests`, `BrandSplashUITests`, `TopShelfCardsUITests`, `PigTVUITests`,
 `PigTVUITestsLaunchTests`, `SportLiveGridShotsUITests`: All live games on the Apple TV and the 13- and 11-inch iPad, its
 tiles' parts as frames in points with `PIGTV_UI_TEST_FRAME_PROBE=1`). `BrandDepthUITests`' two player checks need `Tools/generate-brand-review-media.sh` (ffmpeg); the
@@ -124,7 +124,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   Cancelling… and the lost-cancel reconciliation against a local server, binding by channel identity, a name-only row only
   once the guide has loaded), `CardSlotsCancellingTests` (`slots`, `recordingCancelling`, `guideEnd`, the bound airing),
   `ScheduleReadAfterWriteTests` and `ScheduleTicketsTests` (the scheduled list's reads after a write and their order).
-- `RecordingsUITests` (push tier; D-44 batch 5, Apple 119–122): the Recordings tab's featured recording, cards and Coming
+- `RecordingsJourneysUITests` (push tier) and `RecordingsJourneyRulesTests` (unit), before Dec 2026 `RecordingsUITests` (D-44 batch 5, Apple 119–122): the Recordings tab's featured recording, cards and Coming
   up, whose All › opens Scheduled; Scheduled's rules and Needs attention beside Coming up and the clash choice (#12); a
   card opening View recording on the tab's stack; Remove acting at once with the Undo toast (focus on Undo, Select puts
   it back). `RecordingsHomeTests` (unit) covers what the tab, Scheduled and View recording list and say, and the team
