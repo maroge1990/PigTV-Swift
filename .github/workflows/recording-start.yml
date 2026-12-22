@@ -50,3 +50,6 @@ jobs:
           git show f1ca69b2d79cb733d77b936614f5074783f0705d:PigKit/Sources/PlayerUI/RecordingPlayback.swift > PigKit/Sources/PlayerUI/RecordingPlayback.swift
           T=-only-testing:PigTVTests/RealPlaybackTests
           run before $T/testARecordingThatNeverStartsOffersTryAgainAndCarriesOnThere $T/testTheStartWaitFollowsThePlayer $T/testWatchFromLiveHasOneWaitForItsFirstPicture $T/testALiveJoinThatNeverPlayedJoinsTheNewLivePoint
+          # The Resume question's wait: the first of them must fail on the version that lost it.
+          git show 5558975d46eee6c57aedb534cc10b33cd834a47c:PigKit/Sources/PlayerUI/RecordingPlayback.swift > PigKit/Sources/PlayerUI/RecordingPlayback.swift
+          run resume $T/testARecordingThatNeverStartsOffersTryAgainAndCarriesOnThere
