@@ -1,0 +1,134 @@
+import Foundation
+
+// D-44 batch 5 (Apple 119, R5-Recordings-*): what the Recordings tab draws, as pure functions (RecordingsHomeTests).
+// No library: one featured recording across the top, the rest as large cards, and Coming up as a strip whose "All ›"
+// opens Scheduled. Only what the feeds supply: no league, no UHD, no rule name on a recording.
+
+nonisolated package enum RecordingsHome {
+    /// D-85: the words beside the rose mark on a recording being made (sentence case; it was "REC · NOW").
+    package static let recordingWord = "Recording"
+
+    /// S2 (D-85; Codex review of 465, finding 8): a rail card's opacity: the hint's (45%) only while the rail's trailing
+    /// end cuts it (it starts inside the rail and runs past its end) and it is not focused; else full.
+    package static func hintOpacity(minX: CGFloat, maxX: CGFloat, railWidth: CGFloat, focused: Bool) -> Double {
+        guard !focused, railWidth > 0, minX < railWidth, maxX > railWidth + 0.5 else { return 1 }
+        return RecordingsMetrics.hintOpacity
+    }
+    /// The recordings the tab shows: everything but the failed ones (Scheduled › Needs attention owns those) and the
+    /// ones waiting on their Undo (`hidden`, keys from `RecordingsHome.key`). Recording now first, then newest first.
+    package static func shelf(_ recordings: [Recording], hidden: Set<String> = []) -> [Recording] {
+        recordings
+            .filter { $0.status != "failed" && !hidden.contains(key($0)) }
+            .sorted { lhs, rhs in
+                let l = lhs.status == "recording", r = rhs.status == "recording"
+                if l != r { return l }
+                return (lhs.started_at ?? 0, lhs.id) > (rhs.started_at ?? 0, rhs.id)
+            }
+    }
+
+    /// The featured recording: the newest partly watched one (Continue), else the newest finished one not yet watched,
+    /// else the first of the shelf.
+    package static func featured(_ shelf: [Recording], progress: (Recording) -> RecordingProgress) -> Recording? {
+        if let resume = RecordingsRows.continueWatching(shelf, progress: progress).first { return resume }
+        if let fresh = shelf.first(where: { $0.status == "completed" && !progress($0).watched }) { return fresh }
+        return shelf.first
+    }
+
+    /// The cards under the featured one, in the shelf's order.
+    package static func cards(_ shelf: [Recording], featured: Recording?) -> [Recording] {
+        shelf.filter { $0.id != featured?.id }
+    }
+
+    /// Coming up: the schedules still to start (scheduled or waiting), and (1.4.2) the games waiting for their channel
+    /// (`PendingGames.rows`), soonest first, without the ones waiting on their Undo. One recording now is already a card.
+    package static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
+                         pending: [ScheduledRecording] = []) -> [ScheduledRecording] {
+        (schedules.filter { ["scheduled", "waiting"].contains($0.status) && !hidden.contains(key($0)) } + pending)
+            .sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
+    }
+
+    /// It clashes (#12): it loses its clash, or another schedule needs its connection.
+    package static func clashes(_ item: ScheduledRecording) -> Bool {
+        item.isBeaten || !(item.conflictsWith ?? []).isEmpty
+    }
+
+    /// "Today 10:20 pm", "Tomorrow 9:30 pm", "Tue 9:30 pm" within the week, else "Sat 8 Nov 11:30 pm".
+    package static func when(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: calendar, timeZone: calendar.timeZone))
+        return "\(day(date, now: now, calendar: calendar)) \(time)"
+    }
+
+    /// "Today", "Tomorrow", "Tue" within the week, else "Sat 8 Nov".
+    package static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return "Tomorrow"
+        }
+        let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.abbreviated)
+        let startOfToday = calendar.startOfDay(for: now)
+        if let week = calendar.date(byAdding: .day, value: 7, to: startOfToday), date >= startOfToday, date < week {
+            return date.formatted(style)
+        }
+        // 1.4.3 (item 23): the house date ("Mon 21 Dec", as GuideDayStrip). The system format gave "Mon, 21 Dec" (en_AU)
+        // or "Mon, Dec 21" (en_US) on Coming up's rows.
+        return GuideDayStrip.date(date, calendar: calendar)
+    }
+
+    /// The strip's chip text: "Today 10:20 pm", or "Clash · Sat 8 Nov 11:30 pm".
+    package static func chip(_ item: ScheduledRecording, now: Date) -> String {
+        (clashes(item) ? "Clash · " : "") + when(item.start, now: now)
+    }
+
+    /// "Channel · 2 h 05 min", "Channel · from 9:30 pm" while it records, "Channel · 14 min left" when partly watched.
+    package static func meta(_ item: Recording, progress: RecordingProgress) -> String {
+        var parts = [item.channel_name ?? "Channel unavailable"]
+        if item.status == "recording", let started = item.started {
+            parts.append("from \(started.formatted(date: .omitted, time: .shortened))")
+        } else if let fraction = progress.fraction, let duration = item.duration_sec, duration > 0 {
+            parts.append("\(DetailText.duration(duration * (1 - fraction))) left")
+        } else if let duration = item.duration_sec, duration > 0 {
+            parts.append(DetailText.duration(duration))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The featured kicker: "CONTINUE · SAT 1 NOV", "RECORDING NOW · …", else "RECORDED · …".
+    package static func kicker(_ item: Recording, progress: RecordingProgress, now: Date) -> String {
+        let lead = item.status == "recording" ? "Recording now" : progress.fraction != nil ? "Continue" : "Recorded"
+        guard let started = item.started else { return lead.uppercased() }
+        let day = DetailText.day(started, now: now)
+        let date = ["Today", "Yesterday", "Tomorrow"].contains(day) ? day : started.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return "\(lead) · \(date)".uppercased()
+    }
+
+    /// The key a recording, schedule or rule is hidden by while its removal waits on the Undo.
+    package static func key(_ item: Recording) -> String { "recording:\(item.id)" }
+    package static func key(_ item: ScheduledRecording) -> String { "schedule:\(item.id)" }
+    package static func key(_ item: RecordingRule) -> String { "rule:\(item.id)" }
+}
+
+/// A removal committed after its Undo (Apple 124): what to send, for which server and account (`CacheScope.digest`).
+nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
+    package enum Kind: String, Codable, Sendable { case recording, cancelSchedule, deleteSchedule, rule }
+    package let kind: Kind
+    package let id: Int
+    package let scope: String
+
+    /// The key the lists hide it by (`RecordingsHome.key`).
+    package var key: String { Self.key(kind, id) }
+    package var flightKey: String { "\(scope)|\(kind.rawValue)|\(id)" }
+
+    package static func key(_ kind: Kind, _ id: Int) -> String {
+        switch kind {
+        case .recording: "recording:\(id)"
+        case .cancelSchedule, .deleteSchedule: "schedule:\(id)"
+        case .rule: "rule:\(id)"
+        }
+    }
+
+    package init(kind: Kind, id: Int, scope: String) {
+        self.kind = kind
+        self.id = id
+        self.scope = scope
+    }
+}
