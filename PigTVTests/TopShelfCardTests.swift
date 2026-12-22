@@ -181,7 +181,7 @@ final class TopShelfCardTests: XCTestCase {
         }
         TopShelfCardExport.schedule(a2Snapshot("Old Account"), logoSources: ["1:fox": "/api/logo/fox"], loader: loader,
                                     container: container, generation: TopShelfPublication.shared.current)
-        for _ in 0..<500 where release == nil { try await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<5000 where release == nil { try await Task.sleep(nanoseconds: 2_000_000) }
         XCTAssertTrue(asked && release != nil, "the render is waiting for the logo")
         TopShelfExport.clear(container: container) // sign-out
         release?.resume()
@@ -216,13 +216,13 @@ final class TopShelfCardTests: XCTestCase {
         TopShelfCardExport.schedule(a2Snapshot("First"), logoSources: ["1:fox": "/api/logo/fox"], loader: { _ in
             await withCheckedContinuation { gates.first = $0 }; return nil
         }, container: container, generation: generation)
-        for _ in 0..<500 where gates.first == nil { try await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<5000 where gates.first == nil { try await Task.sleep(nanoseconds: 2_000_000) }
         let waiting = Task { @MainActor in await TopShelfCardExport.finish(); gates.done = true }
         try await Task.sleep(nanoseconds: 20_000_000)
         TopShelfCardExport.schedule(a2Snapshot("Second"), logoSources: ["1:fox": "/api/logo/fox"], loader: { _ in
             await withCheckedContinuation { gates.second = $0 }; return nil
         }, container: container, generation: generation)
-        for _ in 0..<500 where gates.second == nil { try await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<5000 where gates.second == nil { try await Task.sleep(nanoseconds: 2_000_000) }
         gates.first?.resume() // the replaced run ends without saving
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertFalse(gates.done, "still held while the replacement renders")
@@ -239,7 +239,7 @@ final class TopShelfCardTests: XCTestCase {
         TopShelfCardExport.schedule(a2Snapshot("Old"), logoSources: ["1:fox": "/api/logo/fox"], loader: { _ in
             await withCheckedContinuation { gate = $0 }; return nil
         }, container: container, generation: TopShelfPublication.shared.current)
-        for _ in 0..<500 where gate == nil { try await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<5000 where gate == nil { try await Task.sleep(nanoseconds: 2_000_000) }
         let waiting = Task { @MainActor in await TopShelfCardExport.finish() }
         try await Task.sleep(nanoseconds: 20_000_000)
         TopShelfExport.clear(container: container) // sign-out
@@ -261,7 +261,7 @@ final class TopShelfCardTests: XCTestCase {
         XCTAssertEqual(a2Files(container), [])
         // The next session publishes as usual.
         TopShelfExport.save(a2Snapshot("New Account"), generation: TopShelfPublication.shared.current, container: container)
-        for _ in 0..<50 where a2Files(container).isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        for _ in 0..<750 where a2Files(container).isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
         await TopShelfPublication.shared.idle()
         XCTAssertEqual(a2Files(container), ["snapshot"])
         XCTAssertEqual(TopShelfSnapshot.read(container: container)?.channels.first?.name, "New Account")

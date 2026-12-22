@@ -241,8 +241,11 @@ final class CacheTests: XCTestCase {
     /// The app's own store's launch prune has run its pass and finished (polled: it starts in the background).
     private func appStorePruned() async throws {
         let shared = ArtworkDiskStore.shared
-        let end = Date().addingTimeInterval(10)
+        // Background work can wait far longer than 10 s on a simulator that has just started (#444); say so if it never ran,
+        // or the caller's hook meets it and fails for another reason.
+        let end = Date().addingTimeInterval(60)
         while shared.budget.prunes == 0 && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertGreaterThan(shared.budget.prunes, 0, "the app store's launch prune has not run in 60 s")
         await shared.budget.idle()
     }
 
