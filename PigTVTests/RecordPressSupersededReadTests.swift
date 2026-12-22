@@ -24,25 +24,30 @@ final class RecordPressSupersededReadTests: XCTestCase {
         return (browse, try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B")), http)
     }
 
-    /// Until the server has had `count` scheduled-list reads (polled; CI's 2 vCPUs need room).
+    private struct NotReached: Error { let what: String }
+
+    /// Until the server has had `count` scheduled-list reads (polled; CI's 2 vCPUs need room). Throws when they
+    /// do not come, so that the test ends and lets go of the answers it holds.
     private func waitForReads(_ http: LocalHTTPServer, _ count: Int) async throws {
-        for _ in 0..<500 where http.requests(path: "/api/recordings/scheduled").count < count {
+        for _ in 0..<1000 where http.requests(path: "/api/recordings/scheduled").count < count {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertGreaterThanOrEqual(http.requests(path: "/api/recordings/scheduled").count, count)
+        let had = http.requests(path: "/api/recordings/scheduled").count
+        guard had >= count else { throw NotReached(what: "\(count) reads: only \(had) came") }
     }
 
-    /// `slow`: the reads (1-based) answered late, with the row being cancelled; every other read answers at once with the
-    /// empty list a poll had from before the cancellation started.
-    private func server(slow: Set<Int>, posted: Locked<Bool>) throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
+    /// `slow`: the reads (1-based) that show the row being cancelled, each answered only once its gate is false (#444: not
+    /// after a fixed time, which a busy Mac can outlast); every other read answers at once with the empty list a poll had
+    /// from before the cancellation started.
+    private func server(slow: [Int: Locked<Bool>], posted: Locked<Bool>) throws -> (BrowseModel, RecordRequest, LocalHTTPServer) {
         let reads = Locked(0), row = cancellingRow
         return try page { request in
             switch (request.method, request.path) {
             case ("GET", "/api/recordings/scheduled"):
                 reads.value += 1
-                guard slow.contains(reads.value) else { return .json("[]") }
+                guard let gate = slow[reads.value] else { return .json("[]") }
                 var late = LocalHTTPServer.Response.json("[\(row)]")
-                late.delay = 1.5
+                late.held = gate
                 return late
             case ("POST", "/api/recordings/schedule"): posted.value = true; return .json(row, status: 201)
             case ("GET", "/api/recordings"): return .json("[]")
@@ -55,11 +60,13 @@ final class RecordPressSupersededReadTests: XCTestCase {
         let posted = Locked(false)
         // Read 1 (the press) shows the cancel but answers late; read 2 (a poll) answers first with the older empty list;
         // read 3 (the press's second read) is the server's state now.
-        let (browse, request, http) = try server(slow: [1, 3], posted: posted)
-        defer { http.stop() }
+        let press1 = Locked(true)
+        let (browse, request, http) = try server(slow: [1: press1, 3: Locked(false)], posted: posted)
+        defer { press1.value = false; http.stop() }
         let press = Task { await browse.record(request, airing: request.airings[0], before: nil, after: nil) }
         try await waitForReads(http, 1)
         let polled = await browse.readSchedulesNow()
+        press1.value = false
         XCTAssertTrue(polled, "the poll answers first and is published")
         let made = await press.value
         XCTAssertFalse(made)
@@ -71,13 +78,16 @@ final class RecordPressSupersededReadTests: XCTestCase {
     func testTwoSupersededPressReadsFailClosed() async throws {
         let posted = Locked(false)
         // Both press reads (1 and 3) are overtaken by polls (2 and 4).
-        let (browse, request, http) = try server(slow: [1, 3], posted: posted)
-        defer { http.stop() }
+        let press1 = Locked(true), press3 = Locked(true)
+        let (browse, request, http) = try server(slow: [1: press1, 3: press3], posted: posted)
+        defer { press1.value = false; press3.value = false; http.stop() }
         let press = Task { await browse.record(request, airing: request.airings[0], before: nil, after: nil) }
         try await waitForReads(http, 1)
         let first = await browse.readSchedulesNow()
+        press1.value = false
         try await waitForReads(http, 3)
         let second = await browse.readSchedulesNow()
+        press3.value = false
         XCTAssertTrue(first && second)
         let made = await press.value
         XCTAssertFalse(made)
