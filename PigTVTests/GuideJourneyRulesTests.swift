@@ -67,7 +67,8 @@ final class GuideJourneyRulesTests: XCTestCase {
         XCTAssertFalse(screen.exists("channel.watch"), "the channel page is gone")
         let watch = try await screen.find("card.watch").frame, favourite = try await screen.find("details.favourite").frame
         XCTAssertEqual(watch.midY, favourite.midY, accuracy: 1, "one row")
-        XCTAssertEqual(try await screen.find("card.channel.row", "no rows to come").frame.height, 64, accuracy: 1, "rows are 64 high")
+        let rowShown = try await screen.find("card.channel.row", "no rows to come")
+        XCTAssertEqual(rowShown.frame.height, 64, accuracy: 1, "rows are 64 high")
         XCTAssertTrue(screen.exists("card.channel.day"), "no day heading")
     }
 

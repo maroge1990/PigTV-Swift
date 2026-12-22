@@ -82,7 +82,8 @@ final class RecordPageJourneyRulesTests: XCTestCase {
         setenv("PIGTV_UI_TEST_RECORD_LONG_PILLS", "1", 1)
         let (screen, _) = try await open(.programme)
         for (pill, title) in zip(pills, ["This programme", "Every new episode", "Every episode"]) {
-            XCTAssertEqual(try await screen.find(pill).label, title + " of this series", "the pill's label is its whole title")
+            let pillShown = try await screen.find(pill)
+            XCTAssertEqual(pillShown.label, title + " of this series", "the pill's label is its whole title")
         }
         let frames = pills.compactMap { screen.element($0)?.frame }
         assertOneRow(frames)
@@ -139,7 +140,8 @@ final class RecordPageJourneyRulesTests: XCTestCase {
     func testExtraTimeLocksStartEarlyOnceItRecords() async throws {
         let (screen, browse) = try await open(.scheduled)
         try await press(screen, "record.row.extra")
-        XCTAssertEqual(try await screen.find("record.before").isButton, true, "Start early can change before it records")
+        let beforeShown = try await screen.find("record.before")
+        XCTAssertEqual(beforeShown.isButton, true, "Start early can change before it records")
         let index = try XCTUnwrap(browse.schedules.firstIndex { $0.id == 90 })
         browse.schedules[index] = try JSONDecoder().decode(ScheduledRecording.self, from: JSONEncoder()
             .encode(GuideFixtures.ScheduleRow(browse.schedules[index], status: "recording")))
@@ -162,7 +164,8 @@ final class RecordPageJourneyRulesTests: XCTestCase {
     /// testSetToRecordSaysSoWhenItsScheduleIsGone.
     func testSetToRecordSaysSoWhenItsScheduleIsGone() async throws {
         let (screen, browse) = try await open(.scheduled)
-        XCTAssertEqual(try await screen.find("record.cancelRecording").isEnabled, true)
+        let cancelRecordingShown = try await screen.find("record.cancelRecording")
+        XCTAssertEqual(cancelRecordingShown.isEnabled, true)
         browse.schedules.removeAll { $0.id == 90 }
         try await screen.until("Cancel recording stayed on for a schedule that is gone") {
             screen.element("record.cancelRecording")?.isEnabled == false

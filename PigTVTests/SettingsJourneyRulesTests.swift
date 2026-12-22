@@ -156,7 +156,8 @@ final class SettingsJourneyRulesTests: XCTestCase {
     func testScoreDelayOpensItsStepperAndPlusTenAddsTen() async throws {
         let screen = try await open(.sport)
         try await press(screen, "settings.sport.delay")
-        XCTAssertEqual(try await screen.find("settings.sport.delay.value").label, "Score delay 30 seconds")
+        let valueShown = try await screen.find("settings.sport.delay.value")
+        XCTAssertEqual(valueShown.label, "Score delay 30 seconds")
         try await press(screen, "settings.sport.delay.more")
         try await screen.until("+10 did not add ten") {
             screen.element("settings.sport.delay.value")?.label == "Score delay 40 seconds"

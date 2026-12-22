@@ -137,7 +137,8 @@ final class TouchJourneyRulesTests: XCTestCase {
         for section in ["recorded", "scheduled", "recurring"] {
             let pill = "recordings.section.\(section)"
             try await press(screen, pill)
-            XCTAssertEqual(try await screen.find(pill).frame.minY, 100, accuracy: 1, "\(section): the strip at y 100")
+            let pillShown = try await screen.find(pill)
+            XCTAssertEqual(pillShown.frame.minY, 100, accuracy: 1, "\(section): the strip at y 100")
         }
     }
 
@@ -163,7 +164,8 @@ final class TouchJourneyRulesTests: XCTestCase {
         let row = try await screen.find("scheduled.row.90", "the series booking")
         XCTAssertTrue(row.label.contains("Series · New episodes"), row.label)
         XCTAssertTrue(row.press())
-        XCTAssertEqual(try await screen.find("scheduled.option.skip").label, "Skip this episode")
+        let skipShown = try await screen.find("scheduled.option.skip")
+        XCTAssertEqual(skipShown.label, "Skip this episode")
         try await press(screen, "scheduled.option.skip")
         try await screen.find("undo.toast")
         try await screen.until("the booking goes at once") { !screen.exists("scheduled.row.90") }

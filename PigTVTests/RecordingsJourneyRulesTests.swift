@@ -221,7 +221,8 @@ final class RecordingsJourneyRulesTests: XCTestCase {
     func testStoppingARecordingInProgressAsksFirstThenSendsOneCancel() async throws {
         let (screen, browse) = try await open(Fixture(section: .scheduled, bookings: GuideFixtures.addRecordingNow))
         try await press(screen, "scheduled.row.95")
-        XCTAssertEqual(try await screen.find("scheduled.option.stop").label, "Stop recording")
+        let stopShown = try await screen.find("scheduled.option.stop")
+        XCTAssertEqual(stopShown.label, "Stop recording")
         try await press(screen, "scheduled.option.stop")
         let question = try await screen.find("scheduled.stop.question", "it asks first")
         XCTAssertTrue(question.label.contains("Stop recording Evening News?"), question.label)
@@ -294,11 +295,13 @@ final class RecordingsJourneyRulesTests: XCTestCase {
             model.schedules = []
             model.recordingStore.rules = []
         }))
-        XCTAssertEqual(try await screen.find("scheduled.empty").label, "Nothing scheduled")
+        let emptyShown = try await screen.find("scheduled.empty")
+        XCTAssertEqual(emptyShown.label, "Nothing scheduled")
         XCTAssertEqual(count(screen, .scheduled), 0)
         XCTAssertNil(screen.button("Open the TV Guide"), "no button")
         try await press(screen, "recordings.section.recurring")
-        XCTAssertEqual(try await screen.find("recurring.empty").label, "No recurring recordings")
+        let emptyShown = try await screen.find("recurring.empty")
+        XCTAssertEqual(emptyShown.label, "No recurring recordings")
     }
 }
 #endif
