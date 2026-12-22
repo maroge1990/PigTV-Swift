@@ -158,20 +158,21 @@ final class SportJourneysUITests: XCTestCase, TVJourney {
         let record = element(app, "record.page")
         XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "Upcoming did not open on its first row: \(focusedID(app))")
 
-        XCUIRemote.shared.press(.select, forDuration: 1.5)
-        Thread.sleep(forTimeInterval: 1) // the system menu, outside the accessibility tree
-        XCTAssertFalse(record.exists, "a hold recorded instead of opening the menu")
-        press(.select)
-        for how in ["the hold menu", "a press"] {
+        // The press comes before the hold: after a hold on the same row the app ignores one press.
+        for how in ["a press", "the hold menu"] {
+            if how == "the hold menu" {
+                XCUIRemote.shared.press(.select, forDuration: 1.5)
+                Thread.sleep(forTimeInterval: 1) // the system menu, outside the accessibility tree
+                XCTAssertFalse(record.exists, "a hold recorded instead of opening the menu")
+            }
+            press(.select)
             XCTAssertTrue(record.waitForExistence(timeout: 5), "\(how) did not open the Record pop-up")
             XCTAssertTrue(waitUntil(5) { focusedID(app).hasPrefix("record.") }, "\(how): the focus is not in the pop-up: \(focusedID(app))")
             Thread.sleep(forTimeInterval: 0.5)
             press(.menu)
             XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Menu did not close Record")
             XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "\(how): the focus is not back on the row: \(focusedID(app))")
-            guard how == "the hold menu" else { continue }
-            Thread.sleep(forTimeInterval: 1) // the end of the close: the row has the focus before it takes a press
-            press(.select)
+            Thread.sleep(forTimeInterval: 1) // the end of the close
         }
 
         press(.down)

@@ -12,7 +12,7 @@ from faults import ROOT, results
 # (journey, test, area folder/file, the rule as it is, the rule broken, how many places, what its failure says)
 FAULTS = [
     ("TV1", "testTheRemoteMovesThroughTheGrid", "GuideCore/GuideGridMath.swift",
-     "let at = max(anchor, now)", "let at = now", 1, "is not under|did not come back to the programme"),
+     "let at = max(anchor, now)", "let at = now", 1, "is not under|left the programmes|did not come back to the programme"),
     ("TV2", "testTheDayStripAndTheWaysBackToNow", "GuideUI/GuideView.swift",
      ".onPlayPauseCommand { backToNow() }", ".onPlayPauseCommand { }", 1, "Play/Pause did not come back to now"),
     ("TV3", "testAProgrammesCardAndHoldMenuGiveTheFocusBack", "GuideUI/GuideView.swift",

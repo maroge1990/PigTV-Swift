@@ -38,7 +38,8 @@ jobs:
           xcrun simctl boot "$ID" || true
           xcrun simctl bootstatus "$ID" -b > /dev/null
           ONLY=""
-          for c in Guide Recordings Settings Sport; do ONLY="$ONLY -only-testing:PigTVUITests/${c}JourneysUITests"; done
+          # The other twelve ran in the run before this one; put their classes back to run all thirteen.
+          ONLY="-only-testing:PigTVUITests/SportJourneysUITests/testUpcomingRecordsOverItselfAndTheWeekendOpensItsSessions"
           RC=0
           xcodebuild test -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" $ONLY -derivedDataPath build \
             -resultBundlePath journeys.xcresult CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \

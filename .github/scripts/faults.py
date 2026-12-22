@@ -5,7 +5,7 @@ committed), then reads the test run and says whether the tests meant to catch ea
   faults.py plant                    edit the sources (run it in a throwaway checkout only)
   faults.py check tvos|ios <xcresult>...
 """
-import json, pathlib, subprocess, sys
+import json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "PigKit/Sources"
 
@@ -165,7 +165,9 @@ def check(where, bundles):
             continue
         for test in tests:
             runs = [r for one in test.split("|") for r in found.get(one, [])]
-            failed = [words for result, words in runs if result == "Failed"]
+            # A page that never opened says nothing about the rule: a failure on its arrival is not a catch.
+            failed = [words for result, words in runs
+                      if result == "Failed" and not re.match(r"failed - (scheduled|recurring)\.section\b", (words or [""])[0])]
             print(f"{'CAUGHT' if failed else 'MISSED'}\t{name}\t{test}\t{(failed[0] or [''])[0] if failed else [r for r, _ in runs]}")
             missed += not failed
     expected = {one for *_, tests in FAULTS for test in tests for one in test.split("|")}
