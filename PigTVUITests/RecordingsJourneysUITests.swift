@@ -2,7 +2,9 @@ import XCTest
 
 #if os(tvOS)
 /// The Recordings tab by the remote, one launch a journey (TV8 and TV9 in the map of screen tests).
-final class RecordingsJourneysUITests: TVJourney {
+final class RecordingsJourneysUITests: XCTestCase, TVJourney {
+    override func setUp() { continueAfterFailure = false }
+
     private func launch(scheduled: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"

@@ -2,7 +2,9 @@ import XCTest
 
 #if os(tvOS)
 /// The TV Guide by the remote (TV1, TV2, TV3, TV6 and TV7 in the map of screen tests).
-final class GuideJourneysUITests: TVJourney {
+final class GuideJourneysUITests: XCTestCase, TVJourney {
+    override func setUp() { continueAfterFailure = false }
+
     private let tile = "Sky Sports Main Event"
     private let tileLabel = "501 Sky Sports Main Event"
 

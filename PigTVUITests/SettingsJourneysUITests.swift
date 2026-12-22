@@ -2,7 +2,9 @@ import XCTest
 
 #if os(tvOS)
 /// Settings by the remote (TV16 and TV17 in the map of screen tests).
-final class SettingsJourneysUITests: TVJourney {
+final class SettingsJourneysUITests: XCTestCase, TVJourney {
+    override func setUp() { continueAfterFailure = false }
+
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"

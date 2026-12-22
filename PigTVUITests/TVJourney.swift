@@ -3,10 +3,21 @@ import XCTest
 #if os(tvOS)
 /// What the Apple TV journeys share: the remote, the focus, screenshots and the Sport home's fixture. A journey walks one
 /// area from a single launch and keeps only what needs a simulator (focus, holds, Menu, pop-ups over pages); what a page
-/// says and where it draws it is held by the unit tests (`*JourneyRulesTests`).
-class TVJourney: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
+/// says and where it draws it is held by the unit tests (`*JourneyRulesTests`). A protocol, not a base class: the tools that
+/// pick suites (Tools/test-impact.py) know one by its `: XCTestCase`.
+protocol TVJourney: XCTestCase {}
 
+/// The Sport home fixture's games.
+enum JourneyGame {
+    static let packers = "espn:football/nfl:401"
+    static let chiefs = "espn:football/nfl:406"
+    static let nba = "espn:basketball/nba:1"
+    static let f1 = "espn:racing/f1:1"
+    static let qualifying = "espn:racing/f1:9"
+    static func extraLive(_ index: Int) -> String { "espn:basketball/nba:\(100 + index)" }
+}
+
+extension TVJourney {
     // MARK: Focus
 
     func focused(_ app: XCUIApplication) -> XCUIElement {
@@ -95,15 +106,6 @@ class TVJourney: XCTestCase {
 
     // MARK: The Sport home
 
-    enum Game {
-        static let packers = "espn:football/nfl:401"
-        static let chiefs = "espn:football/nfl:406"
-        static let nba = "espn:basketball/nba:1"
-        static let f1 = "espn:racing/f1:1"
-        static let qualifying = "espn:racing/f1:9"
-        static func extraLive(_ index: Int) -> String { "espn:basketball/nba:\(100 + index)" }
-    }
-
     func launchSportHome(link: String? = nil, _ change: (inout [[String: Any]], Double) -> Void = { _, _ in }) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-front-0381.json")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
@@ -123,7 +125,7 @@ class TVJourney: XCTestCase {
     /// The Chiefs start in an hour, on two channels: a press on their card records.
     static func chiefsToCome(_ games: inout [[String: Any]], _ now: Double) {
         let hour = 3_600_000.0
-        for index in games.indices where games[index]["id"] as? String == Game.chiefs {
+        for index in games.indices where games[index]["id"] as? String == JourneyGame.chiefs {
             games[index]["followed"] = true
             games[index]["start"] = now + hour
             games[index]["channels"] = [
@@ -136,7 +138,7 @@ class TVJourney: XCTestCase {
     /// The first press down from the tab bar lands on the first live game.
     @discardableResult
     func toFirstLive(_ app: XCUIApplication) -> XCUIElement {
-        let packers = app.buttons["sport.front.game.\(Game.packers)"]
+        let packers = app.buttons["sport.front.game.\(JourneyGame.packers)"]
         if !waitUntil(3, { packers.hasFocus }) { XCUIRemote.shared.press(.down) }
         XCTAssertTrue(waitUntil(5) { packers.hasFocus }, "the focus arrives on the first live game: \(focusedID(app))")
         return packers

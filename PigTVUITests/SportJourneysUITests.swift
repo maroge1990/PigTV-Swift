@@ -2,7 +2,9 @@ import XCTest
 
 #if os(tvOS)
 /// The Sport home and its lists by the remote (TV11, TV12 and TV13 in the map of screen tests).
-final class SportJourneysUITests: TVJourney {
+final class SportJourneysUITests: XCTestCase, TVJourney {
+    override func setUp() { continueAfterFailure = false }
+
     /// TV11: the home opens on the first live game; All live games holds the focus and Menu returns to its button; a hold
     /// on a game to come opens its menu (Record first) and a press records; none of it scrolls the page.
     @MainActor
@@ -31,7 +33,7 @@ final class SportJourneysUITests: TVJourney {
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "Menu did not close the list")
         XCTAssertTrue(waitUntil(5) { focusedID(app) == "sport.home.button.liveNow" }, "the focus is not back on the button: \(focusedID(app))")
 
-        let chiefs = element(app, "sport.home.comingUp").buttons["sport.front.game.\(Game.chiefs)"]
+        let chiefs = element(app, "sport.home.comingUp").buttons["sport.front.game.\(JourneyGame.chiefs)"]
         let record = element(app, "record.page")
         walk(app, to: chiefs)
         XCUIRemote.shared.press(.select, forDuration: 1.5)
@@ -67,8 +69,8 @@ final class SportJourneysUITests: TVJourney {
     /// TV12: a Top Shelf link to a game with a card on the home, sent from another tab, focuses that card.
     @MainActor
     func testATopShelfLinkFromAnotherTabFocusesItsCard() throws {
-        let app = try launchSportHome(link: Game.nba)
-        let card = element(app, "sport.home.liveNow").buttons["sport.front.game.\(Game.nba)"]
+        let app = try launchSportHome(link: JourneyGame.nba)
+        let card = element(app, "sport.home.liveNow").buttons["sport.front.game.\(JourneyGame.nba)"]
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the NBA game is not a Live now card")
         toFirstLive(app)
         XCTAssertTrue(press(.up, upTo: 8) { onTabBar(app) }, "Up never reached the tab bar: \(focusedID(app))")
@@ -83,14 +85,14 @@ final class SportJourneysUITests: TVJourney {
     /// with that list already open elsewhere, and over Upcoming.
     @MainActor
     func testATopShelfLinkOpensAllLiveGamesOnItsGame() throws {
-        let last = Game.extraLive(29)
+        let last = JourneyGame.extraLive(29)
         let app = try launchSportHome(link: last) { games, now in
             Self.chiefsToCome(&games, now)
-            guard let nba = games.first(where: { $0["id"] as? String == Game.nba }),
+            guard let nba = games.first(where: { $0["id"] as? String == JourneyGame.nba }),
                   let start = (nba["start"] as? NSNumber)?.doubleValue else { return }
             for index in 0..<30 {
                 var game = nba
-                game["id"] = Game.extraLive(index)
+                game["id"] = JourneyGame.extraLive(index)
                 game["start"] = start - Double(index + 1) * 60_000
                 game["followed"] = false
                 games.append(game)
@@ -118,7 +120,7 @@ final class SportJourneysUITests: TVJourney {
         Thread.sleep(forTimeInterval: 0.5)
         press(.menu)
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "Menu did not close the list")
-        walk(app, to: element(app, "sport.home.comingUp").buttons["sport.front.game.\(Game.chiefs)"])
+        walk(app, to: element(app, "sport.home.comingUp").buttons["sport.front.game.\(JourneyGame.chiefs)"])
         toLaneButton(app, "comingUp")
         press(.select)
         let upcoming = element(app, "sport.upcoming")
@@ -135,7 +137,7 @@ final class SportJourneysUITests: TVJourney {
         let app = try launchSportHome { games, now in
             Self.chiefsToCome(&games, now)
             let hour = 3_600_000.0
-            guard let index = games.firstIndex(where: { $0["id"] as? String == Game.f1 }) else { return }
+            guard let index = games.firstIndex(where: { $0["id"] as? String == JourneyGame.f1 }) else { return }
             func session(_ id: String, _ name: String, at start: Double) -> [String: Any] {
                 var game = games[index]
                 game["id"] = id
@@ -145,14 +147,14 @@ final class SportJourneysUITests: TVJourney {
                 game["channels"] = [["sourceId": 3, "id": "fox-sports", "name": "Fox Sports", "quality": "FHD", "start": start, "end": start + hour]]
                 return game
             }
-            let practice = session(Game.f1, "Practice 1", at: now + 2 * hour)
-            let qualifying = session(Game.qualifying, "Qualifying", at: now + 26 * hour)
+            let practice = session(JourneyGame.f1, "Practice 1", at: now + 2 * hour)
+            let qualifying = session(JourneyGame.qualifying, "Qualifying", at: now + 26 * hour)
             games[index] = practice
             games.append(qualifying)
         }
         openUpcoming(app)
-        let chiefs = element(app, "sport.upcoming.row.\(Game.chiefs)")
-        let weekend = element(app, "sport.upcoming.row.\(Game.f1)")
+        let chiefs = element(app, "sport.upcoming.row.\(JourneyGame.chiefs)")
+        let weekend = element(app, "sport.upcoming.row.\(JourneyGame.f1)")
         let record = element(app, "record.page")
         XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "Upcoming did not open on its first row: \(focusedID(app))")
 
@@ -175,7 +177,7 @@ final class SportJourneysUITests: TVJourney {
         press(.select)
         let panel = element(app, "sport.upcoming.sessions")
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "the weekend did not open its sessions")
-        XCTAssertTrue(waitUntil(5) { element(app, "sport.upcoming.session.\(Game.f1)").hasFocus }, "the focus is not on the first session: \(focusedID(app))")
+        XCTAssertTrue(waitUntil(5) { element(app, "sport.upcoming.session.\(JourneyGame.f1)").hasFocus }, "the focus is not on the first session: \(focusedID(app))")
         Thread.sleep(forTimeInterval: 0.5)
         press(.menu)
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Menu did not close the sessions")
