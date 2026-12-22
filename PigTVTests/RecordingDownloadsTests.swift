@@ -973,7 +973,7 @@ final class RecordingDownloadsTests: XCTestCase {
         let key = "test.held.\(UUID().uuidString)"
         let held = PositionSends.enqueue(key) {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 2) { c.resume() } // a PUT that stalls, deaf to cancel
+                DispatchQueue.global().asyncAfter(deadline: .now() + 6) { c.resume() } // a PUT that stalls, deaf to cancel
             }
         }
         let started = Date()
@@ -982,7 +982,7 @@ final class RecordingDownloadsTests: XCTestCase {
             return RecordingPosition(position_sec: 9, watched: false)
         }
         XCTAssertNil(answer)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the held send")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "the play waited for the held send (6 s)")
         await held.value
     }
 
@@ -992,15 +992,15 @@ final class RecordingDownloadsTests: XCTestCase {
         let answer = await RecordingResume.within(.milliseconds(200)) {
             await withTaskCancellationHandler {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { c.resume() }
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 6) { c.resume() }
                 }
                 return RecordingPosition(position_sec: 9, watched: false)
             } onCancel: {
-                Thread.sleep(forTimeInterval: 2) // a handler that holds whoever cancels
+                Thread.sleep(forTimeInterval: 6) // a handler that holds whoever cancels
             }
         }
         XCTAssertNil(answer)
-        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the cancel handler")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 4, "the play waited for the cancel handler (6 s)")
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
