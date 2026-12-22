@@ -1,0 +1,80 @@
+# Advisory, on compile/look-fixes-* only (never merged): the unit tests and the fixture screens of the look fixes on
+# simulators, because the MacBook is busy. Not a gate: Tools/mac-gate.sh stays the only one.
+name: Look fixes
+
+on:
+  push:
+    branches: ['compile/look-fixes-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: tv, platform: tvOS, match: 'Apple TV 4K' }
+          - { device: ipad13, platform: iOS, match: 'iPad Pro 13-inch' }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unit tests, then the fixture screens
+        run: |
+          ID="$(xcrun simctl list devices available --json | jq -r --arg p '${{ matrix.platform }}' --arg m '${{ matrix.match }}' \
+            '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name|startswith($m))|.udid' | head -1)"
+          [ -n "$ID" ] || { xcrun simctl list devices available; exit 1; }
+          SIGN="CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcodebuild build-for-testing -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" -derivedDataPath build $SIGN > build.log 2>&1 \
+            || { echo "::error::does not compile"; grep -E "error:" build.log | sort -u | head -80; exit 1; }
+          echo "COMPILES"
+          RC=0
+          xcodebuild test-without-building -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" -derivedDataPath build \
+            -only-testing:PigTVTests -resultBundlePath unit.xcresult $SIGN > unit.log 2>&1 || RC=1
+          grep -E "error:" unit.log | sort -u | cut -c1-400 | head -120 || true
+          grep -E "Executed [0-9]+ tests" unit.log | tail -2 || true
+          xcodebuild test-without-building -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$ID" -derivedDataPath build \
+            -only-testing:PigTVUITests/SnapshotBaselineUITests -resultBundlePath shots.xcresult $SIGN > shots.log 2>&1 || true
+          grep -E "error:" shots.log | sort -u | cut -c1-300 | head -30 || true
+          mkdir -p shots && xcrun xcresulttool export attachments --path shots.xcresult --output-path shots > /dev/null || true
+          ls shots | wc -l
+          exit $RC
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'shots-${{ matrix.device }}', path: shots, if-no-files-found: ignore, retention-days: 7 }
+
+  # Mark, 22 Dec: each area's commit can be tested and released by itself, so each has to compile where it stands.
+  each:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [tvOS, iOS]
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 40 }
+      - name: Every commit compiles
+        run: |
+          SIGN="CODE_SIGNING_ALLOWED=NO"; RC=0
+          for c in $(git rev-list --reverse c25729d..HEAD~1); do
+            git checkout -q "$c"; T=$(date +%s)
+            if xcodebuild build-for-testing -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination 'generic/platform=${{ matrix.platform }} Simulator' -derivedDataPath build $SIGN > build.log 2>&1; then
+              echo "RESULT ok $(( $(date +%s) - T ))s $(git log -1 --format='%h %s')"
+            else
+              RC=1; echo "RESULT FAILS $(( $(date +%s) - T ))s $(git log -1 --format='%h %s')"
+              grep -E "error:" build.log | sort -u | cut -c1-300 | head -40
+            fi
+          done
+          exit $RC
