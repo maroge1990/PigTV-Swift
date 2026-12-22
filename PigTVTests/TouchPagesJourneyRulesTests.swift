@@ -13,6 +13,17 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     override func tearDown() async throws {
         screen?.close()
         screen = nil
+        if isPad { try? await HostedScreen.turn(.portrait) }
+    }
+
+    /// Runs `body` upright and sideways, on a new screen each time.
+    private func bothWays(_ body: (String) async throws -> Void) async throws {
+        for (orientation, name) in [(UIInterfaceOrientationMask.portrait, "portrait"), (.landscapeRight, "landscape")] {
+            try await HostedScreen.turn(orientation)
+            try await body(name)
+            screen?.close()
+            screen = nil
+        }
     }
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
@@ -55,34 +66,38 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     /// IPadGuideUITests.testTheCategoryList, without the tap outside.
     func testTheIPadsCategoryListOpensUnderItsButton() async throws {
         try only(.pad)
-        let (screen, _, _) = try await open("guide")
-        let button = try await screen.find("guide.category").frame // hidden from VoiceOver while the list is up
-        try await press(screen, "guide.category")
-        try await screen.find("guide.categories", "the list card")
-        try await Task.sleep(for: .milliseconds(500)) // the card's growth
-        let list = try await screen.find("guide.categories").frame
-        XCTAssertGreaterThanOrEqual(list.minY, button.maxY, "under its button")
-        XCTAssertEqual(list.minX, button.minX, accuracy: 1, "at its button's left edge")
-        XCTAssertTrue(screen.exists("guide.filter.all") && screen.exists("guide.filter.favourites"), "All and Favourites")
+        try await bothWays { way in
+            let (screen, _, _) = try await open("guide")
+            let button = try await screen.find("guide.category").frame // hidden from VoiceOver while the list is up
+            try await press(screen, "guide.category")
+            try await screen.find("guide.categories", "the list card")
+            try await Task.sleep(for: .milliseconds(500)) // the card's growth
+            let list = try await screen.find("guide.categories").frame
+            XCTAssertGreaterThanOrEqual(list.minY, button.maxY, "\(way): under its button")
+            XCTAssertEqual(list.minX, button.minX, accuracy: 1, "at its button's left edge")
+            XCTAssertTrue(screen.exists("guide.filter.all") && screen.exists("guide.filter.favourites"), "All and Favourites")
+        }
     }
 
     /// IPadGuideUITests.testTheProgrammeAndChannelCards, without the hold and the tap outside.
     func testTheIPadsProgrammeCardSwapsForTheChannelCard() async throws {
         try only(.pad)
-        let (screen, app, browse) = try await open("guide")
-        try await screen.find("guide.pad")
-        let channel = browse.guide[2]
-        let live = try XCTUnwrap(channel.programmes.first { $0.isLive(at: Date()) })
-        app.presenter.present(.programmeCard(channel, live, origin: "test"))
-        try await screen.find("card.programme.status", "the programme card")
-        try await screen.until("the programme card is 520 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 520) < 1 }
-        XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.midX, screen.window.bounds.midX, accuracy: 1, "centred")
-        try await press(screen, "card.channel")
-        try await screen.find("card.channel.list", "the channel card")
-        try await screen.until("cards never stack") { !screen.exists("card.programme.status") }
-        try await screen.until("the channel card is 560 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 560) < 1 }
-        XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.height, (screen.window.bounds.height * 0.7).rounded(),
-                       accuracy: 2, "about 70 % high")
+        try await bothWays { way in
+            let (screen, app, browse) = try await open("guide")
+            try await screen.find("guide.pad")
+            let channel = browse.guide[2]
+            let live = try XCTUnwrap(channel.programmes.first { $0.isLive(at: Date()) })
+            app.presenter.present(.programmeCard(channel, live, origin: "test"))
+            try await screen.find("card.programme.status", "the programme card")
+            try await screen.until("the programme card is 520 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 520) < 1 }
+            XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.midX, screen.window.bounds.midX, accuracy: 1, "centred")
+            try await press(screen, "card.channel")
+            try await screen.find("card.channel.list", "the channel card")
+            try await screen.until("cards never stack") { !screen.exists("card.programme.status") }
+            try await screen.until("the channel card is 560 wide") { abs((screen.element("pad.card")?.frame.width ?? 0) - 560) < 1 }
+            XCTAssertEqual(try XCTUnwrap(screen.element("pad.card")).frame.height, (screen.window.bounds.height * 0.7).rounded(),
+                           accuracy: 2, "\(way): about 70 % high")
+        }
     }
 
     /// TouchLayoutUITests.testPhoneGuideSearchIsIconOnly.
@@ -99,12 +114,14 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     /// IPadRecordingsUITests.testACardWithNothingToPlayOpensTheRecordingCard, without the tap outside.
     func testARecordingBeingMadeOpensItsCardWithDeleteAndNoWatch() async throws {
         try only(.pad)
-        let (screen, _, _) = try await open("recordings")
-        try await press(screen, "recorded.card.l:r:31")
-        try await screen.find("recording.card", "the recording card")
-        let delete = try await screen.find("recording.card.delete")
-        XCTAssertFalse(screen.exists("recording.card.watch"), "nothing to watch yet")
-        XCTAssertLessThanOrEqual(delete.frame.maxX, screen.window.bounds.maxX, "on screen")
+        try await bothWays { way in
+            let (screen, _, _) = try await open("recordings")
+            try await press(screen, "recorded.card.l:r:31")
+            try await screen.find("recording.card", "the recording card")
+            let delete = try await screen.find("recording.card.delete")
+            XCTAssertFalse(screen.exists("recording.card.watch"), "\(way): nothing to watch yet")
+            XCTAssertLessThanOrEqual(delete.frame.maxX, screen.window.bounds.maxX, "on screen")
+        }
     }
 
     // MARK: Settings
@@ -138,24 +155,29 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     }
 
     /// IPadSettingsUITests.testTheSportPageFillsTheLandscapeWidth and TouchColumnsUITests.testIPadSettingsColumnsShareATopLine,
-    /// as the device stands.
+    /// both ways round.
     func testTheIPadsSportSettingsTilesAreFourAcrossFromTheMenusLine() async throws {
         try only(.pad)
-        let screen = try await openSettings()
-        let football = try await screen.find("settings.sport.tile.Football").frame
-        let tennis = try await screen.find("settings.sport.tile.Tennis").frame
-        XCTAssertEqual(tennis.minY, football.minY, accuracy: 2, "the tiles stay four to a row")
-        XCTAssertLessThanOrEqual(tennis.maxX, screen.window.bounds.maxX, "inside the window")
-        let arsenal = try await screen.find("settings.sport.favourite.Football.Arsenal").frame
-        let add = try await screen.find("settings.sport.favourite.add").frame
-        if min(screen.window.bounds.width, screen.window.bounds.height) >= 1000 {
-            XCTAssertEqual(add.minY, arsenal.minY, accuracy: 2, "the 13-inch: My favourites is four across")
-        } else if screen.window.bounds.width < screen.window.bounds.height {
-            XCTAssertGreaterThan(add.minY, arsenal.maxY, "upright on the 11-inch: three across")
+        try await bothWays { way in
+            let screen = try await openSettings()
+            let football = try await screen.find("settings.sport.tile.Football").frame
+            let tennis = try await screen.find("settings.sport.tile.Tennis").frame
+            XCTAssertEqual(tennis.minY, football.minY, accuracy: 2, "\(way): the tiles stay four to a row")
+            XCTAssertLessThanOrEqual(tennis.maxX, screen.window.bounds.maxX, "inside the window")
+            let arsenal = try await screen.find("settings.sport.favourite.Football.Arsenal").frame
+            let add = try await screen.find("settings.sport.favourite.add").frame
+            if min(screen.window.bounds.width, screen.window.bounds.height) >= 1000 {
+                XCTAssertEqual(add.minY, arsenal.minY, accuracy: 2, "\(way): the 13-inch: My favourites is four across")
+            } else if way == "portrait" {
+                XCTAssertGreaterThan(add.minY, arsenal.maxY, "upright on the 11-inch: three across")
+            }
+            if min(screen.window.bounds.width, screen.window.bounds.height) >= 1000, way == "landscape" {
+                XCTAssertGreaterThan(tennis.maxX - football.minX, 900, "the tiles fill the landscape column")
+            }
+            let menu = try await screen.find("settings.menu.sport").frame
+            let heading = try await screen.find("settings.sport.heading.competitions").frame
+            XCTAssertEqual(heading.midY, menu.midY, accuracy: 14, "the menu and the page start on one line: \(menu) \(heading)")
         }
-        let menu = try await screen.find("settings.menu.sport").frame
-        let heading = try await screen.find("settings.sport.heading.competitions").frame
-        XCTAssertEqual(heading.midY, menu.midY, accuracy: 14, "the menu and the page start on one line: \(menu) \(heading)")
     }
 
     // MARK: Record
@@ -328,16 +350,18 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
     /// the device stands, without the drag.
     func testEveryIPadSportPageEndsOnTheScreen() async throws {
         try only(.pad)
-        for sport in ["Motorsport", "Australian football", "Cricket", "Combat", "Tennis", "Golf", "Football", "American football"] {
-            let screen = try await openSport(sport)
-            let title = try await screen.find("sport.page.title", sport)
-            try await Task.sleep(for: .milliseconds(300)) // the page's own layout pass
-            let bounds = screen.window.bounds
-            XCTAssertGreaterThanOrEqual(title.frame.minX, -0.5, "\(sport): the title starts on screen")
-            for part in screen.elements where part.identifier.hasPrefix("sport.") && part.frame.height > 0 && part.frame.height < bounds.height {
-                XCTAssertLessThanOrEqual(part.frame.maxY, bounds.maxY + 1, "\(sport): past the foot: \(part)")
+        try await bothWays { way in
+            for sport in ["Motorsport", "Australian football", "Cricket", "Combat", "Tennis", "Golf", "Football", "American football"] {
+                let screen = try await openSport(sport)
+                let title = try await screen.find("sport.page.title", sport)
+                try await Task.sleep(for: .milliseconds(300)) // the page's own layout pass
+                let bounds = screen.window.bounds
+                XCTAssertGreaterThanOrEqual(title.frame.minX, -0.5, "\(sport): the title starts on screen")
+                for part in screen.elements where part.identifier.hasPrefix("sport.") && part.frame.height > 0 && part.frame.height < bounds.height {
+                    XCTAssertLessThanOrEqual(part.frame.maxY, bounds.maxY + 1, "\(sport) \(way): past the foot: \(part)")
+                }
+                screen.close()
             }
-            screen.close()
         }
     }
 }

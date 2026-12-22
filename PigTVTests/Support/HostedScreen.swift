@@ -50,6 +50,24 @@ final class HostedScreen {
         AccessibilityTree.restore()
     }
 
+    #if os(iOS)
+    /// Turns the simulator's scene, as a UI test's XCUIDevice.orientation does. Call it before the screen is made, and put
+    /// portrait back in tearDown. It throws when the scene does not turn, so a test never passes on the wrong shape.
+    static func turn(_ orientation: UIInterfaceOrientationMask) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let wide = orientation == .landscape || orientation == .landscapeLeft || orientation == .landscapeRight
+        func turned() -> Bool { (scene.screen.bounds.width > scene.screen.bounds.height) == wide }
+        if turned() { return }
+        var refusal: Error?
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { refusal = $0 }
+        let end = Date().addingTimeInterval(10)
+        while !turned() {
+            guard Date() < end else { throw Missing(what: "the scene turned (\(refusal.map { "\($0)" } ?? "no reason given"))") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+    #endif
+
     // MARK: Reading
 
     /// Everything on the screen, front to back in the tree's order. Hidden views are left out.

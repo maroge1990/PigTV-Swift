@@ -13,6 +13,7 @@ final class TouchJourneyRulesTests: XCTestCase {
     override func tearDown() async throws {
         screen?.close()
         screen = nil
+        if UIDevice.current.userInterfaceIdiom == .pad { try? await HostedScreen.turn(.portrait) }
     }
 
     private func only(_ idiom: UIUserInterfaceIdiom) throws {
@@ -201,21 +202,31 @@ final class TouchJourneyRulesTests: XCTestCase {
     // MARK: Sport
 
     /// IPadParityUITests.testSportHomeIsOneScreen, IPadSportHomeUITests.testPortraitStacksTheSectionsAndLandscapePutsThemSideBySide
-    /// as the device stands.
+    /// both ways round.
     func testTheIPadsSportHomeIsOneScreen() async throws {
         try only(.pad)
-        let screen = try await openSportPages()
-        try await screen.find("sport.home.liveNow")
-        try await screen.find("sport.home.comingUp")
-        for retired in ["sport.home.catchUp", "sport.front.banners", "sport.front.row", "sport.front.allGames"] {
-            XCTAssertFalse(screen.exists(retired), retired)
-        }
-        XCTAssertTrue(screen.identifiers(startingWith: "sport.chip.").isEmpty, "no sport buttons")
-        let cards = screen.elements.filter { $0.identifier.hasPrefix("sport.front.game.") }
-        XCTAssertFalse(cards.isEmpty)
-        for card in cards {
-            XCTAssertLessThanOrEqual(card.frame.maxY, screen.window.bounds.maxY, "on screen: \(card)")
-            XCTAssertLessThanOrEqual(card.frame.maxX, screen.window.bounds.maxX, "inside the window: \(card)")
+        for orientation in [UIInterfaceOrientationMask.portrait, .landscapeRight] {
+            try await HostedScreen.turn(orientation)
+            let screen = try await openSportPages()
+            try await screen.find("sport.home.liveNow")
+            try await screen.find("sport.home.comingUp")
+            for retired in ["sport.home.catchUp", "sport.front.banners", "sport.front.row", "sport.front.allGames"] {
+                XCTAssertFalse(screen.exists(retired), retired)
+            }
+            XCTAssertTrue(screen.identifiers(startingWith: "sport.chip.").isEmpty, "no sport buttons")
+            let cards = screen.elements.filter { $0.identifier.hasPrefix("sport.front.game.") }
+            XCTAssertFalse(cards.isEmpty)
+            for card in cards {
+                XCTAssertLessThanOrEqual(card.frame.maxY, screen.window.bounds.maxY, "on screen: \(card)")
+                XCTAssertLessThanOrEqual(card.frame.maxX, screen.window.bounds.maxX, "inside the window: \(card)")
+            }
+            let live = try await screen.find("sport.home.liveNow").frame, coming = try await screen.find("sport.home.comingUp").frame
+            if orientation == .portrait {
+                XCTAssertGreaterThan(coming.minY, live.minY, "upright: Coming up under Live now")
+            } else {
+                XCTAssertGreaterThan(coming.minX, live.minX, "sideways: Coming up beside Live now")
+            }
+            screen.close()
         }
     }
 
