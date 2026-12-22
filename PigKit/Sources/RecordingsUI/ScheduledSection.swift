@@ -211,7 +211,7 @@ struct RecordingsScheduledSection: View {
                         Text(start).fontWeight(.semibold).pigFigures().lineLimit(1)
                     }
                     if clash {
-                        Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarning).lineLimit(1)
+                        Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarningText).lineLimit(1)
                     }
                 }
                 .font(.system(size: RecordedText.row))
@@ -228,7 +228,7 @@ struct RecordingsScheduledSection: View {
                     }
                     if let status {
                         Text(status).font(.system(size: RecordedText.meta, weight: clash ? .semibold : .regular))
-                            .foregroundStyle(clash ? Color.pigWarning : Color.pigSecondary)
+                            .foregroundStyle(clash ? Color.pigWarningText : Color.pigSecondary)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier(item.isBeaten ? "recordings.beaten.\(item.id)" : "scheduled.status.\(item.id)")
                     }
@@ -456,7 +456,7 @@ struct BookingOptionsCard: View {
                 ForEach(request.actions) { action in
                     Button { pick(action) } label: {
                         Text(request.titles[action] ?? "")
-                            .foregroundStyle(action == .chooseInstead ? Color.pigText : Color.pigDangerText).lineLimit(1)
+                            .foregroundStyle(action == .stop ? Color.pigDangerText : Color.pigText).lineLimit(1)
                     }
                     .buttonStyle(RecordedRowStyle())
                     .focused($focused, equals: action)
@@ -493,7 +493,7 @@ struct RecordingsRecurringSection: View {
                     Text(error).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("rules.error")
-                    Button(PageWords.tryAgain, systemImage: "arrow.clockwise") { Task { await model.reloadRules() } }
+                    Button(PageWords.tryAgain) { Task { await model.reloadRules() } }
                         .pigSecondaryButton()
                         .accessibilityIdentifier("rules.retry")
                 }
