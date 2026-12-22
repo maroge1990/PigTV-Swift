@@ -25,7 +25,7 @@ let package = Package(
         .target(
             name: "PigKit",
             path: "Sources",
-            sources: ["PigKit", "PigShared"],
+            sources: ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI", "PigKit"],
             swiftSettings: settings,
             // PigTVApp loads AVKit on tvOS (see PigTVApp.init); the app target links it too.
             linkerSettings: [.linkedFramework("AVKit", .when(platforms: [.tvOS]))]
