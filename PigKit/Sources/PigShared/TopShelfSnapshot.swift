@@ -553,8 +553,8 @@ nonisolated public enum TopShelfDiagnostics {
     public static func lines(container: URL? = AppGroupStorage.containerURL,
                       format: (Date) -> String = { $0.formatted(date: .abbreviated, time: .shortened) }) -> Lines {
         guard let container, let url = TopShelfSnapshot.fileURL(in: container) else {
-            return Lines(snapshot: "Not written: no App Group (entitlement or provisioning missing)",
-                         extensionStatus: "Unknown: no App Group")
+            return Lines(snapshot: "Not working: this copy of PigTV can't reach it. Install PigTV again.",
+                         extensionStatus: "Can't tell: this copy of PigTV can't reach it")
         }
         let snapshot: String
         if let data = try? Data(contentsOf: url) {
@@ -564,10 +564,10 @@ nonisolated public enum TopShelfDiagnostics {
             let when = (decoded?.savedAt ?? written).map(format) ?? "at an unknown time"
             // Build 32: and how many card images it points at exist.
             let cards = TopShelfCards.renderedCount(for: decoded, in: container)
-            let items = count.map { "\($0) \($0 == 1 ? "item" : "items"), \(cards) \(cards == 1 ? "card" : "cards") rendered" }
-            snapshot = "Written \(when), \(items ?? "unreadable") · App Group OK"
+            let items = count.map { "\($0) \($0 == 1 ? "item" : "items"), \(cards) \(cards == 1 ? "picture" : "pictures")" }
+            snapshot = "Updated \(when), \(items ?? "but it can't be read")"
         } else {
-            snapshot = "Not written yet · App Group OK"
+            snapshot = "Not updated yet"
         }
         let status = TopShelfExtensionStatus.read(container: container)
             .map { "Last asked \(format($0.askedAt)): \($0.note)" }
