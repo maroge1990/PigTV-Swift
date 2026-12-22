@@ -708,14 +708,21 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertLessThan(playback.player.currentTime().seconds, 2.5, "from the start, as chosen")
         await playback.stop()
 
-        // Resume chosen on the card (3 s: the fixture's keyframe before it is at 2 s): the seek itself waits for the media.
+        // Resume chosen on the card (3 s: the fixture's keyframe before it is at 2 s): the seek itself waits for the media
+        // and is still waiting at the time limit. The place kept so far (4.5 s) is not replaced by one never watched.
         held.value = true
+        let key = Self.resumeKey(server, 4242)
+        UserDefaults.standard.set(4.5, forKey: key)
+        let sent = self.server(server, putsTo: "/api/recordings/4242/position").count
         let resumed = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client(), resumeAt: 3)
         resumed.autoSkip = false
         resumed.startTimeout = 2
         resumed.start()
         try await waitFor("the error of the resumed one", timeout: 10) { resumed.error != nil }
         XCTAssertTrue(resumed.canRetry)
+        XCTAssertNil(resumed.player.currentItem, "that start is over, its seek with it")
+        XCTAssertEqual(UserDefaults.standard.double(forKey: key), 4.5, "nothing was watched")
+        XCTAssertEqual(self.server(server, putsTo: "/api/recordings/4242/position").count, sent, "nor told to the server")
         held.value = false
         resumed.startTimeout = 30
         resumed.retry()
@@ -743,6 +750,7 @@ final class RealPlaybackTests: XCTestCase {
         paused.play()
         try await waitFor("the error once it is to play again", timeout: 10) { paused.error != nil }
         await paused.stop()
+        XCTAssertTrue(self.server(server, putsTo: "/api/recordings/4242/position").isEmpty, "closing it saves no place either")
 
         held.value = false
         let playing = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
@@ -767,9 +775,13 @@ final class RealPlaybackTests: XCTestCase {
         playback.startTimeout = 2
         playback.start()
         try await waitFor("the error", timeout: 10) { playback.error != nil }
+        // A failure of the live playlist that is told late does not start it again beneath the error.
+        let asked = server.http.requests(path: "/api/recordings/4243/watch").count
+        playback.handleLiveStreamEnded()
         try await Task.sleep(for: .seconds(1))
         XCTAssertNotNil(playback.error)
         XCTAssertTrue(playback.canRetry)
+        XCTAssertEqual(server.http.requests(path: "/api/recordings/4243/watch").count, asked, "not started again by itself")
         held.value = false
         playback.startTimeout = 30
         playback.retry()
