@@ -1,4 +1,7 @@
 import Foundation
+import PigBase
+import RecordingsCore
+import SportCore
 
 // 1.9.0 (iPad parity, part 2: the TV Guide; SPEC-1.9.0 G1–G4 on the Apple TV Guide's C1–C10 and SPEC-1.8.0 A1–A6): the iPad
 // Guide's pure rules. Only an iPad (`PadIdiom.isPad`) draws from these; the Apple TV and the iPhone keep their own.

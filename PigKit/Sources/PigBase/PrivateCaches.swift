@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import PigShared
 
 /// Who a private cache belongs to: the server (normalised base URL, so a
 /// second server never reads the first one's data), the account on it, and a

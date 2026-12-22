@@ -1,5 +1,11 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// 1.12.0 (item 1, fix 3; TestFlight 171: Arsenal v Bournemouth did not record). Mark cancelled a game to record it again
 /// at another quality and pressed Record inside the 10 s Undo: the Record was refused on the device ("The earlier

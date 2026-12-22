@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
 
 // Codex sign-off of #347 (high): game B now offers Record in a slot game A's schedule was made for, and the server's POST
 // fell back to the existing row at that channel and start: it answered 201 with A's row, and the client closed the page

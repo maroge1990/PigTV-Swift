@@ -1,4 +1,5 @@
 import SwiftUI
+import PigBase
 
 nonisolated package struct PlayerSeekWindow: Equatable, Sendable {
     package var start: Double

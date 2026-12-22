@@ -1,4 +1,8 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import SportCore
 
 // Build 29: player pieces shared by the tvOS custom player and the iOS/iPadOS
 // AVKit player, so iPhone and iPad look like the TV (Mark: the iPad showed no

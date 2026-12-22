@@ -1,5 +1,10 @@
 import SwiftUI
 import Combine
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
 
 // Settings › Sport (#200, C-U, D-41): the account's sports, leagues and teams, the spoiler-free switch, league suggestions
 // and "Record every game", as the web's "Your sport" panel. tvOS first: surface rows like Labs, each sport a detail page

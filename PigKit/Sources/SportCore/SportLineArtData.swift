@@ -2,6 +2,7 @@
 // Fable's locked line art, one drawing per catalogue sport, in the SVGs' 568 x 300 canvas.
 
 import Foundation
+import PigBase
 
 package enum SportLineArtData {
     /// Sport (the server catalogue's name) -> strokes; each stroke is "x y x y ..." in the 568 x 300 canvas

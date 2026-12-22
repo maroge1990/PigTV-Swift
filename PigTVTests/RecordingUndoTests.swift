@@ -1,5 +1,11 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import RecordingsUI
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// Apple 122 (D-44 point 9): delete a recording, cancel a schedule, remove a rule: the item goes at once, the server call
 /// waits for the 10 s Undo (or the app going to the background), Undo puts it back without a call, and a committed call

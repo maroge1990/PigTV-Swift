@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // 1.14.0 (SPEC-sport-home.md, Mock 4; Mark 18 Dec 2026): the Apple TV and iPad Sport home's three columns, Catch up,
 // Live now and Coming up, three cards each, as pure functions (SportHomeRulesTests). The page draws what these decide:

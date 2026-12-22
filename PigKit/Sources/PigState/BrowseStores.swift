@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import GuideCore
+import PigBase
+import SportCore
 
 @MainActor
 extension ChangeSuppressing {

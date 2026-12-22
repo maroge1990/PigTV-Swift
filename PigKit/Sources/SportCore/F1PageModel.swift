@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// C-P (#21): the Formula 1 page's data and the account's sport page preferences, read only (#278: Hide scores is
 /// written only by Settings › Sport's model). One per signed-in session, owned by BrowseModel; used only when the server advertises `sportPages`. Loaded when the page opens and every

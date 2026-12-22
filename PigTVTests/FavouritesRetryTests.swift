@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportUI
 
 // Codex sign-off of #347 (medium): Try again cleared the favourites' failure as it started, so while the retry waited the
 // Guide's Favourites chip showed "No favourites" (and lost its Try again), and a cancelled retry left that in place.

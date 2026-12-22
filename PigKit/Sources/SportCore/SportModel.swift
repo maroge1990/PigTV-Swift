@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// C-I: the next 72 hours of sport events (`GET sports/events?hours=72`;
 /// an older server clamps it silently). The Guide's "Watch on…" reads them.
