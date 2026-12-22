@@ -377,8 +377,8 @@ final class SportUpcomingPagingTests: XCTestCase {
         let timed = Self.schedule("espn:football/nfl:9001", start: Self.nowMs + 14 * Self.day)
         let gp = Self.item(Self.calendarJSON("cal:F1:600", title: "Monaco Grand Prix", start: Self.nowMs + 14 * Self.day + Self.hour,
                                              end: Self.nowMs + 16 * Self.day))
-        let rows = SportScheduleRules.rows(.following, upcoming: [tbd, gp, timed], frontGames: [], events: [], context: context,
-                                           mark: { _ in .willRecord }, eventMark: { _ in nil })
+        let rows = SportScheduleRules.rows(.following, upcoming: [tbd, gp, timed], frontGames: [], context: context,
+                                           mark: { _ in .willRecord })
         XCTAssertEqual(rows.map(\.id), ["espn:football/nfl:9001", "cal:F1:600", "espn:football/nfl:9002"], "soonest first")
         let dated = rows[2]
         XCTAssertEqual(dated.planned, .schedule)
@@ -407,8 +407,8 @@ final class SportUpcomingPagingTests: XCTestCase {
         var liveJSON = Self.scoreboardJSON("espn:football/nfl:407", start: Self.nowMs - Self.hour)
         liveJSON["status"] = "live"
         let live = Self.item(liveJSON)
-        let rows = SportScheduleRules.rows(.following, upcoming: [near, live], frontGames: [front], events: [], context: context,
-                                           mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        let rows = SportScheduleRules.rows(.following, upcoming: [near, live], frontGames: [front], context: context,
+                                           mark: { SportHomeRules.mark($0, waiting: false) })
         XCTAssertEqual(rows.map(\.id), [id], "nothing live in Upcoming")
         XCTAssertEqual(rows.first?.mark, .willRecord, "the front page's copy (its recording) is the one shown")
         XCTAssertNil(rows.first?.planned)
@@ -423,14 +423,14 @@ final class SportUpcomingPagingTests: XCTestCase {
         let start = Self.nowMs + 2 * Self.hour
         let planned = Self.item(Self.scheduleJSON(id, start: start))
         XCTAssertTrue(planned.planned)
-        let before = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [], events: [], context: context,
-                                             mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        let before = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [], context: context,
+                                             mark: { SportHomeRules.mark($0, waiting: false) })
         XCTAssertEqual(before.first?.planned, .schedule, "not listed yet: planned")
         var listedJSON = Self.scoreboardJSON(id, start: start)
         listedJSON["recording"] = ["scheduleId": 9, "status": "scheduled"]
         let listed: SportsGame = try Self.decode(listedJSON)
-        let after = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [listed], events: [], context: context,
-                                            mark: { SportHomeRules.mark($0, waiting: false) }, eventMark: { _ in nil })
+        let after = SportScheduleRules.rows(.following, upcoming: [planned], frontGames: [listed], context: context,
+                                            mark: { SportHomeRules.mark($0, waiting: false) })
         XCTAssertEqual(after.map(\.id), [id], "one row")
         XCTAssertNil(after.first?.planned, "the front page's listed game: actionable")
         XCTAssertEqual(after.first?.sessions.count, 1, "its airing")
@@ -446,8 +446,8 @@ final class SportUpcomingPagingTests: XCTestCase {
         var placeholderJSON = Self.scoreboardJSON(id, start: start)
         placeholderJSON["nextRound"] = true
         let placeholder: SportsGame = try Self.decode(placeholderJSON)
-        let rows = SportScheduleRules.rows(.following, upcoming: [tbd], frontGames: [placeholder], events: [], context: context,
-                                           mark: { _ in nil }, eventMark: { _ in nil })
+        let rows = SportScheduleRules.rows(.following, upcoming: [tbd], frontGames: [placeholder], context: context,
+                                           mark: { _ in nil })
         XCTAssertEqual(rows.map(\.id), [id])
         XCTAssertEqual(rows.first?.planned, .schedule, "a next round: planned")
         XCTAssertEqual(rows.first?.time, "", "time to be decided: the date only")
@@ -489,8 +489,8 @@ final class SportUpcomingPagingTests: XCTestCase {
                                         sides: [("Panthers", nil), ("Eels", nil)])
         nrlJSON["league"] = "NRL"
         let nrl = Self.item(nrlJSON)
-        let rows = SportScheduleRules.rows(.following, upcoming: [nrl, nfl], frontGames: [], events: [], context: context,
-                                           mark: { _ in nil }, eventMark: { _ in nil })
+        let rows = SportScheduleRules.rows(.following, upcoming: [nrl, nfl], frontGames: [], context: context,
+                                           mark: { _ in nil })
         let nrlRow = try XCTUnwrap(rows.first { $0.league == "NRL" })
         let nflRow = try XCTUnwrap(rows.first { $0.league == "NFL" })
         XCTAssertEqual(rows.first?.league, "NRL", "the NRL game comes first")
