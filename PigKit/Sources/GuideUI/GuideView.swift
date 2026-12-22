@@ -1409,7 +1409,7 @@ private struct GuideFocusedStrip: View {
                     .font(GuideTypography.small).foregroundStyle(Color.pigSecondary).pigFigures()
             }
             if let programme = focusedProgramme, let channel = focusedChannel {
-                Button("Details", systemImage: "info.circle") { details(channel, programme) }
+                Button("Details") { details(channel, programme) }
                 .pigSecondaryButton()
                 .accessibilityIdentifier("guide.strip.details")
                 #if os(iOS)

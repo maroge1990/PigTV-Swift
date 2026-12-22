@@ -210,7 +210,7 @@ package struct RecordingsView: View {
         // Also when the downloads list could not be read (Codex round 8 of #374): its page says why.
         if let scope = RecordingDownloads.scope(model.client),
            RecordingDownloads.shared.manifestUnreadable || !RecordingDownloads.shared.list(scope: scope).isEmpty {
-            Button { path.append(.downloads) } label: { Label("Downloads", systemImage: "arrow.down.circle") }
+            Button { path.append(.downloads) } label: { Text("Downloads") }
                 .accessibilityIdentifier("recordings.downloads")
         }
         #endif
@@ -828,17 +828,17 @@ private struct FeaturedRecording: View {
                 #else
                 HStack(spacing: PigSpacing.m) {
                     if let label = item.playLabel {
-                        Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
+                        Button(progress.fraction == nil ? "Play" : "Resume") { play(false) }
                             .pigPrimaryButton()
                             .focused($primaryFocused)
                             .accessibilityLabel(progress.fraction == nil ? label : "Resume \(item.title)")
                             .accessibilityIdentifier("recordings.featured.play")
                     } else if canWatchFromStart {
-                        Button("Watch from start", systemImage: "play.fill") { play(true) }
+                        Button("Watch from start") { play(true) }
                             .pigPrimaryButton()
                             .focused($primaryFocused)
                             .accessibilityIdentifier("recordings.featured.watchFromStart")
-                        Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
+                        Button(RecordingLiveEdge.title) { playFromLive() }
                             .accessibilityIdentifier("recordings.featured.playFromLive")
                     }
                     #if os(iOS)
@@ -870,19 +870,19 @@ private struct FeaturedRecording: View {
     @ViewBuilder
     private var primaryButtons: some View {
         if let label = item.playLabel {
-            Button(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill") { play(false) }
+            Button(progress.fraction == nil ? "Play" : "Resume") { play(false) }
                 .pigPrimaryButton()
                 .fixedSize()
                 .focused($primaryFocused)
                 .accessibilityLabel(progress.fraction == nil ? label : "Resume \(item.title)")
                 .accessibilityIdentifier("recordings.featured.play")
         } else if canWatchFromStart {
-            Button("Watch from start", systemImage: "play.fill") { play(true) }
+            Button("Watch from start") { play(true) }
                 .pigPrimaryButton()
                 .fixedSize()
                 .focused($primaryFocused)
                 .accessibilityIdentifier("recordings.featured.watchFromStart")
-            Button(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right") { playFromLive() }
+            Button(RecordingLiveEdge.title) { playFromLive() }
                 .fixedSize()
                 .accessibilityIdentifier("recordings.featured.playFromLive")
         }
@@ -995,7 +995,7 @@ private struct ComingUpStrip: View {
                     HStack(spacing: PigSpacing.s) {
                         Text(RecordingsHome.chip(item, now: now))
                             .pigFigures()
-                            .foregroundStyle(clash ? Color.pigWarning : Color.pigSecondary)
+                            .foregroundStyle(clash ? Color.pigWarningText : Color.pigSecondary)
                         Text(item.title).fontWeight(.bold).lineLimit(1)
                         // 1.4.2 (Codex round 1): a game with no channel yet says so, never looks booked
                         if item.isWaitingForChannel {
@@ -1048,7 +1048,7 @@ private struct ComingUpCard: View {
                     Spacer()
                     if clashes > 0 {
                         Text(clashes == 1 ? "1 clash" : "\(clashes) clashes").font(.footnote.weight(.bold))
-                            .foregroundStyle(Color.pigWarning)
+                            .foregroundStyle(Color.pigWarningText)
                     }
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
@@ -1126,12 +1126,12 @@ private struct RecordingStackCard: View {
                 HStack(spacing: PigSpacing.s) {
                     if item.playLabel != nil {
                         Button { play(false) } label: {
-                            Label(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill").frame(maxWidth: .infinity)
+                            Text(progress.fraction == nil ? "Play" : "Resume").frame(maxWidth: .infinity)
                         }
                         .pigPrimaryButton()
                     } else if canWatchFromStart {
                         Button { play(true) } label: {
-                            Label("Watch from start", systemImage: "play.fill").frame(maxWidth: .infinity)
+                            Text("Watch from start").frame(maxWidth: .infinity)
                         }
                         .pigPrimaryButton()
                     } else if item.isPreparingForPlayback {

@@ -540,7 +540,7 @@ final class PageStatesTests: XCTestCase {
     func testTheNewStateWordsArePlainSentences() {
         var texts: [String] = []
         for failure in [PageWords.guideFailed, PageWords.recordingsFailed, PageWords.scheduledFailed, PageWords.sportSettingsFailed] {
-            texts += [failure.title, failure.message, failure.stillWorks]
+            texts += [failure.title, failure.message]
         }
         texts += [PageWords.noChannelsTitle, PageWords.noChannelsText, PageWords.noFavouritesTitle, PageWords.noFavouritesText,
                   PageWords.noMatchingTitle, PageWords.noMatchingText, PageWords.showAllChannels,

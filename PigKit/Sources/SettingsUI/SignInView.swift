@@ -133,7 +133,7 @@ package struct OnboardingView: View {
                 .font(SignInType.hint).foregroundStyle(Color.pigSecondary)
             errorNote
             HStack(spacing: PigSpacing.m) {
-                Button("Continue", systemImage: "arrow.right", action: continueToMethod)
+                Button("Continue", action: continueToMethod)
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("signin.continue")
@@ -154,13 +154,13 @@ package struct OnboardingView: View {
     private var serverChip: some View {
         HStack(spacing: PigSpacing.m) {
             if model.checkedServer == model.serverText {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.pigSuccess)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.pigSuccessText)
                     .font(SignInType.chipIcon).accessibilityLabel("Reached")
             } else {
                 StepNumber(number: 1, active: false)
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text("SERVER").font(SignInType.eyebrow).tracking(1).foregroundStyle(Color.pigSecondary)
+                Text("Server").font(SignInType.eyebrow).foregroundStyle(Color.pigSecondary)
                 Text(SignInStep.shortAddress(model.serverText)).font(SignInType.chipValue).fontDesign(.monospaced).lineLimit(1)
             }
             Spacer(minLength: 12)
@@ -218,7 +218,7 @@ package struct OnboardingView: View {
             // #280: a saved sign-in that was refused is tried again from its note ("Try again"); otherwise it is offered
             // (also under a note about another attempt, whose own "Try again" retries that attempt: review of 205, M2).
             if model.canRestore && model.signInRetry != .saved {
-                Button("Use saved sign-in", systemImage: "arrow.clockwise") { Task { await model.restore() } }
+                Button("Use saved sign-in") { Task { await model.restore() } }
                     .disabled(model.authBusy)
             }
             if model.authBusy { ProgressView("Connecting…") }
@@ -245,13 +245,13 @@ package struct OnboardingView: View {
                 .accessibilityIdentifier("signin.passwordField")
             errorNote
             HStack(spacing: PigSpacing.m) {
-                Button("Sign in", systemImage: "person.crop.circle") { Task { await model.login() } }
+                Button("Sign in") { Task { await model.login() } }
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.isEmpty || model.username.isEmpty || model.password.isEmpty)
                     .accessibilityIdentifier("signin.submit")
                 #if os(iOS)
                 // N5 (D-85): no Back button on the television; Menu goes back.
-                Button("Back", systemImage: "chevron.left") { go(.method) }
+                Button("Back") { go(.method) }
                     .disabled(model.authBusy)
                     .accessibilityIdentifier("signin.back")
                 #endif
@@ -300,7 +300,7 @@ package struct OnboardingView: View {
                 .font(SignInType.body)
             Text("Expires \(pairing.expiry, style: .time)").font(SignInType.hint).foregroundStyle(Color.pigSecondary)
             ProgressView("Waiting for approval…")
-            Button("Cancel pairing", systemImage: "xmark") { model.cancelPairing() }
+            Button("Cancel pairing") { model.cancelPairing() }
                 .accessibilityIdentifier("signin.cancelPairing")
         }
         .padding(SignInMetrics.cardPadding)
@@ -323,7 +323,7 @@ struct SignInErrorNote: View {
     var body: some View {
         HStack(alignment: .top, spacing: PigSpacing.m) {
             Image(systemName: "exclamationmark.triangle").font(SignInType.body.weight(.semibold))
-                .foregroundStyle(Color.pigWarning).accessibilityHidden(true)
+                .foregroundStyle(Color.pigWarningText).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 Text(failure.title).font(SignInType.body.weight(.semibold))
                     .accessibilityIdentifier("signin.error.title")
@@ -331,7 +331,7 @@ struct SignInErrorNote: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("signin.error.check")
                 if let retry {
-                    Button(PageWords.tryAgain, systemImage: "arrow.clockwise", action: retry)
+                    Button(PageWords.tryAgain, action: retry)
                         .pigSecondaryButton()
                         .disabled(busy)
                         .padding(.top, PigSpacing.xs)

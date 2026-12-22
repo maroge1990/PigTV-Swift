@@ -520,10 +520,10 @@ package struct SearchTabPad: View {
         .buttonStyle(.plain)
         .contextMenu {
             if SearchTabList.isLive(event, now: now) {
-                Button("Watch", systemImage: "play.fill") { perform(item, .watch) }
+                Button("Watch") { perform(item, .watch) }
             }
             if event.end > now {
-                Button("Record", systemImage: "record.circle") { perform(item, .record) }
+                Button("Record") { perform(item, .record) }
             }
         }
         .accessibilityLabel(SportScheduleRules.speech(row, search: true))

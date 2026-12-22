@@ -90,7 +90,7 @@ struct PlayerCardButton: View {
     static func glyph(selected: Bool, tone: Tone) -> Color {
         switch tone {
         case .danger: return Color.pigMediaText
-        case .warning: return selected ? Color.pigOnAccent : Color.pigWarning
+        case .warning: return selected ? Color.pigOnAccent : Color.pigWarningText
         case .plain: return PlayerBarPill.glyph(selected: selected, destructive: false)
         }
     }

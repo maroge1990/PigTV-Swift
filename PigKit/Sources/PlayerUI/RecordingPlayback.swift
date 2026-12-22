@@ -785,10 +785,10 @@ package struct RecordingPlayerScreen: View {
             } else if let position = model.resumePrompt {
                 VStack(spacing: PigSpacing.l) {
                     Text(model.recording.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    Button("Resume from \(RecordingResume.clock(position))", systemImage: "play.fill") { model.chooseResume(true) }
+                    Button("Resume from \(RecordingResume.clock(position))") { model.chooseResume(true) }
                         .pigPrimaryButton()
                         .focused($resumeFocused)
-                    Button("Start over", systemImage: "arrow.counterclockwise") { model.chooseResume(false) }
+                    Button(RecordingActions.startAgain) { model.chooseResume(false) }
                     Button(PageWords.closePlayer) { dismiss() }
                 }
                 .padding(PigSpacing.section).foregroundStyle(.white)

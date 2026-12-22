@@ -289,11 +289,11 @@ struct UnreachableView: View {
 
     @ViewBuilder
     private var actions: some View {
-        let tryNow = Button(PageWords.tryAgain, systemImage: "arrow.clockwise") { Task { await attempt() } }
+        let tryNow = Button(PageWords.tryAgain) { Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
-        let other = Button("Use a different server", systemImage: "server.rack") {
+        let other = Button("Use a different server") {
             model.signInAtServer = true
             showSignIn = true
         }
@@ -303,7 +303,7 @@ struct UnreachableView: View {
         let credential = model.savedCredentialFingerprint()
         let hasDownloads = RecordingDownloads.shared.manifestUnreadable
             || (address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false)
-        let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
+        let watch = Button("Watch downloads") {
             guard let address else { return }
             // No token: the offline page asks the server nothing.
             offlineDownloads = OfflineDownloadsSession(client: APIClient(address: address), credential: model.savedCredentialFingerprint())

@@ -417,7 +417,7 @@ final class GuideGridTileCell: UICollectionViewCell {
 }
 
 /// #372 (Mark's option A): a divider channel as a slim section heading across the grid: its label in the detail pages'
-/// eyebrow (small uppercase letters in the accent text colour) at the channel column's left edge, then a hairline in the
+/// eyebrow (small words in the accent text colour) at the channel column's left edge, then a hairline in the
 /// border colour to the right edge. No tile, no programmes; it never takes focus.
 struct GuideGridHeadingView: View {
     let label: String

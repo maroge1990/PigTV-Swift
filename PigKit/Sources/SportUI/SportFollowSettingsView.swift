@@ -196,7 +196,7 @@ package struct SportSettingsSection: View {
                     case .empty:
                         // #280 (E1): Add a sport is its one action.
                         PigEmptyState(title: PageWords.noSportsTitle, text: PageWords.noSportsText,
-                                      action: model.canEdit ? PigStateAction(label: PageWords.addSport, systemImage: "plus") { route = .addSport } : nil,
+                                      action: model.canEdit ? PigStateAction(label: PageWords.addSport) { route = .addSport } : nil,
                                       identifier: "settings.sport.empty")
                     // While a sport moves, only it takes focus (Up and Down move it, not the focus).
                     case .suggestions:
@@ -455,7 +455,7 @@ package struct SportSettingsSection: View {
     private var addSportRow: some View {
         #if os(tvOS)
         return Button { route = .addSport } label: {
-            Label("Add a sport", systemImage: "plus").font(SettingsSportType.tileTitle)
+            Text("Add a sport").font(SettingsSportType.tileTitle)
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.s)
         }
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
@@ -839,7 +839,7 @@ package struct SportFollowScreen: View {
         #if os(tvOS)
         let stop = Button(role: .destructive) {
             Task { if await model.removeSport(sport, ask: questions.ask) { close() } }
-        } label: { Label("Stop following \(sport)", systemImage: "xmark.circle") }
+        } label: { Text("Stop following \(sport)") }
             .disabled(!model.canEdit)
             .accessibilityIdentifier("settings.sport.stop")
         DetailActions { stop }
@@ -895,7 +895,7 @@ package struct SportFollowScreen: View {
     private func addLeagueButton(_ league: SportCatalog.League) -> some View {
         Button { Task { await model.addLeague(sport, league.league) } } label: {
             #if os(tvOS)
-            Label(league.label, systemImage: "plus")
+            Text(league.label)
             #else
             SettingsPlainLabel(title: league.label, systemImage: "plus")
             #endif
@@ -1027,7 +1027,7 @@ package struct SportFollowScreen: View {
         let title = SportFollowLogic.followTitle(sport, people: people)
         let full = entry.teams.count >= SportFollowLogic.maxNames
         #if os(tvOS)
-        Button { searching = true } label: { Label(title, systemImage: "magnifyingglass") }
+        Button { searching = true } label: { Text(title) }
             .disabled(!model.canEdit || full)
             .accessibilityIdentifier("settings.sport.follow")
         #else

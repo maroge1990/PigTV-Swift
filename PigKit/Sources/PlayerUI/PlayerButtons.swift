@@ -282,7 +282,7 @@ extension PlayerCursor {
 
 /// The words and symbols the players give their buttons (one place for the Apple TV and the touch players).
 nonisolated enum PlayerButtonText {
-    static let startOver = "Start over"
+    static let startOver = "Start again"
     static let skipBreak = "Skip break"
     /// #378 (SPEC §2): the Apple TV card's Auto-skip button; its state is in the icon (`autoSkipIcon`).
     static let autoSkipShort = "Auto-skip"

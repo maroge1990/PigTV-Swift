@@ -263,7 +263,7 @@ package struct RecordPage: View {
     @ViewBuilder
     private var errorText: some View {
         if let error {
-            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarning)
+            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarningText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("record.error")
         }
@@ -583,7 +583,7 @@ package struct RecordPage: View {
                     }
                     Spacer(minLength: 0)
                     if index == 0 {
-                        Text("BEST").font(Metrics.best).tracking(1).foregroundStyle(Color.pigSecondary)
+                        Text("Best").font(Metrics.best).foregroundStyle(Color.pigSecondary)
                     }
                     if !group.choosesQuality, let chip = option.chip { QualityBadge(chip: chip, font: Metrics.badgeFont) }
                 }

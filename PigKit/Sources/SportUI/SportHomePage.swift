@@ -651,16 +651,16 @@ struct SportHomePage: View {
         .focused($focus, equals: SportHomeRules.cardID(.catchUp, String(recording.id)))
         #endif
         .contextMenu {
-            Button("Start again", systemImage: "arrow.counterclockwise") {
+            Button("Start again") {
                 SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, exact: true, app: app)
             }
             .accessibilityIdentifier("menu.startAgain")
-            Button("Watched", systemImage: "checkmark.circle") {
+            Button("Watched") {
                 SportGamePress.recordingAction(.toggleWatched, gameId: gameId, recordingId: recording.id, app: app,
                                                watched: true)
             }
             .accessibilityIdentifier("menu.watched")
-            Button("Delete", systemImage: "trash", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app)
             }
             .accessibilityIdentifier("menu.delete")

@@ -1056,7 +1056,7 @@ private struct SignOutLabel: View {
     }
 
     private var label: some View {
-        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+        Text("Sign out")
             .foregroundStyle(focused ? Color.pigText : Color.pigDanger)
     }
 }
