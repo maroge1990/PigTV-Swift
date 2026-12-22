@@ -8,7 +8,7 @@ import PigBase
 // driver's or player's series or tour calendar (`calendar` cards: the event's name and dates). The pop-up loads the next
 // page (`nextCursor`) as the list's end comes near and stops at null; the team filter asks the server (`team=`) for every
 // remaining game of a followed team. A server without the flag, or one that answers 404, keeps today's Upcoming built
-// from `/front`. The Sport home's Coming up lane is unchanged (its near window from `/front`).
+// from `/front`. The Sport home's Coming up takes its near window from `/front`, then the next later games (#489, `SportHomeTopUp`).
 
 /// One item of `GET sports/upcoming`: a C-O card and what C-AC adds (`source`, `listed`, `timeValid`).
 nonisolated package struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendable {
@@ -141,7 +141,7 @@ nonisolated package struct SportUpcomingPage: Decodable, Equatable, Sendable {
 nonisolated package struct SportUpcomingQuery: Equatable, Hashable, Sendable {
     package var scope: SportScheduleRules.Scope
     package var team: String? = nil
-    /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home's probe asks for 1.
+    /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home asks for `SportHomeTopUp.query`.
     package var limit: Int? = nil
     /// #437 (Codex R1, medium): `league=`, the canonical league (C-U) of the team's follow, when the league filter names
     /// one (`SportUpcomingPaging.teamQuery`).
@@ -173,25 +173,7 @@ nonisolated package enum SportUpcomingPaging {
     /// The quiet line under the list when `complete` is false.
     package static let incompleteWords = "Some games could not be loaded"
 
-    /// #437 (Codex R1, high): the Sport home's question when its near window has nothing coming up (`comingUp`, the
-    /// Coming up lane's count from `/front`): Following's first page, one item, so an account with nothing in the next
-    /// 72 hours but games or race weekends later in the season (F1 between race weekends) keeps the Coming up lane and
-    /// its button into Upcoming. Nil when the lane has cards (its button is there already).
-    package static func probe(comingUp: Int) -> SportUpcomingQuery? {
-        comingUp == 0 ? SportUpcomingQuery(scope: .following, limit: 1) : nil
-    }
-
-    /// The probe's answer: Upcoming holds something later in the season.
-    package static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
-
-    /// #437 (Codex R2, high): the probe's identity: its query and the `/front` answer it was asked for (`updatedAt`, set
-    /// by each successful refresh), so every refresh while the near window stays empty asks again (a probe that failed
-    /// is never the last word). Nil when the lane has cards.
-    package static func probe(comingUp: Int, refreshedAt: Date?) -> SportUpcomingProbe? {
-        probe(comingUp: comingUp).map { SportUpcomingProbe(query: $0, refreshedAt: refreshedAt) }
-    }
-
-    /// #437 (Codex R2, high): what the Sport home's probe heard.
+    /// #437 (Codex R2, high): what the Sport home heard when it asked for later games (`SportHomeTopUp`).
     package enum ProbeAnswer: Equatable, Sendable {
         /// A page came (its items and `complete` decide).
         case page(SportUpcomingPage)
@@ -199,17 +181,6 @@ nonisolated package enum SportUpcomingPaging {
         case missing
         /// Any other failure (a timeout, a 503): nothing is known.
         case failed
-    }
-
-    /// #437 (Codex R2, high): on a server with `sportUpcoming`, Upcoming's entry (Coming up and its "All coming up"
-    /// button) stays unless the server said for certain there is nothing: a page with no items that is complete, or a
-    /// 404. A failure, or an empty page with `complete: false` (a season could not be read), keeps it.
-    package static func keepsEntry(_ answer: ProbeAnswer) -> Bool {
-        switch answer {
-        case .page(let page): return holdsLater(page) || !page.complete
-        case .missing: return false
-        case .failed: return true
-        }
     }
 
     /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
@@ -272,8 +243,8 @@ extension SportUpcomingPaging {
         return false
     }
 
-    /// #437 (Codex R2, high): asks the probe's page and says what was heard; nil when the ask was cancelled (a newer
-    /// probe has the answer).
+    /// #437 (Codex R2, high): asks one page and says what was heard; nil when the ask was cancelled (a newer one has
+    /// the answer).
     @MainActor package static func probeAnswer(_ query: SportUpcomingQuery, fetch: SportUpcomingLoader.Fetch) async -> ProbeAnswer? {
         do {
             return .page(try await fetch(query, nil))
@@ -282,13 +253,6 @@ extension SportUpcomingPaging {
             return isMissing(error) ? .missing : .failed
         }
     }
-}
-
-/// #437 (Codex R2, high): the Sport home's probe task identity (`SportUpcomingPaging.probe(comingUp:refreshedAt:)`).
-nonisolated package struct SportUpcomingProbe: Hashable, Sendable {
-    package let query: SportUpcomingQuery
-    /// When the `/front` answer on screen arrived (`SportFrontModel.updatedAt`).
-    package let refreshedAt: Date?
 }
 
 /// #437 (Codex R1, medium): what the list's load-more trigger is keyed by: the query and the cursor it asks for next, so

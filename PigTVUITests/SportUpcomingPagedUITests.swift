@@ -193,12 +193,15 @@ final class SportUpcomingPagedUITests: XCTestCase {
     }
 
     /// #437 (Codex R1, high): nothing coming up in the near window (between race weekends) but games later in the season:
-    /// Coming up stays, with its empty words and its button, and the button opens Upcoming on the season's games.
+    /// Coming up shows the season's next games (#489), and its button opens Upcoming on them.
     @MainActor
     func testAnEmptyNearWindowStillOpensUpcoming() throws {
         let app = try launch(nothingComingUp: true)
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.home.comingUp.empty"].firstMatch.waitForExistence(timeout: 5), "the lane's empty words")
+        // #489: the season's next games fill the lane (before, it was an empty column with its words and its button).
+        let later = any["sport.home.comingUp"].buttons["sport.front.game.\(UpcomingPagesFixture.twoWeeks)"]
+        XCTAssertTrue(later.waitForExistence(timeout: 5), "the game two weeks ahead is a card in Coming up")
+        XCTAssertFalse(any["sport.home.comingUp.empty"].exists, "no empty words")
         let button = any["sport.home.button.comingUp"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), "the All coming up button")
         walk(app, to: button) { button.hasFocus || self.focused(app).identifier == "sport.home.button.comingUp" }
