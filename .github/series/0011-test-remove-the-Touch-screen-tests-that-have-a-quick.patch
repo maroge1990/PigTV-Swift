@@ -1,7 +1,7 @@
-From 0c3498d7e8338dea16e32d52953b82d4485f881c Mon Sep 17 00:00:00 2001
+From 0aaa52263d6faacc54804d8be1e423e9c25f72f2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:36 +0000
-Subject: [PATCH 10/10] test: remove the Touch screen tests that have a quicker
+Date: Tue, 22 Dec 2026 20:06:49 +0000
+Subject: [PATCH 11/11] test: remove the Touch screen tests that have a quicker
  replacement
 
 Each removed test's checks are held by unit tests or a journey that passed on the MacBook and caught its planted fault.
@@ -19,8 +19,8 @@ Claude-Session: https://claude.ai/code/session_01PPvgnRbEdzk5nHBeKye5Ja
  PigTVUITests/SportTouchSkeletonUITests.swift |  74 -------
  PigTVUITests/SportUpcomingPagedUITests.swift |  27 ---
  PigTVUITests/TouchColumnsUITests.swift       |  53 -----
- PigTVUITests/TouchLayoutUITests.swift        | 146 -------------
- 9 files changed, 850 deletions(-)
+ PigTVUITests/TouchLayoutUITests.swift        | 111 ----------
+ 9 files changed, 815 deletions(-)
 
 diff --git a/PigTVUITests/IPadPopUpMotionUITests.swift b/PigTVUITests/IPadPopUpMotionUITests.swift
 index f9ec4ec4..4ebc1a2e 100644
@@ -872,7 +872,7 @@ index be017d11..bc93b13a 100644
  }
  #endif
 diff --git a/PigTVUITests/TouchLayoutUITests.swift b/PigTVUITests/TouchLayoutUITests.swift
-index 51c7645e..ffb5bda5 100644
+index 51c7645e..6a681b12 100644
 --- a/PigTVUITests/TouchLayoutUITests.swift
 +++ b/PigTVUITests/TouchLayoutUITests.swift
 @@ -5,21 +5,6 @@ import XCTest
@@ -897,45 +897,10 @@ index 51c7645e..ffb5bda5 100644
      /// D-65 (#266): on an iPhone, touch and hold opens a channel row in place (its quality chips and Record…) on the
      /// live picker as on the later one. Bug: on the live picker the hold did nothing (the row stayed closed).
      @MainActor
-@@ -56,110 +41,6 @@ final class TouchLayoutUITests: XCTestCase {
-         XCTAssertFalse(app.buttons["player.guide"].exists, "the player still has a TV Guide button")
+@@ -91,75 +76,6 @@ final class TouchLayoutUITests: XCTestCase {
+         }
      }
  
--    /// Apple 118 (Mark's check of 5a), remade for #358 (Mark's iPhone design): on an upright iPhone the record page is a
--    /// half-height sheet: the primary full width, the second action a line under it; the Extra time row says its value
--    /// on one line inside the sheet.
--    @MainActor
--    func testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime() throws {
--        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
--        XCUIDevice.shared.orientation = .portrait
--        for screen in ["record-change", "record"] {
--            let app = XCUIApplication()
--            app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
--            app.launch()
--            let primary = app.buttons["record.schedule"]
--            XCTAssertTrue(primary.waitForExistence(timeout: 15), "\(screen): no record page")
--            let width = app.windows.firstMatch.frame.width
--            XCTAssertGreaterThan(primary.frame.width, width * 0.7, "\(screen): the primary is \(primary.frame.width) wide of \(width)")
--            let second = app.buttons[screen == "record-change" ? "record.cancelRecording" : "record.close"]
--            XCTAssertTrue(second.exists, "\(screen): no second action")
--            XCTAssertGreaterThan(second.frame.minY, primary.frame.maxY - 1, "\(screen): the actions are not stacked")
--            XCTAssertLessThan(second.frame.height, primary.frame.height * 1.5, "\(screen): the second action wraps")
--            let extra = app.buttons["record.row.extra"]
--            XCTAssertTrue(extra.exists, "\(screen): no Extra time row")
--            XCTAssertLessThanOrEqual(extra.frame.maxX, width + 1, "\(screen): Extra time runs off the sheet: \(extra.frame)")
--            if screen == "record-change" {
--                XCTAssertTrue(extra.label.hasSuffix("2 min early, 15 min late"), extra.label)
--            } else {
--                XCTAssertTrue(extra.label.hasSuffix("Usual"), extra.label)
--            }
--            let shot = XCTAttachment(screenshot: app.screenshot())
--            shot.name = "iphone-\(screen)"
--            shot.lifetime = .keepAlways
--            add(shot)
--            app.terminate()
--        }
--    }
--
 -    /// #358 (T3): each page of the record sheet on iPhone and iPad (Mark's designs): the main page, Channel, Extra time,
 -    /// Set to record, and Extra time once it records (Start early "Started"). On Extra time, + and − step one minute.
 -    @MainActor
@@ -1008,7 +973,7 @@ index 51c7645e..ffb5bda5 100644
      /// #255: in iPhone landscape a programme's or channel's menu ran off the bottom of the screen (its last rows could not
      /// be reached). It is capped at the screen and its rows scroll.
      @MainActor
-@@ -190,33 +71,6 @@ final class TouchLayoutUITests: XCTestCase {
+@@ -190,33 +106,6 @@ final class TouchLayoutUITests: XCTestCase {
          add(shot)
      }
  

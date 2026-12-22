@@ -1,7 +1,7 @@
-From d7e3968625a558b2cd5fb9ff25ccac8db6c3dde8 Mon Sep 17 00:00:00 2001
+From e09f2323bc06ec1e8ed68ca5d861f6b92d75c354 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:34 +0000
-Subject: [PATCH 04/10] test: remove the Sport screen tests that have a quicker
+Date: Tue, 22 Dec 2026 20:06:47 +0000
+Subject: [PATCH 05/11] test: remove the Sport screen tests that have a quicker
  replacement
 
 Each removed test's checks are held by unit tests or a journey that passed on the MacBook and caught its planted fault.

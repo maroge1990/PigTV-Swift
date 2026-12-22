@@ -1,7 +1,7 @@
-From 9130b4613dd429658cecca60dd6c2d24c8251733 Mon Sep 17 00:00:00 2001
+From d0e5e98106e7b3bdf9677165df64dbde42b33e7b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:33 +0000
-Subject: [PATCH 01/10] test: four Apple TV Sport settings controls answer an
+Date: Tue, 22 Dec 2026 20:06:46 +0000
+Subject: [PATCH 01/11] 790: four Apple TV Sport settings controls answer an
  accessibility press
 
 They took only the remote's press, so neither VoiceOver nor a test inside the app could use them.
@@ -12,7 +12,8 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01PPvgnRbEdzk5nHBeKye5Ja
 ---
  PigKit/Sources/SportUI/SettingsSportHomeView.swift | 4 ++++
- 1 file changed, 4 insertions(+)
+ PigTV.xcodeproj/project.pbxproj                    | 8 ++++----
+ 2 files changed, 8 insertions(+), 4 deletions(-)
 
 diff --git a/PigKit/Sources/SportUI/SettingsSportHomeView.swift b/PigKit/Sources/SportUI/SettingsSportHomeView.swift
 index cce2e97e..a8999f16 100644
@@ -50,6 +51,46 @@ index cce2e97e..a8999f16 100644
          // 1.19.0 (Mac gate): outside the row's one accessibility element, so VoiceOver and the UI tests read a locked row
          // (the sport's last competition, #436) as dimmed; inside it, only the button was.
          .disabled(!enabled)
+diff --git a/PigTV.xcodeproj/project.pbxproj b/PigTV.xcodeproj/project.pbxproj
+index a85ef302..d7409386 100644
+--- a/PigTV.xcodeproj/project.pbxproj
++++ b/PigTV.xcodeproj/project.pbxproj
+@@ -586,7 +586,7 @@
+ 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+ 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+ 				CODE_SIGN_STYLE = Automatic;
+-				CURRENT_PROJECT_VERSION = 789;
++				CURRENT_PROJECT_VERSION = 790;
+ 				DEVELOPMENT_TEAM = 6CUZWP49QT;
+ 				ENABLE_PREVIEWS = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+@@ -629,7 +629,7 @@
+ 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+ 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+ 				CODE_SIGN_STYLE = Automatic;
+-				CURRENT_PROJECT_VERSION = 789;
++				CURRENT_PROJECT_VERSION = 790;
+ 				DEVELOPMENT_TEAM = 6CUZWP49QT;
+ 				ENABLE_PREVIEWS = YES;
+ 				GENERATE_INFOPLIST_FILE = YES;
+@@ -758,7 +758,7 @@
+ 			buildSettings = {
+ 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
+ 				CODE_SIGN_STYLE = Automatic;
+-				CURRENT_PROJECT_VERSION = 789;
++				CURRENT_PROJECT_VERSION = 790;
+ 				DEVELOPMENT_TEAM = 6CUZWP49QT;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
+@@ -795,7 +795,7 @@
+ 			buildSettings = {
+ 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
+ 				CODE_SIGN_STYLE = Automatic;
+-				CURRENT_PROJECT_VERSION = 789;
++				CURRENT_PROJECT_VERSION = 790;
+ 				DEVELOPMENT_TEAM = 6CUZWP49QT;
+ 				GENERATE_INFOPLIST_FILE = YES;
+ 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
 -- 
 2.43.0
 

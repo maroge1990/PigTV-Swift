@@ -1,7 +1,7 @@
-From 6262d1dc075490d6a29a44da0e8dfbb0aaf90023 Mon Sep 17 00:00:00 2001
+From 256ef9d955c2d1df354f5064cc7f52faa2ac277c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:35 +0000
-Subject: [PATCH 09/10] test: remove the Player screen tests that have a
+Date: Tue, 22 Dec 2026 20:06:48 +0000
+Subject: [PATCH 10/11] test: remove the Player screen tests that have a
  quicker replacement
 
 Each removed test's checks are held by unit tests or a journey that passed on the MacBook and caught its planted fault.

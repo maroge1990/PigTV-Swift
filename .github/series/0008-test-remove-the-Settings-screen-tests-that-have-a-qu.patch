@@ -1,7 +1,7 @@
-From 3977ad313568686a1fc16d3a32c0ac74b92bd239 Mon Sep 17 00:00:00 2001
+From 627b250fa8ad2e60e31c0fa2bab6649c650ca38b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:35 +0000
-Subject: [PATCH 07/10] test: remove the Settings screen tests that have a
+Date: Tue, 22 Dec 2026 20:06:48 +0000
+Subject: [PATCH 08/11] test: remove the Settings screen tests that have a
  quicker replacement
 
 Each removed test's checks are held by unit tests or a journey that passed on the MacBook and caught its planted fault.

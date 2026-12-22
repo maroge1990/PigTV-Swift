@@ -1,7 +1,7 @@
-From 8e05c0f65c5c27cfc946f30fcb9e1a393911dc6a Mon Sep 17 00:00:00 2001
+From 9e9b4e3f36bb5b9801ea83599c4f99815efd414b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:34 +0000
-Subject: [PATCH 02/10] test: pages checked inside the app, without launching
+Date: Tue, 22 Dec 2026 20:06:47 +0000
+Subject: [PATCH 03/11] test: pages checked inside the app, without launching
  it
 
 Content and presses on the real pages in a window, replacing UI tests that needed a launch each. Nothing is removed here.

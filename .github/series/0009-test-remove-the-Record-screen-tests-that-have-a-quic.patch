@@ -1,7 +1,7 @@
-From 2ad5b4608dc119b0d12ed910743b3f9964c563a8 Mon Sep 17 00:00:00 2001
+From 59442cfd08d20f15f0eaeabcc38f15fd383e103d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:35 +0000
-Subject: [PATCH 08/10] test: remove the Record screen tests that have a
+Date: Tue, 22 Dec 2026 20:06:48 +0000
+Subject: [PATCH 09/11] test: remove the Record screen tests that have a
  quicker replacement
 
 Each removed test's checks are held by unit tests or a journey that passed on the MacBook and caught its planted fault.

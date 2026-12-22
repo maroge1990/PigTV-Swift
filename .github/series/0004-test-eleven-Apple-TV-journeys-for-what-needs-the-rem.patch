@@ -1,7 +1,7 @@
-From d65e1259c691574ef9290c6e48de2ca916f866cd Mon Sep 17 00:00:00 2001
+From 4c316ccbebeb77baf2d281557779c42bfc637be7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 19:57:34 +0000
-Subject: [PATCH 03/10] test: eleven Apple TV journeys for what needs the
+Date: Tue, 22 Dec 2026 20:06:47 +0000
+Subject: [PATCH 04/11] test: eleven Apple TV journeys for what needs the
  remote
 
 Focus, holds and Menu, several steps to a launch. Nothing is removed here.
