@@ -254,9 +254,9 @@ nonisolated package enum PageWords {
     /// The Favourites chip with none chosen.
     package static let noFavouritesTitle = "No favourites yet"
     #if os(tvOS)
-    package static let noFavouritesText = "Choose a channel, then Details to add it to favourites."
+    package static let noFavouritesText = "Hold Select on a channel in the guide, then add it to favourites."
     #else
-    package static let noFavouritesText = "Open a channel’s page, then add it to favourites."
+    package static let noFavouritesText = "Touch and hold a channel in the guide, then add it to favourites."
     #endif
     /// A category chip with no channels in it.
     package static let noMatchingTitle = "No channels in this category"
