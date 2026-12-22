@@ -7,7 +7,7 @@ import SwiftUI
 // it (the Guide now, Sport cards next) supplies what each one does (`ProgrammeMenuActions`).
 
 /// One menu item.
-nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
+nonisolated package enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
     /// `game`: a Sport card's ("Record this game").
     case recordThis(game: Bool = false)
     /// D-44 batch 5 (Apple 114): already scheduled or recording: the record page as "Change recording" (its times, and
@@ -25,7 +25,7 @@ nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
     /// Mark, 19 Nov 2026: an earlier recording of this is being cancelled: the RECORD section is this, disabled.
     case cancelling
 
-    var id: String {
+    package var id: String {
         switch self {
         case .cancelling: "cancelling"
         case .recordThis: "recordThis"
@@ -40,7 +40,7 @@ nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
         }
     }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .cancelling: PageWords.cancelling
         case .recordThis(let game): game ? "Record this game" : "Record this programme"
@@ -56,7 +56,7 @@ nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
     }
 
     /// The second line of a RECORD item (#341: only a scheduled recording's state; the others say it in their title).
-    var detail: String? {
+    package var detail: String? {
         switch self {
         case .changeRecording(let status): status
         default: nil
@@ -65,18 +65,18 @@ nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
 
     /// Whether choosing it does anything: Cancelling… (an earlier recording of this being cancelled) is shown disabled,
     /// in every menu that draws these items (ProgrammeMenuCard, the iPhone's On Now menu).
-    var isAvailable: Bool { self != .cancelling }
+    package var isAvailable: Bool { self != .cancelling }
     /// VoiceOver's label for it.
-    var accessibilityTitle: String { self == .cancelling ? PageWords.cancellingLabel : title }
+    package var accessibilityTitle: String { self == .cancelling ? PageWords.cancellingLabel : title }
 
-    var isRecordSection: Bool {
+    package var isRecordSection: Bool {
         switch self {
         case .recordThis, .changeRecording, .recordEvery, .moreOptions, .cancelling: true
         default: false
         }
     }
 
-    var systemImage: String {
+    package var systemImage: String {
         switch self {
         case .cancelling: "hourglass"
         case .recordThis: "record.circle"
@@ -93,30 +93,52 @@ nonisolated enum ProgrammeMenuItem: Equatable, Identifiable, Sendable {
 }
 
 /// What the menu is about.
-nonisolated struct ProgrammeMenuSubject: Equatable, Sendable {
-    let channelName: String
+nonisolated package struct ProgrammeMenuSubject: Equatable, Sendable {
+    package let channelName: String
     /// nil for the channel tile (its menu has no RECORD section).
-    let programme: GuideProgramme?
+    package let programme: GuideProgramme?
     /// The active schedule's state, when this programme is scheduled ("Recording scheduled", "Recording now").
-    var recordingStatus: String? = nil
+    package var recordingStatus: String? = nil
     /// Sport (Apple 115): the team "Record every <team> game" follows, instead of a series rule; nil: no team rule.
-    var everyGameTeam: String? = nil
+    package var everyGameTeam: String? = nil
     /// A Sport card's menu: "Record this game".
-    var isGame = false
-    var canWatchFromStart = false
-    var isFavourite = false
+    package var isGame = false
+    package var canWatchFromStart = false
+    package var isFavourite = false
     /// #257: how many channels carry this live event (0 or 1: no Watch on…).
-    var watchOnChannels = 0
+    package var watchOnChannels = 0
     /// Mark, 19 Nov 2026: an earlier recording of this is being cancelled (`BrowseModel.cancellingEarlier`).
-    var cancelling = false
+    package var cancelling = false
 
     /// "ABC TV · 10:20 pm – 11:20 pm" under the menu's title.
-    var subtitle: String { [channelName, programme?.timeRange].compactMap { $0 }.joined(separator: " · ") }
-    var title: String { programme?.title ?? channelName }
+    package var subtitle: String { [channelName, programme?.timeRange].compactMap { $0 }.joined(separator: " · ") }
+    package var title: String { programme?.title ?? channelName }
+
+    package init(
+        channelName: String,
+        programme: GuideProgramme?,
+        recordingStatus: String? = nil,
+        everyGameTeam: String? = nil,
+        isGame: Bool = false,
+        canWatchFromStart: Bool = false,
+        isFavourite: Bool = false,
+        watchOnChannels: Int = 0,
+        cancelling: Bool = false
+    ) {
+        self.channelName = channelName
+        self.programme = programme
+        self.recordingStatus = recordingStatus
+        self.everyGameTeam = everyGameTeam
+        self.isGame = isGame
+        self.canWatchFromStart = canWatchFromStart
+        self.isFavourite = isFavourite
+        self.watchOnChannels = watchOnChannels
+        self.cancelling = cancelling
+    }
 }
 
-nonisolated enum ProgrammeMenu {
-    static func items(_ subject: ProgrammeMenuSubject, now: Date) -> [ProgrammeMenuItem] {
+nonisolated package enum ProgrammeMenu {
+    package static func items(_ subject: ProgrammeMenuSubject, now: Date) -> [ProgrammeMenuItem] {
         var items: [ProgrammeMenuItem] = []
         if let programme = subject.programme, programme.end > now, subject.cancelling {
             items.append(.cancelling)
@@ -146,7 +168,7 @@ nonisolated enum ProgrammeMenu {
 
 extension ScheduledRecording {
     /// The menu's and the pages' word for an active schedule.
-    nonisolated var statusWord: String {
+    nonisolated package var statusWord: String {
         switch status {
         case "recording": "Recording now"
         case "waiting": "Waiting to record"
@@ -156,9 +178,9 @@ extension ScheduledRecording {
 
     /// D-85 (N9): the rose mark that shows an active schedule: a ring until it records, filled while it does; nil while
     /// it waits (that is plain warning words).
-    nonisolated var markState: PigRecordingState? { Self.markState(status: status) }
+    nonisolated package var markState: PigRecordingState? { Self.markState(status: status) }
 
-    nonisolated static func markState(status: String?) -> PigRecordingState? {
+    nonisolated package static func markState(status: String?) -> PigRecordingState? {
         // Codex review of 465: the shared status mapping (waiting: words only).
         status == nil ? .willRecord : PigScheduleMark.state(status: status)
     }

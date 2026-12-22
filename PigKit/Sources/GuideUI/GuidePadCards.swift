@@ -288,12 +288,12 @@ struct GuidePadArtwork: View {
 
 /// The cards' presentation over the dimmed page (A2): centred, a tap outside closes. The channel card's height comes from
 /// the screen's.
-struct GuidePadCardHost: View {
-    let presentation: AppPresentation
-    let app: AppModel
-    let browse: BrowseModel
+package struct GuidePadCardHost: View {
+    package let presentation: AppPresentation
+    package let app: AppModel
+    package let browse: BrowseModel
 
-    var body: some View {
+    package var body: some View {
         let presenter = app.presenter
         GeometryReader { proxy in
             PadCard(width: .medium, chrome: false, close: { presenter.dismiss() }) {
@@ -319,6 +319,12 @@ struct GuidePadCardHost: View {
     /// Watch: the card closes, then the player opens (it cannot present over a cover).
     private func watch(_ channel: GuideChannel, origin: String) {
         app.playAfterClosingPages { app.beginPlayback(browse.asChannel(channel), origin: origin) }
+    }
+
+    package init(presentation: AppPresentation, app: AppModel, browse: BrowseModel) {
+        self.presentation = presentation
+        self.app = app
+        self.browse = browse
     }
 }
 #endif

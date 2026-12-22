@@ -3,10 +3,10 @@
 
 import Foundation
 
-enum SportLineArtData {
+package enum SportLineArtData {
     /// Sport (the server catalogue's name) -> strokes; each stroke is "x y x y ..." in the 568 x 300 canvas
     /// (strings, so the compiler does not type-check thousands of number literals).
-    nonisolated static let strokes: [String: [String]] = [
+    nonisolated package static let strokes: [String: [String]] = [
         "American football": [
             "326.4 257.3 329.7 251.4 333.8 245.3 342.6 234.4 352 224.6 361.7 215.6 377 203.3 392.9 192.2 409.3 182.1 426.2 172.9 443.5 164.6 461.3 157.3 479.7 151 498.6 145.8 511.6 143.2 525.1 141.4 539.1 140.7 546.4 141 553.1 141.8",
             "327.3 258.8 335.5 262.8 344.5 266.2 353 268.8 361.1 270.7 369 272 376.6 272.9 391.2 273.5 398.3 273.2 412 271.9 418.6 270.8 431.5 267.9 437.8 266.2 450 262 456 259.6 467.6 254.2 478.8 248 484.2 244.6 494.8 237.1 499.9 233.1 509.8 224.3 514.6 219.6 523.7 209.3 528.1 203.7 536.3 191.6 540 184.9 543.6 177.7 546.8 170 549.7 161.6 552.2 152.4 553.8 143.4",

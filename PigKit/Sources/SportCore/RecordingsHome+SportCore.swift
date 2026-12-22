@@ -4,19 +4,19 @@ import Foundation
 // No library: one featured recording across the top, the rest as large cards, and Coming up as a strip whose "All ›"
 // opens Scheduled. Only what the feeds supply: no league, no UHD, no rule name on a recording.
 
-nonisolated enum RecordingsHome {
+nonisolated package enum RecordingsHome {
     /// D-85: the words beside the rose mark on a recording being made (sentence case; it was "REC · NOW").
-    static let recordingWord = "Recording"
+    package static let recordingWord = "Recording"
 
     /// S2 (D-85; Codex review of 465, finding 8): a rail card's opacity: the hint's (45%) only while the rail's trailing
     /// end cuts it (it starts inside the rail and runs past its end) and it is not focused; else full.
-    static func hintOpacity(minX: CGFloat, maxX: CGFloat, railWidth: CGFloat, focused: Bool) -> Double {
+    package static func hintOpacity(minX: CGFloat, maxX: CGFloat, railWidth: CGFloat, focused: Bool) -> Double {
         guard !focused, railWidth > 0, minX < railWidth, maxX > railWidth + 0.5 else { return 1 }
         return RecordingsMetrics.hintOpacity
     }
     /// The recordings the tab shows: everything but the failed ones (Scheduled › Needs attention owns those) and the
     /// ones waiting on their Undo (`hidden`, keys from `RecordingsHome.key`). Recording now first, then newest first.
-    static func shelf(_ recordings: [Recording], hidden: Set<String> = []) -> [Recording] {
+    package static func shelf(_ recordings: [Recording], hidden: Set<String> = []) -> [Recording] {
         recordings
             .filter { $0.status != "failed" && !hidden.contains(key($0)) }
             .sorted { lhs, rhs in
@@ -28,38 +28,38 @@ nonisolated enum RecordingsHome {
 
     /// The featured recording: the newest partly watched one (Continue), else the newest finished one not yet watched,
     /// else the first of the shelf.
-    static func featured(_ shelf: [Recording], progress: (Recording) -> RecordingProgress) -> Recording? {
+    package static func featured(_ shelf: [Recording], progress: (Recording) -> RecordingProgress) -> Recording? {
         if let resume = RecordingsRows.continueWatching(shelf, progress: progress).first { return resume }
         if let fresh = shelf.first(where: { $0.status == "completed" && !progress($0).watched }) { return fresh }
         return shelf.first
     }
 
     /// The cards under the featured one, in the shelf's order.
-    static func cards(_ shelf: [Recording], featured: Recording?) -> [Recording] {
+    package static func cards(_ shelf: [Recording], featured: Recording?) -> [Recording] {
         shelf.filter { $0.id != featured?.id }
     }
 
     /// Coming up: the schedules still to start (scheduled or waiting), and (1.4.2) the games waiting for their channel
     /// (`PendingGames.rows`), soonest first, without the ones waiting on their Undo. One recording now is already a card.
-    static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
+    package static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
                          pending: [ScheduledRecording] = []) -> [ScheduledRecording] {
         (schedules.filter { ["scheduled", "waiting"].contains($0.status) && !hidden.contains(key($0)) } + pending)
             .sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
     }
 
     /// It clashes (#12): it loses its clash, or another schedule needs its connection.
-    static func clashes(_ item: ScheduledRecording) -> Bool {
+    package static func clashes(_ item: ScheduledRecording) -> Bool {
         item.isBeaten || !(item.conflictsWith ?? []).isEmpty
     }
 
     /// "Today 10:20 pm", "Tomorrow 9:30 pm", "Tue 9:30 pm" within the week, else "Sat 8 Nov 11:30 pm".
-    static func when(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+    package static func when(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, calendar: calendar, timeZone: calendar.timeZone))
         return "\(day(date, now: now, calendar: calendar)) \(time)"
     }
 
     /// "Today", "Tomorrow", "Tue" within the week, else "Sat 8 Nov".
-    static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+    package static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return "Tomorrow"
@@ -75,12 +75,12 @@ nonisolated enum RecordingsHome {
     }
 
     /// The strip's chip text: "Today 10:20 pm", or "Clash · Sat 8 Nov 11:30 pm".
-    static func chip(_ item: ScheduledRecording, now: Date) -> String {
+    package static func chip(_ item: ScheduledRecording, now: Date) -> String {
         (clashes(item) ? "Clash · " : "") + when(item.start, now: now)
     }
 
     /// "Channel · 2 h 05 min", "Channel · from 9:30 pm" while it records, "Channel · 14 min left" when partly watched.
-    static func meta(_ item: Recording, progress: RecordingProgress) -> String {
+    package static func meta(_ item: Recording, progress: RecordingProgress) -> String {
         var parts = [item.channel_name ?? "Channel unavailable"]
         if item.status == "recording", let started = item.started {
             parts.append("from \(started.formatted(date: .omitted, time: .shortened))")
@@ -93,7 +93,7 @@ nonisolated enum RecordingsHome {
     }
 
     /// The featured kicker: "CONTINUE · SAT 1 NOV", "RECORDING NOW · …", else "RECORDED · …".
-    static func kicker(_ item: Recording, progress: RecordingProgress, now: Date) -> String {
+    package static func kicker(_ item: Recording, progress: RecordingProgress, now: Date) -> String {
         let lead = item.status == "recording" ? "Recording now" : progress.fraction != nil ? "Continue" : "Recorded"
         guard let started = item.started else { return lead.uppercased() }
         let day = DetailText.day(started, now: now)
@@ -102,19 +102,19 @@ nonisolated enum RecordingsHome {
     }
 
     /// The key a recording, schedule or rule is hidden by while its removal waits on the Undo.
-    static func key(_ item: Recording) -> String { "recording:\(item.id)" }
-    static func key(_ item: ScheduledRecording) -> String { "schedule:\(item.id)" }
-    static func key(_ item: RecordingRule) -> String { "rule:\(item.id)" }
+    package static func key(_ item: Recording) -> String { "recording:\(item.id)" }
+    package static func key(_ item: ScheduledRecording) -> String { "schedule:\(item.id)" }
+    package static func key(_ item: RecordingRule) -> String { "rule:\(item.id)" }
 }
 
 /// The two teams of a game recording, for its art (D-44: "team logos for sport"). Recordings carry no game id, so the
 /// "A v B" title is matched against the Sport data already loaded (C-R cards' competitors; only their cached
 /// `/api/logo/` logos); a title naming two sides with no card found draws monogram discs. Pure (RecordingsHomeTests).
-nonisolated enum RecordingTeams {
+nonisolated package enum RecordingTeams {
     private static let separators = [" v ", " vs. ", " vs ", " @ "]
 
     /// The two sides of "AFL: Collingwood v Carlton · Round 3" ("Collingwood", "Carlton"); nil for any other title.
-    static func sides(_ title: String) -> (String, String)? {
+    package static func sides(_ title: String) -> (String, String)? {
         var text = title
         if let dot = text.range(of: " · ") { text = String(text[..<dot.lowerBound]) }
         if let colon = text.range(of: ": ") { text = String(text[colon.upperBound...]) }
@@ -139,7 +139,7 @@ nonisolated enum RecordingTeams {
     /// so a game the loaded Sport data does not hold (recording 214, Arsenal v Real Madrid, drew no Real Madrid logo)
     /// still draws both logos; a side the server has no logo for takes a known team's. Codex 1.3.1 (medium): whatever
     /// the title says ("Saturday Footy"): in the title's order when it names the sides, else the server's.
-    static func match(title: String, games: [SportsGame], gameId: String? = nil, teams: RecordingSides? = nil,
+    package static func match(title: String, games: [SportsGame], gameId: String? = nil, teams: RecordingSides? = nil,
                       known: [RecordTeam] = []) -> [RecordTeam]? {
         let named = sides(title)
         if let served = teams?.sides, served.count == 2,
@@ -163,7 +163,7 @@ nonisolated enum RecordingTeams {
     }
 
     /// A recording's teams (`match`), with the server's sides and its linked game.
-    static func match(_ item: Recording, games: [SportsGame], known: [RecordTeam] = []) -> [RecordTeam]? {
+    package static func match(_ item: Recording, games: [SportsGame], known: [RecordTeam] = []) -> [RecordTeam]? {
         match(title: item.title, games: games, gameId: item.gameId, teams: item.teams, known: known)
     }
 
@@ -174,7 +174,7 @@ nonisolated enum RecordingTeams {
     }
 
     /// A18: every team the loaded Sport data has a cached logo for: the follows, then each loaded game's two sides.
-    static func known(games: [SportsGame], follows: [SportFront.Follow]) -> [RecordTeam] {
+    package static func known(games: [SportsGame], follows: [SportFront.Follow]) -> [RecordTeam] {
         var seen = Set<String>()
         let all = follows.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) }
             + games.flatMap { game in game.competitors.map { RecordTeam(name: $0.name, logo: $0.cachedLogo) } }
@@ -187,7 +187,7 @@ nonisolated enum RecordingTeams {
     /// ("Arizona" in "Arizona Cardinals", never "Melbourne City" for "Manchester City"), as one team's logo must never
     /// stand for another. Codex round 1 (medium): when the whole words fit teams with different logos ("Giants": New
     /// York's and San Francisco's), none is chosen (the monogram), so the badge never depends on which loaded first.
-    static func logo(for side: String, in known: [RecordTeam]) -> String? {
+    package static func logo(for side: String, in known: [RecordTeam]) -> String? {
         let s = words(side)
         guard !s.isEmpty else { return nil }
         let exact = Set(known.filter { words($0.name) == s }.compactMap(\.logo))
@@ -207,7 +207,7 @@ nonisolated enum RecordingTeams {
 
     /// "Man City" is "Manchester City" when one holds the other, or they share their last word ("Kansas City Chiefs" /
     /// "Chiefs"); case and accents are ignored.
-    static func same(_ competitor: String, _ side: String) -> Bool {
+    package static func same(_ competitor: String, _ side: String) -> Bool {
         let c = fold(competitor), s = fold(side)
         guard !c.isEmpty, !s.isEmpty else { return false }
         if c == s || c.contains(s) || s.contains(c) { return true }
@@ -221,21 +221,27 @@ nonisolated enum RecordingTeams {
 }
 
 /// A removal committed after its Undo (Apple 124): what to send, for which server and account (`CacheScope.digest`).
-nonisolated struct PendingRemoval: Codable, Equatable, Sendable {
-    enum Kind: String, Codable, Sendable { case recording, cancelSchedule, deleteSchedule, rule }
-    let kind: Kind
-    let id: Int
-    let scope: String
+nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
+    package enum Kind: String, Codable, Sendable { case recording, cancelSchedule, deleteSchedule, rule }
+    package let kind: Kind
+    package let id: Int
+    package let scope: String
 
     /// The key the lists hide it by (`RecordingsHome.key`).
-    var key: String { Self.key(kind, id) }
-    var flightKey: String { "\(scope)|\(kind.rawValue)|\(id)" }
+    package var key: String { Self.key(kind, id) }
+    package var flightKey: String { "\(scope)|\(kind.rawValue)|\(id)" }
 
-    static func key(_ kind: Kind, _ id: Int) -> String {
+    package static func key(_ kind: Kind, _ id: Int) -> String {
         switch kind {
         case .recording: "recording:\(id)"
         case .cancelSchedule, .deleteSchedule: "schedule:\(id)"
         case .rule: "rule:\(id)"
         }
+    }
+
+    package init(kind: Kind, id: Int, scope: String) {
+        self.kind = kind
+        self.id = id
+        self.scope = scope
     }
 }
