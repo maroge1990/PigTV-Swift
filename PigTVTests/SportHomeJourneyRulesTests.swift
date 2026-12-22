@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class SportHomeJourneyRulesTests: XCTestCase {
     private static let packers = "espn:football/nfl:401", chiefs = "espn:football/nfl:406", f1 = "espn:racing/f1:1"
-    private static let qualifying = "espn:racing/f1:1q"
+    private static let qualifying = "espn:racing/f1:9"
     private static let hour = 3_600_000.0
     private var screen: HostedScreen?
 
@@ -169,7 +169,7 @@ final class SportHomeJourneyRulesTests: XCTestCase {
         let range = screen.element("sport.upcoming.range")?.label ?? ""
         XCTAssertTrue(range.hasSuffix(" time"), "the account's zone in words: \(range)")
         XCTAssertFalse(range.contains("14 days"), "never a promised fortnight")
-        for control in ["scope.following", "scope.all", "filter.sport", "filter.team"] {
+        for control in ["scope.following", "scope.all", "filter.sport", "filter.league", "filter.team"] {
             XCTAssertTrue(screen.exists("sport.upcoming.\(control)"), control)
         }
         XCTAssertNotNil(row(screen, Self.chiefs), "the Chiefs")
