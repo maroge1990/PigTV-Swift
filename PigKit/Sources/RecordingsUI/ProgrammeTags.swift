@@ -5,16 +5,16 @@ import SwiftUI
 // drawn for a programme without them (an older server).
 
 /// What a programme carries beyond its title. Pure; tested (ProgrammeTagsTests).
-nonisolated struct ProgrammeTags: Equatable, Sendable {
-    var live = false
-    var new = false
-    var episode: String?
-    var subtitle: String?
+nonisolated package struct ProgrammeTags: Equatable, Sendable {
+    package var live = false
+    package var new = false
+    package var episode: String?
+    package var subtitle: String?
     /// N7 (D-85): whether the programme is on air now (started and not ended). A live flag on one still to come, or one
     /// that has ended, is grey words with no red dot, and is not read as "live".
-    var onAir = true
+    package var onAir = true
 
-    init(live: Bool = false, new: Bool = false, episode: String? = nil, subtitle: String? = nil, onAir: Bool = true) {
+    package init(live: Bool = false, new: Bool = false, episode: String? = nil, subtitle: String? = nil, onAir: Bool = true) {
         self.live = live
         self.new = new
         self.episode = episode
@@ -23,28 +23,28 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
     }
 
     /// Codex review of 465 (finding 4): on air means both bounds (`isLive(at:)`), at the caller's clock.
-    init(_ programme: GuideProgramme, now: Date = Date()) {
+    package init(_ programme: GuideProgramme, now: Date = Date()) {
         self.init(programme, onAir: programme.isLive(at: now))
     }
 
     /// The guide's cells pass what their clock says (on air: the cell has progress).
-    init(_ programme: GuideProgramme, onAir: Bool) {
+    package init(_ programme: GuideProgramme, onAir: Bool) {
         self.init(live: programme.liveBroadcast == true, new: programme.isNew == true, episode: programme.episode,
                   subtitle: programme.subtitle, onAir: onAir)
     }
 
     /// Nothing to draw.
-    var isEmpty: Bool { !live && !new && episodeLine() == nil }
+    package var isEmpty: Bool { !live && !new && episodeLine() == nil }
 
     /// One live marker on a programme row (#57): its LIVE badge when the guide says it is a live broadcast, else an
     /// "On now" marker while it is on.
-    static func showsOnNow(live isOn: Bool, tags: ProgrammeTags) -> Bool { isOn && !tags.live }
+    package static func showsOnNow(live isOn: Bool, tags: ProgrammeTags) -> Bool { isOn && !tags.live }
 
     /// The badges, in order: LIVE before NEW.
-    var badges: [Badge] { (live ? [Badge.live] : []) + (new ? [Badge.new] : []) }
+    package var badges: [Badge] { (live ? [Badge.live] : []) + (new ? [Badge.new] : []) }
 
     /// "S2 E5 · The One Where…", "S2 E5", "The One Where…", or nil. A subtitle that only repeats the title is left out.
-    func episodeLine(title: String? = nil) -> String? {
+    package func episodeLine(title: String? = nil) -> String? {
         let named = self.subtitle.flatMap { text -> String? in
             guard let title else { return text }
             return text.caseInsensitiveCompare(title) == .orderedSame ? nil : text
@@ -54,25 +54,25 @@ nonisolated struct ProgrammeTags: Equatable, Sendable {
     }
 
     /// What VoiceOver reads after the title: "live, new, S2 E5".
-    func spoken(title: String? = nil) -> String? {
+    package func spoken(title: String? = nil) -> String? {
         let words = badges.map { $0 == .live && !onAir ? "live broadcast" : $0.spoken } + [episodeLine(title: title)].compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 
-    nonisolated enum Badge: String, Equatable, Sendable {
+    nonisolated package enum Badge: String, Equatable, Sendable {
         case live = "Live", new = "New"
-        var spoken: String { self == .live ? "live" : "new" }
+        package var spoken: String { self == .live ? "live" : "new" }
     }
 }
 
 /// One tag. S1 (D-85): Live is the red dot and red words (`PigLiveLabel`), no badge; before the programme starts it is
 /// grey words with no dot (N7). S7: New is the accent words on the selection tint, no outline (as the web's
 /// `.search-badge-new`). The type is the platform's caption role (PigType.caption on the TV, the 23 pt floor).
-struct ProgrammeTagBadge: View {
-    let badge: ProgrammeTags.Badge
-    var onAir = true
+package struct ProgrammeTagBadge: View {
+    package let badge: ProgrammeTags.Badge
+    package var onAir = true
 
-    var body: some View {
+    package var body: some View {
         switch badge {
         case .live:
             PigLiveLabel(text: badge.rawValue, upcoming: !onAir, font: Self.font)
@@ -96,15 +96,20 @@ struct ProgrammeTagBadge: View {
         .caption2.weight(.semibold)
         #endif
     }
+
+    package init(badge: ProgrammeTags.Badge, onAir: Bool = true) {
+        self.badge = badge
+        self.onAir = onAir
+    }
 }
 
 /// The badges, then the episode line in the secondary colour; nothing when the programme has neither.
-struct ProgrammeTagsRow: View {
-    let tags: ProgrammeTags
-    var title: String? = nil
-    var font: Font = DetailType.meta
+package struct ProgrammeTagsRow: View {
+    package let tags: ProgrammeTags
+    package var title: String? = nil
+    package var font: Font = DetailType.meta
 
-    var body: some View {
+    package var body: some View {
         if !tags.isEmpty {
             HStack(spacing: PigSpacing.s) {
                 ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0, onAir: tags.onAir) }
@@ -115,5 +120,11 @@ struct ProgrammeTagsRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(tags.spoken(title: title) ?? "")
         }
+    }
+
+    package init(tags: ProgrammeTags, title: String? = nil, font: Font = DetailType.meta) {
+        self.tags = tags
+        self.title = title
+        self.font = font
     }
 }

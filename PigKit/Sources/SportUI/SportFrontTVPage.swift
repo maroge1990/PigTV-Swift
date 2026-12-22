@@ -7,17 +7,17 @@ import SwiftUI
 // the answer's) hide scores, results and the ladder; without the scores feed the page says so once. Before this, the
 // D-43 page (1 Nov) drew a hero with the follows as a list and a rail per sport.
 
-struct SportFrontTVPage: View {
-    let app: AppModel
-    let browse: BrowseModel
+package struct SportFrontTVPage: View {
+    package let app: AppModel
+    package let browse: BrowseModel
     /// Pushes a sport page.
-    let open: (String) -> Void
+    package let open: (String) -> Void
     @ObservedObject private var model: SportFrontModel
     /// The preferences every sport page shares (whether scores are hidden).
     @ObservedObject private var f1: F1PageModel
     @StateObject private var flow = SportRecordFlow()
 
-    init(app: AppModel, browse: BrowseModel, open: @escaping (String) -> Void) {
+    package init(app: AppModel, browse: BrowseModel, open: @escaping (String) -> Void) {
         self.app = app
         self.browse = browse
         self.open = open
@@ -29,13 +29,13 @@ struct SportFrontTVPage: View {
 
     /// How far past its sides and bottom the page may draw (#263): more than a focused card grows, and the neighbouring
     /// banners peek into it.
-    static let overdraw: CGFloat = 200
+    package static let overdraw: CGFloat = 200
     /// Between the banners, the row and the chips. Round 47b: 24 on Apple TV (was 36), so the taller row keeps its full
     /// height on the one-screen page; touch keeps 36.
     #if os(tvOS)
-    static let sectionGap: CGFloat = PigSpacing.l
+    package static let sectionGap: CGFloat = PigSpacing.l
     #else
-    static let sectionGap: CGFloat = PigSpacing.xl
+    package static let sectionGap: CGFloat = PigSpacing.xl
     #endif
 
     /// Scores, situations and results are hidden when either the answer or the account's preference says so (#278: the
@@ -43,11 +43,11 @@ struct SportFrontTVPage: View {
     private var hidden: Bool { Self.scoresHidden(preference: f1.hidesSpoilers, front: model.front) }
 
     /// The page's decision, pure, for the tests.
-    nonisolated static func scoresHidden(preference: Bool, front: SportFront?) -> Bool {
+    nonisolated package static func scoresHidden(preference: Bool, front: SportFront?) -> Bool {
         SportSpoilers.hidden(preference: preference, answer: front?.spoilerFree, page: false)
     }
 
-    var body: some View {
+    package var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             content(now: context.date)
         }

@@ -5,26 +5,26 @@ import SwiftUI
 // focus model are unchanged (GuideGridView).
 
 /// One filter chip: its filter id (the stored `pigtv.guide.filter`) and title.
-nonisolated struct GuideChip: Equatable, Identifiable, Sendable {
-    let id: String
-    let title: String
+nonisolated package struct GuideChip: Equatable, Identifiable, Sendable {
+    package let id: String
+    package let title: String
 }
 
-nonisolated enum GuideChips {
+nonisolated package enum GuideChips {
     /// Every category an admin marked as sport (C-H), as one chip.
-    static let sport = "sport"
+    package static let sport = "sport"
 
     /// 1.2.0 (the Apple TV): every sport category is the Sport row. iPhone and iPad keep the earlier rule.
     #if os(tvOS)
-    static let groupsSport = true
+    package static let groupsSport = true
     #else
-    static let groupsSport = false
+    package static let groupsSport = false
     #endif
 
     /// All, Favourites, Sport (when the data has a sport category), then the other categories in the account's order. The
     /// Sport row stands for every sport category, so none of them is listed again (TV Guide categories, 12 Dec: the
     /// duplicate listing is gone).
-    static func make(categories: [Category]) -> [GuideChip] {
+    package static func make(categories: [Category]) -> [GuideChip] {
         let sport = categories.filter(\.sport)
         var chips = [GuideChip(id: "all", title: "All"), GuideChip(id: "favourites", title: "Favourites")]
         if !sport.isEmpty { chips.append(GuideChip(id: Self.sport, title: "Sport")) }
@@ -38,7 +38,7 @@ nonisolated enum GuideChips {
     }
 
     /// The categories a filter shows (nil: no category filter, as for All and Favourites).
-    static func categories(for filter: String, in categories: [Category]) -> [Category]? {
+    package static func categories(for filter: String, in categories: [Category]) -> [Category]? {
         // A stored filter naming one sport category (it has no row of its own) shows the Sport row's channels.
         if filter == sport || (groupsSport && categories.contains(where: { $0.sport && $0.id == filter })) {
             return categories.filter(\.sport)
@@ -47,7 +47,7 @@ nonisolated enum GuideChips {
     }
 
     /// Whether `chip` is the selected one: a stored filter naming a sport category (no row of its own) selects Sport.
-    static func isSelected(_ chip: GuideChip, filter: String, in categories: [Category]) -> Bool {
+    package static func isSelected(_ chip: GuideChip, filter: String, in categories: [Category]) -> Bool {
         if chip.id == filter { return true }
         let sport = categories.filter(\.sport)
         guard chip.id == Self.sport else { return false }

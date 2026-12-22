@@ -105,17 +105,17 @@ nonisolated enum SportHoldMenu {
 // whose menu had no rows ended as a press, which closed the list.
 
 /// A row's press, as its button style saw it (`SportGameTileStyle`'s `press`). Pure; tested (`SportHoldMenuTests`).
-nonisolated struct SportListPress: Equatable, Sendable {
+nonisolated package struct SportListPress: Equatable, Sendable {
     /// When the remote's (or the finger's) press began, and when it ended.
-    var began: Date?
-    var ended: Date?
+    package var began: Date?
+    package var ended: Date?
 
     /// A press held at least this long is a hold (the system's long press), never a press.
-    static let holdTime: TimeInterval = 0.5
+    package static let holdTime: TimeInterval = 0.5
     /// An end older than this belongs to an earlier press (one the hold menu took), not the one firing now.
-    static let staleAfter: TimeInterval = 1
+    package static let staleAfter: TimeInterval = 1
 
-    mutating func note(pressed: Bool, at now: Date) {
+    mutating package func note(pressed: Bool, at now: Date) {
         if pressed {
             began = now
             ended = nil
@@ -126,7 +126,7 @@ nonisolated struct SportListPress: Equatable, Sendable {
 
     /// Whether the row's action runs now: not at the end of a hold. No press seen (VoiceOver, a keyboard), or only an
     /// earlier one: it runs.
-    func fires(now: Date) -> Bool {
+    package func fires(now: Date) -> Bool {
         guard let began else { return true }
         let end = ended ?? now
         guard end >= began, now.timeIntervalSince(end) <= Self.staleAfter else { return true }
@@ -134,7 +134,7 @@ nonisolated struct SportListPress: Equatable, Sendable {
     }
 
     /// The row's action is asked to run: whether it may (`fires`), and the press is spent.
-    mutating func take(now: Date) -> Bool {
+    mutating package func take(now: Date) -> Bool {
         let runs = fires(now: now)
         self = SportListPress()
         return runs
