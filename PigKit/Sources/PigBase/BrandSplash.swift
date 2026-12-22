@@ -31,42 +31,42 @@ import QuartzCore
 // still running after the whole sequence would have ended.
 
 /// #342: the splash's timeline in seconds from its first frame, and its decisions (pure, `SplashTimelineTests`).
-nonisolated enum SplashTimeline {
+nonisolated package enum SplashTimeline {
     /// The launch frame holds at least this long.
-    static let launchHold: Double = 0.6
+    package static let launchHold: Double = 0.6
     /// The bloom swells, then settles.
-    static let bloomSwell: Double = 0.75
-    static let bloomSettle: Double = 0.75
+    package static let bloomSwell: Double = 0.75
+    package static let bloomSettle: Double = 0.75
     /// The name starts rising in this long after the launch frame, and takes `nameIn`.
-    static let nameDelay: Double = 0.35
-    static let nameIn: Double = 0.65
+    package static let nameDelay: Double = 0.35
+    package static let nameIn: Double = 0.65
     /// The earliest hand-off: the pig and the name have settled.
-    static let settled: Double = 2.0
+    package static let settled: Double = 2.0
     /// From the animation's start (the launch frame's end) to the settled pig and name, the hand-off's start: 1.4 s.
-    static var playToSettled: Double { settled - launchHold }
+    package static var playToSettled: Double { settled - launchHold }
     /// From the hand-off's start: the name fades out at once; the pig flies after `flightDelay`; Home glides in after
     /// `revealDelay`. Both end together.
-    static let nameOut: Double = 0.3
-    static let flightDelay: Double = 0.35
-    static let flight: Double = 0.85
-    static let revealDelay: Double = 0.4
-    static let reveal: Double = 0.8
+    package static let nameOut: Double = 0.3
+    package static let flightDelay: Double = 0.35
+    package static let flight: Double = 0.85
+    package static let revealDelay: Double = 0.4
+    package static let reveal: Double = 0.8
     /// Halo and bloom fade out over the flight's first part.
-    static let glowOut: Double = 0.5
+    package static let glowOut: Double = 0.5
 
     /// How far the name rises and Home glides, in points on a 600 pt splash (scaled with the splash's side).
-    static let nameRise: CGFloat = 10
-    static let contentRise: CGFloat = 18
+    package static let nameRise: CGFloat = 10
+    package static let contentRise: CGFloat = 18
 
     /// From the hand-off's start to Home on its own (the header's mark taking over): 1.2 s.
-    static var handoff: Double { max(flightDelay + flight, revealDelay + reveal) }
+    package static var handoff: Double { max(flightDelay + flight, revealDelay + reveal) }
     /// The whole splash when start-up is quicker than it: 3.2 s.
-    static var minimumLength: Double { settled + handoff }
+    package static var minimumLength: Double { settled + handoff }
 
     /// The page Home opens on is laid out this long after it says its first content is in (`splashPageReady`).
-    static let pageSettle: Double = 0.15
+    package static let pageSettle: Double = 0.15
     /// The longest the launch frame waits for that page and the first freshness pass, past start-up's end.
-    static let readyWaitCap: Double = 4
+    package static let readyWaitCap: Double = 4
 
     /// 1.6.2: when the launch frame ends and the whole animation plays (the app is ready): start-up has finished, the
     /// opening page's first content is in and laid out (`pageReadyAt` + `pageSettle`) and the first freshness pass has
@@ -74,7 +74,7 @@ nonisolated enum SplashTimeline {
     /// are waited for at most `readyWaitCap` past start-up's end. nil while start-up still runs (it has no cap).
     /// `pageReadyAt`, `freshAt`: when the page said its content is in, when the pass finished; nil: not yet (the answer
     /// is then the cap, which a later answer can only bring forward); 0: nothing to wait for (sign-in, Offline).
-    static func animationStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
+    package static func animationStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
         guard let restoreFinishedAt else { return nil }
         let earliest = max(launchHold, restoreFinishedAt)
         let latest = max(earliest, restoreFinishedAt + readyWaitCap)
@@ -83,24 +83,24 @@ nonisolated enum SplashTimeline {
     }
 
     /// When the hand-off starts: the settled pig and name, `playToSettled` after the animation's start.
-    static func handoffStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
+    package static func handoffStart(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
         animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt).map { $0 + playToSettled }
     }
 
     /// When Home is on its own.
-    static func end(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
+    package static func end(restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Double? {
         handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt).map { $0 + handoff }
     }
 
     /// The quiet progress indicator (over the launch frame): only when start-up is still running after the whole
     /// sequence would have ended.
-    static func showsProgress(at t: Double, restoreFinished: Bool) -> Bool {
+    package static func showsProgress(at t: Double, restoreFinished: Bool) -> Bool {
         !restoreFinished && t >= minimumLength
     }
 
-    nonisolated enum Phase: Equatable, Sendable { case launchFrame, namingIn, settled, handingOff, done }
+    nonisolated package enum Phase: Equatable, Sendable { case launchFrame, namingIn, settled, handingOff, done }
 
-    static func phase(at t: Double, restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Phase {
+    package static func phase(at t: Double, restoreFinishedAt: Double?, pageReadyAt: Double? = 0, freshAt: Double? = 0) -> Phase {
         guard let start = animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt),
               t >= start else { return .launchFrame }
         if t >= start + playToSettled + handoff { return .done }
@@ -108,46 +108,46 @@ nonisolated enum SplashTimeline {
         return t < start + nameDelay + nameIn ? .namingIn : .settled
     }
 
-    nonisolated enum Handoff: Equatable, Sendable { case flight, crossFade }
+    nonisolated package enum Handoff: Equatable, Sendable { case flight, crossFade }
 
     /// 1.11.1 (R1): the key the iPad's corner pig reports its frame under (every tab shares the one pig, so it is not a tab's
     /// title). Item 1: the iPad's splash pig did not reduce to the top corner, as its tabs have no header mark of their own.
-    static let padCornerKey = "pad.cornerPig"
+    package static let padCornerKey = "pad.cornerPig"
 
     /// 1.11.1 (R1): which reported frame the splash lands on. The iPad lands on its corner pig whatever the opening tab (its
     /// frame is the same on every tab), else on the tab's own header mark; any other device on the tab's header mark alone,
     /// as before. nil: nothing to land on (a cross-fade).
-    static func landingKey(title: String?, frames: [String: CGRect], isPad: Bool) -> String? {
+    package static func landingKey(title: String?, frames: [String: CGRect], isPad: Bool) -> String? {
         if isPad, frames[padCornerKey] != nil { return padCornerKey }
         guard let title, frames[title] != nil else { return nil }
         return title
     }
 
     /// The flight needs motion and a header pig to land on (sign-in or Offline has none): else a plain cross-fade.
-    static func handoff(reduceMotion: Bool, hasTarget: Bool) -> Handoff {
+    package static func handoff(reduceMotion: Bool, hasTarget: Bool) -> Handoff {
         !reduceMotion && hasTarget ? .flight : .crossFade
     }
 
     /// #354: the flight's landing is worked out once, for the screen it started on. The screen changing size during the
     /// hand-off (an iPhone rotated, an iPad window resized) moves the header, so the flight is abandoned for a cross-fade.
-    static func flightHolds(started: CGSize, now: CGSize) -> Bool {
+    package static func flightHolds(started: CGSize, now: CGSize) -> Bool {
         abs(started.width - now.width) < 0.5 && abs(started.height - now.height) < 0.5
     }
 
     /// When the splash goes and the header's mark shows, in seconds from the hand-off's start (Codex sign-off of #347):
     /// at `handoff`, or, when a screen change started the fallback fade (`fallbackStartedAt`), once that fade has run its
     /// whole `reveal`, so a resize just before the landing never cuts it to a frame or two.
-    static func landsAt(fallbackStartedAt: Double?) -> Double {
+    package static func landsAt(fallbackStartedAt: Double?) -> Double {
         max(handoff, (fallbackStartedAt ?? -.infinity) + reveal)
     }
 
     /// 1.6.2 (SPLASH.md suspect 2), tvOS: focus moves onto the tab bar's selected tab this long before the splash goes,
     /// so the bar is shown and highlighted as the pig lands (its highlight comes in under the last of the canvas's fade),
     /// not a moment after.
-    static let focusLead: Double = 0.25
+    package static let focusLead: Double = 0.25
 
     /// When focus moves onto the tab bar, in seconds from the hand-off's start.
-    static func focusAt(landsAt: Double) -> Double { max(0, landsAt - focusLead) }
+    package static func focusAt(landsAt: Double) -> Double { max(0, landsAt - focusLead) }
 
     // The splash's own timing (brand §8 and #342's mock) is Core Animation's (`SplashStageView`): the curves are marked
     // there for BrandRulesTests.
@@ -155,8 +155,8 @@ nonisolated enum SplashTimeline {
 
 /// #342: where the splash's pig lands. The header mark is a `PigBrandMark` (its ink centred in its frame, as wide as
 /// `min(width, height x 1000/797)`); the splash pig's ink is `pigInkWidth` wide, centred in the splash.
-nonisolated enum SplashFlight {
-    static func landing(mark: CGRect, splash: CGRect, pigInkWidth: CGFloat) -> (offset: CGSize, scale: CGFloat) {
+nonisolated package enum SplashFlight {
+    package static func landing(mark: CGRect, splash: CGRect, pigInkWidth: CGFloat) -> (offset: CGSize, scale: CGFloat) {
         let markInk = min(mark.width, mark.height * 1000 / 797)
         return (CGSize(width: mark.midX - splash.midX, height: mark.midY - splash.midY), markInk / pigInkWidth)
     }
@@ -165,37 +165,37 @@ nonisolated enum SplashFlight {
 /// #342: what the splash and Home share during the hand-off. ContentView owns it; the header's pig mark reports where it
 /// is (`SplashLandingSpot`) and stays hidden until the splash's pig has landed on it.
 @Observable @MainActor
-final class SplashHandoff {
+final package class SplashHandoff {
     /// The splash is over (or never played): the header's own mark shows and the splash is gone.
-    private(set) var landed: Bool
+    private(set) package var landed: Bool
     /// Home is shown: from the splash's animation's start, under its still opaque canvas, whose fade reveals it (1.6.2).
-    private(set) var contentShown: Bool
-    let contentRise: CGFloat
+    private(set) package var contentShown: Bool
+    package let contentRise: CGFloat
     /// Home takes touches, presses, focus and VoiceOver only once the splash is gone (#342, Codex review: not while it
     /// still fades in under the splash's overlay).
-    var homeInteractive: Bool { landed }
+    package var homeInteractive: Bool { landed }
     /// Start-up finished, in seconds from the splash's first frame.
-    private(set) var restoreFinishedAt: Double?
+    private(set) package var restoreFinishedAt: Double?
     /// The header Home opens on (its title), once signed in; nil: there is no header to land on.
-    var landingTitle: String?
+    package var landingTitle: String?
     /// Each header mark's frame in window coordinates: where it settles (SwiftUI's frames never include the glide's
     /// transform, which is UIKit's alone).
-    @ObservationIgnored private(set) var markFrames: [String: CGRect] = [:]
+    @ObservationIgnored private(set) package var markFrames: [String: CGRect] = [:]
     /// When each page said its first content was in, in seconds from the splash's first frame (`splashPageReady`).
     @ObservationIgnored private var pagesReadyAt: [String: Double] = [:]
     @ObservationIgnored private var revealing = false
     /// Where the splash's pig flew to; nil: no flight (the UI tests compare it with the header's own pig).
-    private(set) var flewTo: CGRect?
+    private(set) package var flewTo: CGRect?
     /// The view that holds Home's tabs (`SplashGlideProbe`), and how far below its place the glide starts.
     @ObservationIgnored private weak var glideView: UIView?
     @ObservationIgnored private var glideRise: CGFloat = 0
     /// The glide's animation on the tabs' view's layer.
-    static let glideKey = "pig.splash.glide"
+    package static let glideKey = "pig.splash.glide"
     /// Reduce Motion is on now (BrandSplashView tells it, its first value included): nothing glides, a fade only.
-    @ObservationIgnored private(set) var motionReduced = false
+    @ObservationIgnored private(set) package var motionReduced = false
     @ObservationIgnored private let started = ContinuousClock.now
 
-    init(playing: Bool, contentRise: CGFloat = 0) {
+    package init(playing: Bool, contentRise: CGFloat = 0) {
         landed = !playing
         contentShown = !playing
         self.contentRise = playing ? contentRise : 0
@@ -208,7 +208,7 @@ final class SplashHandoff {
     /// transform), so when the reveal put the transform back the bar was laid out again and snapped 32 pt on the Apple TV.
     /// SwiftUI and UIKit lay Home out in place throughout, so its frames are the settled ones. A view found again (the
     /// same probe) changes nothing; another view (the tab controller replaced) takes over from the one before.
-    func glide(_ view: UIView, rise: CGFloat) {
+    package func glide(_ view: UIView, rise: CGFloat) {
         guard !landed, !revealing, !motionReduced, glideView !== view else { return }
         resetGlide()
         glideView = view
@@ -217,21 +217,21 @@ final class SplashHandoff {
 
     /// The probe that found `view` left the window: the view is put back in place (a probe that finds it again glides it
     /// again).
-    func glideViewLost(_ view: UIView) {
+    package func glideViewLost(_ view: UIView) {
         guard glideView === view else { return }
         resetGlide()
     }
 
     /// Reduce Motion changed, perhaps in the middle of the splash: turned on, the tabs' view is put back at once (no glide
     /// left to animate back at the reveal).
-    func reduceMotionChanged(_ on: Bool) {
+    package func reduceMotionChanged(_ on: Bool) {
         motionReduced = on
         if on { resetGlide() }
     }
 
     /// Puts the tabs' view back in place at once and forgets it: the glide's animation, if any, is removed (land, a
     /// cancelled splash, a lost or replaced view, Reduce Motion). Idempotent.
-    func resetGlide() {
+    package func resetGlide() {
         guard let view = glideView else { return }
         view.layer.removeAnimation(forKey: Self.glideKey)
         glideView = nil
@@ -241,7 +241,7 @@ final class SplashHandoff {
     /// freshness pass, capped: `SplashTimeline.animationStart`), then up to 0.6 s for the header to report its pig, so
     /// the whole animation plays with the landing spot known. Cancelled (the splash went away): the tabs' view is put
     /// back in place.
-    func waitForStart(poll: Duration = .milliseconds(50)) async throws {
+    package func waitForStart(poll: Duration = .milliseconds(50)) async throws {
         do {
             while true {
                 if let start = animationStart, elapsed >= start { break }
@@ -257,66 +257,66 @@ final class SplashHandoff {
         }
     }
 
-    var elapsed: Double {
+    package var elapsed: Double {
         let d = ContinuousClock.now - started
         return Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
     }
 
-    func restoreFinished() { if restoreFinishedAt == nil { restoreFinishedAt = elapsed } }
+    package func restoreFinished() { if restoreFinishedAt == nil { restoreFinishedAt = elapsed } }
 
     /// A page (by its header's title) has its first content in: the first time counts.
-    func pageReady(title: String) { if pagesReadyAt[title] == nil { pagesReadyAt[title] = elapsed } }
+    package func pageReady(title: String) { if pagesReadyAt[title] == nil { pagesReadyAt[title] = elapsed } }
 
     /// When the page Home opens on had its first content; 0 when there is no header to land on (nothing to wait for).
-    var pageReadyAt: Double? {
+    package var pageReadyAt: Double? {
         guard let landingTitle else { return 0 }
         return pagesReadyAt[landingTitle]
     }
 
     /// 1.6.2: the launch waits for the first freshness pass (`AppRootCover.keepFresh`): set once signed in, with a guide
     /// to keep fresh. False: nothing to wait for (sign-in, Offline).
-    @ObservationIgnored var awaitsFreshness = false
+    @ObservationIgnored package var awaitsFreshness = false
     /// When the first freshness pass finished (the guide, the Top Shelf), in seconds from the splash's first frame.
-    @ObservationIgnored private(set) var freshnessFinishedAt: Double?
+    @ObservationIgnored private(set) package var freshnessFinishedAt: Double?
     /// The first freshness pass has finished: the first time counts.
-    func freshnessFinished() { if freshnessFinishedAt == nil { freshnessFinishedAt = elapsed } }
+    package func freshnessFinished() { if freshnessFinishedAt == nil { freshnessFinishedAt = elapsed } }
     /// When the first freshness pass finished; 0 when the launch does not wait for one.
-    var freshAt: Double? { awaitsFreshness ? freshnessFinishedAt : 0 }
+    package var freshAt: Double? { awaitsFreshness ? freshnessFinishedAt : 0 }
 
     /// When the launch frame ends and the animation plays (SplashTimeline), nil while start-up runs.
-    var animationStart: Double? {
+    package var animationStart: Double? {
         SplashTimeline.animationStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt)
     }
 
     /// When the hand-off starts (SplashTimeline), nil while start-up runs.
-    var handoffStart: Double? {
+    package var handoffStart: Double? {
         SplashTimeline.handoffStart(restoreFinishedAt: restoreFinishedAt, pageReadyAt: pageReadyAt, freshAt: freshAt)
     }
 
     /// 1.6.2: returns once the splash has gone (at once when it never played), so work that would run under its
     /// animation (a later freshness pass, the provider reminders) waits for it. Throws when cancelled.
-    func waitUntilLanded(poll: Duration = .milliseconds(50)) async throws {
+    package func waitUntilLanded(poll: Duration = .milliseconds(50)) async throws {
         while !landed { try await Task.sleep(for: poll) }
     }
 
     /// A header mark's frame (window coordinates), taken until Home starts gliding in. It is the settled frame whatever
     /// the glide's transform, so the landing spot is the frame as reported.
-    func report(title: String, frame: CGRect) {
+    package func report(title: String, frame: CGRect) {
         guard !landed, !revealing else { return }
         markFrames[title] = frame
     }
 
     /// Where the pig lands: the opening tab's header mark; on the iPad its corner pig (1.11.1 R1, `SplashTimeline.landingKey`).
-    var target: CGRect? {
+    package var target: CGRect? {
         guard let key = SplashTimeline.landingKey(title: landingTitle, frames: markFrames, isPad: PadIdiom.isPad) else { return nil }
         return markFrames[key]
     }
 
-    func flying(to target: CGRect) { flewTo = target }
+    package func flying(to target: CGRect) { flewTo = target }
 
     /// Home is shown and, when `glides` (Reduce Motion is off now), its tabs glide into place from `delay` seconds on,
     /// drawn `rise` low until then; else they stay in place and Home only fades.
-    func reveal(glides: Bool, after delay: Double = 0) {
+    package func reveal(glides: Bool, after delay: Double = 0) {
         revealing = true
         contentShown = true
         guard glides, !motionReduced, let glideView, glideRise != 0 else { resetGlide(); return }
@@ -333,14 +333,14 @@ final class SplashHandoff {
 
     /// 1.6.2: focus was moved onto the tab bar just before the landing (`focusTabBar`), so the reset after the landing
     /// (`SplashFocusHandoff`) leaves it there.
-    @ObservationIgnored private(set) var focusedTabBar = false
+    @ObservationIgnored private(set) package var focusedTabBar = false
 
     #if os(tvOS)
     /// 1.6.2 (SPLASH.md suspect 2): moves focus from the splash onto the tab bar's selected tab just before the landing
     /// (`SplashTimeline.focusAt`), so the bar is shown and highlighted as the pig lands; before, focus reached Home only
     /// after the splash had gone (`resetFocus`), and the Sport tab's highlight came visibly after the landing. Home with
     /// no tab bar (Offline) is left to that reset.
-    func focusTabBar() {
+    package func focusTabBar() {
         guard !landed else { return }
         let window = glideView?.window ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow)
@@ -353,7 +353,7 @@ final class SplashHandoff {
     #endif
 
     /// The header's mark takes over and the splash goes.
-    func land() {
+    package func land() {
         revealing = true
         resetGlide()
         contentShown = true
@@ -449,23 +449,23 @@ private struct SplashPageReady: ViewModifier {
 }
 
 extension View {
-    func splashLandingSpot(_ title: String) -> some View { modifier(SplashLandingSpot(title: title)) }
+    package func splashLandingSpot(_ title: String) -> some View { modifier(SplashLandingSpot(title: title)) }
     /// `title`: the page's header title (`LibraryView.title(of:)`); `ready`: its first content is in.
-    func splashPageReady(_ title: String, when ready: Bool) -> some View { modifier(SplashPageReady(title: title, ready: ready)) }
+    package func splashPageReady(_ title: String, when ready: Bool) -> some View { modifier(SplashPageReady(title: title, ready: ready)) }
 }
 
-struct BrandSplashView: View {
+package struct BrandSplashView: View {
     /// The layout square's side in points (BrandLayout's unit S); the launch image is sized from the same value.
     #if os(tvOS)
-    static let side: CGFloat = 1080
+    package static let side: CGFloat = 1080
     #else
-    static let side: CGFloat = 600
+    package static let side: CGFloat = 600
     #endif
     /// Points per point of the 600 pt splash (the mock's rise distances).
-    static var unit: CGFloat { side / 600 }
+    package static var unit: CGFloat { side / 600 }
 
     /// nil: the splash alone (PIGTV_UI_TEST_SCREEN=splash), which plays to the settled pig and name and stays.
-    var handoff: SplashHandoff? = nil
+    package var handoff: SplashHandoff? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -480,7 +480,7 @@ struct BrandSplashView: View {
     @FocusState private var holdsFocus: Bool
     #endif
 
-    var body: some View {
+    package var body: some View {
         let s = Self.side
         // The canvas is exactly the screen and the pig sits at its centre, as the launch image's does (it is centred on
         // the screen, ignoring the safe area). The bloom is wider than an iPhone is tall; left to size the stack, it made the
@@ -605,12 +605,16 @@ struct BrandSplashView: View {
             return
         }
     }
+
+    package init(handoff: SplashHandoff? = nil) {
+        self.handoff = handoff
+    }
 }
 
 /// 1.6.2: the drawn splash, held for `BrandSplashView.play`.
 @MainActor
-final class SplashStageHolder {
-    weak var view: SplashStageView?
+final package class SplashStageHolder {
+    weak package var view: SplashStageView?
 }
 
 private struct SplashStage: UIViewRepresentable {
@@ -637,19 +641,19 @@ private struct SplashStage: UIViewRepresentable {
 /// once, each part with its start time, and the render server runs it to the end. The halo and the bloom are radial
 /// gradients drawn once into images, as Tools/render-launch.swift draws the launch image's halo (no live gradient,
 /// blur or shadow to redraw while they scale and fade).
-final class SplashStageView: UIView {
+final package class SplashStageView: UIView {
     /// How the animation ends: the pig flies onto the header's mark (`SplashFlight.landing`), or everything fades.
-    nonisolated enum Ending: Equatable, Sendable {
+    nonisolated package enum Ending: Equatable, Sendable {
         case flight(offset: CGSize, scale: CGFloat)
         case crossFade
     }
 
-    nonisolated struct Plan: Sendable {
+    nonisolated package struct Plan: Sendable {
         /// Reduce Motion is off: the bloom swells and the name rises.
-        var motion: Bool
+        package var motion: Bool
         /// nil: the splash alone, which stays on the settled pig and name.
-        var ending: Ending?
-        var flies: Bool { if case .flight = ending { true } else { false } }
+        package var ending: Ending?
+        package var flies: Bool { if case .flight = ending { true } else { false } }
     }
 
     // The splash's own timing (brand §8 and #342's mock), as SwiftUI's curves of the same names.
@@ -658,21 +662,21 @@ final class SplashStageView: UIView {
     private static let flightCurve = CAMediaTimingFunction(controlPoints: 0.65, 0, 0.25, 1) // motion: #342 flight
 
     private let side: CGFloat
-    let canvas = UIView()
+    package let canvas = UIView()
     /// The halo and the bloom, which fade out together.
-    let glow = UIView()
+    package let glow = UIView()
     private let halo = CALayer()
     /// The bloom's two washes, which swell and settle together.
-    let bloom = CALayer()
+    package let bloom = CALayer()
     private let bloomWide = CALayer()
     private let bloomCore = CALayer()
-    let name = UIImageView()
-    let pig = UIImageView()
+    package let name = UIImageView()
+    package let pig = UIImageView()
     private var dark: Bool?
     private var glowShown = true
-    private(set) var played = false
+    private(set) package var played = false
 
-    init(side: CGFloat) {
+    package init(side: CGFloat) {
         self.side = side
         super.init(frame: .zero)
         isUserInteractionEnabled = false
@@ -692,10 +696,10 @@ final class SplashStageView: UIView {
         pig.image = UIImage(named: "PigLogo")
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    required package init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// The appearance's colours and images; Reduce Transparency: no glow, the plain canvas.
-    func configure(dark: Bool, glow shown: Bool) {
+    package func configure(dark: Bool, glow shown: Bool) {
         glowShown = shown
         glow.isHidden = !shown
         guard dark != self.dark else { return }
@@ -714,7 +718,7 @@ final class SplashStageView: UIView {
         CATransaction.commit()
     }
 
-    override func layoutSubviews() {
+    override package func layoutSubviews() {
         super.layoutSubviews()
         let s = side
         let c = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -744,7 +748,7 @@ final class SplashStageView: UIView {
     /// Hands the whole animation to Core Animation from now (the end of the launch frame), each part with its own start
     /// time: the bloom swells and settles, the name rises in; from `playToSettled` the hand-off (`plan.ending`). Each
     /// layer's own value is set to where it ends, so nothing depends on the main thread after this. Once only.
-    func play(_ plan: Plan) {
+    package func play(_ plan: Plan) {
         guard !played else { return }
         played = true
         let t0 = layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -811,7 +815,7 @@ final class SplashStageView: UIView {
 
     /// #354: the screen changed size mid-animation: everything fades out from where it is drawn now (the pig stops where
     /// it is), over the reveal's length.
-    func fallBack() {
+    package func fallBack() {
         let now = layer.convertTime(CACurrentMediaTime(), from: nil)
         for view in [canvas, glow, name, pig] as [UIView] {
             let layer = view.layer

@@ -1,20 +1,20 @@
 import SwiftUI
 
 /// What the focus strip says about the focused programme (or channel tile). Pure; tested (GuideChromeTests).
-nonisolated struct GuideStripText: Equatable, Sendable {
-    let title: String
+nonisolated package struct GuideStripText: Equatable, Sendable {
+    package let title: String
     /// "9:30 pm – 5:30 am", or "Tomorrow 9:30 pm – 10:00 pm"; nil when nothing is focused.
-    let times: String?
+    package let times: String?
     /// After the times: channel and number, the status word, the description.
-    let detail: String
+    package let detail: String
     /// A recording is scheduled or running: the rose mark, always beside a word in `detail`.
-    let recording: Bool
+    package let recording: Bool
     /// D-85: the rose recording mark beside the title: a ring when set to record, filled while it records.
-    var mark: PigRecordingState? = nil
+    package var mark: PigRecordingState? = nil
 
     /// `status`: the programme's own schedule status (`ScheduleMarks.statusByKey`, Codex round 1 M4): the mark and the
     /// word come from it through PigScheduleMark, as the grid's cells (466), never from the channel or the clock.
-    static func make(channel: String?, number: Int?, programme: GuideProgramme?, current: GuideProgramme? = nil,
+    package static func make(channel: String?, number: Int?, programme: GuideProgramme?, current: GuideProgramme? = nil,
                      status: String?, now: Date,
                      calendar: Calendar = .current) -> GuideStripText {
         guard let channel else { return GuideStripText(title: "Choose a programme", times: nil, detail: "", recording: false) }

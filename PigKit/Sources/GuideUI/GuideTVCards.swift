@@ -286,12 +286,12 @@ struct GuideTVCardArtwork: View {
 
 /// The TV's programme and channel cards as the app's presentation layer draws them (`AppPopUp`): what each choice does.
 /// Every next card or pop-up goes through the presenter, which closes this one before it opens the next (never stacked).
-struct GuideTVCardHost: View {
-    let presentation: AppPresentation
-    let app: AppModel
-    let browse: BrowseModel
+package struct GuideTVCardHost: View {
+    package let presentation: AppPresentation
+    package let app: AppModel
+    package let browse: BrowseModel
 
-    var body: some View {
+    package var body: some View {
         let presenter = app.presenter
         switch presentation {
         case .programmeCard(let channel, let programme, let origin):
@@ -324,6 +324,12 @@ struct GuideTVCardHost: View {
     /// Watch: the card closes, then the player opens (it cannot present over a card).
     private func watch(_ channel: GuideChannel, origin: String) {
         app.playAfterClosingPages { app.beginPlayback(browse.asChannel(channel), origin: origin) }
+    }
+
+    package init(presentation: AppPresentation, app: AppModel, browse: BrowseModel) {
+        self.presentation = presentation
+        self.app = app
+        self.browse = browse
     }
 }
 #endif

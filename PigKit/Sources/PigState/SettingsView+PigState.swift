@@ -6,13 +6,13 @@ import Combine
 // a list whose rows push their pages. Diagnostics (the Top Shelf) is on the Apple TV only.
 
 /// One page of Settings, in the menu's order.
-nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
+nonisolated package enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
     /// 1.16.0 (SPEC-sport-home.md, Mock 8): no Recording item; a team's Record all games is in Settings › Sport's team
     /// pop-up.
     case sport, tvGuide, account, appearance, labs, diagnostics, about
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .sport: "Sport"
         case .tvGuide: "TV Guide"
@@ -24,7 +24,7 @@ nonisolated enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sen
         }
     }
 
-    var systemImage: String {
+    package var systemImage: String {
         switch self {
         case .sport: "sportscourt"
         case .tvGuide: "calendar"
