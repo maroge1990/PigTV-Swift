@@ -53,6 +53,8 @@ final class AppModel: ChangeSuppressing {
     let providerReminders = ProviderReminderModel()
     /// #49 groundwork (Apple 105): the app-level presentation layer and its Undo toast (hosted by LibraryView and ContentView).
     let presenter = AppPresenter()
+    /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
+    nonisolated static let homeLinkTab = "sport"
     /// Build 31: a tab LibraryView should switch to ("guide" from the iOS
     /// player's TV Guide button, "sport" from a pigtv://home link);
     /// LibraryView applies it and clears it.
@@ -607,7 +609,7 @@ final class AppModel: ChangeSuppressing {
         guard !sessionEnding else { return } // #54: dropped, not kept for the next session
         // Build 31: pigtv://home showed Home. #216 (Apple 102): Home is retired; the link (still in older Top Shelf
         // snapshots) opens the opening tab: Sport, or the TV Guide where the server has no sport (LibraryView.tab(for:)).
-        if PigTVLink.isHome(url) { requestedTab = LibraryView.homeLinkTab; return }
+        if PigTVLink.isHome(url) { requestedTab = Self.homeLinkTab; return }
         // #232 (D-66): the Top Shelf carousel's game button: that game's card on the Sport page.
         if let game = PigTVLink.parseGame(url) {
             if loggedIn { showGame(game) } else { pendingLink = (.game(game), Date()) }
