@@ -423,10 +423,11 @@ struct RecordingPadCard: View {
     private var messages: some View {
         if let download = downloads.item(item, client: model.client), download.state == .failed {
             Text(RecordingDownloadRules.status(download)).font(.system(size: PigPadType.meta)).foregroundStyle(Color.pigSecondary)
+                .multilineTextAlignment(.center)
                 .accessibilityIdentifier("recording.download.problem")
         }
         if let error = model.actionError {
-            Text(error).font(.system(size: PigPadType.meta)).foregroundStyle(Color.pigSecondary)
+            Text(error).font(.system(size: PigPadType.meta)).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
         }
     }
 }
