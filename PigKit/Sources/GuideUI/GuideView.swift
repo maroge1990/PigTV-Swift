@@ -403,7 +403,7 @@ package struct GuideView: View {
                         #if os(tvOS)
                         // C8: the band's two halves: the Category button over the day strip, and the focused
                         // programme's panel (the category line under the tab bar is gone, C4).
-                        tvBand.padding(.horizontal, PigSpacing.l)
+                        tvBand
                         #else
                         // D-44 (Apple 106): the slim focus strip, then the chips and the tools, above the grid.
                         if !compact { focusStrip.padding(.horizontal, PigSpacing.l) }
@@ -412,7 +412,7 @@ package struct GuideView: View {
                     } else if state.failure == PageWords.favouritesFailed {
                         // #355: only the favourites failed: the chips stay, so another chip shows the channels.
                         #if os(tvOS)
-                        tvBand.padding(.horizontal, PigSpacing.l)
+                        tvBand
                         #else
                         filters(compact: compact)
                         #endif
@@ -592,7 +592,16 @@ package struct GuideView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, pad == nil ? PigSpacing.l : 0)
+        .padding(.horizontal, sideInset)
+    }
+
+    /// The Apple TV's safe area is already the page's 80 pt margin (every other page starts there); this added 24 to it.
+    private var sideInset: CGFloat {
+        #if os(tvOS)
+        0
+        #else
+        pad == nil ? PigSpacing.l : 0
+        #endif
     }
 
     /// The focus strip, which alone observes the focus (#360, G1).
