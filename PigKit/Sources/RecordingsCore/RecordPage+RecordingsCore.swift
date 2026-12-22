@@ -117,6 +117,11 @@ nonisolated package enum RecordPlan {
         package let before: Int
         package let after: Int
 
+        package init(before: Int, after: Int) {
+            self.before = before
+            self.after = after
+        }
+
         /// The two fields from the settings answer: whole minutes within the server's ranges, else nil (not known).
         package static func decode(_ data: Data) -> PadDefaults? {
             struct Body: Decodable {
