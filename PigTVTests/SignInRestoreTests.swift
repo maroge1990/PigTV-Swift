@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SportUI
 
 /// #54 (AUD-APL-12): a single 401 at launch deleted the saved sign-in, so a passing server fault (a database restore)
 /// forced the Apple TV to be paired again. The sign-in is now kept and can be retried.

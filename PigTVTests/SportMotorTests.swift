@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // D-43 (Apple 99, part B, mock-ups V2-Motor-1 and V2-Motor-4): the Motorsport page's content. Formula 1 from the
 // server's own answer (`f1-page-0346.json`): the five sessions as tiles, then the last race (or the grid) and both

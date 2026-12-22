@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
 
 /// #424 (1.19.0): the sport line art. Fails before 1.19.0: there was no line art (SportLineArtData did not exist).
 final class SportLineArtTests: XCTestCase {

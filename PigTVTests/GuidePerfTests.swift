@@ -1,6 +1,9 @@
 import ImageIO
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigShared
+@testable import PigState
 
 // #362 (speed programme, batch 1): the Guide's measurement. The probe's arithmetic (frame gaps, median, percentile,
 // reset), the probe being absent when its variable is not set, and the production-shaped fixture: 1,250 channels, a

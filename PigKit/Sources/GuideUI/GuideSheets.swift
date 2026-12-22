@@ -1,4 +1,13 @@
 import SwiftUI
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsUI
+import SearchCore
+import SportCore
+import SportUI
 
 #if os(iOS)
 /// Jump to's days and hours (touch only since 1.12.0: the Apple TV has none, item 11). Pure; tested.

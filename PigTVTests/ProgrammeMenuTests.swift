@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import SportUI
 
 // D-44 (Apple 107): the one long-press menu's items and its place beside the focused programme.
 final class ProgrammeMenuTests: XCTestCase {

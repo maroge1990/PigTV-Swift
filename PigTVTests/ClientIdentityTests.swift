@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportUI
 
 // #19 (Apple 84): every API request says which app build, OS and device it comes from (`X-PigTV-Client`), so the
 // server's Status and Settings → Devices can tell the Apple TV from the iPad and see the build. Before 84 nothing did.

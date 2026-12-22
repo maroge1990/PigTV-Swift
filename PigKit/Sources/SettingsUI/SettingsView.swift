@@ -1,5 +1,13 @@
 import SwiftUI
 import Combine
+import GuideUI
+import PigBase
+import PigShared
+import PigState
+import PlayerCore
+import PlayerUI
+import SportCore
+import SportUI
 
 /// What the menu lists and the one-line summary under each item (pure, `SettingsMenuTests`).
 nonisolated enum SettingsMenu {
@@ -67,7 +75,7 @@ nonisolated enum SettingsMenu {
     }
 
     /// C5: the TV Guide summary beside the menu: the account's shown categories, in its order (as many as fit).
-    static func guideLines(_ shown: [Category]) -> [SettingsSummaryLine] {
+    static func guideLines(_ shown: [PigBase.Category]) -> [SettingsSummaryLine] {
         guard !shown.isEmpty else { return [SettingsSummaryLine(label: "Categories", value: "None shown", muted: true)] }
         let room = summaryLines
         let listed = shown.count > room ? Array(shown.prefix(room - 1)) : shown

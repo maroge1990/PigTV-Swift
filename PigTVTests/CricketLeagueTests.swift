@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // D-43 (Apple 99, part D, mock-up V2-Cricket-1; Apple 98's Codex medium): the Cricket page under a sport page's banner
 // shows the selected league. With two followed cricket leagues (International (men) and WBBL, `sport-pages-d43.json`),
