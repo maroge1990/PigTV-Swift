@@ -85,7 +85,9 @@ nonisolated enum FixtureText {
     static func cached(_ logo: String?) -> String? {
         logo.flatMap { $0.hasPrefix("/api/logo/") && !$0.contains("?") && !$0.contains("..") ? $0 : nil }
     }
+}
 
+nonisolated extension FixtureText {
     /// A followed name matches a team by its name, full name or abbreviation, any case.
     static func follows(_ names: [String], name: String?, full: String?, abbr: String) -> Bool {
         let wanted = Set(names.map { $0.lowercased() })
