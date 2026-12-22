@@ -18,7 +18,10 @@ enum SourceFiles {
     /// The declared source folders, old layout then new: `PigTV/` and `Shared/` (the app's code before the move), the
     /// package's `PigKit/Sources/PigKit` and `PigKit/Sources/PigShared`. Only these: a stray folder (a scratch copy under
     /// `PigKit/Sources`) is never read (Codex round 1 on the gate inputs, medium). Those that exist, in this order.
-    static let declaredRoots = ["PigTV", "Shared", "PigKit/Sources/PigKit", "PigKit/Sources/PigShared"]
+    static let declaredRoots = ["PigTV", "Shared"] + (["PigShared"] + areas).map { "PigKit/Sources/" + $0 }
+
+    /// The split by area: the package's area folders, lowest first (each uses only those before it).
+    static let areas = ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI", "PigKit"]
 
     /// Only a root confirmed missing (no such file, at it or a parent) is left out. Anything else that stops reading it, a
     /// folder that cannot be traversed or a file where a folder should be, throws: a scan must never pass having quietly
@@ -114,13 +117,16 @@ enum SourceFiles {
     static func swiftFiles(in roots: [URL], sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
                            fileManager: FileManager = .default) throws -> [String] {
         _ = try resolve("", from: sources, sources: sources, mayBeAbsent: mayBeAbsent, fileManager: fileManager)
-        var seen: [String: String] = [:]
+        var seen: [String: String] = [:], wholes: [String: String] = [:]
         for root in roots {
             for path in try fileManager.subpathsOfDirectory(atPath: root.path) where path.hasSuffix(".swift") {
+                if let file = whole(path, in: root) { wholes[file] = root.appendingPathComponent(path).path; continue }
                 if let other = seen[path] { throw Ambiguous(path: path, matches: [other, root.appendingPathComponent(path).path]) }
                 seen[path] = root.appendingPathComponent(path).path
             }
         }
+        // A part whose file is gone would be read by no scan.
+        if let orphan = wholes.keys.sorted().first(where: { seen[$0] == nil }) { throw Missing(path: "\(orphan) (of \(wholes[orphan]!))") }
         guard !seen.isEmpty else { throw Empty(roots: roots.map(\.path)) }
         return seen.keys.sorted()
     }
@@ -136,8 +142,27 @@ enum SourceFiles {
     /// A file at the repository root, e.g. "XcodeCloud.xctestplan" (skips with the sources: it is the same checkout).
     static func repositoryURL(_ path: String) throws -> URL { try resolve(path, from: repository, sources: folder) }
 
-    /// The text of a file in the app's sources.
-    static func text(_ path: String) throws -> String { try String(contentsOf: url(path), encoding: .utf8) }
+    /// The text of a file in the app's sources, with its parts: a file split by area is `X.swift` in one area and
+    /// `X+<Area>.swift` in the others, and a scan of "X.swift" reads them all.
+    static func text(_ path: String) throws -> String {
+        let file = try url(path)
+        return try ([file] + parts(of: path, in: roots())).map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+    }
+
+    /// `X+<Area>.swift` in `<Area>`'s own folder, for each area that has one, lowest area first.
+    static func parts(of path: String, in roots: [URL], fileManager: FileManager = .default) throws -> [URL] {
+        guard path.hasSuffix(".swift"), !path.contains("/") else { return [] }
+        return roots.filter { areas.contains($0.lastPathComponent) }
+            .map { $0.appendingPathComponent("\(path.dropLast(6))+\($0.lastPathComponent).swift") }
+            .filter { fileManager.fileExists(atPath: $0.path) }
+    }
+
+    /// The file a part belongs to ("X+GuideUI.swift" in GuideUI is "X.swift"), or nil for a file that is not a part.
+    static func whole(_ path: String, in root: URL) -> String? {
+        let suffix = "+\(root.lastPathComponent).swift"
+        guard areas.contains(root.lastPathComponent), path.hasSuffix(suffix) else { return nil }
+        return path.dropLast(suffix.count) + ".swift"
+    }
 
     /// For a scan at the end of a test that also checks behaviour: the text, or nil where the sources are not there
     /// (Xcode Cloud), so the behaviour checks still run there. A missing file still fails. Never `try? text(...)`: that
@@ -310,6 +335,27 @@ final class SourceFilesTests: XCTestCase {
         }
         try FileManager.default.removeItem(at: old)
         XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), new.appendingPathComponent(name))
+    }
+
+    /// The split by area: a file's parts (`X+<Area>.swift` in `<Area>`) are read with it and listed as it, so a scan of
+    /// "X.swift" still sees all of its code. A part in another area's folder is an ordinary file; a part alone fails.
+    func testAFilesPartsAreReadAndListedAsTheFile() throws {
+        let app = root.appendingPathComponent("PigTV")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        for (area, name) in [("SportUI", "Sport.swift"), ("PigBase", "Sport+PigBase.swift"), ("PigBase", "Guide+GuideUI.swift")] {
+            let folder = root.appendingPathComponent("PigKit/Sources/\(area)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(area.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let roots = try SourceFiles.roots(in: root)
+        XCTAssertEqual(roots.map(\.lastPathComponent), ["PigTV", "PigBase", "SportUI"])
+        XCTAssertEqual(try SourceFiles.swiftFiles(in: roots, sources: app, mayBeAbsent: false), ["Guide+GuideUI.swift", "Sport.swift"])
+        XCTAssertEqual(try SourceFiles.parts(of: "Sport.swift", in: roots).map(\.lastPathComponent), ["Sport+PigBase.swift"])
+        XCTAssertEqual(try SourceFiles.parts(of: "Guide.swift", in: roots), [])
+        try FileManager.default.removeItem(at: root.appendingPathComponent("PigKit/Sources/SportUI/Sport.swift"))
+        XCTAssertThrowsError(try SourceFiles.swiftFiles(in: roots, sources: app, mayBeAbsent: false)) { error in
+            XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
+        }
     }
 
     /// Codex round 1 on the gate inputs (high): a file in a subfolder of a source folder is scanned, and a scan of
