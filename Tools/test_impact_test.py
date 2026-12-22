@@ -154,7 +154,7 @@ class SelectTests(unittest.TestCase):
         except Exception:
             self.skipTest("not a git checkout")
         self.assertEqual(set(ti.ui_suites(rev=head)), set(ti.ui_suites()) | set(ti.ui_suites(rev=head)))
-        self.assertIn("SportFrontUITests", ti.ui_suites(rev=head))
+        self.assertIn("SportHomeUITests", ti.ui_suites(rev=head))
 
     def test_a_suite_the_platforms_plan_skips_whole_is_never_selected_there(self):
         r = run(["PigTV/App.swift"], excluded={"iphone": {"SplashUITests"}})
@@ -171,7 +171,7 @@ class SelectTests(unittest.TestCase):
 
     def test_the_real_suites_parse_by_platform(self):
         s = ti.ui_suites()
-        self.assertEqual(s["SportFrontUITests"]["os"], {"tvOS"})
+        self.assertEqual(s["SportHomeUITests"]["os"], {"tvOS"})
         self.assertEqual(s["PadPlayerShotsUITests"]["os"], {"iOS"})
         self.assertEqual(s["IPadSettingsSportPopUpsUITests"]["os"], {"tvOS", "iOS"})
         self.assertEqual(s["SettingsSportPopUpsUITests"]["os"], {"tvOS"})

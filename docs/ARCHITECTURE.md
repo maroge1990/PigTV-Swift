@@ -140,7 +140,7 @@ controls are not used for live play.
   "This game" is Record when it's listed (a C-M `game` rule) or Don't record it, the team and league rules as usual. The channel picker's Record closes the picker first, then opens the record
   page. Fixtures `record`, `record-sport`, `record-change` (`DesignTestScreen`, with the Undo toast;
   `PIGTV_UI_TEST_RECORD_PAGE=channel|quality|extra` opens a page of the sheet); tests `RecordPageUITests`, `GuidePagesUITests`,
-  `SportFrontUITests`, `TouchLayoutUITests`.
+  `SportHomeJourneyRulesTests`, `TouchLayoutUITests`.
   **Airings, guide bounds and Cancelling… (#347, D-72; C-R `slots`, `recordingCancelling`, `guideEnd` since server
   0862, all optional).** A card's Record offers its `slots` when sent (a Test's day two on day one's channel), else its
   channels; an airing is its channel plus guide start (`RecordRequest.Airing.id`), and a channel with several airings
@@ -634,7 +634,7 @@ controls are not used for live play.
   name leads the session strip in a fixed 300 pt column (item 6, T1, `SportSkeletonMetrics.stripTitleWidth`); a plain
   single table has no Table heading (item 7, T9, `SportShape.showsTableHeading`; group names keep theirs). Fixture: `PIGTV_UI_TEST_SCREEN=front`
   with `PigTVTests/Fixtures/sport-front-0427.json` (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests
-  `SportPageTests`, `SportFixtureTests`, `SportBannerUITests` (the sport page's pills and off-season), `SportPagesUITests`.
+  `SportPageTests`, `SportFixtureTests`, `SportPagesJourneyRulesTests` (the sport page's pills and off-season), `SportPagesUITests`.
 
 ### Settings, Sign in and Offline (D-44 batch 6, Apple 129–133, R5-Settings/SetSport/Account/SignIn/Offline)
 
