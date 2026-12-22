@@ -258,8 +258,8 @@ final class BrandDepthUITests: XCTestCase {
                 let app = launch(screen, mode)
                 focus(app, label: "Try again")
                 shot(app, "\(screen)-retry-focus-\(mode)")
-                focus(app, label: "Close player")
-                shot(app, "\(screen)-back-focus-\(mode)")
+                // Look review (N5): Menu closes a player on Apple TV; no page there draws a Close player.
+                XCTAssertFalse(app.buttons["Close player"].exists, screen)
                 app.terminate()
             }
             let app = launch("pairing", mode)
