@@ -161,6 +161,37 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(presenter.pendingUndo?.message, "3 recordings deleted")
     }
 
+    /// Codex on the look fixes (high): a failed recording's Delete never takes one that has started again, at the press or
+    /// while its Undo is open.
+    func testAFailedRecordingThatRecordsAgainIsKept() async throws {
+        func item(_ status: String) throws -> Recording {
+            try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Final","status":"\#(status)"}"#.utf8))
+        }
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let model = try model(http)
+        let failed = try item("failed")
+        model.recordings = [failed]
+        let presenter = presenter()
+        model.recordingsData.deleteFailedWithUndo(failed, presenter: presenter)
+        XCTAssertEqual(presenter.pendingUndo?.message, "Final deleted")
+        model.recordings = [try item("recording")]
+        presenter.commitPendingUndo()
+        XCTAssertEqual(shownIDs(model), [40], "it records again: kept, and back on the page")
+        XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed)
+        model.recordingsData.deleteFailedWithUndo(failed, presenter: presenter)
+        XCTAssertNil(presenter.pendingUndo, "an old card's Delete")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "\(log.value)")
+
+        model.recordings = [failed]
+        model.recordingsData.deleteFailedWithUndo(failed, presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { log.value.contains("DELETE /api/recordings/40") }
+        XCTAssertTrue(log.value.contains("DELETE /api/recordings/40"), "still failed: deleted")
+    }
+
     func testOneRecordingGoesTheSingleDeletesWay() throws {
         let log = Locked<[String]>([])
         let http = try server(log)

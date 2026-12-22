@@ -722,11 +722,14 @@ final package class RecordingsData {
     /// return to the foreground (`replayPendingRemovals`, Codex 5b round 1, high). Undo puts the item back with no
     /// call; a refused call puts it back, says why and stays in the log. The server stops a recording still being made
     /// before deleting it (C-M).
-    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter) {
+    /// `stands`: checked at the press and as the Undo ends; false leaves the item as it is.
+    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter,
+                                while stands: @escaping @MainActor () -> Bool = { true }) {
         let key = PendingRemoval.key(kind, id)
         // Codex check of 320: a second removal of something whose removal is already in progress is not made (it would
         // commit the first one's Undo early).
         guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return }
+        guard stands() else { actionError = Self.noLongerFailed; return }
         PigHaptic.play(.delete)
         recordingStore.pendingRemovals.insert(key)
         // Apple 126 (Codex 5b round 2, high): while its Undo is open, a logged removal of this item is never replayed.
@@ -743,6 +746,11 @@ final package class RecordingsData {
             guard let self else { return }
             self.openUndoKeys.remove(key)
             self.undoHosts[key] = nil
+            guard stands() else {
+                self.recordingStore.pendingRemovals.remove(key)
+                self.actionError = Self.noLongerFailed
+                return
+            }
             let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0) }
             if let op, !self.isFixture { self.removalLog.add(op) }
             self.sendRemoval(kind, id: id, logged: self.isFixture ? nil : op)
@@ -1163,6 +1171,15 @@ final package class RecordingsData {
         }
     }
 
+    /// A failed recording's Delete (its amber card, Needs attention). Codex on the look fixes (high): only while it is still
+    /// failed, at the press and again as its Undo ends: one that records again meanwhile was never asked about and is kept.
+    package func deleteFailedWithUndo(_ item: Recording, presenter: AppPresenter) {
+        deletesBegun[item.id, default: 0] += 1
+        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted", presenter: presenter) { [weak self] in
+            (self?.recordings.first { $0.id == item.id } ?? item).status == "failed"
+        }
+    }
+
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
         removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted", presenter: presenter)
@@ -1284,8 +1301,12 @@ final package class RecordingsData {
 
     /// A failed or missed schedule (Needs attention), with its partial files.
     package func deleteScheduleWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
-        removeWithUndo(.deleteSchedule, id: item.id, message: "\(item.title) deleted", presenter: presenter)
+        removeWithUndo(.deleteSchedule, id: item.id, message: "\(item.title) deleted", presenter: presenter) { [weak self] in
+            ["missed", "failed"].contains((self?.schedules.first { $0.id == item.id } ?? item).status)
+        }
     }
+
+    package static let noLongerFailed = "That recording has started again, so it was kept."
 
     package func removeRuleWithUndo(_ rule: RecordingRule, presenter: AppPresenter) {
         removeWithUndo(.rule, id: rule.id, message: "Rule removed: \(rule.summary)", presenter: presenter)
