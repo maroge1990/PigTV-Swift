@@ -24,8 +24,9 @@ build() { # label, udid
   echo "BUILD FAILED $1"; grep -E "error:" "$1-build.log" | sort -u | head -60; return 1
 }
 run() { # label, udid, times
+  local only=("${ONLY[@]}"); [ -z "$PICK" ] || only=($PICK)
   xcodebuild test-without-building -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$2" -derivedDataPath build \
-    ${PICK:-"${ONLY[@]}"} -test-iterations "$3" -resultBundlePath "$1.xcresult" "${SIGN[@]}" > "$1.log" 2>&1
+    "${only[@]}" -test-iterations "$3" -resultBundlePath "$1.xcresult" "${SIGN[@]}" > "$1.log" 2>&1
   local rc=$?
   echo "RUN $1 x$3: exit $rc, passed $(grep -cE "^Test [Cc]ase .* passed" "$1.log"), failed $(grep -cE "^Test [Cc]ase .* failed" "$1.log")"
   grep -E "^Test [Cc]ase .* failed" "$1.log" | sed -E 's/ \(.*//' | sort | uniq -c
