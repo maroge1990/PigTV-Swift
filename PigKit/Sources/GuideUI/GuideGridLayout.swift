@@ -185,9 +185,10 @@ final class GuideGridLayout: UICollectionViewLayout {
         set { metrics.visibleDuration = newValue }
     }
 
-    // 1.11.1 (item 12): the now line is drawn above the cells on the iPad too (1.9.0 had it behind them, in the gaps).
+    // Look review: this line fills the gaps and each cell draws its own piece over its fill and under its words
+    // (`GuideGridProgrammeInfo.nowInset`), so it runs unbroken down the rows and never through a title.
     private let zTile = 10, zProgramme = 0
-    private let zNowLine = 5
+    private let zNowLine = -1
 
     init(store: GuideGridStore) {
         self.store = store
@@ -316,7 +317,9 @@ final class GuideGridLayout: UICollectionViewLayout {
         guard elementKind == Self.nowLineKind, let collectionView else { return nil }
         let attributes = GuideGridAttributes(forDecorationViewOfKind: elementKind, with: indexPath)
         let x = GuideGridMath.x(of: now, origin: origin, metrics: metrics)
-        attributes.frame = CGRect(x: x - 1, y: offset.y, width: 2, height: collectionView.bounds.height)
+        attributes.frame = CGRect(x: x - 1, y: offset.y, width: 2,
+                                  height: GuideGridMath.nowLineHeight(offsetY: offset.y, visibleHeight: collectionView.bounds.height,
+                                                                      contentHeight: store.geometry.contentHeight(count: sectionCount)))
         attributes.zIndex = zNowLine
         attributes.isHidden = x < GuideGridMath.clipX(offsetX: offset.x, metrics: metrics) || sectionCount == 0
         return attributes
