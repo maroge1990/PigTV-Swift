@@ -335,6 +335,9 @@ package struct SportGameTileStyle: ButtonStyle {
             .foregroundStyle(Color.pigText)
             .pigFocus(focused, in: shape, lift: .tile)
             .onChange(of: configuration.isPressed) { _, pressed in note(pressed) }
+            // #521: the hold menu takes the remote's press and the row never hears its end, so the next press ended "that hold" and did
+            // nothing. The focus comes back from the menu, or from a pop-up its action opened: what was pressed before is over.
+            .onChange(of: focused) { _, focused in if focused { press?.wrappedValue = SportListPress() } }
         #else
         configuration.label
             .foregroundStyle(Color.pigText)
