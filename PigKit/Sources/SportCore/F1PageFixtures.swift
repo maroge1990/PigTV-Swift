@@ -1,3 +1,4 @@
+import PigBase
 #if DEBUG
 import Foundation
 

@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsCore
+@testable import SportCore
+@testable import SportUI
 
 // #351: Xcode Cloud builds on one machine and runs `test-without-building` on another that has only the build products,
 // no source tree. What the tests read must be in their bundles: the server's golden answers (the PigTVTests "Golden

@@ -1,4 +1,6 @@
 import SwiftUI
+import PigBase
+import PigState
 
 /// R9: a step one or more levels down from a Settings page on the iPad, drawn in place of the right side.
 nonisolated package enum SettingsPadStep: Hashable, Sendable {

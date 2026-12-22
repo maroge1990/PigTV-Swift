@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // D-44 batch 5 (Apple 119, R5-Recordings-*): what the Recordings tab draws, as pure functions (RecordingsHomeTests).
 // No library: one featured recording across the top, the rest as large cards, and Coming up as a strip whose "All ›"

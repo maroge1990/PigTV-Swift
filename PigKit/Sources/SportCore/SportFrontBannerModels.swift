@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // C-Z (server flag `sportFrontBanners`, #21; sport-followed-redesign, 8 Dec 2026): the Sport front page's banner
 // carousel. `GET /api/sports/front/banners` answers `{ now, spoilerFree, scores, banners }`: one banner per followed

@@ -1,6 +1,8 @@
 import XCTest
 import UIKit
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 /// #421 (1.19.0, Mark 19 Dec 2026): the Sport home game cards' team-colour tint. The colour rule (`SportCardTint`) against
 /// the mock generator's samples and each of its steps, the competitors' colours as C-O sends them, and what a card draws

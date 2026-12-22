@@ -1,5 +1,5 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
 
 /// 1.12.0 (item 12, S17 and Q6 A): the Record pop-up's Quality row and its ✓ list read quality first ("4K · 50 fps",
 /// "HD 1080", "HD 720", "SD", "Quality unknown") with the channel's name under it, no channel numbers. Before 1.12.0 the

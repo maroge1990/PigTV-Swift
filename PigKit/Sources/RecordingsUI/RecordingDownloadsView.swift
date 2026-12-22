@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import RecordingsCore
+import SportCore
+import SportUI
 
 #if os(iOS)
 /// A downloaded recording to play from this device.

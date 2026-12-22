@@ -1,5 +1,8 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SportUI
 
 /// #360 (G7, C3, Apple 385): a forward extension merged the new slice into every channel and trimmed the past on the
 /// main actor (about 1,250 channels on the real guide). The merge and trim now run off it on value copies

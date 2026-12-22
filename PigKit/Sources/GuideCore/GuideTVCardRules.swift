@@ -1,4 +1,7 @@
 import Foundation
+import PigBase
+import RecordingsCore
+import SportCore
 
 // 1.12.0 (item 8, T2 and T3 = Q1 B; Fable review 1): on the Apple TV the programme and channel pages become pop-up cards
 // in the 1120 Record pop-up family: art (or the logo) left, the words right of it, one row of one-width text buttons.

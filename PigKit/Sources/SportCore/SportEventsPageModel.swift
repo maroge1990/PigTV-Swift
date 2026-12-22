@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// C-V (#197, D-43): the events pages (tennis, golf, UFC, IndyCar, NASCAR), one answer per league, kept for the
 /// session. Owned by BrowseModel; asked for only with the server's `sportPageEvents`, when a sport page shows the league

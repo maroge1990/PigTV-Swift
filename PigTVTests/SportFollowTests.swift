@@ -1,5 +1,10 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// #200 (C-U, D-41): Settings › Sport's rules, ported from the web's SportFollowModel.
 final class SportFollowLogicTests: XCTestCase {

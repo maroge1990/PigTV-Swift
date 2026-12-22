@@ -1,5 +1,7 @@
 import Foundation
 import Combine
+import PigBase
+import SportCore
 
 // #57: the search answer's models are in LibrarySearchModels.swift (compiled into the contract checks too).
 

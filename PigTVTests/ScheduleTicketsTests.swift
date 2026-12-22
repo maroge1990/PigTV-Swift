@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 // Codex sign-off of #347 (medium): a lost cancellation's own read of the scheduled list (a higher ticket) that its reader
 // then dropped (the attempt was no longer its own) had already advanced the watermark when it arrived, so a valid

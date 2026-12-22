@@ -1,5 +1,9 @@
 import Foundation
 import os
+import PigBase
+import PigShared
+import RecordingsCore
+import SportCore
 #if os(tvOS)
 import TVServices
 #endif

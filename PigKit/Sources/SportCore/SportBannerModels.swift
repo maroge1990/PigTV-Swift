@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // D-43 (1 Nov): what the hero and a kicker say, Foundation only so the contract checks compile them with the C-R models.
 
