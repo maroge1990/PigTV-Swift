@@ -41,7 +41,7 @@ env -u PIGTV_GOLDEN_REQUIRED PATH="$work/bin:$PATH" TMPDIR="$work/tmp" sh Tools/
     || { echo "FAIL: test-contracts.sh did not run the checks with the golden answers required" >&2; fail=1; }
 # 4. Codex R1: only the declared roots are source. A copy under another PigKit/Sources/<folder> is ignored; a copy in
 # Shared/ (a declared root) beside PigTV/'s stops the checks. Run on a copy of the tree.
-models="$(ls PigTV/Models.swift PigKit/Sources/PigKit/Models.swift 2>/dev/null | head -1)"
+models="$(ls PigTV/Models.swift PigKit/Sources/PigBase/Models.swift 2>/dev/null | head -1)"
 mkdir "$work/tree"
 tar --exclude ./.git --exclude ./build -cf - . | tar -xf - -C "$work/tree"
 mkdir -p "$work/tree/PigKit/Sources/Scratch" && cp "$models" "$work/tree/PigKit/Sources/Scratch/"

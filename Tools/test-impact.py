@@ -86,7 +86,11 @@ NEVER = PERF_SUITES | VISUAL_SUITES
 # Restructure (phase 2): the package layout's paths stand for the old layout's, so the map (recorded on either) keeps its
 # keys: PigKit/Sources/PigKit/X.swift is PigTV/X.swift and PigKit/Sources/PigShared/X.swift is Shared/X.swift. Both
 # layouts resolve until phase 6 removes the old one. Anything else under PigKit/ (the manifest) runs every suite.
-LAYOUT = [(r"^PigKit/Sources/PigKit/", "PigTV/"), (r"^PigKit/Sources/PigShared/", "Shared/")]
+# The split by area: PigKit/Sources/<area>/X.swift is PigTV/X.swift too, and so is a part of X, X+<area>.swift in that
+# area's folder. A folder not named here is not canonical, so a change in it runs every suite.
+AREAS = "PigBase|SportCore|RecordingsCore|PlayerCore|GuideCore|SearchCore|PigState|PlayerUI|SportUI|RecordingsUI|GuideUI|SearchUI|SettingsUI|PigKit"
+LAYOUT = [(r"^PigKit/Sources/(%s)/(\w+)\+\1\.swift$" % AREAS, r"PigTV/\2.swift"),
+          (r"^PigKit/Sources/(?:%s)/" % AREAS, "PigTV/"), (r"^PigKit/Sources/PigShared/", "Shared/")]
 
 
 def canonical(path):
