@@ -1,4 +1,5 @@
 import XCTest
+@testable import GuideCore
 @testable import PigBase
 @testable import PigState
 @testable import RecordingsCore
