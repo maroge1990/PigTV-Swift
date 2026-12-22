@@ -1,6 +1,6 @@
-From 256ef9d955c2d1df354f5064cc7f52faa2ac277c Mon Sep 17 00:00:00 2001
+From 167436c0fc0d2cb86a019551408a32bb5f7530ee Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Tue, 22 Dec 2026 20:06:48 +0000
+Date: Tue, 22 Dec 2026 20:22:12 +0000
 Subject: [PATCH 10/11] test: remove the Player screen tests that have a
  quicker replacement
 
