@@ -73,6 +73,13 @@ final class RecordingPlayerModel: ObservableObject {
     /// Where to carry on after a switch (live playlist ended → the file); no
     /// resume question is asked then.
     private var continueAt: Double?
+    /// PigTV #541: nothing playing this long after the recording was handed to the player is a failed start, with Try
+    /// again. Longer than live's 20 s: the server itself gives a silent recordings folder 20 s before it answers.
+    var startTimeout: TimeInterval = 30
+    private var startTimer: Task<Void, Never>?
+    /// Where the start under way begins (0: the beginning), and whether it ran out of time: Try again carries on there.
+    private var startPosition: Double = 0
+    private var startTimedOut = false
     private var liveRestarts = 0
     private var liveEndObserver: NSObjectProtocol?
     static let maxLiveRestarts = 3
@@ -393,6 +400,8 @@ final class RecordingPlayerModel: ObservableObject {
     /// Seeks (when resuming), watches the clock and the play state, and plays.
     private func beginPlayback(resumeAt: Double?, generation: UUID) async {
         guard !stopped, self.generation == generation, player.currentItem != nil else { return }
+        startPosition = resumeAt ?? 0
+        armStartTimer(generation: generation) // before the seek: that waits for the media too
         if let resumeAt { await player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600)) }
         guard !stopped, self.generation == generation, error == nil else { return }
         // Delivered on the main queue (queue: .main), so the main
@@ -405,11 +414,11 @@ final class RecordingPlayerModel: ObservableObject {
         }
         rateObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { @Sendable [weak self] player, _ in
             let status = player.timeControlStatus
-            guard status != .waitingToPlayAtSpecifiedRate else { return }
             Task { @MainActor [weak self] in
                 guard let self, !self.stopped, self.generation == generation else { return }
                 if status == .playing { self.hasPlayed = true }
-                else if self.hasPlayed { self.savePositionNow() } // paused
+                else if status == .paused, self.hasPlayed { self.savePositionNow() }
+                self.updateStartTimer(generation: generation)
             }
         }
         ready = true
@@ -420,6 +429,41 @@ final class RecordingPlayerModel: ObservableObject {
             guard let self, !self.stopped, self.generation == generation else { return }
             await self.loadTracks()
         }
+    }
+
+    private func armStartTimer(generation: UUID) {
+        startTimer?.cancel()
+        let limit = startTimeout
+        startTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(limit))
+            guard !Task.isCancelled, let self, !self.stopped, self.generation == generation else { return }
+            self.startTimer = nil
+            self.startRanOutOfTime()
+        }
+    }
+
+    /// The start's wait follows the player: over once it plays, not running while the viewer has paused it, and begun
+    /// again when they play on. Read now, not when the change was seen (the report hops to the main actor).
+    private func updateStartTimer(generation: UUID) {
+        if hasPlayed || error != nil || player.timeControlStatus == .paused {
+            startTimer?.cancel()
+            startTimer = nil
+        } else if startTimer == nil {
+            armStartTimer(generation: generation)
+        }
+    }
+
+    /// Nothing played in time and the player reported no error: say so and offer Try again. The item's own late failure
+    /// is no longer listened to (a live playlist's would start again beneath the error).
+    private func startRanOutOfTime() {
+        guard !hasPlayed, error == nil, player.timeControlStatus != .playing else { return }
+        statusObservation = nil
+        if let liveEndObserver { NotificationCenter.default.removeObserver(liveEndObserver) }
+        liveEndObserver = nil
+        startTimedOut = true
+        player.pause()
+        error = "This recording couldn’t start playing. Try again in a moment."
+        canRetry = true
     }
 
     /// Saves the current time (local key and the server). Never 0.
@@ -461,6 +505,9 @@ final class RecordingPlayerModel: ObservableObject {
         // Codex validate of round 1 (medium): one resumed from the card carries on where it was, never from the
         // server's answer (which may say watched, and start it again).
         if resumeAt != nil, playedOnce, let final, final > 1 { continueAt = final }
+        // #541: a start that ran out of time carries on where it was to begin, with no second Resume question.
+        if startTimedOut { continueAt = final ?? startPosition }
+        startTimedOut = false
         started = false
         lastSkipped = nil
         start()
@@ -716,6 +763,8 @@ final class RecordingPlayerModel: ObservableObject {
         markersTask?.cancel()
         markersTask = nil
         rateObservation = nil
+        startTimer?.cancel()
+        startTimer = nil
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
         statusObservation = nil
