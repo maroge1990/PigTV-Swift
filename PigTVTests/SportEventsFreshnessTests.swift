@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import SportCore
+@testable import SportUI
 
 // Audit F6: the Guide's Watch on… reads the sport events; they are asked again once they are older than five minutes.
 @MainActor

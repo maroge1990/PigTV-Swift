@@ -1,4 +1,7 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
 
 // Sizes and the quality badge the sport pages and cards share.
 

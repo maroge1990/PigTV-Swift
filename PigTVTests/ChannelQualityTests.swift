@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
 
 // #265 (C-X, server 0502): guide rows carry `quality` ("UHD", "FHD", "HD", "SD" or null). The record page shows any label
 // once the server advertises `channelQuality`; the guide's channel column shows only UHD and SD; sport channels read

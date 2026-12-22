@@ -1,5 +1,9 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import PlayerUI
+@testable import SportCore
+@testable import SportUI
 
 /// #13: the player's channel list (and channel up/down) never keeps a one-item or stale list. A play that sets no list
 /// of its own (Home's hero, a Top Shelf channel, a programme page's Watch) zaps through the guide; the list a play set

@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // C-V (server 0428, flag `sportPageEvents`; #197, D-43): the pages of the leagues followed by individuals.
 // `GET /api/sports/pages/events?league=<league>` answers `{ available, league, sport, kind, updatedAt, events }` (and, for

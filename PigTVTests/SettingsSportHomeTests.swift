@@ -1,5 +1,11 @@
 import XCTest
-@testable import PigKit
+@testable import GuideUI
+@testable import PigBase
+@testable import PigState
+@testable import RecordingsCore
+@testable import SettingsUI
+@testable import SportCore
+@testable import SportUI
 
 /// 1.16.0 (SPEC-sport-home.md Mocks 8-11, Q1/Q2/Q4): Settings › Sport on the Apple TV and the iPad, its pop-ups, and the
 /// server's `sportTeamIds` (ESPN team ids on follows and team rules).

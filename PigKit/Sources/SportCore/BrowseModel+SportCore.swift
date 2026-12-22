@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import PigBase
 
 /// #278 (audit D4/S1): one change to a recording rule, as Settings › Sport asks `BrowseModel.changeRule` for it. The
 /// requests are C-M's: `PUT rules/:id {enabled: true}`, `POST rules` with the body, `DELETE rules/:id`.

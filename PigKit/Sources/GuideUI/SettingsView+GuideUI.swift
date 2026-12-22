@@ -1,5 +1,8 @@
 import SwiftUI
 import Combine
+import PigBase
+import PigState
+import PlayerCore
 
 // Read-only settings value. On TV it sits on the same cell surface as the
 // guide so the page matches the other tabs; elsewhere it is a Form row.

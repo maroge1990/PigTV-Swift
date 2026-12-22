@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 /// 1.8.0 (iPad parity, B5): the banner carousel's sizes as one value, so the iPad Sport home can draw the TV banner's
 /// content at its own size (264 high on the 13-inch, 240 on the 11-inch since 1.11.1 R2; title 30 or 26 pt; the

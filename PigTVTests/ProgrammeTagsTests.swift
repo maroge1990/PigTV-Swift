@@ -1,5 +1,6 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import RecordingsUI
 
 // #56 (Apple half): the guide's programme fields (live, new, subtitle, episode, image) and what the badges and the
 // episode line say.

@@ -1,4 +1,10 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsCore
+import SportCore
 
 // C-S (#21, Apple 90): the Cricket page, opened from the Sport front page's Cricket tile and the Sport pages list when
 // the server advertises `sportPageCricket`. Mark's mock-up ("Cricket · Apple TV"): a header with Following (the

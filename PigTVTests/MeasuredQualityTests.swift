@@ -1,5 +1,7 @@
 import XCTest
-@testable import PigKit
+@testable import PigBase
+@testable import PigState
+@testable import SportCore
 
 // D-65/D-67 (#265): every channel the app sees may carry `measured: {label, fps}`; the badge shows it ("4K · 50"), else
 // the name's label dashed ("4K", "1080", "HD", "SD"), else nothing. Before this the badge was the name's label only.

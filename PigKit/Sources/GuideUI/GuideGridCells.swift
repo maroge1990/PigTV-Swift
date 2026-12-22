@@ -1,5 +1,13 @@
 import SwiftUI
 import UIKit
+import GuideCore
+import PigBase
+import PigState
+import PlayerCore
+import PlayerUI
+import RecordingsUI
+import SportCore
+import SportUI
 
 // A2.1: cells of the UIKit guide grid. UIKit owns position and focus; the
 // visuals are SwiftUI (UIHostingConfiguration) and reproduce GuideView's

@@ -1,4 +1,9 @@
 import SwiftUI
+import PigBase
+import PigState
+import PlayerUI
+import SportCore
+import SportUI
 
 /// D-44 (Apple 108): a page's hero card (R5-Programme-*, R5-Channel-*): the surface at the hero radius, no wash.
 struct PigHeroCard<Content: View>: View {
