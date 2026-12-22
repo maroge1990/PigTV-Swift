@@ -72,7 +72,7 @@ package struct PigSecondaryButtonStyle: ButtonStyle {
     /// Rule 33: the fill at rest, on every platform.
     package static let restFill = Color.pigFillSecondary
     /// 1.12.1 (FIXES.md item A, Mark 16 Dec): the touch words are the text colour, not the grey `pigSecondary`, which on
-    /// the translucent fill over a banner's artwork or a pop-up was hard to read ("From start", now "Start again"). The TV's are white
+    /// the translucent fill over a banner's artwork or a pop-up was hard to read ("Start again"). The TV's are white
     /// already (the shared focus surface's primary).
     package static let touchWords = Color.pigText
 

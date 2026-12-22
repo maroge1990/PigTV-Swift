@@ -4,6 +4,7 @@ import XCTest
 final class SearchLookTests: XCTestCase {
     /// The iPad's Search tab stands on the page every tab has.
     func testTheSearchTabHasThePagesBackdrop() throws {
-        XCTAssertTrue(try SourceFiles.text("SearchTabPad.swift").contains(".pigTabRootBackdrop()"))
+        let page = try SourceFiles.text("SearchTabPad.swift")
+        XCTAssertTrue(page.contains(".pigTabRootBackdrop()"))
     }
 }

@@ -613,7 +613,7 @@ package struct SettingsSportHomePage: View {
     private func tileFace(_ tile: SettingsSportHome.SportTile, dimmed: Bool) -> some View {
         let look = M.tileFace(followed: tile.followed, dimmed: dimmed)
         return VStack(alignment: .leading, spacing: PigSpacing.xs) {
-            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2).minimumScaleFactor(M.tileTitleScale)
+            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2).pigMinimumScale(M.tileTitleScale, size: PigType.cardTitle)
                 .multilineTextAlignment(.leading)
             if tile.followed, let names = tile.names, let count = tile.count {
                 ViewThatFits(in: .horizontal) {

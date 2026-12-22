@@ -32,15 +32,17 @@ final class PlayerLookTests: XCTestCase {
     /// S9: a favourite is a star everywhere, the players included.
     func testNoPlayerDrawsAHeart() throws {
         for file in ["CustomPlayer.swift", "PlayerButtons.swift", "PlayerExtras.swift", "PadPlayerModel.swift", "PadPlayerChrome.swift"] {
-            XCTAssertFalse(try SourceFiles.text(file).contains("\"heart"), file)
+            let text = try SourceFiles.text(file)
+            XCTAssertFalse(text.contains("\"heart"), file)
         }
     }
 
     /// No picture: every one of these screens is the one card, and a failed poll puts nothing over the picture.
     func testTheScreensWithoutAPictureUseTheCard() throws {
         let live = try SourceFiles.text("ContentView.swift"), recording = try SourceFiles.text("RecordingPlayback.swift")
+        let playback = try SourceFiles.text("PlaybackModel.swift")
         XCTAssertEqual(live.components(separatedBy: "PlayerStateCard(").count - 1, 3, "error, another device, a recording")
         XCTAssertEqual(recording.components(separatedBy: "PlayerStateCard(").count - 1, 2, "error, resume")
-        XCTAssertFalse(try SourceFiles.text("PlaybackModel.swift").contains("notifications are temporarily unavailable"))
+        XCTAssertFalse(playback.contains("notifications are temporarily unavailable"))
     }
 }

@@ -88,7 +88,7 @@ struct GuideGridProgrammeView: View {
                         if shadesElapsed, info.progress != nil, !focused {
                             Rectangle().fill(GuideGridProgrammeInfo.elapsedFill(scheme)).padding(.trailing, inset)
                         }
-                        Rectangle().fill(Color.pigAccent).frame(width: 2).padding(.trailing, inset - 1)
+                        Rectangle().fill(Color.pigAccent).frame(width: 2).padding(.trailing, inset).offset(x: 1)
                     }
                     .clipShape(shape)
                     .allowsHitTesting(false)

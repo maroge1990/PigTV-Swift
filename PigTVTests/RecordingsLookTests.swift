@@ -17,9 +17,11 @@ final class RecordingsLookTests: XCTestCase {
     #endif
 
     func testCancelAndSkipAreNotRedAndDownloadsUseTheAppsEmptyPage() throws {
-        XCTAssertTrue(try SourceFiles.text("ScheduledSection.swift").contains("action == .stop ? Color.pigDangerText : Color.pigText"))
-        XCTAssertTrue(try SourceFiles.text("RecordPage.swift").contains(#"live?.status == "recording" ? Color.pigDanger : Color.pigText"#))
-        XCTAssertFalse(try SourceFiles.text("RecordingDownloadsView.swift").contains("ContentUnavailableView"))
+        let scheduled = try SourceFiles.text("ScheduledSection.swift"), record = try SourceFiles.text("RecordPage.swift")
+        let downloads = try SourceFiles.text("RecordingDownloadsView.swift")
+        XCTAssertTrue(scheduled.contains("action == .stop ? Color.pigDangerText : Color.pigText"))
+        XCTAssertTrue(record.contains("stopping ? Color.pigDanger : Color.pigText"))
+        XCTAssertFalse(downloads.contains("ContentUnavailableView"))
     }
 
     /// The clash's question is the app's own pop-up on Apple TV and iPad.

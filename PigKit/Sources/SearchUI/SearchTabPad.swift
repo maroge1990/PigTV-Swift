@@ -250,9 +250,8 @@ package struct SearchTabPad: View {
         .padding(.leading, PigSpacing.l)
         .frame(height: CGFloat(SearchPadLayout.fieldHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.pigSurface, in: Capsule())
-        // White on the light page: an edge, so the field can be seen.
-        .overlay { Capsule().strokeBorder(Color.pigBorder, lineWidth: 1).allowsHitTesting(false) }
+        // Raised: the surface is white on a light page that is nearly white.
+        .background(Color.pigRaised, in: Capsule())
     }
 
     /// Under the field: the recent searches before typing, else the search's state, else the pills and the list.

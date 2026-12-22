@@ -946,16 +946,17 @@ package struct RecordPage: View {
     @ViewBuilder
     private func secondaryButton(stretched: Bool) -> some View {
         if changing {
+            let stopping = live?.status == "recording"
             let button = Button {
                 guard let live else { return }
                 if model.stillBinds(live, request) { cancel(live) } else { error = PageWords.bindingChangedText }
             } label: {
-                Text(live?.status == "recording" ? "Stop recording" : "Cancel recording")
+                Text(stopping ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)
                     .frame(maxWidth: stretched ? .infinity : nil)
             }
             // N7: red only while it is on air; cancelling a booking is an ordinary action.
-            .foregroundStyle(live?.status == "recording" ? Color.pigDanger : Color.pigText)
+            .foregroundStyle(stopping ? Color.pigDanger : Color.pigText)
             .disabled(busy || gone)
             .opacity(gone ? 0.45 : 1)
             .focused($focus, equals: .cancel)

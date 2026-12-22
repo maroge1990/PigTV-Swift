@@ -10,6 +10,7 @@ final class SetupLookTests: XCTestCase {
 
     /// The glow follows the pig it is given.
     func testTheGlowIsCentredOnThePig() throws {
-        XCTAssertTrue(try SourceFiles.text("SignInView.swift").contains("PigIdentityBackdrop(pigInkWidth: SignInMetrics.pigInk)"))
+        let page = try SourceFiles.text("SignInView.swift")
+        XCTAssertTrue(page.contains("PigIdentityBackdrop(pigInkWidth: SignInMetrics.pigInk)"))
     }
 }
