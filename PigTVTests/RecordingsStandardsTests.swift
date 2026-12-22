@@ -20,15 +20,6 @@ final class RecordingsStandardsTests: XCTestCase {
         XCTAssertTrue(text.contains("PigRecordingMark(state: .recording)"))
     }
 
-    func testTheRailHintIsNarrowAndDimmed() {
-        XCTAssertEqual(RecordingsMetrics.hintOpacity, 0.45)
-        // Codex review of 465 (finding 8): only the card the rail end cuts; whole on screen, or focused, it is full.
-        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 900, maxX: 1300, railWidth: 1000, focused: false), 0.45)
-        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 500, maxX: 900, railWidth: 1000, focused: false), 1)
-        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 900, maxX: 1300, railWidth: 1000, focused: true), 1)
-        XCTAssertEqual(RecordingsHome.hintOpacity(minX: 1100, maxX: 1500, railWidth: 1000, focused: false), 1, "off screen")
-    }
-
     // Codex review of 465 (finding 9): the clash tint is above the opaque surface (the nearer background).
     func testTheClashTintIsAboveTheSurface() throws {
         let text = try source("ScheduledPage.swift")

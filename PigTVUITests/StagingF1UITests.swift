@@ -2,7 +2,7 @@ import XCTest
 
 #if os(iOS)
 // T3 against the Unraid staging server (fake providers, ESPN's real F1 feed): signs in, opens Sport → Motorsport (the
-// F1 weekend) and attaches screenshots in landscape and portrait. Skipped unless the test runner is given
+// F1 weekend) on an iPhone and attaches a screenshot. Skipped unless the test runner is given
 // the staging address and its throwaway login (TEST_RUNNER_PIGTV_STAGING_URL, …_USER, …_PASS); never a real server.
 final class StagingF1UITests: XCTestCase {
     private func attach(_ app: XCUIApplication, _ name: String) {
@@ -18,7 +18,7 @@ final class StagingF1UITests: XCTestCase {
         guard let url = env["PIGTV_STAGING_URL"], let user = env["PIGTV_STAGING_USER"], let pass = env["PIGTV_STAGING_PASS"] else {
             throw XCTSkip("no staging server given")
         }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("the sport pages are the iPhone's") }
         let app = XCUIApplication()
         app.launch()
         let server = app.textFields["http://pigtv.local:3000"]
@@ -42,10 +42,7 @@ final class StagingF1UITests: XCTestCase {
         motorsport.tap()
         XCTAssertTrue(app.descendants(matching: .any)["f1.page"].waitForExistence(timeout: 30), "the F1 weekend did not load")
         sleep(3) // the circuit map
-        attach(app, "staging-f1-ipad-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
-        attach(app, "staging-f1-ipad-portrait")
+        attach(app, "staging-f1-iphone")
     }
 }
 #endif

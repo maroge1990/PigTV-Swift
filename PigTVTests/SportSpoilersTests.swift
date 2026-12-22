@@ -29,7 +29,7 @@ final class SportSpoilersTests: XCTestCase {
         XCTAssertTrue(SportSpoilers.hidden(preference: false, answer: nil, page: true))
     }
 
-    // MARK: The Apple TV front page
+    // MARK: The Sport home
 
     private func front(spoilerFree: Bool) throws -> SportFront {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: SportFrontTests.fixture()) as? [String: Any])
@@ -37,31 +37,29 @@ final class SportSpoilersTests: XCTestCase {
         return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    /// The preference known and off, the answer spoiler-free: the page hides scores (build 2, D7: no header chip).
-    func testTVFrontPageHonoursTheAnswersSpoilerFree() throws {
-        let hiddenFront = try front(spoilerFree: true)
-        let decision = SportFrontTVPage.scoresHidden(preference: false, front: hiddenFront)
-        XCTAssertTrue(decision, "the answer says spoiler-free: the Apple TV front page must hide scores")
-
-        XCTAssertFalse(SportFrontTVPage.scoresHidden(preference: false, front: try front(spoilerFree: false)))
-        XCTAssertTrue(SportFrontTVPage.scoresHidden(preference: true, front: try front(spoilerFree: false)))
-        XCTAssertFalse(SportFrontTVPage.scoresHidden(preference: false, front: nil))
-        XCTAssertTrue(SportFrontTVPage.scoresHidden(preference: true, front: nil), "unknown preference, no answer yet")
+    /// The preference known and off, the answer spoiler-free: the page hides scores.
+    func testTheSportHomeHonoursTheAnswersSpoilerFree() throws {
+        XCTAssertTrue(SportHomePage.scoresHidden(preference: false, front: try front(spoilerFree: true)),
+                      "the answer says spoiler-free: the Sport home must hide scores")
+        XCTAssertFalse(SportHomePage.scoresHidden(preference: false, front: try front(spoilerFree: false)))
+        XCTAssertTrue(SportHomePage.scoresHidden(preference: true, front: try front(spoilerFree: false)))
+        XCTAssertFalse(SportHomePage.scoresHidden(preference: false, front: nil))
+        XCTAssertTrue(SportHomePage.scoresHidden(preference: true, front: nil), "unknown preference, no answer yet")
     }
 
     /// The hero's line through the page's decision: the score and situation shown when nothing hides them, withheld
     /// when the answer is spoiler-free with the preference off.
-    func testTVFrontHeroWithholdsTheScoreThroughThePagesDecision() throws {
+    func testTheHeroWithholdsTheScoreThroughThePagesDecision() throws {
         let shownFront = try front(spoilerFree: false)
         let game = try XCTUnwrap(shownFront.game(SportFrontTests.packers))
         let shown = SportFrontLayout.hero(game, in: shownFront,
-                                          hidden: SportFrontTVPage.scoresHidden(preference: false, front: shownFront), now: Date())
+                                          hidden: SportHomePage.scoresHidden(preference: false, front: shownFront), now: Date())
         XCTAssertTrue(shown.line.contains("7–3"), "control: the score shows with nothing hiding it (\(shown.line))")
 
         let hiddenFront = try front(spoilerFree: true)
         let hiddenGame = try XCTUnwrap(hiddenFront.game(SportFrontTests.packers))
         let hidden = SportFrontLayout.hero(hiddenGame, in: hiddenFront,
-                                           hidden: SportFrontTVPage.scoresHidden(preference: false, front: hiddenFront), now: Date())
+                                           hidden: SportHomePage.scoresHidden(preference: false, front: hiddenFront), now: Date())
         XCTAssertFalse(hidden.line.contains("7–3"), hidden.line)
         XCTAssertFalse(hidden.line.contains("Down"), "no situation: \(hidden.line)")
     }
@@ -115,7 +113,7 @@ final class SportSpoilersTests: XCTestCase {
     }
 
     /// Every read of an input that decides drawing is an argument to `SportSpoilers.hidden(` on that line. Allowed
-    /// otherwise: the Apple TV front page's seam `scoresHidden(preference:front:)`, the preference's own definition (`F1PageModel.swift`), the environment key's definition and the one
+    /// otherwise: the Sport home's seam `scoresHidden(preference:front:)`, the preference's own definition (`F1PageModel.swift`), the environment key's definition and the one
     /// place a page sets it (`.environment(\.sportHidesSpoilers, ...)`, a decided value), the `@Environment` declarations,
     /// and `.onChange(of: ...)` (a reload, not a drawing decision).
     func testEveryDecisionCallsTheOneFunction() throws {
@@ -125,9 +123,7 @@ final class SportSpoilersTests: XCTestCase {
             if text.contains("SportSpoilers.hidden(") { return false }
             if text.contains("@Environment(\\.sportHidesSpoilers)") || text.contains(".environment(\\.sportHidesSpoilers,") { return false }
             if text.contains(".onChange(of:") { return false }
-            // The Apple TV front page's pure seam (it calls SportSpoilers.hidden itself; testTVFrontPageHonoursTheAnswersSpoilerFree checks it).
-            if line.file == "SportFrontTVPage.swift" && text.contains("Self.scoresHidden(preference:") { return false }
-            // 1.14.0: the TV and iPad Sport home's seam, the same shape (SportHomeRulesTests checks it).
+            // The Sport home's pure seam (it calls SportSpoilers.hidden itself; testTheSportHomeHonoursTheAnswersSpoilerFree).
             if line.file == "SportHomePage.swift" && text.contains("Self.scoresHidden(preference:") { return false }
             if line.file == "SportPageParts.swift" && text.contains("var sportHidesSpoilers: Bool") { return false }
             return true

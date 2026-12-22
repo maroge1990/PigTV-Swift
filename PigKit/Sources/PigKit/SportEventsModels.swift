@@ -354,41 +354,6 @@ nonisolated enum SportEventsText {
 
     // MARK: Golf
 
-    struct GolfCard: Equatable, Sendable {
-        var name: String
-        var pos: String?
-        var toPar: String?
-        var rounds: [Int?]
-        /// "9 behind", "Leader", "Level"; nil when either score is unknown.
-        var gap: String?
-    }
-
-    struct GolfLayout: Equatable, Sendable {
-        /// The top 11 in ESPN's order (spoiler-free: none, the leaderboard is hidden).
-        var leaderboard: [GolfRow]
-        /// The followed players in the field (an empty list: the right column holds Also this week only).
-        var yourPlayers: [GolfCard]
-    }
-
-    /// "-7" → -7, "E" → 0, "+2" → 2 (a typographic minus too); nil otherwise.
-    static func par(_ text: String?) -> Int? {
-        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
-        if text.uppercased() == "E" { return 0 }
-        return Int(text.replacingOccurrences(of: "\u{2212}", with: "-").replacingOccurrences(of: "+", with: ""))
-    }
-
-    /// The gap to the leader: "Leader", "9 behind"; nil without both scores.
-    static func gap(_ row: GolfRow, leader: GolfRow?) -> String? {
-        guard let mine = par(row.toPar), let lead = par(leader?.toPar) else { return nil }
-        let behind = mine - lead
-        return behind <= 0 ? "Leader" : "\(behind) behind"
-    }
-
-    /// Rounds 1–3 (the fourth is today's, being played or just done; D-43 shows three).
-    static func firstRounds(_ row: GolfRow) -> [Int?] {
-        (0..<3).map { $0 < row.rounds.count ? row.rounds[$0] : nil }
-    }
-
     /// An Also this week row's right-hand words: the leader and score ("Yamashita -18"), or the state when spoiler-free
     /// or before it starts ("Round 4 in play", "Thu 5 Nov").
     static func alsoLine(_ event: SportEventsEvent, now: Date, spoilerFree: Bool, calendar: Calendar = .current) -> String {

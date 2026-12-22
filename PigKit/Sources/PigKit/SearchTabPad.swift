@@ -63,7 +63,7 @@ nonisolated struct SearchPadLayout: Equatable, Sendable {
 
     var listHeight: Double { max(0, listBottom - listTop) }
     /// Whole result rows shown above the keyboard (8 between rows).
-    var rowsShown: Int { SportPadHomeLayout.rowsFitting(listHeight, height: Self.row) }
+    var rowsShown: Int { PadMetrics.rowsFitting(listHeight, height: Self.row) }
 }
 
 /// What a tap on a row (not its action) opens on the iPad.

@@ -14,23 +14,14 @@ final class PlaceholderWidthTests: XCTestCase {
         let view: AnyView
     }
 
-    /// The width a placeholder takes when its page proposes `width` (sport pages stack their panels below
-    /// `SportColumns.narrowBelow`, as `SportsLandingView` decides from the same width on iOS).
+    /// The width a placeholder takes when its page proposes `width`.
     private func fitted(_ view: AnyView, width: CGFloat) -> CGFloat {
-        #if os(iOS)
-        let narrow = width < SportColumns.narrowBelow
-        #else
-        let narrow = false
-        #endif
-        let host = UIHostingController(rootView: AnyView(view.environment(\.sportNarrow, narrow)))
-        return host.sizeThatFits(in: CGSize(width: width, height: 3_000)).width
+        UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 3_000)).width
     }
 
     /// The layouts of Apple TV, and of the iPad (and an iPhone Pro Max in landscape), which follow the Apple TV's pages.
     private var wideCases: [Case] {
-        var cases = [
-            Case(name: "sport front", view: AnyView(SportFrontPlaceholder())),
-            Case(name: "sport page", view: AnyView(SportPagePlaceholder())),
+        [
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
             Case(name: "search", view: AnyView(SearchResultsPlaceholder())),
             Case(name: "recordings", view: AnyView(RecordingsPlaceholder())),
@@ -38,16 +29,13 @@ final class PlaceholderWidthTests: XCTestCase {
             Case(name: "scheduled rows", view: AnyView(ScheduledRowsPlaceholder())),
             Case(name: "settings sport", view: AnyView(SettingsSportPlaceholder())),
         ]
-        for kind in [SportLeaguePlaceholder.Kind.games, .fixture, .events, .motorsport, .cricket] {
-            cases.append(Case(name: "league \(kind)", view: AnyView(SportLeaguePlaceholder(kind: kind))))
-        }
-        return cases
     }
 
     #if os(iOS)
     /// The iPhone's own layouts (and an iPad's in a narrow split view), portrait and landscape.
     private var phoneCases: [Case] {
         var cases = [
+            Case(name: "sport page", view: AnyView(SportPagePlaceholder())),
             Case(name: "phone sport front", view: AnyView(SportFrontPhonePlaceholder())),
             Case(name: "on now", view: AnyView(OnNowPlaceholder())),
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
@@ -58,7 +46,7 @@ final class PlaceholderWidthTests: XCTestCase {
             Case(name: "settings sport", view: AnyView(SettingsSportPlaceholder())),
         ]
         for kind in [SportLeaguePlaceholder.Kind.games, .fixture, .events, .motorsport, .cricket] {
-            cases.append(Case(name: "phone league \(kind)", view: AnyView(SportLeaguePlaceholder(kind: kind).environment(\.sportNarrow, true))))
+            cases.append(Case(name: "phone league \(kind)", view: AnyView(SportLeaguePlaceholder(kind: kind))))
         }
         return cases
     }
