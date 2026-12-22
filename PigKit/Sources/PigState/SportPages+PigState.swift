@@ -1,0 +1,143 @@
+import SwiftUI
+import Combine
+
+// An event's channel picker and the screen-level presenter that owns it.
+// 1.12.0 (item 10, Mark): the event details page is gone (nothing in the app opened it).
+
+nonisolated enum SportPage: String, Sendable {
+    case channels
+    /// 1.12.1 (item E): a game card hold menu Choose quality (Apple TV and iPad): the feeds on air, quality first.
+    case quality
+
+    /// 1.12.0 (item 12, Q7 B, Mark): whether a game offers Choose a channel (a card's "Watch another channel", a cricket
+    /// lead's "Other channels"). Not on Apple TV: Select plays the best feed at once and the player's Quality list is the
+    /// only watch-side choice (the 1.6.0 item 18 pop-up card is gone from the TV). iPhone and iPad keep theirs.
+    static func offersChoice(tv: Bool) -> Bool { !tv }
+
+    /// This build's answer.
+    static var offersChoice: Bool { offersChoice(tv: onTV) }
+
+    static var onTV: Bool {
+        #if os(tvOS)
+        true
+        #else
+        false
+        #endif
+    }
+}
+
+/// An open channel picker.
+struct SportPresentation: Identifiable {
+    let event: SportEvent
+    let page: SportPage
+    /// #347 (Codex review of 320): the game a recording made from the page is for (the front card's id, or a page item's
+    /// `card`), sent as its `gameId`; nil: none, as before.
+    var gameID: String? = nil
+    var id: String { "\(event.id)|\(page.rawValue)" }
+}
+
+/// Owns the channel picker for a whole screen (the Sport tab,
+/// Home), so a card scrolled away, or a lazy cell recycled, cannot take an
+/// open page with it. Cards call `open`/`play`; the screen's `sportPages`
+/// presents. `close(then:)` keeps the old behaviour: the action runs once the
+/// page has closed, since the player cannot present over a cover.
+@MainActor
+final class SportPresenter: ObservableObject {
+    /// #452 (Codex fix check): `generation` moves on with every change (a picker opened, closed or replaced).
+    @Published var presented: SportPresentation? { didSet { generation += 1 } }
+    /// #452 (Codex fix check): moves on each time `presented` is set (opened, closed, replaced), so work started under
+    /// one state of the screen (a hold menu's quick Record) can tell whether it still owns it. Not drawn.
+    private(set) var generation = 0
+    /// Apple 154 (152 Codex round 1): an answer being saved (no second one meanwhile), a failure to show, and the answers
+    /// saved since the cards were drawn (game id -> its rule id, or nil once removed), so a card changes at once.
+    @Published private(set) var futureSaving = false
+    @Published var futureError: String?
+    /// 1.4.2 (Codex round 2): a word for the viewer, such as a banner game that can be recorded closer to the day.
+    @Published var notice: String?
+    @Published private(set) var futureAnswers: [String: SportFutureRecord.Answer] = [:]
+    private var afterDismiss: (() -> Void)?
+    /// #36 (Apple 401): when the play waiting for the page to close was pressed (ZapClock's clock).
+    private var afterDismissPressed: TimeInterval?
+    private let app: AppModel
+    /// D-39: the tab the screen belongs to ("sport-front", "tv"), recorded with every play started here.
+    let origin: String?
+
+    init(app: AppModel, origin: String? = nil) { self.app = app; self.origin = origin }
+
+    func open(_ event: SportEvent, _ page: SportPage, gameID: String? = nil) {
+        presented = SportPresentation(event: event, page: page, gameID: gameID)
+    }
+    func play(_ event: SportEvent) { app.playSportEvent(event, origin: origin) }
+
+    /// #234: what a card without a listing offers (its hold menu, the record page), if anything.
+    func futureOffer(_ game: SportsGame) -> SportFutureRecord.Offer? {
+        SportFutureRecord.offer(game, now: Date(), answered: futureAnswers[game.id])
+    }
+    /// This device's answer for a card, if any.
+    func futureAnswer(_ game: SportsGame) -> SportFutureRecord.Answer? { futureAnswers[game.id] }
+    /// #345: an answer given on the record page (the rule added, or nil once removed), so the card says it at once.
+    func noteFuture(_ game: SportsGame, rule: Int?) {
+        futureAnswers[game.id] = .init(basis: game.recordWhenListed?.ruleId, rule: rule)
+    }
+    /// The answer: add or remove the game's `game` rule (C-M). The card says so at its next refresh.
+    func answerFuture(_ game: SportsGame) {
+        guard let offer = futureOffer(game), let browse = app.browse else { return }
+        guard !futureSaving, !browse.mutationBusy else {
+            futureError = "PigTV is still saving another change. Try again in a moment."
+            return
+        }
+        futureSaving = true
+        Task {
+            defer { futureSaving = false }
+            switch offer {
+            case .record:
+                if let rule = await browse.addGameRule(game) { futureAnswers[game.id] = .init(basis: game.recordWhenListed?.ruleId, rule: rule) }
+                else { futureError = browse.actionError ?? "It couldn't be set to record. Try again." }
+            case .cancel(let id):
+                if await browse.deleteRule(id: id) { futureAnswers[game.id] = .init(basis: game.recordWhenListed?.ruleId, rule: nil) }
+                else { futureError = browse.actionError ?? "It couldn't be changed. Try again." }
+            }
+        }
+    }
+
+    /// 1.19.0 (#429): an action (a play) waits for the page to finish closing. #452 (1.20.1): on the Apple TV a pick in
+    /// Choose quality over a full list closes the list first (`sportPagesOver`).
+    var actsAfterClose: Bool { afterDismiss != nil }
+
+    /// #452 (1.20.1, Apple TV): the full list's cover presenting the pages over itself while it is up
+    /// (`sportPagesOver`): a cover cannot present over another from under it. Nil: the screen's (`sportPages`).
+    @Published private(set) var popUpLayer: UUID?
+
+    func claimPopUps(_ layer: UUID) { popUpLayer = layer }
+
+    func releasePopUps(_ layer: UUID) {
+        if popUpLayer == layer { popUpLayer = nil }
+    }
+
+    func close(then action: @escaping () -> Void) {
+        afterDismiss = action
+        afterDismissPressed = ZapClock.now()
+        presented = nil
+    }
+
+    /// Codex 1.12.1 R1: a play started from outside (Top Shelf, a "watch when it starts" reminder: `pigCloseCovers`) has
+    /// taken over. What is open closes and the play kept for after it (a Choose quality pick) is dropped, never run over
+    /// the newer one when the dismissal finishes.
+    func outsidePlay() {
+        afterDismiss = nil
+        afterDismissPressed = nil
+        presented = nil
+    }
+
+    /// The cover's `onDismiss`.
+    func dismissed() {
+        let action = afterDismiss
+        let pressed = afterDismissPressed
+        afterDismiss = nil
+        afterDismissPressed = nil
+        guard let action else { return }
+        app.withPlayOrigin(origin) {
+            if let pressed { app.withPlayPress(pressed, action) } else { action() }
+        }
+    }
+}
