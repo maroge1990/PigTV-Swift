@@ -718,6 +718,17 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertLessThan(playback.player.currentTime().seconds, 2.5, "from the start, as chosen")
         await playback.stop()
 
+        // Resume chosen from the question: its seek waits for the media, and is timed though nothing has played yet.
+        held.value = true
+        let asked = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        asked.startTimeout = 2
+        asked.start()
+        try await waitFor("the second resume question") { asked.resumePrompt != nil }
+        asked.chooseResume(true)
+        try await waitFor("the error after Resume", timeout: 10) { asked.error != nil }
+        XCTAssertTrue(asked.canRetry)
+        await asked.stop()
+
         // Resume chosen on the card (3 s: the fixture's keyframe before it is at 2 s): the seek itself waits for the media
         // and is still waiting at the time limit. The place kept so far (4.5 s) is not replaced by one never watched.
         held.value = true
