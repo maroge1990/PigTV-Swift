@@ -208,6 +208,36 @@ final class SportUpcomingPagedUITests: XCTestCase {
         sleep(1)
         attach(app, "sport-upcoming-paged-empty-window")
     }
+
+    /// PigTV#540: a season game's press opens Record over the list (Record when it's listed), Menu goes back to its row, and a
+    /// later race weekend's press says why it can't be recorded yet. Before, both presses did nothing.
+    @MainActor
+    func testAPressOnALaterGameOpensRecordAndOnARaceWeekendSaysWhyNot() throws {
+        let app = try launch()
+        openUpcoming(app)
+        let any = app.descendants(matching: .any)
+        let game = row(app, UpcomingPagesFixture.twoWeeks), monaco = row(app, UpcomingPagesFixture.monaco)
+        for _ in 0..<8 where !game.hasFocus { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(game.hasFocus, "on the game two weeks ahead: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "the press opened Record")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'when it'")).firstMatch.exists, "Record when it's listed")
+        sleep(1)
+        attach(app, "540-sport-upcoming-later-record")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "Menu closes Record")
+        XCTAssertTrue(waitUntil(5) { game.hasFocus }, "back on the game: \(focused(app).identifier)")
+        for _ in 0..<8 where !monaco.hasFocus { XCUIRemote.shared.press(.down); usleep(600_000) }
+        XCTAssertTrue(monaco.hasFocus, "on the race weekend: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        let words = app.staticTexts["You can record this event closer to the day, once it's on the Sport page."]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "it says why not")
+        sleep(1)
+        attach(app, "540-sport-upcoming-not-yet")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5), "OK closes it")
+        XCTAssertTrue(waitUntil(5) { monaco.hasFocus }, "back on the race weekend: \(focused(app).identifier)")
+    }
 }
 #endif
 
@@ -296,6 +326,28 @@ final class IPadSportUpcomingPagedUITests: XCTestCase {
         XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
         sleep(1)
         attach(app, "sport-upcoming-paged-ipad-empty-window")
+    }
+
+    /// PigTV#540: as on the Apple TV: a season game's tap opens Record, a later race weekend's says why not.
+    @MainActor
+    func testATapOnALaterGameOpensRecordAndOnARaceWeekendSaysWhyNot() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = try open()
+        let monaco = row(app, UpcomingPagesFixture.monaco)
+        scroll(app, to: monaco)
+        XCTAssertTrue(monaco.waitForExistence(timeout: 10), "the race weekend")
+        monaco.tap()
+        let words = app.staticTexts["You can record this event closer to the day, once it's on the Sport page."]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "it says why not")
+        attach(app, "540-sport-upcoming-ipad-not-yet")
+        app.alerts.buttons["OK"].firstMatch.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5), "OK closes it")
+        row(app, UpcomingPagesFixture.twoWeeks).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5), "the tap opened Record")
+        sleep(1)
+        attach(app, "540-sport-upcoming-ipad-later-record")
     }
 }
 #endif
