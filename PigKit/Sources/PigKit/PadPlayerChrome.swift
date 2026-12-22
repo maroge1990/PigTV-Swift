@@ -12,8 +12,8 @@ import AVFoundation
 
 /// The iPad player when the window is regular both ways (an iPad full screen or in a wide split); a narrow split keeps
 /// the touch chrome.
-enum PadPlayerGate {
-    @MainActor static func applies(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Bool {
+package enum PadPlayerGate {
+    @MainActor package static func applies(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .pad && horizontal == .regular && vertical == .regular
     }
 }
@@ -28,16 +28,16 @@ private struct PadScreen {
 
 // MARK: Live
 
-struct PadLivePlayerChrome: View {
-    @ObservedObject var playback: PlaybackModel
-    let app: AppModel
+package struct PadLivePlayerChrome: View {
+    @ObservedObject package var playback: PlaybackModel
+    package let app: AppModel
     /// Not observed (audit R05), as `TouchPlayerChrome`'s.
-    let browse: BrowseModel
-    let pip: PiPHandle?
-    @Binding var state: PadPlayerChromeState
-    let close: () -> Void
+    package let browse: BrowseModel
+    package let pip: PiPHandle?
+    @Binding package var state: PadPlayerChromeState
+    package let close: () -> Void
     /// Any interaction (keeps the chrome up).
-    let touch: () -> Void
+    package let touch: () -> Void
     @State private var dragFraction: Double?
     @State private var busy = false
     @State private var notice: String?
@@ -48,7 +48,7 @@ struct PadLivePlayerChrome: View {
     /// A play from Sport (P2): Live games and Quality.
     private var sportMode: Bool { app.playerShowsGames }
 
-    var body: some View {
+    package var body: some View {
         // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
         GeometryReader { safe in
             GeometryReader { geometry in
@@ -482,6 +482,24 @@ struct PadLivePlayerChrome: View {
                 .frame(width: PadPlayerList.rowLogo.width, height: PadPlayerList.rowLogo.height)
         }
     }
+
+    package init(
+        playback: PlaybackModel,
+        app: AppModel,
+        browse: BrowseModel,
+        pip: PiPHandle?,
+        state: Binding<PadPlayerChromeState>,
+        close: @escaping () -> Void,
+        touch: @escaping () -> Void
+    ) {
+        _playback = ObservedObject(wrappedValue: playback)
+        self.app = app
+        self.browse = browse
+        self.pip = pip
+        _state = state
+        self.close = close
+        self.touch = touch
+    }
 }
 
 // MARK: Recordings
@@ -490,17 +508,17 @@ struct PadLivePlayerChrome: View {
 /// spoiler rules unchanged) at the P5 grid. Buttons: Auto-skip (when breaks were found) and Audio & subtitles (when the file
 /// has a choice); Pause in the middle transport; Skip break and Go to live (while recording) keep fixed slots on the
 /// progress row; thumbnails ride above the knob when the server has them.
-struct PadRecordingChrome: View {
-    @ObservedObject var model: RecordingPlayerModel
-    @ObservedObject var pip: PiPHandle
-    @Binding var state: PadPlayerChromeState
-    let close: () -> Void
-    let touch: () -> Void
+package struct PadRecordingChrome: View {
+    @ObservedObject package var model: RecordingPlayerModel
+    @ObservedObject package var pip: PiPHandle
+    @Binding package var state: PadPlayerChromeState
+    package let close: () -> Void
+    package let touch: () -> Void
     @State private var dragFraction: Double?
     @Environment(\.pigRecordingSport) private var sport
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         GeometryReader { safe in
             GeometryReader { geometry in
                 let screen = PadScreen(size: geometry.size, safeTop: safe.safeAreaInsets.top)
@@ -712,6 +730,20 @@ struct PadRecordingChrome: View {
         .padding(.leading, PigSpacing.l)
         .padGlass(clear: true, in: Capsule())
         .foregroundStyle(Color.pigMediaText)
+    }
+
+    package init(
+        model: RecordingPlayerModel,
+        pip: PiPHandle,
+        state: Binding<PadPlayerChromeState>,
+        close: @escaping () -> Void,
+        touch: @escaping () -> Void
+    ) {
+        _model = ObservedObject(wrappedValue: model)
+        _pip = ObservedObject(wrappedValue: pip)
+        _state = state
+        self.close = close
+        self.touch = touch
     }
 }
 #endif

@@ -260,12 +260,12 @@ private struct RecordingsPadTeamBadge: View {
 
 /// A ScrollView exactly as tall as its content, up to `cap` (R7: a card hugs its content and scrolls inside only past its
 /// cap).
-struct PadHugScroll<Content: View>: View {
-    let cap: CGFloat
-    @ViewBuilder let content: () -> Content
+package struct PadHugScroll<Content: View>: View {
+    package let cap: CGFloat
+    @ViewBuilder package let content: () -> Content
     @State private var height: CGFloat = 0
 
-    var body: some View {
+    package var body: some View {
         ScrollView {
             content().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }

@@ -9,7 +9,7 @@ extension View {
     /// view reappears.
     /// `when`: run only while this also holds (e.g. the scene is active and no sheet covers the page); `work`
     /// starts when both hold, whichever came second, and is cancelled when either stops.
-    func whileVisible(when condition: Bool = true, _ work: @escaping @MainActor () async -> Void) -> some View {
+    package func whileVisible(when condition: Bool = true, _ work: @escaping @MainActor () async -> Void) -> some View {
         modifier(WhileVisible(condition: condition, work: work))
     }
 }
@@ -22,7 +22,7 @@ extension EnvironmentValues {
     /// Audit F4: true on the pages under the full-screen player. SwiftUI does not promise that a tab under a
     /// full-screen cover gets `onDisappear`, so `whileVisible` rests on this instead. ContentView sets it from
     /// `playerPresented`; everything inside the player gets false.
-    var pigCoveredByPlayer: Bool {
+    package var pigCoveredByPlayer: Bool {
         get { self[PigCoveredByPlayerKey.self] }
         set { self[PigCoveredByPlayerKey.self] = newValue }
     }
@@ -35,15 +35,15 @@ private struct PigRecordingPlayerCoverKey: EnvironmentKey {
 extension EnvironmentValues {
     /// #301: a recording plays in its own full-screen cover, not the live player's. `RecordingPlayerScreen` tells the app
     /// through this when it appears (true) and disappears (false), so the pages beneath rest as under the live player.
-    var pigRecordingPlayerCover: @MainActor (Bool) -> Void {
+    package var pigRecordingPlayerCover: @MainActor (Bool) -> Void {
         get { self[PigRecordingPlayerCoverKey.self] }
         set { self[PigRecordingPlayerCoverKey.self] = newValue }
     }
 }
 
 /// When `whileVisible`'s work runs: on screen, its own condition holds, and no player covers it.
-nonisolated enum WhileVisibleRule {
-    static func runs(visible: Bool, condition: Bool, covered: Bool) -> Bool { visible && condition && !covered }
+nonisolated package enum WhileVisibleRule {
+    package static func runs(visible: Bool, condition: Bool, covered: Bool) -> Bool { visible && condition && !covered }
 }
 
 private struct WhileVisible: ViewModifier {

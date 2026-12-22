@@ -10,13 +10,13 @@ import ImageIO
 /// generation: the manifest is dropped (nil, so the player moves the paused picture instead) and asked for again, at
 /// most `ThumbnailSheetFailure.maxRefetches` times. URLs and the token are never logged.
 @MainActor
-final class PlayerThumbnailStore: ObservableObject {
-    @Published private(set) var manifest: RecordingThumbnails?
+final package class PlayerThumbnailStore: ObservableObject {
+    @Published private(set) package var manifest: RecordingThumbnails?
     /// Bumped each time a sheet arrives.
-    @Published private(set) var revision = 0
+    @Published private(set) package var revision = 0
 
-    static let maxManifestTries = 24
-    static let maxConcurrentLoads = 2
+    package static let maxManifestTries = 24
+    package static let maxConcurrentLoads = 2
 
     private let client: APIClient
     private let recordingID: Int
@@ -53,20 +53,20 @@ final class PlayerThumbnailStore: ObservableObject {
     /// Sheets that failed once (other than a stale 404): not asked for again for this manifest.
     private var failed: Set<Int> = []
 
-    init(client: APIClient, recordingID: Int) {
+    package init(client: APIClient, recordingID: Int) {
         self.client = client
         self.recordingID = recordingID
     }
 
     /// Asks for the manifest (once; again after a give-up, e.g. a retried player, unless stale sheets used up the
     /// refetches).
-    func start() {
+    package func start() {
         guard !stopped, !gaveUp, manifest == nil, manifestTask == nil else { return }
         fetchManifest()
     }
 
     /// Cancels the manifest request and every sheet load; nothing more is loaded.
-    func stop() {
+    package func stop() {
         stopped = true
         manifestTask?.cancel()
         manifestTask = nil
@@ -99,7 +99,7 @@ final class PlayerThumbnailStore: ObservableObject {
     }
 
     /// The still for `seconds`, cropped from its sheet, or nil while that sheet loads (its load is started here).
-    func image(at seconds: Double) -> UIImage? {
+    package func image(at seconds: Double) -> UIImage? {
         guard let manifest, let cell = manifest.cell(at: seconds) else { return nil }
         let key = NSNumber(value: cell.index)
         if let tile = tiles.object(forKey: key) { return tile }

@@ -10,19 +10,25 @@ import Foundation
 // stays under it (`parent`); once the top one has gone the list is the one up again, unchanged. The list's own site
 // letting it go closes what is over it first, then the list.
 
-nonisolated struct PigPopUpFlow: Equatable, Sendable {
+nonisolated package struct PigPopUpFlow: Equatable, Sendable {
     /// One request: `owner` is the presenting modifier (its binding), `id` this presentation of it.
-    struct Token: Hashable, Sendable {
-        let id: UUID
-        let owner: UUID
+    package struct Token: Hashable, Sendable {
+        package let id: UUID
+        package let owner: UUID
         /// #452 (1.20.1): a full list: another owner's pop-up opens over it, one level, instead of closing it first.
-        var staysUnder: Bool = false
+        package var staysUnder: Bool = false
+
+        package init(id: UUID, owner: UUID, staysUnder: Bool = false) {
+            self.id = id
+            self.owner = owner
+            self.staysUnder = staysUnder
+        }
     }
 
-    enum Phase: Equatable, Sendable { case opening, open, closing }
+    package enum Phase: Equatable, Sendable { case opening, open, closing }
 
     /// What the host does next.
-    enum Effect: Equatable, Sendable {
+    package enum Effect: Equatable, Sendable {
         /// Draw it at its start and open it.
         case open(Token)
         /// Close it from where it is; `askOwner`: its owner's binding still holds it, so set that back too.
@@ -37,27 +43,27 @@ nonisolated struct PigPopUpFlow: Equatable, Sendable {
         case uncovered(Token)
     }
 
-    private(set) var shown: Token?
-    private(set) var phase: Phase = .open
-    private(set) var queued: Token?
+    private(set) package var shown: Token?
+    private(set) package var phase: Phase = .open
+    private(set) package var queued: Token?
     /// #452 (1.20.1): the list under `shown` (one level), up again once `shown` has gone.
-    private(set) var parent: Token?
+    private(set) package var parent: Token?
     /// #452: the list's own site let it go while a pop-up was over it: once that one has gone, the list closes too.
     private var parentLeaves = false
 
     /// A pop-up is up and not closing (or a list stays under the one closing): it takes the touches and the page is
     /// hidden from VoiceOver.
-    var blocksPage: Bool { shown != nil && (phase != .closing || parent != nil) }
+    package var blocksPage: Bool { shown != nil && (phase != .closing || parent != nil) }
 
     /// #452 (1.20.1): whether `token` opens over what is up rather than closing it: what is up is a list with nothing
     /// under it yet, open (or opening), and `token` is another owner's and no list itself.
-    func opensOver(_ token: Token) -> Bool {
+    package func opensOver(_ token: Token) -> Bool {
         guard let current = shown, parent == nil, phase != .closing else { return false }
         return current.staysUnder && !token.staysUnder && token.owner != current.owner
     }
 
     /// An owner asks for `token`: shown at once when nothing is up, else after what is up has closed.
-    mutating func present(_ token: Token) -> [Effect] {
+    mutating package func present(_ token: Token) -> [Effect] {
         guard let current = shown else {
             shown = token
             phase = .opening
@@ -83,13 +89,13 @@ nonisolated struct PigPopUpFlow: Equatable, Sendable {
     }
 
     /// The open has settled.
-    mutating func opened(_ token: Token) {
+    mutating package func opened(_ token: Token) {
         if shown == token && phase == .opening { phase = .open }
     }
 
     /// An owner's binding went back (its own Close, a play started elsewhere, the page going): its pop-up closes, or
     /// stops waiting.
-    mutating func dismiss(owner: UUID) -> [Effect] {
+    mutating package func dismiss(owner: UUID) -> [Effect] {
         var effects: [Effect] = []
         if let waiting = queued, waiting.owner == owner {
             queued = nil
@@ -112,7 +118,7 @@ nonisolated struct PigPopUpFlow: Equatable, Sendable {
     }
 
     /// A tap outside, Escape or VoiceOver's escape: what is up closes from where it is, and tells its owner.
-    mutating func closeShown() -> [Effect] {
+    mutating package func closeShown() -> [Effect] {
         guard let current = shown, phase != .closing else { return [] }
         phase = .closing
         return [.close(current, askOwner: true)]
@@ -120,7 +126,7 @@ nonisolated struct PigPopUpFlow: Equatable, Sendable {
 
     /// A close has finished: it leaves, then the one waiting (if any) opens. #452: over a list, the list is up again
     /// first (the one waiting then opens over it, or closes it when the list's own site asked for it).
-    mutating func closed(_ token: Token) -> [Effect] {
+    mutating package func closed(_ token: Token) -> [Effect] {
         guard shown == token, phase == .closing else { return [] }
         shown = nil
         var effects: [Effect] = [.dismissed(token)]

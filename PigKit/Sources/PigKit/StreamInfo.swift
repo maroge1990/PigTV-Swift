@@ -7,25 +7,25 @@ import CoreMedia
 // pure (unit-tested in StreamInfoTests); PlaybackModel.streamStats() gathers
 // the raw values from the player item.
 
-nonisolated struct StreamStats: Equatable, Sendable {
-    var codec: String?
-    var dynamicRange: String?
-    var width: Int?
-    var height: Int?
-    var frameRate: Double?
-    var indicatedBitrate: Double?
-    var observedBitrate: Double?
-    var droppedFrames: Int?
-    var stalls = 0
+nonisolated package struct StreamStats: Equatable, Sendable {
+    package var codec: String?
+    package var dynamicRange: String?
+    package var width: Int?
+    package var height: Int?
+    package var frameRate: Double?
+    package var indicatedBitrate: Double?
+    package var observedBitrate: Double?
+    package var droppedFrames: Int?
+    package var stalls = 0
     /// "direct", or "transcode" plus the server's video route ("copy"/"encode").
-    var strategy: String?
-    var videoMode: String?
-    var server: String?
+    package var strategy: String?
+    package var videoMode: String?
+    package var server: String?
     /// C-J: the provider serving this play (nil on an older server).
-    var provider: ResolveProvider?
+    package var provider: ResolveProvider?
 
     /// The overlay line's parts, in order; missing values are left out.
-    var parts: [String] {
+    package var parts: [String] {
         var parts: [String] = []
         let video = [codec, dynamicRange].compactMap { $0 }.joined(separator: " ")
         if !video.isEmpty { parts.append(video) }
@@ -59,18 +59,48 @@ nonisolated struct StreamStats: Equatable, Sendable {
         return parts
     }
 
-    var line: String { parts.joined(separator: " · ") }
+    package var line: String { parts.joined(separator: " · ") }
+
+    package init(
+        codec: String? = nil,
+        dynamicRange: String? = nil,
+        width: Int? = nil,
+        height: Int? = nil,
+        frameRate: Double? = nil,
+        indicatedBitrate: Double? = nil,
+        observedBitrate: Double? = nil,
+        droppedFrames: Int? = nil,
+        stalls: Int = 0,
+        strategy: String? = nil,
+        videoMode: String? = nil,
+        server: String? = nil,
+        provider: ResolveProvider? = nil
+    ) {
+        self.codec = codec
+        self.dynamicRange = dynamicRange
+        self.width = width
+        self.height = height
+        self.frameRate = frameRate
+        self.indicatedBitrate = indicatedBitrate
+        self.observedBitrate = observedBitrate
+        self.droppedFrames = droppedFrames
+        self.stalls = stalls
+        self.strategy = strategy
+        self.videoMode = videoMode
+        self.server = server
+        self.provider = provider
+    }
 }
 
-nonisolated enum StreamInfoFormat {
+nonisolated package enum StreamInfoFormat {
     /// Four-character code as text ("hvc1").
-    static func fourCC(_ code: FourCharCode) -> String {
+    package static func fourCC(_ code: FourCharCode) -> String {
         let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }
         return String(bytes: bytes, encoding: .ascii) ?? "?"
     }
 
     /// Display name for a video sample description subtype.
-    static func codecName(_ subtype: String) -> String? {
+    package static func codecName(_ subtype: String) -> String? {
         switch subtype {
         case "avc1", "avc2", "avc3", "avc4": return "H.264"
         case "hvc1", "hev1": return "HEVC"
@@ -87,7 +117,7 @@ nonisolated enum StreamInfoFormat {
     /// Dolby Vision (its own sample entry, or a DV configuration box on an
     /// HEVC entry), else HDR10 (PQ) or HLG from the transfer function; nil
     /// for SDR.
-    static func dynamicRange(subtype: String, transferFunction: String?, hasDolbyVisionConfig: Bool) -> String? {
+    package static func dynamicRange(subtype: String, transferFunction: String?, hasDolbyVisionConfig: Bool) -> String? {
         if ["dvh1", "dvhe", "dva1", "dvav"].contains(subtype) || hasDolbyVisionConfig { return "Dolby Vision" }
         switch transferFunction {
         case String(kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ): return "HDR10"
@@ -97,21 +127,21 @@ nonisolated enum StreamInfoFormat {
     }
 
     /// "25 fps", "59.94 fps".
-    static func frameRate(_ fps: Double) -> String {
+    package static func frameRate(_ fps: Double) -> String {
         let rounded = (fps * 100).rounded() / 100
         if rounded == rounded.rounded() { return "\(Int(rounded)) fps" }
         return String(format: "%.2f fps", rounded)
     }
 
     /// "8.4 Mb/s" or "850 kb/s"; nil for a missing (≤ 0 or non-finite) value.
-    static func bitrate(_ bitsPerSecond: Double) -> String? {
+    package static func bitrate(_ bitsPerSecond: Double) -> String? {
         guard bitsPerSecond.isFinite, bitsPerSecond > 0 else { return nil }
         if bitsPerSecond >= 1_000_000 { return String(format: "%.1f Mb/s", bitsPerSecond / 1_000_000) }
         return "\(Int((bitsPerSecond / 1000).rounded())) kb/s"
     }
 
     /// "direct", "transcode · video copy", "transcode · video encode".
-    static func route(strategy: String?, videoMode: String?) -> String? {
+    package static func route(strategy: String?, videoMode: String?) -> String? {
         switch (strategy, videoMode) {
         case let (s?, m?): return "\(s) · video \(m)"
         case let (s?, nil): return s
@@ -123,7 +153,7 @@ nonisolated enum StreamInfoFormat {
     /// Frames dropped over the whole item: the access log starts a new event
     /// on every variant switch, each counting its own drops. nil when no
     /// event reports a count (the log uses a negative value for unknown).
-    static func droppedFrames(_ perEvent: [Int]) -> Int? {
+    package static func droppedFrames(_ perEvent: [Int]) -> Int? {
         let known = perEvent.filter { $0 >= 0 }
         return known.isEmpty ? nil : known.reduce(0, +)
     }
@@ -132,7 +162,7 @@ nonisolated enum StreamInfoFormat {
 extension PlaybackModel {
     /// The current values for the Labs stream info line. Async because the
     /// video track's format descriptions and frame rate are loaded properties.
-    func streamStats() async -> StreamStats {
+    package func streamStats() async -> StreamStats {
         var stats = StreamStats()
         stats.stalls = stallCount
         stats.strategy = routeStrategy

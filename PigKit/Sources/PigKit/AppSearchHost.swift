@@ -13,17 +13,17 @@ private struct PigOpenSearchKey: EnvironmentKey {
 extension EnvironmentValues {
     /// What the page header's magnifier does: opens Search. Set at the tab container (LibraryView) once signed in; nil
     /// hides the magnifier (before sign-in, and on the TV Guide, whose Search is in its own tools).
-    var pigOpenSearch: (@MainActor () -> Void)? {
+    package var pigOpenSearch: (@MainActor () -> Void)? {
         get { self[PigOpenSearchKey.self] }
         set { self[PigOpenSearchKey.self] = newValue }
     }
 }
 
 /// The page header's magnifier: an icon, "Search" to VoiceOver. Nothing when there is no Search to open.
-struct PigHeaderSearchButton: View {
+package struct PigHeaderSearchButton: View {
     @Environment(\.pigOpenSearch) private var openSearch
 
-    var body: some View {
+    package var body: some View {
         if let openSearch {
             Button { openSearch() } label: {
                 Label("Search", systemImage: "magnifyingglass").labelStyle(.iconOnly)
@@ -32,14 +32,16 @@ struct PigHeaderSearchButton: View {
             .accessibilityIdentifier("page.header.search")
         }
     }
+
+    package init() {}
 }
 
 /// The app-level Search page (`AppPresentation.search`), with its own stack for the pages a result opens.
-struct AppSearchHost: View {
-    let app: AppModel
-    let browse: BrowseModel
+package struct AppSearchHost: View {
+    package let app: AppModel
+    package let browse: BrowseModel
     /// The tab it was opened from ("‹ Sport" on the TV).
-    let from: String
+    package let from: String
     @State private var path: [GuideRoute] = []
     @State private var found = SearchFound()
     #if os(iOS)
@@ -50,7 +52,7 @@ struct AppSearchHost: View {
     private var canJump: Bool { sizeClass != .compact }
     #endif
 
-    var body: some View {
+    package var body: some View {
         NavigationStack(path: $path) {
             #if os(iOS)
             GuideSearchPage(model: browse, date: GuideNavigation.rounded(Date()), canJump: canJump, startWithJump: false,

@@ -1,37 +1,37 @@
 import SwiftUI
 
-struct LibraryView: View {
-    let model: AppModel
+package struct LibraryView: View {
+    package let model: AppModel
     /// The tab the app opens on (nil: `LibraryView.openingTab`; the offline fixtures may pick their own).
-    var initialTab: String? = nil
+    package var initialTab: String? = nil
     @State private var tab: String?
     /// The viewer (or a link) chose a tab: the opening decision never overrides it.
     @State private var chosen = false
 
     /// D-39 (Apple 89): the app opens on Sport when the server has it. #216 (D-44, Apple 102): Home ("TV") is retired,
     /// so without sport it opens on the TV Guide.
-    nonisolated static func openingTab(sportEnabled: Bool) -> String { sportEnabled ? "sport" : "guide" }
+    nonisolated package static func openingTab(sportEnabled: Bool) -> String { sportEnabled ? "sport" : "guide" }
     /// D-44: the tab bar's order by tag, as `body` builds it: Sport (when the server has it), TV Guide, Recordings, Settings.
     /// Build 2 (D5): on the Apple TV, Search is a tab of its own before Settings.
     /// 1.9.0 (iPad, SPEC-1.8.0 A3 and SPEC-1.9.0): the iPad has the Search tab too.
-    nonisolated static func tabOrder(sportEnabled: Bool, search: Bool = hasSearchTab) -> [String] {
+    nonisolated package static func tabOrder(sportEnabled: Bool, search: Bool = hasSearchTab) -> [String] {
         (sportEnabled ? ["sport"] : []) + ["guide", "recordings"] + (search ? ["search"] : []) + ["settings"]
     }
     #if os(tvOS)
-    nonisolated static var hasSearchTab: Bool { true }
+    nonisolated package static var hasSearchTab: Bool { true }
     #else
-    nonisolated static var hasSearchTab: Bool { PadIdiom.isPad }
+    nonisolated package static var hasSearchTab: Bool { PadIdiom.isPad }
     #endif
     /// What `pigtv://home` asks for (Top Shelf snapshots written before #216 still carry it): the Sport tab.
-    nonisolated static let homeLinkTab = "sport"
+    nonisolated package static let homeLinkTab = "sport"
     /// The tab a request lands on: itself when the bar has it, else the opening tab (`pigtv://home`'s Sport without
     /// sport, or the retired "home").
-    nonisolated static func tab(for requested: String, sportEnabled: Bool) -> String {
+    nonisolated package static func tab(for requested: String, sportEnabled: Bool) -> String {
         tabOrder(sportEnabled: sportEnabled).contains(requested) ? requested : openingTab(sportEnabled: sportEnabled)
     }
 
     /// The tab's name, as its bar shows it (Search's "‹ Sport" on the TV).
-    nonisolated static func title(of tab: String) -> String {
+    nonisolated package static func title(of tab: String) -> String {
         switch tab {
         case "sport": "Sport"
         case "guide": "TV Guide"
@@ -56,7 +56,7 @@ struct LibraryView: View {
 
     /// #214: a selection of the Sport tab (again while on it, or coming back from another tab) shows its front page.
     /// 1.12.0 (fix 4): the same for Recordings: its page goes back to the home (no pushed page, filter All).
-    @MainActor static func tabSelected(_ tab: String, navigation: SportNavigation?, recordings: RecordingsNavigation? = nil) {
+    @MainActor package static func tabSelected(_ tab: String, navigation: SportNavigation?, recordings: RecordingsNavigation? = nil) {
         if tab == "sport" { navigation?.showFront() }
         if tab == "recordings" { recordings?.showHome() }
     }
@@ -82,10 +82,10 @@ struct LibraryView: View {
 
     #if DEBUG
     /// Tests (#50): every `LibraryView.body` evaluation.
-    static var bodyEvaluationsForTesting = 0
+    package static var bodyEvaluationsForTesting = 0
     #endif
 
-    var body: some View {
+    package var body: some View {
         #if DEBUG
         let _ = Self.bodyEvaluationsForTesting += 1
         #endif
@@ -195,5 +195,10 @@ struct LibraryView: View {
             tab = Self.tab(for: requested, sportEnabled: browse.sportEnabled)
             Self.tabSelected(tab ?? "", navigation: browse.sportNavigation, recordings: browse.recordingsNavigation)
         }
+    }
+
+    package init(model: AppModel, initialTab: String? = nil) {
+        self.model = model
+        self.initialTab = initialTab
     }
 }

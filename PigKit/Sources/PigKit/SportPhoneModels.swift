@@ -8,41 +8,47 @@ import Foundation
 // VoiceOver reads. Pure (tests `SportPhoneLayoutTests`).
 
 /// One game as a fixture row, spoiler-free already applied.
-nonisolated struct SportFixtureRowModel: Equatable, Identifiable, Sendable {
-    struct Side: Equatable, Sendable {
-        let name: String
-        let logo: String?
-        let followed: Bool
+nonisolated package struct SportFixtureRowModel: Equatable, Identifiable, Sendable {
+    package struct Side: Equatable, Sendable {
+        package let name: String
+        package let logo: String?
+        package let followed: Bool
+
+        package init(name: String, logo: String?, followed: Bool) {
+            self.name = name
+            self.logo = logo
+            self.followed = followed
+        }
     }
 
-    let id: String
-    let league: String
+    package let id: String
+    package let league: String
     /// Two sides for a game of two; empty for a session or an event (then `title`).
-    let sides: [Side]
+    package let sides: [Side]
     /// "Practice 3", "Mexico City Grand Prix": a game without two sides.
-    let title: String
+    package let title: String
     /// The square kicker badge of a session row ("F1"); nil for a game of two.
-    let badge: String?
+    package let badge: String?
     /// "1–1"; nil before the start, without the scores feed, or with spoilers hidden.
-    let score: String?
+    package let score: String?
     /// "LIVE 55'" (the red part of the second line) while it is on, else nil.
-    let live: String?
+    package let live: String?
     /// "Optus Sport 2 HD", "4:30 am · Optus Sport 1 HD", "Next round · Sat 15 Nov", "Final".
-    let sub: String
+    package let sub: String
     /// What VoiceOver reads: never a hidden score.
-    let accessibilityLabel: String
+    package let accessibilityLabel: String
     /// #254 (Mark, 8 Nov: the short score in the middle): what is drawn, "245/6–180/3", "60–47"; `score` stays whole
     /// for VoiceOver. Nil when `score` is.
-    var shortScore: String? = nil
+    package var shortScore: String? = nil
     /// The rest of the score, small under the short one on a card: "48.2 ov – 31.4 ov", "9.6 – 7.5".
-    var scoreDetail: String? = nil
+    package var scoreDetail: String? = nil
 }
 
 /// #254: a long score ("245/6 (48.2)", AFL's "9.6 (60)") split into what fits between two names and the rest.
-nonisolated enum SportScoreText {
+nonisolated package enum SportScoreText {
     /// One side's score: (main, detail). Cricket keeps runs/wickets and moves the overs; AFL shows its total points
     /// and moves goals.behinds; anything else is shown whole.
-    static func split(_ score: String) -> (main: String, detail: String?) {
+    package static func split(_ score: String) -> (main: String, detail: String?) {
         let text = score.trimmingCharacters(in: .whitespaces)
         guard text.hasSuffix(")"), let open = text.lastIndex(of: "(") else { return (text, nil) }
         let head = text[..<open].trimmingCharacters(in: .whitespaces)
@@ -58,7 +64,7 @@ nonisolated enum SportScoreText {
 
     /// "284 & 206 (86.5 ov) – 390 & 314/6d" as the player's card draws it: every bracket after a side's score left out
     /// ("99 & 295 (107.1 ov) (f/o)" has two).
-    static func card(_ score: String) -> String {
+    package static func card(_ score: String) -> String {
         score.components(separatedBy: " – ").map { side in
             var text = side
             while case let (main, detail?) = split(text), !detail.isEmpty { text = main }
@@ -67,7 +73,7 @@ nonisolated enum SportScoreText {
     }
 
     /// Two sides' scores: the short score and its detail (nil when nothing was moved).
-    static func short(_ scores: [String]) -> (main: String, detail: String?) {
+    package static func short(_ scores: [String]) -> (main: String, detail: String?) {
         let parts = scores.map(split)
         let details = parts.compactMap(\.detail)
         return (parts.map(\.main).joined(separator: "–"), details.isEmpty ? nil : details.joined(separator: " – "))
@@ -75,45 +81,45 @@ nonisolated enum SportScoreText {
 }
 
 /// A follow in the carousel.
-nonisolated struct SportPhoneCard: Equatable, Identifiable, Sendable {
+nonisolated package struct SportPhoneCard: Equatable, Identifiable, Sendable {
     /// Its place in `follows[]` (what `SportFrontModel.select(follow:)` takes).
-    let index: Int
-    let id: String
+    package let index: Int
+    package let id: String
     /// "LIVE · PREMIER LEAGUE", "NFL · MON 5:00 AM", "ATP TOUR".
-    let kicker: String
-    let live: Bool
+    package let kicker: String
+    package let live: Bool
     /// Two sides for a game of two (the followed one starred); else one badge, the follow's.
-    let sides: [SportFixtureRowModel.Side]
+    package let sides: [SportFixtureRowModel.Side]
     /// The game's title when it has no two sides ("Mexico City Grand Prix"), or the follow's name without a game.
-    let title: String?
+    package let title: String?
     /// The session under the title ("Race").
-    let session: String?
+    package let session: String?
     /// #254: the short score ("245/6–180/3"); VoiceOver reads the whole one.
-    let score: String?
+    package let score: String?
     /// "2nd half 67' · Optus Sport 1 HD", "Mon 5:00 am · Fox Sports 503 HD", "Nothing in the next three days".
-    let line: String
-    let gameId: String?
+    package let line: String
+    package let gameId: String?
     /// #49: the follow this card is for: its team rules are this team's, never the other followed side's.
-    let team: String
-    let accessibilityLabel: String
+    package let team: String
+    package let accessibilityLabel: String
     /// #254: the rest of the score, small under it ("48.2 ov – 31.4 ov").
-    var scoreDetail: String? = nil
+    package var scoreDetail: String? = nil
 }
 
 /// A sport's card: its header and its first games.
-nonisolated struct SportPhoneGroup: Equatable, Identifiable, Sendable {
-    let sport: String
+nonisolated package struct SportPhoneGroup: Equatable, Identifiable, Sendable {
+    package let sport: String
     /// "Premier League · 1 live", "F1 · Mon 7:00 am".
-    let note: String
-    let rows: [SportFixtureRowModel]
-    var id: String { sport }
+    package let note: String
+    package let rows: [SportFixtureRowModel]
+    package var id: String { sport }
 }
 
-nonisolated enum SportPhoneLayout {
+nonisolated package enum SportPhoneLayout {
     /// The rows a sport's card shows; its header opens the rest.
-    static let rowsPerSport = 3
+    package static let rowsPerSport = 3
 
-    static func card(_ index: Int, in front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
+    package static func card(_ index: Int, in front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                      calendar: Calendar = .current) -> SportPhoneCard {
         let follow = front.follows[index]
         let league = SportLabels.label(follow.league, in: labels)
@@ -130,7 +136,7 @@ nonisolated enum SportPhoneLayout {
 
     /// A game's card (also the sport page's carousel, D-44): `follow` is the follow it is for (its badge for a session,
     /// its team for the record rule), nil for a game nobody named (then its own followed sides are starred).
-    static func card(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, index: Int, id: String,
+    package static func card(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, index: Int, id: String,
                      league: String, follow: (name: String, logo: String?)?, follows: [String],
                      calendar: Calendar = .current) -> SportPhoneCard {
         let row = row(game, in: front, hidden: hidden, now: now, follows: follows, calendar: calendar)
@@ -168,13 +174,13 @@ nonisolated enum SportPhoneLayout {
                               scoreDetail: row.scoreDetail)
     }
 
-    static func cards(_ front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
+    package static func cards(_ front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                       calendar: Calendar = .current) -> [SportPhoneCard] {
         front.follows.indices.map { card($0, in: front, hidden: hidden, now: now, labels: labels, calendar: calendar) }
     }
 
     /// One card per sport with a game (`SportFrontLayout.sections`, in the server's order), its first games.
-    static func groups(_ front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
+    package static func groups(_ front: SportFront, hidden: Bool, now: Date, labels: [String: String] = [:],
                        calendar: Calendar = .current) -> [SportPhoneGroup] {
         let names = front.follows.map(\.name)
         return SportFrontLayout.sections(front).map { section in
@@ -186,7 +192,7 @@ nonisolated enum SportPhoneLayout {
     }
 
     /// A game as a fixture row. `hidden`: spoiler-free (the answer's own switch is applied too).
-    static func row(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, follows: [String],
+    package static func row(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, follows: [String],
                     calendar: Calendar = .current) -> SportFixtureRowModel {
         let drawn = SportFrontText.drawn(game, in: front, hidden: hidden)
         let two = game.competitors.count == 2
@@ -224,16 +230,16 @@ nonisolated enum SportPhoneLayout {
     }
 
     /// A session row's square badge: the league's short name ("F1", "NASCAR" → "NAS").
-    static func badge(_ league: String) -> String {
+    package static func badge(_ league: String) -> String {
         league.count <= 3 ? league.uppercased() : String(league.filter { !$0.isWhitespace }.prefix(3)).uppercased()
     }
 
     /// A sport page's chip (the iPhone's pushed sport page): what spoiler-free does to the page. Build 2 (D7): Sport
     /// home has none.
-    static func scoresChip(hidden: Bool) -> String { hidden ? "Scores hidden" : "Scores shown" }
+    package static func scoresChip(hidden: Bool) -> String { hidden ? "Scores hidden" : "Scores shown" }
 
     /// "1 of 10 follows".
-    static func position(_ index: Int, of count: Int) -> String {
+    package static func position(_ index: Int, of count: Int) -> String {
         "\(min(index + 1, count)) of \(count) \(count == 1 ? "follow" : "follows")"
     }
 }

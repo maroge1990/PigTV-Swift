@@ -68,19 +68,19 @@ nonisolated struct GuideCategoriesBody: Encodable, Equatable, Sendable {
 /// Settings › TV Guide › Categories: the account's categories (`library/categories?all=1`), changed at once and saved in
 /// the order made (each save the whole list). A failed save puts back the list the server last confirmed, then reads it.
 @MainActor
-final class GuideCategoriesModel: ObservableObject {
+final package class GuideCategoriesModel: ObservableObject {
     /// Every category, shown ones first; nil until the first answer.
-    @Published private(set) var categories: [Category]?
+    @Published private(set) package var categories: [Category]?
     /// The page's read failed (the list may be out of date: it is not edited).
-    @Published private(set) var failed: PageFailure?
+    @Published private(set) package var failed: PageFailure?
     /// The list was read since the page opened, so an edit never sends an older list over another device's change
     /// (Codex round 2 on 1.2.0).
-    @Published private(set) var fresh = false
-    let client: APIClient
+    @Published private(set) package var fresh = false
+    package let client: APIClient
     /// Every category (shown first, then hidden) after every change, at once (`confirmed` false) and again with the
     /// server's answer (`confirmed` true): the Guide's list and its All follow; its stored filter falls back to All only on
     /// a confirmed list (Codex round 1 on 1.2.0).
-    var onChanged: (([Category], _ confirmed: Bool) -> Void)?
+    package var onChanged: (([Category], _ confirmed: Bool) -> Void)?
     private var saving: Task<Void, Never>?
     private var latest: GuideCategoriesBody?
     /// The list the server last confirmed (read, saved, or the app's own read), put back when a save fails.
@@ -90,10 +90,10 @@ final class GuideCategoriesModel: ObservableObject {
     /// The page's own read is under way (`refresh`).
     private var refreshing = false
 
-    init(client: APIClient) { self.client = client }
+    package init(client: APIClient) { self.client = client }
 
     /// The page opened: read the list again before it can be edited.
-    func refresh() async {
+    package func refresh() async {
         #if DEBUG
         if isFixture { return }
         #endif
@@ -110,7 +110,7 @@ final class GuideCategoriesModel: ObservableObject {
     /// Reads the list; true when its answer was taken (no change made meanwhile). While the page reads again
     /// (`refresh`), only that read lifts the edit gate (a failed save's recovery read only shows its list).
     @discardableResult
-    func load(forRefresh: Bool = false) async -> Bool {
+    package func load(forRefresh: Bool = false) async -> Bool {
         #if DEBUG
         if isFixture { return false }
         #endif
@@ -135,7 +135,7 @@ final class GuideCategoriesModel: ObservableObject {
     }
 
     /// The list the app already read (shown and hidden), so the page draws at once; its own read then refreshes it.
-    func seed(_ all: [Category]) {
+    package func seed(_ all: [Category]) {
         guard categories == nil, latest == nil else { return }
         let arranged = GuideCategoryList.arranged(all)
         confirmed = arranged
@@ -143,27 +143,27 @@ final class GuideCategoriesModel: ObservableObject {
     }
 
     /// Select on a row: shown ↔ hidden.
-    func toggle(_ id: String) {
+    package func toggle(_ id: String) {
         guard let categories else { return }
         apply(GuideCategoryList.toggled(categories, id: id))
     }
 
     /// A D14 drop: the shown ones in this order.
-    func setShownOrder(_ order: [String]) {
+    package func setShownOrder(_ order: [String]) {
         guard let categories else { return }
         apply(GuideCategoryList.reordered(categories, shownOrder: order))
     }
 
     #if DEBUG
     /// Offline fixtures (UI tests): a list without a server.
-    func useFixture(_ all: [Category]) {
+    package func useFixture(_ all: [Category]) {
         let arranged = GuideCategoryList.arranged(all)
         confirmed = arranged
         categories = arranged
         failed = nil
         fresh = true
     }
-    var isFixture = false
+    package var isFixture = false
     #endif
 
     private func apply(_ next: [Category]) {
@@ -207,28 +207,28 @@ final class GuideCategoriesModel: ObservableObject {
 }
 
 #if os(tvOS)
-nonisolated enum GuideCategoryMetrics {
+nonisolated package enum GuideCategoryMetrics {
     /// C8: the band's two halves, 872 wide and 140 high, 16 apart.
-    static let halfWidth: CGFloat = 872
-    static let bandHeight: CGFloat = 140
-    static let gap: CGFloat = 16
+    package static let halfWidth: CGFloat = 872
+    package static let bandHeight: CGFloat = 140
+    package static let gap: CGFloat = 16
     /// The Category row (872 × 62) over the day chips (206 × 62).
-    static let rowHeight: CGFloat = 62
-    static let chipWidth: CGFloat = 206
+    package static let rowHeight: CGFloat = 62
+    package static let chipWidth: CGFloat = 206
     /// The list card: x 80–720 (640 wide), about 870 high, the hero radius (the board drew 28; the brand scale has 32); rows 64 high.
-    static let cardWidth: CGFloat = 640
-    static let cardHeight: CGFloat = 870
-    static let cardRadius = PigRadius.hero
+    package static let cardWidth: CGFloat = 640
+    package static let cardHeight: CGFloat = 870
+    package static let cardRadius = PigRadius.hero
     /// The card's top-left on the screen (x 80, y 140: the Guide content's corner under the tab bar).
-    static let cardOrigin = CGPoint(x: 80, y: 140)
-    static let listRow: CGFloat = 64
+    package static let cardOrigin = CGPoint(x: 80, y: 140)
+    package static let listRow: CGFloat = 64
     /// Settings › TV Guide › Categories: rows 64 high, 10 apart.
-    static let settingsRow: CGFloat = 64
-    static let settingsGap: CGFloat = 10
-    static let numberWidth: CGFloat = 44
+    package static let settingsRow: CGFloat = 64
+    package static let settingsGap: CGFloat = 10
+    package static let numberWidth: CGFloat = 44
     /// C10: the details panel's artwork slot.
-    static let art = CGSize(width: 206, height: 116)
-    static let artRadius = PigRadius.compact
+    package static let art = CGSize(width: 206, height: 116)
+    package static let artRadius = PigRadius.compact
 }
 
 /// C8: the Category row leading the band: the chosen name (26 heavy) and a chevron; no "Category" word.
@@ -388,13 +388,13 @@ private struct GuideCategoryRowStyle: ButtonStyle {
 /// Settings › TV Guide › Categories (C5, C6): the heading, then a row per category (number, name, switch). Select shows
 /// or hides; hold Select lifts a shown row (D14: rose ring, shadow, 1.03), Up/Down moves it, Select drops and saves, Menu
 /// puts it back. Hidden rows sit at the end, dimmed, without a number. No hint, count or footer (C9).
-struct GuideCategoriesSettingsPage: View {
-    @ObservedObject var model: GuideCategoriesModel
+package struct GuideCategoriesSettingsPage: View {
+    @ObservedObject package var model: GuideCategoriesModel
     @State private var reorder: SportReorder?
     @FocusState private var focusedRow: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GuideCategoryMetrics.settingsGap) {
                 Text("Categories").font(.system(size: PigType.sectionTitle, weight: .heavy))
@@ -504,6 +504,10 @@ struct GuideCategoriesSettingsPage: View {
         guard var current = reorder else { return }
         current.cancel()
         reorder = nil
+    }
+
+    package init(model: GuideCategoriesModel) {
+        _model = ObservedObject(wrappedValue: model)
     }
 }
 #endif

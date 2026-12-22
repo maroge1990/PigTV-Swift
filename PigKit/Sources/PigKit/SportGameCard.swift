@@ -211,8 +211,8 @@ extension View {
 /// What pressing a game does, revalidated at the press (C-R, #345: `SportCardRules`): Watch while its channel airs it,
 /// the record page before (Record when it's listed without a listing), its recording once finished, else nothing.
 @MainActor
-enum SportGamePress {
-    static func select(_ game: SportsGame, app: AppModel, presenter: SportPresenter?) {
+package enum SportGamePress {
+    package static func select(_ game: SportsGame, app: AppModel, presenter: SportPresenter?) {
         let browse = app.browse
         // A finished game: its recording is chosen from a list at most a few seconds old (one may have finished, or
         // started, since the list was loaded).
@@ -238,14 +238,14 @@ enum SportGamePress {
     /// A finished game known by its C-R card id (an F1 session's tile, #345 review): its recording, from a fresh list,
     /// else nothing.
     @discardableResult
-    static func playFinished(gameId: String?, app: AppModel) -> Task<Void, Never>? {
+    package static func playFinished(gameId: String?, app: AppModel) -> Task<Void, Never>? {
         guard let gameId, let browse = app.browse else { return nil }
         return choose(from: browse, app: app) { SportCardRules.finished(gameId: gameId, recordings: $0) }
     }
 
     /// Validation (cricket tour chips): a finished game's press that reports what happened (`SportCardRules.FinishedResult`),
     /// so the caller can say it. Nil when the session changed meanwhile.
-    static func playFinishedReporting(gameId: String, app: AppModel) async -> SportCardRules.FinishedResult? {
+    package static func playFinishedReporting(gameId: String, app: AppModel) async -> SportCardRules.FinishedResult? {
         guard let browse = app.browse else { return .failed }
         let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge)
         guard app.browse === browse else { return nil }
@@ -267,7 +267,7 @@ enum SportGamePress {
     }
 
     /// How old the recordings list may be when a finished game's card is pressed.
-    static let recordingsMaxAge: TimeInterval = 5
+    package static let recordingsMaxAge: TimeInterval = 5
 
     /// A finished game's recording: a finished one as Recordings' Play does; one still recording (finishing late) from
     /// its start, never near its live edge (that is the coverage after the game: a spoiler).
@@ -287,7 +287,7 @@ enum SportGamePress {
     /// An answer drawn earlier (or kept after a failed refresh) may describe an airing that has ended, and the player
     /// would tune the channel whatever it shows now: then the record page instead, while there is an airing to record.
     /// #345 review: live on any of its channels, the best of those on air plays.
-    static func watch(_ game: SportsGame, event: SportEvent, app: AppModel, presenter: SportPresenter?) {
+    package static func watch(_ game: SportsGame, event: SportEvent, app: AppModel, presenter: SportPresenter?) {
         guard let live = SportFrontText.playable(game, at: Date()) else {
             if SportCardRules.select(event, now: Date()) == .record { app.record(event, game: game) }
             return
@@ -392,15 +392,15 @@ private struct SportListingMenu: View {
 /// with one is exactly as tall as one without. Round 50 (rules 14, 41: red means live only): a rose mark on a dark disc.
 /// Recording: a filled dot; Set to record: a ring; #234 "Records when it's listed": a dashed ring; a clash turns the mark
 /// `pigWarning`. The words stay for VoiceOver.
-struct SportCardMark: Equatable {
-    enum Shape: Equatable { case recording, set, waiting }
-    let shape: Shape
-    let clash: Bool
-    let label: String
-    let identifier: String
+package struct SportCardMark: Equatable {
+    package enum Shape: Equatable { case recording, set, waiting }
+    package let shape: Shape
+    package let clash: Bool
+    package let label: String
+    package let identifier: String
 
     /// `waiting`: a `game` rule waits for the guide (this device's answer or the card's `recordWhenListed`, #234).
-    init?(_ game: SportsGame, waiting: Bool) {
+    package init?(_ game: SportsGame, waiting: Bool) {
         if let mark = game.recordingMark {
             shape = mark.isRecording ? .recording : .set
             clash = mark.clashLine != nil
@@ -418,25 +418,25 @@ struct SportCardMark: Equatable {
 
     /// 1.11.1 (item 5): the mark a card draws, with this device's own waiting-rule answer (`answered`, the presenter's) ahead
     /// of the card's: Record on a game whose provider is not known shows the dashed ring at once.
-    init?(_ game: SportsGame, answered: SportFutureRecord.Answer?) {
+    package init?(_ game: SportsGame, answered: SportFutureRecord.Answer?) {
         self.init(game, waiting: SportFutureRecord.waiting(game, answered: answered) != nil)
     }
 
     /// The width a row reserves beside it (the icon and a gap).
-    static var reserved: CGFloat { icon + PigSpacing.s }
+    package static var reserved: CGFloat { icon + PigSpacing.s }
     /// The first row's height the icon centres on: a team row (its logo) or a session card's kicker line.
-    static let teamRow: CGFloat = 40
-    static let sessionRow: CGFloat = 14
+    package static let teamRow: CGFloat = 40
+    package static let sessionRow: CGFloat = 14
     /// How far below the card's top padding the icon sits, centred on the first row.
-    static func topInset(teams: Bool) -> CGFloat { max(0, ((teams ? teamRow : sessionRow) - icon) / 2) }
-    static func topInset(for game: SportsGame) -> CGFloat { topInset(teams: game.competitors.count == 2) }
+    package static func topInset(teams: Bool) -> CGFloat { max(0, ((teams ? teamRow : sessionRow) - icon) / 2) }
+    package static func topInset(for game: SportsGame) -> CGFloat { topInset(teams: game.competitors.count == 2) }
     #if os(tvOS)
-    static let icon: CGFloat = 22
+    package static let icon: CGFloat = 22
     #else
-    static let icon: CGFloat = 16
+    package static let icon: CGFloat = 16
     #endif
     /// The mark inside the disc (rule 14: 12 pt in a 22 pt disc).
-    static var markSize: CGFloat { icon * 12 / 22 }
+    package static var markSize: CGFloat { icon * 12 / 22 }
 }
 
 struct SportCardMarkIcon: View {

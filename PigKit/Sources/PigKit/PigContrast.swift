@@ -13,19 +13,19 @@ import SwiftUI
 // with the border. The players' panels already had their own fallback (`pigMediaSolidPanel`); system materials and Liquid
 // Glass follow the setting by themselves.
 
-enum PigContrast {
+package enum PigContrast {
     /// The catalogue roles that change under Increase Contrast, with the role whose value they take.
-    static let strongerRoles: [(role: String, takes: String)] = [("PigBorder", "PigControlBoundary"), ("PigSecondary", "PigText")]
+    package static let strongerRoles: [(role: String, takes: String)] = [("PigBorder", "PigControlBoundary"), ("PigSecondary", "PigText")]
     /// The selection tint's opacity, normally and under Increase Contrast (PigSelection).
-    static let selectionOpacity: (normal: Double, increased: Double) = (0.14, 0.28)
+    package static let selectionOpacity: (normal: Double, increased: Double) = (0.14, 0.28)
 
     /// The border a card or row draws: none normally (its fill sets it apart), the Control boundary under Increase
     /// Contrast.
-    static func cardBorder(increased: Bool) -> Color? { increased ? Color.pigControlBoundary : nil }
+    package static func cardBorder(increased: Bool) -> Color? { increased ? Color.pigControlBoundary : nil }
 
     /// What a translucent surface the app draws is filled with: the canvas at 85 %, or solid with the border under
     /// Reduce Transparency.
-    static func translucentFill(reduceTransparency: Bool) -> (opacity: Double, border: Bool) {
+    package static func translucentFill(reduceTransparency: Bool) -> (opacity: Double, border: Bool) {
         reduceTransparency ? (1, true) : (0.85, false)
     }
 }
@@ -37,40 +37,46 @@ enum PigContrast {
 /// averaged to a mid tone that fell under 3:1 on the mid-dark team tints although its outline or white parts stood out,
 /// so nearly every crest had a disc. Now a badge is backed only when fewer than `partShare` (25 %) of its opaque pixels
 /// reach `partRatio` (2:1) against the card: one pass over the same 24 x 24 sample.
-nonisolated enum PigLogoContrast {
+nonisolated package enum PigLogoContrast {
     /// An sRGB colour, components 0...1 (gamma-encoded, as an asset catalogue or a decoded PNG holds them).
-    struct RGB: Equatable, Sendable {
-        var red: Double
-        var green: Double
-        var blue: Double
+    package struct RGB: Equatable, Sendable {
+        package var red: Double
+        package var green: Double
+        package var blue: Double
+
+        package init(red: Double, green: Double, blue: Double) {
+            self.red = red
+            self.green = green
+            self.blue = blue
+        }
     }
 
     /// A team tint's colour (`SportCardTint.surface`), as this rule reads colours.
-    static func rgb(_ tint: SportCardTint.RGB) -> RGB {
+    package static func rgb(_ tint: SportCardTint.RGB) -> RGB {
         RGB(red: Double(tint.r) / 255, green: Double(tint.g) / 255, blue: Double(tint.b) / 255)
     }
 
     /// A league-gradient card's estimate beside the badge (`SportHomeCardSurface`'s `.league` fill): the surface
     /// (`base`) with the league's colour at about the strength it has there; the surface alone with no league colour.
-    static func leagueCard(_ league: RGB?, base: RGB) -> RGB {
+    package static func leagueCard(_ league: RGB?, base: RGB) -> RGB {
         league.map { blend($0, over: base, amount: 0.2) } ?? base
     }
 
     /// #448 item 9: the contrast a part of a crest needs against the card to count as standing out.
-    static let partRatio: Double = 2
+    package static let partRatio: Double = 2
     /// #448 item 9: a badge reads when at least this share of its opaque pixels stand out (`partRatio`).
-    static let partShare: Double = 0.25
+    package static let partShare: Double = 0.25
     /// A pixel counts toward a badge's colour at half opacity or more (the clear field round a crest does not).
-    static let opaqueAlpha: UInt8 = 128
+    package static let opaqueAlpha: UInt8 = 128
 
     /// #448 item 9: a decoded badge's opaque pixels as the rule reads them: each one's WCAG luminance. Kept by logo; the
     /// backing is decided against the card each draw.
-    struct Sample: Equatable, Sendable {
-        let luminances: [Double]
+    package struct Sample: Equatable, Sendable {
+        package let luminances: [Double]
     }
 
     /// WCAG 2 relative luminance.
-    static func luminance(_ colour: RGB) -> Double {
+    package static func luminance(_ colour: RGB) -> Double {
         func linear(_ value: Double) -> Double {
             let v = min(1, max(0, value))
             return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
@@ -79,13 +85,13 @@ nonisolated enum PigLogoContrast {
     }
 
     /// WCAG 2 contrast ratio, 1...21, either order.
-    static func ratio(_ a: RGB, _ b: RGB) -> Double {
+    package static func ratio(_ a: RGB, _ b: RGB) -> Double {
         let (first, second) = (luminance(a), luminance(b))
         return (max(first, second) + 0.05) / (min(first, second) + 0.05)
     }
 
     /// The opaque pixels of straight (not premultiplied) RGBA bytes, each one's luminance; nil when none is opaque.
-    static func sample(rgba bytes: [UInt8]) -> Sample? {
+    package static func sample(rgba bytes: [UInt8]) -> Sample? {
         var luminances: [Double] = []
         var index = 0
         while index + 3 < bytes.count {
@@ -99,10 +105,10 @@ nonisolated enum PigLogoContrast {
     }
 
     /// A sample of one colour (a crest of one flat colour), for the rule's tests and callers that know only a colour.
-    static func sample(_ colour: RGB) -> Sample { Sample(luminances: [luminance(colour)]) }
+    package static func sample(_ colour: RGB) -> Sample { Sample(luminances: [luminance(colour)]) }
 
     /// A decoded badge's sample: drawn small (`side` x `side`, sRGB) and un-premultiplied.
-    static func sample(_ image: CGImage, side: Int = 24) -> Sample? {
+    package static func sample(_ image: CGImage, side: Int = 24) -> Sample? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                                       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -125,7 +131,7 @@ nonisolated enum PigLogoContrast {
     }
 
     /// `top` laid over `base` at `amount` (0...1).
-    static func blend(_ top: RGB, over base: RGB, amount: Double) -> RGB {
+    package static func blend(_ top: RGB, over base: RGB, amount: Double) -> RGB {
         let a = min(1, max(0, amount))
         return RGB(red: base.red + (top.red - base.red) * a, green: base.green + (top.green - base.green) * a,
                    blue: base.blue + (top.blue - base.blue) * a)
@@ -133,10 +139,10 @@ nonisolated enum PigLogoContrast {
 
     /// What goes behind a badge: nothing when enough of it stands out against the card (or nothing is known of it); else
     /// a light backing on a dark card, a dark one on a light card.
-    enum Backing: Equatable, Sendable { case light, dark }
+    package enum Backing: Equatable, Sendable { case light, dark }
 
     /// #448 item 9: the share of a sample's pixels that reach `partRatio` against the card.
-    static func standingOut(_ sample: Sample, card: RGB) -> Double {
+    package static func standingOut(_ sample: Sample, card: RGB) -> Double {
         guard !sample.luminances.isEmpty else { return 0 }
         let surface = luminance(card)
         let count = sample.luminances.reduce(0) { total, value in
@@ -145,7 +151,7 @@ nonisolated enum PigLogoContrast {
         return Double(count) / Double(sample.luminances.count)
     }
 
-    static func backing(sample: Sample?, card: RGB) -> Backing? {
+    package static func backing(sample: Sample?, card: RGB) -> Backing? {
         guard let sample, !sample.luminances.isEmpty, standingOut(sample, card: card) < partShare else { return nil }
         return luminance(card) < 0.18 ? .light : .dark
     }
@@ -154,11 +160,11 @@ nonisolated enum PigLogoContrast {
     /// dark-background logo (a white Jets crest) vanished on Coming up's rows in light appearance. `leagueCard` is the
     /// Sport home card's league gradient (estimated from the catalogue, `SportBadge.leagueCard`); `media` a panel dark in
     /// either appearance (PigMediaSolidPanel: the phone's banner).
-    enum Ground: Equatable, Sendable { case canvas, surface, raised, media, leagueCard }
+    package enum Ground: Equatable, Sendable { case canvas, surface, raised, media, leagueCard }
 
     /// #459: a ground's colour in that appearance, as the catalogue holds it (PigCanvas, PigSurface, PigRaised: any, dark);
     /// nil for `leagueCard`, which needs the league's colour.
-    static func groundColour(_ ground: Ground, dark: Bool) -> RGB? {
+    package static func groundColour(_ ground: Ground, dark: Bool) -> RGB? {
         func hex(_ r: Int, _ g: Int, _ b: Int) -> RGB { RGB(red: Double(r) / 255, green: Double(g) / 255, blue: Double(b) / 255) }
         switch ground {
         case .canvas: return dark ? hex(0x15, 0x11, 0x1A) : hex(0xFB, 0xF8, 0xFA)
@@ -170,13 +176,13 @@ nonisolated enum PigLogoContrast {
     }
 
     /// #459: the backing a badge needs on a named ground in the current appearance.
-    static func backing(sample: Sample?, ground: Ground, dark: Bool) -> Backing? {
+    package static func backing(sample: Sample?, ground: Ground, dark: Bool) -> Backing? {
         guard let card = groundColour(ground, dark: dark) else { return nil }
         return backing(sample: sample, card: card)
     }
 
     /// The backing's colour: a subtle neutral disc (never the rose, never solid white).
-    @MainActor static func colour(_ backing: Backing) -> Color {
+    @MainActor package static func colour(_ backing: Backing) -> Color {
         switch backing {
         case .light: Color.pigLogoBackingLight.opacity(0.55)
         case .dark: Color.pigLogoBackingDark.opacity(0.5)
@@ -184,7 +190,7 @@ nonisolated enum PigLogoContrast {
     }
 
     /// How far into a badge's frame the logo sits when it has a backing (the disc shows round it).
-    static let backingInset: CGFloat = 0.12
+    package static let backingInset: CGFloat = 0.12
 }
 
 private struct PigContrastBorder<S: InsettableShape>: ViewModifier {
@@ -214,8 +220,8 @@ private struct PigTranslucentBackground<S: InsettableShape>: ViewModifier {
 
 extension View {
     /// The Control boundary border under Increase Contrast (nothing otherwise).
-    func pigContrastBorder<S: InsettableShape>(_ shape: S) -> some View { modifier(PigContrastBorder(shape: shape)) }
+    package func pigContrastBorder<S: InsettableShape>(_ shape: S) -> some View { modifier(PigContrastBorder(shape: shape)) }
 
     /// A small surface over artwork: the canvas at 85 %, solid with the border under Reduce Transparency.
-    func pigTranslucentBackground<S: InsettableShape>(_ shape: S) -> some View { modifier(PigTranslucentBackground(shape: shape)) }
+    package func pigTranslucentBackground<S: InsettableShape>(_ shape: S) -> some View { modifier(PigTranslucentBackground(shape: shape)) }
 }

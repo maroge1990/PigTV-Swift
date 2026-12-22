@@ -13,23 +13,23 @@ import UIKit
 /// The same hooks feed `GuidePerfProbe` while it is on (Settings › About › Guide speed readout, or the UI tests' launch
 /// variable); while it is off each hook's probe part is one nil check (GuidePerfProbe.swift).
 @MainActor
-enum GuidePerf {
+package enum GuidePerf {
     private static var signposter: OSSignposter { PigTVSignpost.signposter }
 
     /// Frame ticks are armed only when someone is watching: Instruments (or XCTest) recording, or the probe.
     private static var watching: Bool { GuidePerfProbe.shared != nil || signposter.isEnabled }
-    static var isWatching: Bool { watching }
+    package static var isWatching: Bool { watching }
 
     /// The probe's clock: 0 (not read) unless the probe is on.
     private static func probeClock() -> CFTimeInterval { GuidePerfProbe.shared != nil ? CACurrentMediaTime() : 0 }
 
     // MARK: Grid applies and cell configurations
 
-    struct Interval {
+    package struct Interval {
         fileprivate let state: OSSignpostIntervalState
         fileprivate let began: CFTimeInterval
         /// #360 (D1): the probe's record of an apply (nil for other intervals, and with the probe off).
-        var record: ApplyRecord?
+        package var record: ApplyRecord?
         fileprivate var mark: CFTimeInterval = 0
         fileprivate var cells = 0
         fileprivate var orders = 0
@@ -39,7 +39,7 @@ enum GuidePerf {
 
     /// nil unless someone is watching: with the readout off and nothing recording, one flag check and nothing made.
     /// `via`: how the rows reached the apply (#360 D1).
-    static func applyBegan(rows: Int = 0, via: String = "direct") -> Interval? {
+    package static func applyBegan(rows: Int = 0, via: String = "direct") -> Interval? {
         guard watching else { return nil }
         var interval = Interval(state: signposter.beginInterval("GuideApplyRows", id: signposter.makeSignpostID()), began: probeClock())
         if let probe = GuidePerfProbe.shared {
@@ -59,7 +59,7 @@ enum GuidePerf {
     }
 
     /// #360 (D1): the apply's path is decided (`check`), its update done (`update`), its corrected cells refreshed.
-    static func applyStep(_ interval: inout Interval?, _ step: WritableKeyPath<ApplyRecord, Double>) {
+    package static func applyStep(_ interval: inout Interval?, _ step: WritableKeyPath<ApplyRecord, Double>) {
         guard var current = interval, current.record != nil else { return }
         let now = CACurrentMediaTime()
         current.record?[keyPath: step] = (now - current.mark) * 1000
@@ -68,7 +68,7 @@ enum GuidePerf {
     }
 
     /// `kind`: append, extend, reload or same (which path the apply took).
-    static func applyEnded(_ interval: Interval?, rows: Int, kind: String) {
+    package static func applyEnded(_ interval: Interval?, rows: Int, kind: String) {
         guard let interval else { return }
         signposter.endInterval("GuideApplyRows", interval.state, "\(kind, privacy: .public) \(rows)")
         if let probe = GuidePerfProbe.shared {
@@ -89,14 +89,14 @@ enum GuidePerf {
     }
 
     /// #360 (D1): a programme list ordered on the main thread (the grid store's cache miss): 0 unless the probe is on.
-    static func orderBegan() -> CFTimeInterval { probeClock() }
-    static func orderEnded(_ began: CFTimeInterval) {
+    package static func orderBegan() -> CFTimeInterval { probeClock() }
+    package static func orderEnded(_ began: CFTimeInterval) {
         guard began > 0, let probe = GuidePerfProbe.shared else { return }
         probe.ordered(ms: (CACurrentMediaTime() - began) * 1000)
     }
 
     /// nil unless someone is watching (as `applyBegan`).
-    static func cellBegan() -> Interval? {
+    package static func cellBegan() -> Interval? {
         #if DEBUG
         cellConfigurationsForTesting += 1
         #endif
@@ -104,75 +104,75 @@ enum GuidePerf {
         return Interval(state: signposter.beginInterval("GuideCellConfigure", id: signposter.makeSignpostID()), began: probeClock())
     }
 
-    static func cellEnded(_ interval: Interval?) {
+    package static func cellEnded(_ interval: Interval?) {
         guard let interval else { return }
         signposter.endInterval("GuideCellConfigure", interval.state)
         GuidePerfProbe.shared?.cellConfigured(ms: interval.began > 0 ? (CACurrentMediaTime() - interval.began) * 1000 : 0)
     }
 
     /// #360 (D1): one `layoutAttributesForItem(at:)` / one item count (`numberOfItemsInSection`): 0 unless the probe is on.
-    static func queryBegan() -> CFTimeInterval { probeClock() }
-    static func itemQueried(_ began: CFTimeInterval) {
+    package static func queryBegan() -> CFTimeInterval { probeClock() }
+    package static func itemQueried(_ began: CFTimeInterval) {
         guard began > 0, let probe = GuidePerfProbe.shared else { return }
         probe.itemQueried(ms: (CACurrentMediaTime() - began) * 1000)
     }
-    static func countQueried(_ began: CFTimeInterval) {
+    package static func countQueried(_ began: CFTimeInterval) {
         guard began > 0, let probe = GuidePerfProbe.shared else { return }
         probe.countQueried(ms: (CACurrentMediaTime() - began) * 1000)
     }
 
     /// #360 (G8): the grid's layout ran a full `prepare` (GuideGridLayout). One nil check while the probe is off.
-    static func layoutPrepared() { GuidePerfProbe.shared?.layoutPrepared() }
+    package static func layoutPrepared() { GuidePerfProbe.shared?.layoutPrepared() }
 
     /// Review of 378: the start of the layout's own work (`prepare()`, `layoutAttributesForElements(in:)`): 0, with no
     /// clock read, unless the probe is on.
-    static func layoutWorkBegan() -> CFTimeInterval { probeClock() }
+    package static func layoutWorkBegan() -> CFTimeInterval { probeClock() }
 
     /// The end of that work: the probe adds its milliseconds and counts the call. One check while the probe is off.
-    static func layoutWorkEnded(_ began: CFTimeInterval, prepare: Bool) {
+    package static func layoutWorkEnded(_ began: CFTimeInterval, prepare: Bool) {
         guard began > 0, let probe = GuidePerfProbe.shared else { return }
         probe.layoutWorked(ms: (CACurrentMediaTime() - began) * 1000, prepare: prepare)
     }
 
     /// Review of 378: the header's day changed (GuideView's `shownDay`), which re-evaluates GuideView.body once.
-    static func dayChanged() { GuidePerfProbe.shared?.count(\.dayChanges) }
+    package static func dayChanged() { GuidePerfProbe.shared?.count(\.dayChanges) }
 
     /// #360/#361 (C1): the size of the first guide page put on screen since launch (the small first page, or the full
     /// first page when that came first), in bytes as received. One nil check while the probe is off.
-    static func firstGuidePage(bytes: Int) { GuidePerfProbe.shared?.firstGuidePage(bytes: bytes) }
+    package static func firstGuidePage(bytes: Int) { GuidePerfProbe.shared?.firstGuidePage(bytes: bytes) }
 
     // MARK: Channel logos (#360 G4)
 
     #if DEBUG
     /// Tests: logo fetches started and cancelled, and logos drawn from memory at once or a frame late, probe or not.
-    static var logoFetchesForTesting = 0
-    static var logoCancelsForTesting = 0
-    static var logoSyncHitsForTesting = 0
-    static var logoLateHitsForTesting = 0
+    package static var logoFetchesForTesting = 0
+    package static var logoCancelsForTesting = 0
+    package static var logoSyncHitsForTesting = 0
+    package static var logoLateHitsForTesting = 0
     #endif
 
-    static func logoFetchStarted() {
+    package static func logoFetchStarted() {
         #if DEBUG
         logoFetchesForTesting += 1
         #endif
         GuidePerfProbe.shared?.count(\.logoFetches)
     }
 
-    static func logoFetchCancelled() {
+    package static func logoFetchCancelled() {
         #if DEBUG
         logoCancelsForTesting += 1
         #endif
         GuidePerfProbe.shared?.count(\.logoCancels)
     }
 
-    static func logoSyncHit() {
+    package static func logoSyncHit() {
         #if DEBUG
         logoSyncHitsForTesting += 1
         #endif
         GuidePerfProbe.shared?.count(\.logoSyncHits)
     }
 
-    static func logoLateHit() {
+    package static func logoLateHit() {
         #if DEBUG
         logoLateHitsForTesting += 1
         #endif
@@ -183,14 +183,14 @@ enum GuidePerf {
 
     #if DEBUG
     /// Tests: every `GuideView.body` evaluation, probe or not.
-    static var bodyEvaluationsForTesting = 0
+    package static var bodyEvaluationsForTesting = 0
     /// Tests: every grid cell configuration (programme or tile), probe or not.
-    static var cellConfigurationsForTesting = 0
+    package static var cellConfigurationsForTesting = 0
     /// Tests: grid cells sized to fit by UIKit (#360 E1: none since Apple 390).
-    static var cellSizingsForTesting = 0
+    package static var cellSizingsForTesting = 0
     #endif
 
-    static func bodyEvaluated() {
+    package static func bodyEvaluated() {
         #if DEBUG
         bodyEvaluationsForTesting += 1
         #endif
@@ -202,7 +202,7 @@ enum GuidePerf {
 
     /// The frame callbacks a measurement's `GuideFrameWait` counts: the display link in the app; unit tests put in a
     /// source they tick themselves.
-    static var makeFrames: @MainActor () -> any GuideFrames = { DisplayLinkFrames() }
+    package static var makeFrames: @MainActor () -> any GuideFrames = { DisplayLinkFrames() }
 
     // MARK: Focus moves
 
@@ -214,7 +214,7 @@ enum GuidePerf {
     /// The probe pairs it with the arrow press that caused it, if one came just before; any other stored press is dropped.
     /// `row`: the focused row (the grid's section), which the probe keeps so the held-scroll test can check how far focus
     /// went (#362, review of 374).
-    static func focusMoved(row: Int? = nil) {
+    package static func focusMoved(row: Int? = nil) {
         guard watching else { return }
         GuidePerfProbe.shared?.focusBegan()
         if let row { GuidePerfProbe.shared?.focusRow(row) }
@@ -228,7 +228,7 @@ enum GuidePerf {
 
     /// GuideView has been told (`focusChanged`): the move ends at the frame after the one that change opened, once its
     /// layout and drawing have been done on the main thread (`GuideFrameWait`), timed to when that frame is due on screen.
-    static func focusHandled() {
+    package static func focusHandled() {
         guard let move = focusMove, ticks[move.id] == nil else { return }
         ticks[move.id] = GuideFrameWait(frames: makeFrames()) { shown in
             ticks[move.id] = nil
@@ -253,12 +253,12 @@ enum GuidePerf {
 
     #if DEBUG
     /// Tests: the frame-due figure each kind of interval last ended with (what its end message carries).
-    private(set) static var lastFrameDueMs: [String: Double] = [:]
+    private(set) package static var lastFrameDueMs: [String: Double] = [:]
     #endif
 
     /// Focus left the grid (to the filter bar or the tab bar): the open move is dropped, neither landed nor superseded,
     /// so the next move into the grid does not count the time away.
-    static func focusLeftGrid() {
+    package static func focusLeftGrid() {
         GuidePerfProbe.shared?.focusLeft()
         guard let pending = focusMove else { return }
         focusMove = nil
@@ -271,8 +271,8 @@ enum GuidePerf {
     /// flagged: when that work restarts, the old run's end can arrive after the new run's start. The probe records only
     /// while at least one run is going.
     private static var visibleRuns = 0
-    static var isGuideVisible: Bool { visibleRuns > 0 }
-    static func guideVisible(_ visible: Bool) {
+    package static var isGuideVisible: Bool { visibleRuns > 0 }
+    package static func guideVisible(_ visible: Bool) {
         let wasVisible = visibleRuns > 0
         visibleRuns = max(0, visibleRuns + (visible ? 1 : -1))
         GuidePerfProbe.shared?.setGuideVisible(visibleRuns > 0)
@@ -282,7 +282,7 @@ enum GuidePerf {
     // MARK: First screen
 
     /// A first screen not drawn within this long (an empty Guide) is abandoned, not timed.
-    static let firstScreenLimit: CFTimeInterval = 30
+    package static let firstScreenLimit: CFTimeInterval = 30
 
     /// `sample`: the probe records it (the Guide's first appearance since launch, with the probe already on).
     private static var firstScreen: (id: Int, state: OSSignpostIntervalState, began: CFTimeInterval, sample: Bool)?
@@ -293,7 +293,7 @@ enum GuidePerf {
     /// The Guide appeared. `rowsShown`: its grid already has rows (a return to the tab), so the next frame shows them.
     /// Only the first appearance since launch, with the probe on then, is the readout's first screen; later ones (a return
     /// to the tab, the readout switched on later) are signposts only.
-    static func screenAppeared(rowsShown: Bool, now: CFTimeInterval = CACurrentMediaTime()) {
+    package static func screenAppeared(rowsShown: Bool, now: CFTimeInterval = CACurrentMediaTime()) {
         let launch = !guideHasAppeared
         guideHasAppeared = true
         guard watching else { return }
@@ -307,7 +307,7 @@ enum GuidePerf {
 
     /// A grid cell was configured with a row: the interval ends at the frame after the next (`GuideFrameWait`), timed to
     /// when that frame is due on screen (abandoned if past the limit).
-    static func rowsOnScreen() {
+    package static func rowsOnScreen() {
         guard let pending = firstScreen, firstScreenTick == nil else { return }
         if CACurrentMediaTime() - pending.began > firstScreenLimit {
             abandonFirstScreen()
@@ -333,7 +333,7 @@ enum GuidePerf {
 
     #if DEBUG
     /// Unit tests: the measurements' state as at launch (open intervals are dropped), on the display link.
-    static func resetForTests() {
+    package static func resetForTests() {
         makeFrames = { DisplayLinkFrames() }
         focusMove = nil
         ticks = [:]
@@ -351,24 +351,24 @@ enum GuidePerf {
 }
 
 /// One frame callback after another, each with when its frame is due on screen (CACurrentMediaTime's clock), until stopped.
-@MainActor protocol GuideFrames: AnyObject {
+@MainActor package protocol GuideFrames: AnyObject {
     func start(_ frame: @escaping @MainActor (_ due: CFTimeInterval) -> Void)
     func stop()
 }
 
 /// The app's frames: a display link on the main run loop, `targetTimestamp` as the time due.
-@MainActor final class DisplayLinkFrames: NSObject, GuideFrames {
+@MainActor final package class DisplayLinkFrames: NSObject, GuideFrames {
     private var link: CADisplayLink?
     private var frame: (@MainActor (CFTimeInterval) -> Void)?
 
-    func start(_ frame: @escaping @MainActor (CFTimeInterval) -> Void) {
+    package func start(_ frame: @escaping @MainActor (CFTimeInterval) -> Void) {
         self.frame = frame
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
     }
 
-    func stop() {
+    package func stop() {
         link?.invalidate()
         link = nil
         frame = nil

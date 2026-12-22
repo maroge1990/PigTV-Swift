@@ -389,19 +389,39 @@ struct SportLiveDot: View {
 // MARK: Rows
 
 /// One side of a two-line row.
-struct SportSkeletonSide {
-    var name: String
-    var logo: String? = nil
-    var disc: (text: String, color: String?)? = nil
+package struct SportSkeletonSide {
+    package var name: String
+    package var logo: String? = nil
+    package var disc: (text: String, color: String?)? = nil
     /// The score as drawn ("2", "6 3", "–" hidden); nil for none (to come, or missing).
-    var score: String? = nil
-    var followed = false
+    package var score: String? = nil
+    package var followed = false
     /// A finished game's loser: dimmed (rule 5, 52).
-    var dimmed = false
+    package var dimmed = false
     /// UFC's winner (no score): a rose tick before the name (rule 5).
-    var tick = false
+    package var tick = false
     /// Draw a badge (team sports).
-    var badge = true
+    package var badge = true
+
+    package init(
+        name: String,
+        logo: String? = nil,
+        disc: (text: String, color: String?)? = nil,
+        score: String? = nil,
+        followed: Bool = false,
+        dimmed: Bool = false,
+        tick: Bool = false,
+        badge: Bool = true
+    ) {
+        self.name = name
+        self.logo = logo
+        self.disc = disc
+        self.score = score
+        self.followed = followed
+        self.dimmed = dimmed
+        self.tick = tick
+        self.badge = badge
+    }
 }
 
 /// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
@@ -483,20 +503,20 @@ extension SportSkeletonRowText {
 
 /// A two-line row (a game, a match, a bout): each side's badge, name, star and score, a thin line, then the status
 /// column. Followed: the light rose tint. A recording: the mark in the corner.
-struct SportSkeletonRowLabel: View {
-    let sides: [SportSkeletonSide]
-    let league: String
-    let status: SportSkeletonStatus
-    var rec: SportRec? = nil
+package struct SportSkeletonRowLabel: View {
+    package let sides: [SportSkeletonSide]
+    package let league: String
+    package let status: SportSkeletonStatus
+    package var rec: SportRec? = nil
     /// UFC: the weight class above the names.
-    var kicker: String? = nil
-    let client: APIClient?
+    package var kicker: String? = nil
+    package let client: APIClient?
     /// 1.8.0 C3: the iPad page's 72 pt row (nil elsewhere: the platform's).
     @Environment(\.sportPadPage) private var pad
 
     private var height: CGFloat { pad == nil ? SportSkeletonMetrics.gameRow : CGFloat(SportPadPageLayout.gameRow) }
 
-    var body: some View {
+    package var body: some View {
         let followed = sides.contains { $0.followed }
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -550,6 +570,22 @@ struct SportSkeletonRowLabel: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(followed ? "Following" : "")
+    }
+
+    package init(
+        sides: [SportSkeletonSide],
+        league: String,
+        status: SportSkeletonStatus,
+        rec: SportRec? = nil,
+        kicker: String? = nil,
+        client: APIClient?
+    ) {
+        self.sides = sides
+        self.league = league
+        self.status = status
+        self.rec = rec
+        self.kicker = kicker
+        self.client = client
     }
 }
 

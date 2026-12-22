@@ -9,15 +9,15 @@ import SwiftUI
 // scores missing. Rules: SportFixtureSkeletonRules (tests `SportSkeletonTests`).
 
 /// The full-list screen a "All N ›" row opens (rule 51).
-nonisolated struct SportListRoute: Hashable, Sendable {
-    enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches, bouts, table }
-    let league: String
-    let kind: Kind
+nonisolated package struct SportListRoute: Hashable, Sendable {
+    package enum Kind: String, Hashable, Sendable { case games, players, drivers, grid, matches, bouts, table }
+    package let league: String
+    package let kind: Kind
     /// M9, M10: the table's group (a league's group, the NFL's conference) the list was opened from; M6: a tennis
     /// round's key.
-    var group: String? = nil
+    package var group: String? = nil
     /// M6: the event the list was opened from (tennis).
-    var event: String? = nil
+    package var event: String? = nil
 }
 
 /// The fixture skeleton's choices. Pure.

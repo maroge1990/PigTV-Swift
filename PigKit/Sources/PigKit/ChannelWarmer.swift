@@ -19,11 +19,17 @@ import SwiftUI
 /// and the app's state (`setActive`, `beginStart`, ...); this type owns the
 /// single in-flight task and the policy. The clock and the request are
 /// injected so the policy is testable without waiting.
-struct WarmTarget: Equatable, Sendable {
-    let sourceId: Int
-    let channelId: String
+package struct WarmTarget: Equatable, Sendable {
+    package let sourceId: Int
+    package let channelId: String
     /// The channel's durable key, for the audio-encode memory resolve also reads.
-    let identityKey: String
+    package let identityKey: String
+
+    package init(sourceId: Int, channelId: String, identityKey: String) {
+        self.sourceId = sourceId
+        self.channelId = channelId
+        self.identityKey = identityKey
+    }
 }
 
 extension Channel {
@@ -31,8 +37,8 @@ extension Channel {
 }
 
 @MainActor
-final class ChannelWarmer {
-    typealias Sleep = @Sendable (Duration) async throws -> Void
+final package class ChannelWarmer {
+    package typealias Sleep = @Sendable (Duration) async throws -> Void
     /// Sends one warm request; true when the server warmed it (a 200).
     typealias Send = @MainActor (WarmTarget) async -> Bool
 

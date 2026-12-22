@@ -6,38 +6,38 @@ import SwiftUI
 // `pigRaised` that was illegible on the iPad.
 
 /// The switch's sizes and looks per platform. Pure, so the tests read them on each platform.
-nonisolated enum PigSwitchMetrics {
-    struct Size: Equatable, Sendable {
-        let trackWidth: CGFloat
-        let trackHeight: CGFloat
-        let knob: CGFloat
+nonisolated package enum PigSwitchMetrics {
+    package struct Size: Equatable, Sendable {
+        package let trackWidth: CGFloat
+        package let trackHeight: CGFloat
+        package let knob: CGFloat
         /// Between the knob and the track's edge, on every side.
-        let inset: CGFloat
+        package let inset: CGFloat
     }
 
     /// Apple TV: a 64 x 36 track, a 28 pt knob 4 pt in.
-    static let tv = Size(trackWidth: 64, trackHeight: 36, knob: 28, inset: 4)
+    package static let tv = Size(trackWidth: 64, trackHeight: 36, knob: 28, inset: 4)
     /// iPad (and touch): a 52 x 30 track, a 24 pt knob 3 pt in. The row around it is at least 44 pt high.
-    static let pad = Size(trackWidth: 52, trackHeight: 30, knob: 24, inset: 3)
+    package static let pad = Size(trackWidth: 52, trackHeight: 30, knob: 24, inset: 3)
 
     #if os(tvOS)
-    static let current = tv
+    package static let current = tv
     #else
-    static let current = pad
+    package static let current = pad
     #endif
 
     /// The off track's edge, drawn inside the track.
-    static let offEdgeWidth: CGFloat = 2
+    package static let offEdgeWidth: CGFloat = 2
     /// A switch that can't be changed: the whole glyph at 38 % (its knob keeps its side).
-    static let disabledOpacity: Double = 0.38
+    package static let disabledOpacity: Double = 0.38
     /// The knob's shadow: 0 x, 1 y, radius 3, black at 35 %.
-    static let knobShadowX: CGFloat = 0
-    static let knobShadowY: CGFloat = 1
-    static let knobShadowRadius: CGFloat = 3
-    static let knobShadowOpacity: Double = 0.35
+    package static let knobShadowX: CGFloat = 0
+    package static let knobShadowY: CGFloat = 1
+    package static let knobShadowRadius: CGFloat = 3
+    package static let knobShadowOpacity: Double = 0.35
 
     /// The colour roles, by name (the view maps them to the catalogue's colours).
-    enum Role: String, Equatable, Sendable {
+    package enum Role: String, Equatable, Sendable {
         /// `pigAccent`, the rose (#EF7AAE on dark).
         case accent = "pigAccent"
         /// `pigSwitchOffFill` (#3D3546 on dark).
@@ -48,19 +48,19 @@ nonisolated enum PigSwitchMetrics {
         case knob = "pigOnStatus"
     }
 
-    static func trackRole(on: Bool) -> Role { on ? .accent : .offFill }
+    package static func trackRole(on: Bool) -> Role { on ? .accent : .offFill }
     /// The edge: off only; on has none.
-    static func edgeRole(on: Bool) -> Role? { on ? nil : .offEdge }
-    static func edgeWidth(on: Bool) -> CGFloat { on ? 0 : offEdgeWidth }
-    static func opacity(enabled: Bool) -> Double { enabled ? 1 : disabledOpacity }
+    package static func edgeRole(on: Bool) -> Role? { on ? nil : .offEdge }
+    package static func edgeWidth(on: Bool) -> CGFloat { on ? 0 : offEdgeWidth }
+    package static func opacity(enabled: Bool) -> Double { enabled ? 1 : disabledOpacity }
 
     /// The knob's leading edge from the track's leading edge: off on the left, on on the right.
-    static func knobX(on: Bool, size: Size = current) -> CGFloat {
+    package static func knobX(on: Bool, size: Size = current) -> CGFloat {
         on ? size.trackWidth - size.inset - size.knob : size.inset
     }
 
     /// What VoiceOver (and the UI tests) read as the switch's value.
-    static func value(on: Bool) -> String { on ? "On" : "Off" }
+    package static func value(on: Bool) -> String { on ? "On" : "Off" }
 }
 
 /// #405: the switch, drawn by the app on every platform: the track (rose when on; the off fill with its edge inside when
@@ -68,11 +68,11 @@ nonisolated enum PigSwitchMetrics {
 /// or tile takes the focus (`PigSurfaceButtonStyle`) and Select flips it; on the iPad the row or tile is tapped. A
 /// disabled row's switch is drawn at 38 %. The knob slides and the track cross-fades (`pigAnimation`), with no motion
 /// under Reduce Motion. Hidden from VoiceOver: its row reads as the switch (`pigSwitchAccessibility`).
-struct PigSwitch: View {
-    let on: Bool
+package struct PigSwitch: View {
+    package let on: Bool
     @Environment(\.isEnabled) private var enabled
 
-    var body: some View {
+    package var body: some View {
         let size = PigSwitchMetrics.current
         ZStack(alignment: .leading) {
             Capsule().fill(Color.pigSwitchOffFill)
@@ -94,12 +94,16 @@ struct PigSwitch: View {
         .pigAnimation(value: on, moves: true)
         .accessibilityHidden(true)
     }
+
+    package init(on: Bool) {
+        self.on = on
+    }
 }
 
 extension View {
     /// A row or tile that is a switch, as VoiceOver and the UI tests read it: one element with its label, its value
     /// ("On"/"Off", `PigSwitchMetrics.value`), the toggle trait and an optional hint.
-    func pigSwitchAccessibility(_ label: String, on: Bool, hint: String? = nil) -> some View {
+    package func pigSwitchAccessibility(_ label: String, on: Bool, hint: String? = nil) -> some View {
         accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(PigSwitchMetrics.value(on: on))
@@ -111,12 +115,12 @@ extension View {
 #if os(iOS)
 /// #405 (iPad): a whole row that flips its switch: the label, then the switch at the trailing edge; at least 44 pt high
 /// and all of it the target. No focus. The caller adds `pigSwitchAccessibility` and its identifier.
-struct PigTouchSwitchRow<Label: View>: View {
-    let on: Bool
-    let action: () -> Void
-    @ViewBuilder let label: () -> Label
+package struct PigTouchSwitchRow<Label: View>: View {
+    package let on: Bool
+    package let action: () -> Void
+    @ViewBuilder package let label: () -> Label
 
-    var body: some View {
+    package var body: some View {
         Button(action: action) {
             HStack(spacing: PigSpacing.m) {
                 label().frame(maxWidth: .infinity, alignment: .leading)
@@ -128,6 +132,12 @@ struct PigTouchSwitchRow<Label: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PigPressStyle())
+    }
+
+    package init(on: Bool, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self.on = on
+        self.action = action
+        self.label = label
     }
 }
 #endif

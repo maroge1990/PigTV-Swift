@@ -10,12 +10,12 @@ import UIKit
 // tvOS draws both pills from one `selectionIndicatorTintColor` (and moving
 // focus along the bar selects the tab, so the two states never coexist), so
 // the bar's appearance is swapped when focus enters or leaves it.
-enum TabBarStyle {
+package enum TabBarStyle {
     private static var observer: NSObjectProtocol?
     private static weak var tabBar: UITabBar?
     private static var focusInBar: Bool?
 
-    static func appearance(focusInBar: Bool) -> UITabBarAppearance {
+    package static func appearance(focusInBar: Bool) -> UITabBarAppearance {
         let pink = UIColor(named: "AccentColor") ?? .systemPink
         let item = UITabBarItemAppearance(style: .stacked)
         item.selected.titleTextAttributes = [.foregroundColor: pink]
@@ -37,7 +37,7 @@ enum TabBarStyle {
         return appearance
     }
 
-    static func apply() {
+    package static func apply() {
         UITabBar.appearance().standardAppearance = appearance(focusInBar: false)
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification,
@@ -79,12 +79,12 @@ import Combine
 /// one refresh), which is what "stuck on the tab you moved from" feels like.
 /// Read by TabSwitchUITests through an accessibility element.
 @MainActor
-final class TabSwitchProbe: NSObject, ObservableObject {
-    static let enabled = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_TABPROBE"] == "1"
+final package class TabSwitchProbe: NSObject, ObservableObject {
+    package static let enabled = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_TABPROBE"] == "1"
     /// Shared, and observed only by its label, so the probe's own updates
     /// never re-render the tabs it measures.
-    static let shared = TabSwitchProbe()
-    @Published private(set) var report = "idle"
+    package static let shared = TabSwitchProbe()
+    @Published private(set) package var report = "idle"
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var began: CFTimeInterval = 0
@@ -93,7 +93,7 @@ final class TabSwitchProbe: NSObject, ObservableObject {
     private var lost: CFTimeInterval = 0
     private var count = 0
 
-    func tabChanged() {
+    package func tabChanged() {
         count += 1
         link?.invalidate()
         switchedAt = CACurrentMediaTime()
@@ -123,11 +123,13 @@ final class TabSwitchProbe: NSObject, ObservableObject {
 }
 
 /// The probe's result as an (almost invisible) accessibility element.
-struct TabSwitchProbeLabel: View {
+package struct TabSwitchProbeLabel: View {
     @ObservedObject private var probe = TabSwitchProbe.shared
-    var body: some View {
+    package var body: some View {
         Text(probe.report).font(.caption2).opacity(0.02)
             .accessibilityIdentifier("debug.tabSwitch")
     }
+
+    package init() {}
 }
 #endif

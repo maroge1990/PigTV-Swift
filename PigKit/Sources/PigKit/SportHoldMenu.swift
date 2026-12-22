@@ -13,13 +13,13 @@ import UIKit
 // pop-up returns. The iPhone keeps its menu until its parity build.
 
 /// The hold menu's rows. Pure; tested (`SportHoldMenuTests`).
-nonisolated enum SportHoldMenu {
-    enum Row: Equatable, Sendable {
+nonisolated package enum SportHoldMenu {
+    package enum Row: Equatable, Sendable {
         case record
         case changeRecording
         case chooseQuality
 
-        var title: String {
+        package var title: String {
             switch self {
             case .record: "Record"
             case .changeRecording: "Change recording"
@@ -27,7 +27,7 @@ nonisolated enum SportHoldMenu {
             }
         }
 
-        var systemImage: String {
+        package var systemImage: String {
             switch self {
             case .record: "record.circle"
             case .changeRecording: "checkmark.circle"
@@ -35,7 +35,7 @@ nonisolated enum SportHoldMenu {
             }
         }
 
-        var id: String {
+        package var id: String {
             switch self {
             case .record: "record"
             case .changeRecording: "changeRecording"
@@ -45,11 +45,11 @@ nonisolated enum SportHoldMenu {
     }
 
     /// Whether a device draws the two-row menu: the Apple TV and the iPad; the iPhone keeps its own.
-    static func twoRows(phone: Bool) -> Bool { !phone }
+    package static func twoRows(phone: Bool) -> Bool { !phone }
 
     /// The rows for a card whose RECORD items (`SportRecordFlow.menuItems`: none once it has ended, or while an earlier
     /// recording of it is being cancelled) are `recordItems` and whose feeds on air now read as `qualityRows`.
-    static func rows(recordItems: [ProgrammeMenuItem], qualityRows: [FeedQualityLabel.Row]) -> [Row] {
+    package static func rows(recordItems: [ProgrammeMenuItem], qualityRows: [FeedQualityLabel.Row]) -> [Row] {
         var rows: [Row] = []
         if recordItems.contains(where: { if case .changeRecording = $0 { true } else { false } }) {
             rows.append(.changeRecording)
@@ -61,12 +61,12 @@ nonisolated enum SportHoldMenu {
     }
 
     /// The feeds airing the game now (the ones Select could play, `SportFeeds.pick`), best first.
-    static func feedsOnAir(_ event: SportEvent, now: Date) -> [SportEventChannel] {
+    package static func feedsOnAir(_ event: SportEvent, now: Date) -> [SportEventChannel] {
         event.channels.filter { event.isLive(on: $0, at: now) }
     }
 
     /// The Choose quality list's rows: quality first, the channel's name under it (no numbers), one per feed on air.
-    static func qualityRows(_ feeds: [SportEventChannel], event: SportEvent) -> [FeedQualityLabel.Row] {
+    package static func qualityRows(_ feeds: [SportEventChannel], event: SportEvent) -> [FeedQualityLabel.Row] {
         FeedQualityLabel.rows(feeds.map {
             FeedQualityLabel.Feed(measured: $0.measured, server: $0.quality, channelName: $0.name,
                                   start: event.start(on: $0).timeIntervalSince1970 * 1000)
@@ -74,19 +74,19 @@ nonisolated enum SportHoldMenu {
     }
 
     /// The feed the ✓ starts on: the one Select would play now (the feed kept for the game, else the best on air).
-    static func current(_ feeds: [SportEventChannel], event: SportEvent, kept: String?, now: Date) -> Int? {
+    package static func current(_ feeds: [SportEventChannel], event: SportEvent, kept: String?, now: Date) -> Int? {
         guard let pick = SportFeeds.pick(event, kept: kept, now: now) else { return nil }
         return feeds.firstIndex { $0.id == pick.feed.id }
     }
 
     /// The ids a pick is kept under, so the next Select on the game (by its event or its card) plays it.
-    static func keptIDs(event: SportEvent, gameID: String?) -> [String] {
+    package static func keptIDs(event: SportEvent, gameID: String?) -> [String] {
         [event.id, gameID ?? ""].filter { !$0.isEmpty }
     }
 
     /// Codex 1.12.1 R1/R2: a pick is kept only while its feed still airs the game at `now` (checked as the row is pressed
     /// and again as the play starts, after the card has closed); false: nothing kept, nothing to play (never another feed).
-    static func keep(_ feed: SportEventChannel, event: SportEvent, gameID: String?, now: Date,
+    package static func keep(_ feed: SportEventChannel, event: SportEvent, gameID: String?, now: Date,
                      in chosen: inout [String: String]) -> Bool {
         guard feedsOnAir(event, now: now).contains(where: { $0.id == feed.id }) else { return false }
         PlayerQualityList.keep(feed.id, forEvents: keptIDs(event: event, gameID: gameID), in: &chosen)
@@ -105,17 +105,17 @@ nonisolated enum SportHoldMenu {
 // whose menu had no rows ended as a press, which closed the list.
 
 /// A row's press, as its button style saw it (`SportGameTileStyle`'s `press`). Pure; tested (`SportHoldMenuTests`).
-nonisolated struct SportListPress: Equatable, Sendable {
+nonisolated package struct SportListPress: Equatable, Sendable {
     /// When the remote's (or the finger's) press began, and when it ended.
-    var began: Date?
-    var ended: Date?
+    package var began: Date?
+    package var ended: Date?
 
     /// A press held at least this long is a hold (the system's long press), never a press.
-    static let holdTime: TimeInterval = 0.5
+    package static let holdTime: TimeInterval = 0.5
     /// An end older than this belongs to an earlier press (one the hold menu took), not the one firing now.
-    static let staleAfter: TimeInterval = 1
+    package static let staleAfter: TimeInterval = 1
 
-    mutating func note(pressed: Bool, at now: Date) {
+    mutating package func note(pressed: Bool, at now: Date) {
         if pressed {
             began = now
             ended = nil
@@ -126,7 +126,7 @@ nonisolated struct SportListPress: Equatable, Sendable {
 
     /// Whether the row's action runs now: not at the end of a hold. No press seen (VoiceOver, a keyboard), or only an
     /// earlier one: it runs.
-    func fires(now: Date) -> Bool {
+    package func fires(now: Date) -> Bool {
         guard let began else { return true }
         let end = ended ?? now
         guard end >= began, now.timeIntervalSince(end) <= Self.staleAfter else { return true }
@@ -134,7 +134,7 @@ nonisolated struct SportListPress: Equatable, Sendable {
     }
 
     /// The row's action is asked to run: whether it may (`fires`), and the press is spent.
-    mutating func take(now: Date) -> Bool {
+    mutating package func take(now: Date) -> Bool {
         let runs = fires(now: now)
         self = SportListPress()
         return runs
@@ -200,7 +200,7 @@ nonisolated struct SportListReturn: Equatable, Sendable {
 
 extension SportHoldMenu {
     /// This device's answer (`twoRows(phone:)`).
-    @MainActor static var twoRowsHere: Bool {
+    @MainActor package static var twoRowsHere: Bool {
         #if os(tvOS)
         twoRows(phone: false)
         #else

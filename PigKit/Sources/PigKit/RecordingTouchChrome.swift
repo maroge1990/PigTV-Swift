@@ -12,9 +12,9 @@ import AVKit
 /// breaks found) in the row: above the bar on iPad, below it on iPhone, as the live player's row.
 /// #335: a recording still being made, played more than 30 s short of its live point, offers Go to live (red); for 8 s
 /// after the jump "Back to …" sits where Skip break does.
-struct RecordingTouchPlayer: View {
-    @ObservedObject var model: RecordingPlayerModel
-    let close: () -> Void
+package struct RecordingTouchPlayer: View {
+    @ObservedObject package var model: RecordingPlayerModel
+    package let close: () -> Void
     @StateObject private var pip = PiPHandle()
     @State private var chromeVisible = true
     @State private var lastInput = Date()
@@ -33,7 +33,7 @@ struct RecordingTouchPlayer: View {
     /// The controls are up (the iPad's card, pills and transport, or the touch chrome).
     private var shown: Bool { padPlayer ? padChrome.visible : chromeVisible }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             NativePlayer(player: model.player, pip: pip, onClosed: close).ignoresSafeArea()
             Color.clear
@@ -232,6 +232,11 @@ struct RecordingTouchPlayer: View {
                     .accessibilityIdentifier("recording.goLive")
             }
         }
+    }
+
+    package init(model: RecordingPlayerModel, close: @escaping () -> Void) {
+        _model = ObservedObject(wrappedValue: model)
+        self.close = close
     }
 }
 #endif

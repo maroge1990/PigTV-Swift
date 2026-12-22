@@ -7,59 +7,99 @@ import Foundation
 // Pure (`PlayerTuningCardTests`); `TuningCard` (PlayerShared.swift) draws it.
 
 /// TC2: a play from Sport, its game from the cached Sport answer.
-nonisolated struct TuningSport: Equatable, Sendable {
-    struct Side: Equatable, Sendable {
-        let name: String
+nonisolated package struct TuningSport: Equatable, Sendable {
+    package struct Side: Equatable, Sendable {
+        package let name: String
         /// A same-server logo path, or nil (the sport pages' fallback disc).
-        let logo: String?
+        package let logo: String?
+
+        package init(name: String, logo: String?) {
+            self.name = name
+            self.logo = logo
+        }
     }
 
     /// The identity row: "A-League Men · Round 8" (the league in words, then the game's stage when it has one).
-    let competition: String
+    package let competition: String
     /// The Sport home's competition badge: its words ("ALM") and colour name.
-    let badge: String
-    let badgeColor: String
+    package let badge: String
+    package let badgeColor: String
     /// The game's league (the logo fallback's colour).
-    let league: String
+    package let league: String
     /// Both teams, in the server's order; nil for an event without two (a race, a golf round, a cricket day).
-    let sides: [Side]?
+    package let sides: [Side]?
     /// "2 – 1": only when the household shows scores and the server sent them (what the Live games rows show); nil: "v".
-    let score: String?
+    package let score: String?
     /// An event without two teams: its name and session ("Race", "Day 2").
-    let event: String
-    let session: String?
+    package let event: String
+    package let session: String?
     /// The timing row (S1): "2nd half 52'", "Half", "Live"; red with the dot while `live`.
-    let timing: String
-    let live: Bool
+    package let timing: String
+    package let live: Bool
     /// The grey line: the channel tuning (the only place the channel appears).
-    let channel: String
+    package let channel: String
+
+    package init(
+        competition: String,
+        badge: String,
+        badgeColor: String,
+        league: String,
+        sides: [Side]?,
+        score: String?,
+        event: String,
+        session: String?,
+        timing: String,
+        live: Bool,
+        channel: String
+    ) {
+        self.competition = competition
+        self.badge = badge
+        self.badgeColor = badgeColor
+        self.league = league
+        self.sides = sides
+        self.score = score
+        self.event = event
+        self.session = session
+        self.timing = timing
+        self.live = live
+        self.channel = channel
+    }
 }
 
 /// TC3: every other play (and the fallback).
-nonisolated struct TuningProgramme: Equatable, Sendable {
-    let channel: String
+nonisolated package struct TuningProgramme: Equatable, Sendable {
+    package let channel: String
     /// The programme's title, or "No programme information".
-    let title: String
-    let image: String?
+    package let title: String
+    package let image: String?
     /// The timing row's ends; nil with no programme information (no timing row).
-    let start: Date?
-    let end: Date?
+    package let start: Date?
+    package let end: Date?
     /// The grey line ("S10 E4 · The One Where…"); nil when the guide has neither.
-    let episode: String?
+    package let episode: String?
+
+    package init(channel: String, title: String, image: String?, start: Date?, end: Date?, episode: String?) {
+        self.channel = channel
+        self.title = title
+        self.image = image
+        self.start = start
+        self.end = end
+        self.episode = episode
+    }
 }
 
-nonisolated enum TuningCardContent: Equatable, Sendable {
+nonisolated package enum TuningCardContent: Equatable, Sendable {
     case sport(TuningSport)
     case programme(TuningProgramme)
 
-    static let noProgramme = "No programme information"
+    package static let noProgramme = "No programme information"
     /// Between the two teams when no score is shown.
-    static let versus = "v"
+    package static let versus = "v"
 
     /// TC4: Apple TV has no Close player under the card (Menu/Back closes the player); touch keeps it (no Menu button).
-    static func showsClose(tv: Bool) -> Bool { !tv }
+    package static func showsClose(tv: Bool) -> Bool { !tv }
 
-    static var showsClose: Bool {
+    package static var showsClose: Bool {
         #if os(tvOS)
         return showsClose(tv: true)
         #else
@@ -70,7 +110,7 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
     /// TC2/TC3: the sport content when the play came from Sport (`sportEventID`, `AppModel.sportPlay`) and its game is in
     /// `front` (the cached answer: no network wait); otherwise the programme content. `hidesScores`: the screen's decision
     /// (`SportSpoilers.hidden`, as the Live games rows take it).
-    static func make(sportEventID: String?, front: SportFront?, hidesScores: Bool, labels: [String: String] = [:],
+    package static func make(sportEventID: String?, front: SportFront?, hidesScores: Bool, labels: [String: String] = [:],
                      channel: String, programme: GuideProgramme?, calendar: Calendar = .current) -> TuningCardContent {
         if let sport = sport(eventID: sportEventID, front: front, hidesScores: hidesScores, labels: labels, channel: channel,
                              calendar: calendar) {
@@ -81,7 +121,7 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
 
     /// The cached game of a play from Sport, drawn as the Live games rows draw it (`PlayerGames.row`): the event the play
     /// began with (its id, or the id of the C-I event built from it), never a guess from the channel.
-    static func sport(eventID: String?, front: SportFront?, hidesScores: Bool, labels: [String: String] = [:],
+    package static func sport(eventID: String?, front: SportFront?, hidesScores: Bool, labels: [String: String] = [:],
                       channel: String, calendar: Calendar = .current) -> TuningSport? {
         guard let eventID, let front,
               let game = front.games.first(where: { $0.id == eventID || SportFrontText.event($0)?.id == eventID })
@@ -114,12 +154,12 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
     /// Codex R1 #12: the timing row's red dot, from the game's explicit state: in play ("live"), at a break, or on air
     /// before play (#203, `isOnAir`). A scheduled game not yet on air, and a finished, cancelled or postponed one, have
     /// none. (`!isOnAir` drew it on cached scheduled and finished games, and not on a pre-game broadcast.)
-    static func isLive(status: String, onAirBeforePlay: Bool) -> Bool {
+    package static func isLive(status: String, onAirBeforePlay: Bool) -> Bool {
         status == "live" || status == "break" || onAirBeforePlay
     }
 
     /// TC3: the channel, the programme's art, title, times and episode; with no programme, its title alone.
-    static func programme(channel: String, programme: GuideProgramme?) -> TuningProgramme {
+    package static func programme(channel: String, programme: GuideProgramme?) -> TuningProgramme {
         guard let programme else {
             return TuningProgramme(channel: channel, title: noProgramme, image: nil, start: nil, end: nil, episode: nil)
         }
@@ -131,7 +171,7 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
     }
 
     /// Every line of words the card draws above "Tuning…" (for VoiceOver order and the tests: never a "Next" row).
-    var lines: [String] {
+    package var lines: [String] {
         switch self {
         case .sport(let sport):
             let middle = sport.sides.map { sides in
@@ -149,5 +189,5 @@ nonisolated enum TuningCardContent: Equatable, Sendable {
     }
 
     /// "7:30 pm": the timing row's start and end.
-    static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+    package static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 }

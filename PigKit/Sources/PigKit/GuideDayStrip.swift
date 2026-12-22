@@ -7,32 +7,40 @@ import SwiftUI
 // F2 A: the focused programme in a display-only 140 pt panel right of the strip (x 1270–1840): no button, no focus stop.
 
 /// One chip of the day strip.
-nonisolated struct GuideDayChip: Equatable, Identifiable, Sendable {
-    enum Kind: Equatable, Sendable { case now, tonight, day }
-    let kind: Kind
+nonisolated package struct GuideDayChip: Equatable, Identifiable, Sendable {
+    package enum Kind: Equatable, Sendable { case now, tonight, day }
+    package let kind: Kind
     /// "Now", "Tonight", "Tomorrow", "Friday".
-    let title: String
+    package let title: String
     /// "12:40 pm", "From 6:00 pm", "Thu 10 Dec".
-    let detail: String
+    package let detail: String
     /// The time the grid moves to.
-    let target: Date
+    package let target: Date
     /// The span the chip stands for (whether it is the chosen one).
-    let span: Range<Date>
+    package let span: Range<Date>
 
     /// Stable across the clock's 30 s ticks (Codex round 1, M2): Now is always "now" (its span starts at the clock, so an
     /// id from it removed and reinserted the button at every tick and could drop focus); Tonight and the days start at a
     /// fixed time of their day.
-    var id: String { kind == .now ? "now" : "\(kind)-\(Int(span.lowerBound.timeIntervalSince1970))" }
+    package var id: String { kind == .now ? "now" : "\(kind)-\(Int(span.lowerBound.timeIntervalSince1970))" }
+
+    package init(kind: Kind, title: String, detail: String, target: Date, span: Range<Date>) {
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+        self.target = target
+        self.span = span
+    }
 }
 
-nonisolated enum GuideDayStrip {
+nonisolated package enum GuideDayStrip {
     /// Tonight starts at 6 pm, the hour the day chips move to too (README guess: "Tonight / From 6:00 pm").
-    static let eveningHour = 18
+    package static let eveningHour = 18
     /// The strip reaches seven days (today and six more).
-    static let days = 7
+    package static let days = 7
 
     /// The chips at `now`: Now, Tonight (until 6 pm has passed), Tomorrow, then a chip per weekday up to seven days.
-    static func chips(now: Date, calendar: Calendar = .current) -> [GuideDayChip] {
+    package static func chips(now: Date, calendar: Calendar = .current) -> [GuideDayChip] {
         let today = calendar.startOfDay(for: now)
         let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: today) ?? today
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
@@ -56,23 +64,23 @@ nonisolated enum GuideDayStrip {
     }
 
     /// The chip the grid's viewport falls in (the chosen one); the first chip before the strip's start.
-    static func chosen(_ chips: [GuideDayChip], viewport: Date) -> GuideDayChip? {
+    package static func chosen(_ chips: [GuideDayChip], viewport: Date) -> GuideDayChip? {
         chips.first { $0.span.contains(viewport) } ?? (viewport < (chips.first?.span.lowerBound ?? viewport) ? chips.first : nil)
     }
 
     /// The part of a day a viewport is in, as far as the strip's choice goes (Codex round 1, M3): its evening from 6 pm,
     /// else the start of its day. The chosen chip can only change when this does (or the clock ticks).
-    static func slot(of viewport: Date, calendar: Calendar = .current) -> Date {
+    package static func slot(of viewport: Date, calendar: Calendar = .current) -> Date {
         let day = calendar.startOfDay(for: viewport)
         let evening = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: day) ?? day
         return viewport >= evening ? evening : day
     }
 
     /// Play/Pause on the Guide: back to Now (the Now chip's time).
-    static func playPauseTarget(now: Date) -> Date { now }
+    package static func playPauseTarget(now: Date) -> Date { now }
 
     /// The strip's heading: "Today" and the date ("Wed 9 Dec"), or the chosen day's name and date.
-    static func heading(viewport: Date, now: Date, calendar: Calendar = .current) -> (title: String, date: String) {
+    package static func heading(viewport: Date, now: Date, calendar: Calendar = .current) -> (title: String, date: String) {
         let day = calendar.startOfDay(for: viewport)
         let today = calendar.startOfDay(for: now)
         let offset = calendar.dateComponents([.day], from: today, to: day).day ?? 0
@@ -80,22 +88,22 @@ nonisolated enum GuideDayStrip {
         return (title, date(day, calendar: calendar))
     }
 
-    static func time(_ date: Date, calendar: Calendar) -> String {
+    package static func time(_ date: Date, calendar: Calendar) -> String {
         let style = Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current,
                                      calendar: calendar, timeZone: calendar.timeZone)
         return date.formatted(style).lowercased().replacingOccurrences(of: "\u{202F}", with: " ")
     }
-    static func weekday(_ date: Date, calendar: Calendar) -> String {
+    package static func weekday(_ date: Date, calendar: Calendar) -> String {
         calendar.weekdaySymbols[calendar.component(.weekday, from: date) - 1]
     }
     /// "Wed 9 Dec": weekday, day, month, in that order on every device (the mocks; the house date in a chip).
-    static func date(_ date: Date, calendar: Calendar) -> String {
+    package static func date(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.weekday, .day, .month], from: date)
         return "\(calendar.shortWeekdaySymbols[(parts.weekday ?? 1) - 1]) \(parts.day ?? 1) \(calendar.shortMonthSymbols[(parts.month ?? 1) - 1])"
     }
 
     /// F2 A: the panel's description: what the strip's detail carries after the channel and the status word.
-    static func panelDescription(_ text: GuideStripText) -> String? {
+    package static func panelDescription(_ text: GuideStripText) -> String? {
         let parts = text.detail.components(separatedBy: " · ")
         guard parts.count > 1 else { return nil }
         let words = ["On now", "Ended", PigScheduleMark.waitingWords] + [PigRecordingState.willRecord, .recording, .recorded].map(\.words)
@@ -104,36 +112,36 @@ nonisolated enum GuideDayStrip {
     }
 }
 
-nonisolated enum GuideDayStripMetrics {
+nonisolated package enum GuideDayStripMetrics {
     /// C8 (TV Guide categories, 12 Dec): four one-line chips under the Category button fill the band's left half (872).
-    static var stripWidth: CGFloat { 4 * chipWidth + 3 * chipSpacing }
-    static let chipWidth: CGFloat = 206
-    static let chipHeight: CGFloat = 62
-    static let chipSpacing: CGFloat = 16
+    package static var stripWidth: CGFloat { 4 * chipWidth + 3 * chipSpacing }
+    package static let chipWidth: CGFloat = 206
+    package static let chipHeight: CGFloat = 62
+    package static let chipSpacing: CGFloat = 16
     /// What a focused chip needs past its edge: the control lift's growth and the ring (10 pt). 1.4.1: the strip kept
     /// only `PigFocus.clearance` (6), so it cut the ring off the first and last chips.
-    static var focusReach: CGFloat { PigFocusLift.control.maxGrowth + PigFocus.ringOutset }
+    package static var focusReach: CGFloat { PigFocusLift.control.maxGrowth + PigFocus.ringOutset }
     /// The strip's room at its ends: the whole gap between chips (and to the panel), which holds the reach. No more: the
     /// next chip would show in it.
-    static var endRoom: CGFloat { chipSpacing }
+    package static var endRoom: CGFloat { chipSpacing }
     /// The strip's room above and below: the reach and the focus shadow.
-    static var verticalRoom: CGFloat { focusReach + PigFocusLift.control.shadowRadius + PigFocusLift.control.shadowY }
+    package static var verticalRoom: CGFloat { focusReach + PigFocusLift.control.shadowRadius + PigFocusLift.control.shadowY }
     /// C8: the focused programme's panel, the band's right half (872 × 140).
-    static let panelWidth: CGFloat = 872
-    static let panelHeight: CGFloat = 140
+    package static let panelWidth: CGFloat = 872
+    package static let panelHeight: CGFloat = 140
 }
 
 /// C10: what the details panel says: a small grey line (the programme's title when an episode title follows, and the
 /// channel), the bold line (the episode title, else the title) and two lines of description. Pure (`GuideDayStripTests`).
-nonisolated struct GuidePanelContent: Equatable, Sendable {
-    let line: String
-    let title: String
-    let description: String?
-    var mark: PigRecordingState? = nil
+nonisolated package struct GuidePanelContent: Equatable, Sendable {
+    package let line: String
+    package let title: String
+    package let description: String?
+    package var mark: PigRecordingState? = nil
     /// The channel's name and number (the logo tile's words when it has no logo).
-    var channel: String = ""
+    package var channel: String = ""
 
-    static func make(channel: String?, number: Int?, programme: GuideProgramme?, mark: PigRecordingState? = nil) -> GuidePanelContent {
+    package static func make(channel: String?, number: Int?, programme: GuideProgramme?, mark: PigRecordingState? = nil) -> GuidePanelContent {
         let channelText = [channel, number.map { String($0) }].compactMap { $0 }.joined(separator: " ")
         guard let programme else {
             return GuidePanelContent(line: channelText, title: channel ?? "", description: nil, mark: nil, channel: channelText)
@@ -150,13 +158,13 @@ nonisolated struct GuidePanelContent: Equatable, Sendable {
 
 #if os(tvOS)
 /// F3 B: the day strip with its heading. Selecting a chip moves the grid there.
-struct GuideDayStripView: View {
-    let chips: [GuideDayChip]
-    let chosen: GuideDayChip?
-    let choose: (GuideDayChip) -> Void
-    var nowFocus: FocusState<Bool>.Binding
+package struct GuideDayStripView: View {
+    package let chips: [GuideDayChip]
+    package let chosen: GuideDayChip?
+    package let choose: (GuideDayChip) -> Void
+    package var nowFocus: FocusState<Bool>.Binding
 
-    var body: some View {
+    package var body: some View {
         // C8: under the Category row, four chips wide; later days scroll in.
         VStack(alignment: .leading, spacing: 0) {
             ScrollView(.horizontal) {
@@ -199,10 +207,10 @@ private struct GuideDayChipLabel: View {
 }
 
 /// A day chip: the chosen one on the rose selection tint, the rest on the translucent fill; focus the shared treatment.
-struct GuideDayChipStyle: ButtonStyle {
-    let selected: Bool
+package struct GuideDayChipStyle: ButtonStyle {
+    package let selected: Bool
     @Environment(\.isFocused) private var focused
-    func makeBody(configuration: Configuration) -> some View {
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(Color.pigText)
             .pigTarget()
@@ -216,15 +224,15 @@ struct GuideDayChipStyle: ButtonStyle {
 /// C10: the focused programme, display only (no button, never focused): the artwork slot at the left, then a small grey
 /// line (title and channel), the episode title (the title when there is none) and two lines of description. The rose mark
 /// top-right when it records or is set to.
-struct GuideFocusPanel: View {
-    let content: GuidePanelContent
-    let image: String?
-    let logo: String?
-    let client: APIClient?
+package struct GuideFocusPanel: View {
+    package let content: GuidePanelContent
+    package let image: String?
+    package let logo: String?
+    package let client: APIClient?
     /// The focused programme (its channel and start), so art that failed for one is tried again for the next.
-    var airing: String = ""
+    package var airing: String = ""
 
-    var body: some View {
+    package var body: some View {
         HStack(alignment: .top, spacing: PigSpacing.m) {
             GuidePanelArtwork(image: image, logo: logo, name: content.channel, client: client, airing: airing)
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
@@ -260,16 +268,16 @@ struct GuideFocusPanel: View {
 /// C10: the panel's artwork slot (206 × 116, radius 12): 16:9 art fills it; a poster sits whole in the middle over a
 /// blurred, darkened copy of itself; no art, or art that cannot be loaded (1.4.1: it left an empty box): the channel's
 /// logo on its logo tile.
-struct GuidePanelArtwork: View {
-    let image: String?
-    let logo: String?
-    let name: String
-    let client: APIClient?
-    var airing: String = ""
+package struct GuidePanelArtwork: View {
+    package let image: String?
+    package let logo: String?
+    package let name: String
+    package let client: APIClient?
+    package var airing: String = ""
     /// Artwork that could not be loaded, and for which programme (its channel and start).
-    nonisolated struct Failure: Equatable, Sendable {
-        let image: String
-        let airing: String
+    nonisolated package struct Failure: Equatable, Sendable {
+        package let image: String
+        package let airing: String
     }
     /// The focused programme's artwork, when it could not be loaded.
     @State private var failed: Failure?
@@ -278,12 +286,12 @@ struct GuidePanelArtwork: View {
     /// programme whose own request failed. Two programmes sharing one picture: focus moved from the first to the second
     /// while the first's request was still loading, and when that request failed the second showed the logo without a
     /// try of its own.
-    nonisolated static func artwork(_ image: String?, airing: String = "", failed: Failure?) -> String? {
+    nonisolated package static func artwork(_ image: String?, airing: String = "", failed: Failure?) -> String? {
         guard let image, !image.isEmpty, failed != Failure(image: image, airing: airing) else { return nil }
         return image
     }
 
-    var body: some View {
+    package var body: some View {
         ZStack {
             if let image = Self.artwork(image, airing: airing, failed: failed) {
                 ChannelArtwork(logo: image, client: client, fill: true)

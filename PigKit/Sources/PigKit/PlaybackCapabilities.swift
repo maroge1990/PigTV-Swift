@@ -1,8 +1,8 @@
 import AVFoundation
 
 @MainActor
-enum PlaybackCapabilities {
-    static func current(supports: (String) -> Bool = AVURLAsset.isPlayableExtendedMIMEType) -> [String: Bool] {
+package enum PlaybackCapabilities {
+    package static func current(supports: (String) -> Bool = AVURLAsset.isPlayableExtendedMIMEType) -> [String: Bool] {
         // Ask the native playback stack rather than treating every Apple client
         // as a browser without HEVC. Both common HEVC profiles must be supported.
         let hevc = supports("video/mp4; codecs=\"hvc1.1.6.L123.B0\"") &&
