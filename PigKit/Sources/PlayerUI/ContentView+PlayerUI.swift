@@ -7,20 +7,20 @@ import AVKit
 // that. The PiP controller starts by itself when the app is left (auto-PiP),
 // closing the PiP window ends playback (`onClosed`), and expanding it returns
 // to this still-presented full-screen player. Apple TV uses CustomPlayerView.
-struct NativePlayer: UIViewRepresentable {
-    let player: AVPlayer
-    var pip: PiPHandle?
+package struct NativePlayer: UIViewRepresentable {
+    package let player: AVPlayer
+    package var pip: PiPHandle?
     /// The PiP window was closed (not expanded): end the playback.
-    var onClosed: () -> Void = {}
+    package var onClosed: () -> Void = {}
 
-    final class LayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    final package class LayerView: UIView {
+        override package static var layerClass: AnyClass { AVPlayerLayer.self }
+        package var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onClosed: onClosed) }
+    package func makeCoordinator() -> Coordinator { Coordinator(onClosed: onClosed) }
 
-    func makeUIView(context: Context) -> LayerView {
+    package func makeUIView(context: Context) -> LayerView {
         let view = LayerView()
         view.backgroundColor = .black
         view.playerLayer.videoGravity = .resizeAspect
@@ -29,13 +29,13 @@ struct NativePlayer: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: LayerView, context: Context) {
+    package func updateUIView(_ view: LayerView, context: Context) {
         context.coordinator.onClosed = onClosed
         context.coordinator.attachPiP(to: view.playerLayer, handle: pip) // early in a launch PiP may not be supported yet
         if view.playerLayer.player !== player { view.playerLayer.player = player }
     }
 
-    static func dismantleUIView(_ view: LayerView, coordinator: Coordinator) {
+    package static func dismantleUIView(_ view: LayerView, coordinator: Coordinator) {
         coordinator.controller?.delegate = nil
         coordinator.controller = nil
         PictureInPictureState.shared.set(active: false)
@@ -45,13 +45,13 @@ struct NativePlayer: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
-        var onClosed: () -> Void
-        var controller: AVPictureInPictureController?
+    final package class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
+        package var onClosed: () -> Void
+        package var controller: AVPictureInPictureController?
         private var restoring = false
-        init(onClosed: @escaping () -> Void) { self.onClosed = onClosed }
+        package init(onClosed: @escaping () -> Void) { self.onClosed = onClosed }
 
-        func attachPiP(to layer: AVPlayerLayer, handle: PiPHandle?) {
+        package func attachPiP(to layer: AVPlayerLayer, handle: PiPHandle?) {
             guard controller == nil, AVPictureInPictureController.isPictureInPictureSupported(),
                   let made = AVPictureInPictureController(playerLayer: layer) else { return }
             made.canStartPictureInPictureAutomaticallyFromInline = true
@@ -61,23 +61,29 @@ struct NativePlayer: UIViewRepresentable {
             PictureInPictureState.shared.armed = true
         }
 
-        func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        package func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
             restoring = false
             PictureInPictureState.shared.set(active: true)
         }
 
-        func pictureInPictureController(_ controller: AVPictureInPictureController,
+        package func pictureInPictureController(_ controller: AVPictureInPictureController,
                                         restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
             // The full-screen player was never dismissed, so it is already there.
             restoring = true
             completionHandler(true)
         }
 
-        func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        package func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
             PictureInPictureState.shared.set(active: false)
             if !restoring { onClosed() }
             restoring = false
         }
+    }
+
+    package init(player: AVPlayer, pip: PiPHandle? = nil, onClosed: @escaping () -> Void = {}) {
+        self.player = player
+        self.pip = pip
+        self.onClosed = onClosed
     }
 }
 #endif

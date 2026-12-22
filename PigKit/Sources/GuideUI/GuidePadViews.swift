@@ -185,8 +185,8 @@ struct GuidePadCategoryList: View {
 /// (`GuideCategoryColumns`: down the left, then down the right), each row a ≡ to drag it into its place and a switch to
 /// show or hide it. Hidden ones sit at the end, dimmed, without a ≡. No hint, count or footer (C9). The model is the TV
 /// page's (`GuideCategoriesModel`), so each change saves the whole list as there (a drag saves once, at its drop).
-struct GuideCategoriesTouchPage: View {
-    @ObservedObject var model: GuideCategoriesModel
+package struct GuideCategoriesTouchPage: View {
+    @ObservedObject package var model: GuideCategoriesModel
     /// The ≡ drag under way: the dragged category and the order previewed (saved at the drop, cleared at any other end).
     @State private var drag = GuideCategoryDrag()
     /// Codex r2: the ≡ handles' drag delegate, one for the editor's life (a row's own would go when a drag across the
@@ -196,12 +196,12 @@ struct GuideCategoriesTouchPage: View {
     @State private var rowWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let rowHeight: CGFloat = 52
-    static let columnGap: CGFloat = 12
+    package static let rowHeight: CGFloat = 52
+    package static let columnGap: CGFloat = 12
     /// The menu rows' text and the first row's on one line (#227, as `SettingsPageBody`'s top margin).
-    static let topLine: CGFloat = 5
+    package static let topLine: CGFloat = 5
 
-    var body: some View {
+    package var body: some View {
         Group {
             if let failed = model.failed, !model.fresh {
                 PigErrorState(failure: failed, retry: { await model.refresh() }, identifier: "settings.categories.error")
@@ -322,6 +322,10 @@ struct GuideCategoriesTouchPage: View {
         func dropEntered(info: DropInfo) { page.dragEntered(target) }
         func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: page.acceptsDrop ? .move : .forbidden) }
         func performDrop(info: DropInfo) -> Bool { page.commitDrag() }
+    }
+
+    package init(model: GuideCategoriesModel) {
+        _model = ObservedObject(wrappedValue: model)
     }
 }
 

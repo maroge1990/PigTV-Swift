@@ -7,13 +7,13 @@ import SwiftUI
 
 /// One row's programme data, computed per visible row (the guide holds
 /// ~18 000 channels, so nothing is precomputed for the whole list).
-nonisolated struct OnNowRow: Equatable, Sendable {
-    let current: GuideProgramme?
-    let next: GuideProgramme?
+nonisolated package struct OnNowRow: Equatable, Sendable {
+    package let current: GuideProgramme?
+    package let next: GuideProgramme?
     /// 0…1 through `current` (0 without one).
-    let progress: Double
+    package let progress: Double
 
-    static func make(programmes: [GuideProgramme], now: Date) -> OnNowRow {
+    package static func make(programmes: [GuideProgramme], now: Date) -> OnNowRow {
         let current = GuideNavigation.programme(in: programmes, at: now)
         let next = programmes
             .filter { $0.end > $0.start && $0.start >= (current?.end ?? now) }

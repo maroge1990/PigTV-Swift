@@ -206,17 +206,17 @@ struct SportChannelRow: View {
 /// The channel picker (long press → Choose a channel): the channel list
 /// (`SportChannelList`), where the same rule decides
 /// whether a row plays or offers a choice.
-struct SportChannelPicker: View {
-    let event: SportEvent
-    let app: AppModel
-    let browse: BrowseModel
-    let clock: Date
+package struct SportChannelPicker: View {
+    package let event: SportEvent
+    package let app: AppModel
+    package let browse: BrowseModel
+    package let clock: Date
     /// Closes the picker, then runs the action (playback or a wait).
-    let play: (@escaping () -> Void) -> Void
+    package let play: (@escaping () -> Void) -> Void
     /// #347: the recording's game (`SportPresentation.gameID`).
-    var gameID: String? = nil
+    package var gameID: String? = nil
 
-    var body: some View {
+    package var body: some View {
         DetailPage(title: "Choose a channel") {
             // The clock moves while the picker is open (it may have been presented minutes ago).
             TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -231,6 +231,22 @@ struct SportChannelPicker: View {
                 }
             }
         }
+    }
+
+    package init(
+        event: SportEvent,
+        app: AppModel,
+        browse: BrowseModel,
+        clock: Date,
+        play: @escaping (@escaping () -> Void) -> Void,
+        gameID: String? = nil
+    ) {
+        self.event = event
+        self.app = app
+        self.browse = browse
+        self.clock = clock
+        self.play = play
+        self.gameID = gameID
     }
 }
 

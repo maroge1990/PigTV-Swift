@@ -4,7 +4,7 @@ import SwiftUI
 /// and red status (the rose dot or ring before them when it records); to come: the day in grey and the time in bold, the
 /// rose ring before them when it will record (in the right group, so it never moves the left label); a recording: its
 /// total length.
-nonisolated enum SportHomeCorner: Equatable, Sendable {
+nonisolated package enum SportHomeCorner: Equatable, Sendable {
     case live(status: String, mark: PigRecordingState?)
     case upcoming(day: String, time: String, mark: PigRecordingState?)
     case length(String?)

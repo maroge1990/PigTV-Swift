@@ -95,14 +95,14 @@ nonisolated enum RecordingFacts {
     }
 }
 
-struct RecordingView: View {
+package struct RecordingView: View {
     /// Not observed (audit R05): the stores this page draws from are below.
-    let model: BrowseModel
+    package let model: BrowseModel
     /// The app's presentation layer: its Undo toast (Apple 122).
-    let presenter: AppPresenter
+    package let presenter: AppPresenter
     private let store: RecordingsStore
     private let actions: ActionState
-    let original: Recording
+    package let original: Recording
     @State private var playing: RecordingPlay?
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
     @State private var asking: WatchAsk?
@@ -118,7 +118,7 @@ struct RecordingView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
-    init(model: BrowseModel, presenter: AppPresenter, original: Recording) {
+    package init(model: BrowseModel, presenter: AppPresenter, original: Recording) {
         self.model = model
         self.presenter = presenter
         self.original = original
@@ -143,7 +143,7 @@ struct RecordingView: View {
         #endif
     }
 
-    var body: some View {
+    package var body: some View {
         Group {
             #if os(tvOS)
             tvBanner

@@ -26,14 +26,14 @@ import UIKit
 extension UIColor {
     /// PigPageBackground's colour: near-black violet in dark appearance, warm paper in light. The UIKit layers behind a page
     /// are flat (no bloom); the SwiftUI page background above them carries the corner bloom.
-    static let pigPage = UIColor(resource: .pigCanvas)
+    package static let pigPage = UIColor(resource: .pigCanvas)
 }
 
 @MainActor
-enum PageBackdrop {
+package enum PageBackdrop {
     /// Paints the window and every container view controller that holds
     /// `view`, plus the tab bar controller's other loaded children.
-    static func paint(from view: UIView) {
+    package static func paint(from view: UIView) {
         guard let window = view.window else { return }
         paint(window)
         var responder: UIResponder? = view
@@ -44,7 +44,7 @@ enum PageBackdrop {
         if let root = window.rootViewController { paintContainers(below: root) }
     }
 
-    static func paint(_ window: UIWindow) {
+    package static func paint(_ window: UIWindow) {
         if window.backgroundColor != .pigPage { window.backgroundColor = .pigPage }
     }
 
@@ -70,11 +70,11 @@ enum PageBackdrop {
 
 extension PageBackdrop {
     /// Controllers kept clear (`ClearStackBackdrop`): never painted the page colour.
-    static let cleared = NSHashTable<UIViewController>.weakObjects()
+    package static let cleared = NSHashTable<UIViewController>.weakObjects()
 
     /// Clears the controllers holding `view` up to and including the first navigation controller, so the SwiftUI
     /// background behind that NavigationStack shows through it.
-    static func clear(from view: UIView) {
+    package static func clear(from view: UIView) {
         var responder: UIResponder? = view
         while let current = responder {
             if let controller = current as? UIViewController {
@@ -91,40 +91,42 @@ extension PageBackdrop {
 /// page inside the iPad's Settings stack (beside the menu) that keeps that stack and the page's hosting controller clear,
 /// so the one page backdrop behind both columns shows through. Without it the stack paints white (or, once
 /// `PageBackdrop` has painted it, the flat page colour without the bloom).
-struct ClearStackBackdrop: UIViewRepresentable {
-    func makeUIView(context: Context) -> ClearView { ClearView() }
-    func updateUIView(_ view: ClearView, context: Context) {}
+package struct ClearStackBackdrop: UIViewRepresentable {
+    package func makeUIView(context: Context) -> ClearView { ClearView() }
+    package func updateUIView(_ view: ClearView, context: Context) {}
 
-    final class ClearView: UIView {
-        override init(frame: CGRect) {
+    final package class ClearView: UIView {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        required package init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override func didMoveToWindow() {
+        override package func didMoveToWindow() {
             super.didMoveToWindow()
             if window != nil { PageBackdrop.clear(from: self) }
         }
     }
+
+    package init() {}
 }
 
 /// A zero-size view behind a tab's page that paints its UIKit containers as
 /// soon as it enters a window (before the page's first frame).
-struct PageBackdropPainter: UIViewRepresentable {
-    func makeUIView(context: Context) -> PainterView { PainterView() }
-    func updateUIView(_ view: PainterView, context: Context) {}
+package struct PageBackdropPainter: UIViewRepresentable {
+    package func makeUIView(context: Context) -> PainterView { PainterView() }
+    package func updateUIView(_ view: PainterView, context: Context) {}
 
-    final class PainterView: UIView {
-        override init(frame: CGRect) {
+    final package class PainterView: UIView {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        required package init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override func didMoveToWindow() {
+        override package func didMoveToWindow() {
             super.didMoveToWindow()
             PageBackdrop.paint(from: self)
         }
@@ -133,12 +135,12 @@ struct PageBackdropPainter: UIViewRepresentable {
 
 /// The window behind everything: painted once when the scene's first view
 /// enters it (PigTVApp puts this behind every root screen).
-struct WindowBackdrop: UIViewRepresentable {
-    func makeUIView(context: Context) -> WindowView { WindowView() }
-    func updateUIView(_ view: WindowView, context: Context) {}
+package struct WindowBackdrop: UIViewRepresentable {
+    package func makeUIView(context: Context) -> WindowView { WindowView() }
+    package func updateUIView(_ view: WindowView, context: Context) {}
 
-    final class WindowView: UIView {
-        override func didMoveToWindow() {
+    final package class WindowView: UIView {
+        override package func didMoveToWindow() {
             super.didMoveToWindow()
             guard let window else { return }
             PageBackdrop.paint(window)
@@ -153,12 +155,14 @@ struct WindowBackdrop: UIViewRepresentable {
             #endif
         }
     }
+
+    package init() {}
 }
 
 extension View {
     /// The page background (PigPageBackground) plus the UIKit layers behind
     /// it painted the same colour, so a tab switch never shows another one.
-    func pigPageBackdrop() -> some View {
+    package func pigPageBackdrop() -> some View {
         background {
             ZStack {
                 PageBackdropPainter().frame(width: 0, height: 0).accessibilityHidden(true)
@@ -172,7 +176,7 @@ extension PageBackdrop {
     /// A19: clears the controllers holding a tab root's page up to and including the tab bar controller (its tab's
     /// hosting and navigation controllers too), so the one canvas pinned behind the tab view (`installTabCanvas`)
     /// shows through them. `paint(from:)` leaves them clear (`cleared`).
-    static func clearToTabs(from view: UIView) {
+    package static func clearToTabs(from view: UIView) {
         var responder: UIResponder? = view
         while let current = responder {
             if let controller = current as? UIViewController {
@@ -193,16 +197,16 @@ extension PageBackdrop {
     /// bottom subview, so the tab transition moves the pages over it and it stays put. In UIKit, not a SwiftUI
     /// `.background` on the TabView: that one took the focus out of Settings' pages (SettingsUITests on 507: focus
     /// stayed on the tab bar). Not interactive, never focusable, hidden from VoiceOver; installed once per tab view.
-    static func installTabCanvas(in view: UIView) {
+    package static func installTabCanvas(in view: UIView) {
         guard !view.subviews.contains(where: { $0 is TabCanvasView }) else { return }
         let canvas = TabCanvasView(frame: view.bounds)
         canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.insertSubview(canvas, at: 0)
     }
 
-    final class TabCanvasView: UIView {
+    final package class TabCanvasView: UIView {
         private let host = UIHostingController(rootView: PigPageBackground())
-        override init(frame: CGRect) {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
@@ -213,26 +217,26 @@ extension PageBackdrop {
             host.view.isUserInteractionEnabled = false
             addSubview(host.view)
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-        override var canBecomeFocused: Bool { false }
+        required package init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        override package var canBecomeFocused: Bool { false }
     }
 }
 
 /// A19: a zero-size view behind a tab root's page (tvOS) that keeps its containers, up to the tab bar controller, clear
 /// as soon as it enters a window (before the page's first frame).
-struct TabRootBackdropClearer: UIViewRepresentable {
-    func makeUIView(context: Context) -> ClearView { ClearView() }
-    func updateUIView(_ view: ClearView, context: Context) {}
+package struct TabRootBackdropClearer: UIViewRepresentable {
+    package func makeUIView(context: Context) -> ClearView { ClearView() }
+    package func updateUIView(_ view: ClearView, context: Context) {}
 
-    final class ClearView: UIView {
-        override init(frame: CGRect) {
+    final package class ClearView: UIView {
+        override package init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             isAccessibilityElement = false
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+        required package init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-        override func didMoveToWindow() {
+        override package func didMoveToWindow() {
             super.didMoveToWindow()
             if window != nil { PageBackdrop.clearToTabs(from: self) }
         }
@@ -247,7 +251,7 @@ extension View {
     /// containers are kept clear, so the page moves over a canvas that stays put. Elsewhere (touch, or a Settings shown
     /// outside the tabs: `isTabRoot` false) the page's own canvas, as `pigPageBackdrop()`.
     @ViewBuilder
-    func pigTabRootBackdrop(_ isTabRoot: Bool = true) -> some View {
+    package func pigTabRootBackdrop(_ isTabRoot: Bool = true) -> some View {
         #if os(tvOS)
         if isTabRoot {
             background { TabRootBackdropClearer().frame(width: 0, height: 0).accessibilityHidden(true) }
@@ -262,7 +266,7 @@ extension View {
     /// A19: the canvas behind a page shown outside the tab view (a design fixture), where a tab root's page draws none
     /// of its own (`pigTabRootBackdrop()`). Inside the tab view it is `PageBackdrop.installTabCanvas`. Nothing on touch.
     @ViewBuilder
-    func pigPinnedTabBackdrop() -> some View {
+    package func pigPinnedTabBackdrop() -> some View {
         #if os(tvOS)
         background { PigPageBackground() }
         #else
@@ -274,7 +278,7 @@ extension View {
 extension View {
     /// The page canvas, except on a page embedded under a sport page's banner (D-43), which already sits on one.
     @ViewBuilder
-    func pigPageBackdrop(unless embedded: Bool) -> some View {
+    package func pigPageBackdrop(unless embedded: Bool) -> some View {
         if embedded { self } else { pigPageBackdrop() }
     }
 }

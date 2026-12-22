@@ -281,29 +281,29 @@ nonisolated enum PadPlayerList {
 
 /// The round buttons each iPad card has (SPEC-1.10.0 P2, P3, P5 and "Other players"), left to right. A button that does
 /// not apply is left out and the rest close up, as on the TV (`PlayerButtons`).
-nonisolated enum PadPlayerButton: String, Equatable, Hashable, Sendable {
+nonisolated package enum PadPlayerButton: String, Equatable, Hashable, Sendable {
     case tracks, favourite, record, lastChannel, liveGames, quality, channels, autoSkip
 
     /// Live sport (P2, P3): no Favourite (the favourite is the channel's), Live games and Quality as two buttons.
-    static func liveSport(tracks: Bool, lastChannel: Bool) -> [PadPlayerButton] {
+    package static func liveSport(tracks: Bool, lastChannel: Bool) -> [PadPlayerButton] {
         [tracks ? .tracks : nil, .record, lastChannel ? .lastChannel : nil, .liveGames, .quality].compactMap { $0 }
     }
 
     /// Live TV (the TV's general card): Favourite kept; Channels opens the channel list (P6).
-    static func liveGeneral(tracks: Bool, lastChannel: Bool) -> [PadPlayerButton] {
+    package static func liveGeneral(tracks: Bool, lastChannel: Bool) -> [PadPlayerButton] {
         [tracks ? .tracks : nil, .favourite, .record, lastChannel ? .lastChannel : nil, .channels].compactMap { $0 }
     }
 
     /// A recording: Auto-skip (when breaks were found) and Audio & subtitles (when the file has a choice). Pause is in the
     /// middle transport; Skip break and Go to live keep their slots on the progress row.
-    static func recording(hasBreaks: Bool, tracks: Bool) -> [PadPlayerButton] {
+    package static func recording(hasBreaks: Bool, tracks: Bool) -> [PadPlayerButton] {
         [hasBreaks ? .autoSkip : nil, tracks ? .tracks : nil].compactMap { $0 }
     }
 
     /// The buttons that open a list above themselves (P6).
-    var opensList: Bool { self == .liveGames || self == .quality || self == .channels }
+    package var opensList: Bool { self == .liveGames || self == .quality || self == .channels }
 
-    var label: String {
+    package var label: String {
         switch self {
         case .tracks: return "Audio & subtitles"
         case .favourite: return "Favourite"
@@ -317,7 +317,7 @@ nonisolated enum PadPlayerButton: String, Equatable, Hashable, Sendable {
     }
 
     /// The SF Symbol in its circle; Live games and Quality draw words instead (`PadPlayerCard.circleText`).
-    var icon: String {
+    package var icon: String {
         switch self {
         case .tracks: return "captions.bubble"
         case .favourite: return "heart"
@@ -331,7 +331,7 @@ nonisolated enum PadPlayerButton: String, Equatable, Hashable, Sendable {
     }
 
     /// The accessibility identifier (the UI tests).
-    var identifier: String { "player.pad.\(rawValue)" }
+    package var identifier: String { "player.pad.\(rawValue)" }
 }
 
 // MARK: Visibility (P1)
@@ -339,38 +339,44 @@ nonisolated enum PadPlayerButton: String, Equatable, Hashable, Sendable {
 /// P1: one tap on the picture shows the card, the top pills and the middle transport together; the card's buttons open
 /// the lists; a second tap hides everything. With a list open, a tap on the picture closes the list (P6) and leaves the
 /// rest up.
-nonisolated struct PadPlayerChromeState: Equatable, Sendable {
-    var visible = true
+nonisolated package struct PadPlayerChromeState: Equatable, Sendable {
+    package var visible = true
     /// The open list's button, if any.
-    var list: PadPlayerButton?
+    package var list: PadPlayerButton?
     /// Audio & subtitles is open (a centred card).
-    var tracks = false
+    package var tracks = false
 
-    mutating func tapPicture() {
+    mutating package func tapPicture() {
         if tracks { tracks = false; return }
         if list != nil { list = nil; return }
         visible.toggle()
     }
 
     /// A list button: opens its list, or closes it when it is the one open (P6).
-    mutating func tapListButton(_ button: PadPlayerButton) {
+    mutating package func tapListButton(_ button: PadPlayerButton) {
         guard button.opensList else { return }
         list = list == button ? nil : button
         tracks = false
         visible = true
     }
 
-    mutating func openTracks() { list = nil; tracks = true; visible = true }
+    mutating package func openTracks() { list = nil; tracks = true; visible = true }
 
     /// A row was chosen: it switches and the list closes (P6).
-    mutating func choseRow() { list = nil }
+    mutating package func choseRow() { list = nil }
 
     /// The idle timer hides everything; it never runs while a list or Audio & subtitles is open (`panelOpen`).
-    mutating func hide() { visible = false; list = nil; tracks = false }
+    mutating package func hide() { visible = false; list = nil; tracks = false }
 
     /// A list or Audio & subtitles is open: the idle timer waits.
-    var panelOpen: Bool { list != nil || tracks }
+    package var panelOpen: Bool { list != nil || tracks }
 
     /// The middle transport shows with the card, and fades while a list is open (the list's place, P6).
-    var showsTransport: Bool { visible && !panelOpen }
+    package var showsTransport: Bool { visible && !panelOpen }
+
+    package init(visible: Bool = true, list: PadPlayerButton? = nil, tracks: Bool = false) {
+        self.visible = visible
+        self.list = list
+        self.tracks = tracks
+    }
 }
