@@ -49,7 +49,7 @@ final class SportFrontPhoneTests: XCTestCase {
         XCTAssertEqual(chosen.eventIndex, 1)
         XCTAssertEqual(chosen.top?.kicker, "Premier League · 34 of 112 min")
         XCTAssertEqual(chosen.top?.title, "Arsenal v Brentford")
-        XCTAssertEqual(chosen.buttons.map(\.label), ["Resume", "From start"], "a recording plays without C-R's card")
+        XCTAssertEqual(chosen.buttons.map(\.label), ["Resume", "Start again"], "a recording plays without C-R's card")
         XCTAssertEqual(chosen.actsOn, "espn:soccer/eng.1:11")
         XCTAssertEqual(chosen.recordingId, 31)
 
@@ -79,7 +79,7 @@ final class SportFrontPhoneTests: XCTestCase {
         XCTAssertEqual(fp3.session?.name, "FP3")
         XCTAssertEqual(fp3.markedSession, 0)
         XCTAssertEqual(fp3.top?.kicker, "FP3 · 10 of 60 min")
-        XCTAssertEqual(fp3.buttons.map(\.label), ["Resume FP3", "From start"])
+        XCTAssertEqual(fp3.buttons.map(\.label), ["Resume FP3", "Start again"])
         XCTAssertEqual(fp3.actsOn, "espn:racing/f1:1:fp3")
         XCTAssertEqual(fp3.recordingId, 40)
 

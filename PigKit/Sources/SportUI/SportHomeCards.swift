@@ -284,6 +284,7 @@ struct SportHomeSideRow: View {
                        ground: .leagueCard, surface: surface, fallback: fallback)
                 .sportLiveGridProbe(probe.map { "\($0).badge" })
             Text(name).font(.system(size: nameSize, weight: .bold)).lineLimit(1).truncationMode(.tail)
+                .pigMinimumScale(0.8, size: nameSize) // an upright iPad cut "Liverpool"
                 .sportLiveGridProbe(probe.map { "\($0).name" })
             if followed {
                 Image(systemName: "star.fill").font(.system(size: nameSize * 0.6)).foregroundStyle(Color.pigAccentText)
@@ -319,7 +320,8 @@ struct SportHomeEventLines: View {
     let logo: String?
     let client: APIClient?
     let metrics: SportHomeCardMetrics
-    /// #448 (E2): a followed driver's or player's event: the rose star after the session line.
+    /// #448 (E2): a followed driver's or player's event: the rose star after its name (S4), not after the
+    /// session line ("Race").
     var followed = false
     /// #448 item 3: with no competition logo (or one that fails), the sport's line art in its slot.
     var lineArt: String? = nil
@@ -333,15 +335,15 @@ struct SportHomeEventLines: View {
                 SportLineArtBadge(sport: lineArt, size: metrics.logoHeight)
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                Text(title).font(.system(size: metrics.title, weight: .bold)).lineLimit(2).pigMinimumScale(0.85, size: metrics.title)
-                if let subtitle {
-                    HStack(spacing: PigSpacing.xs) {
-                        Text(subtitle).font(.system(size: metrics.subtitle)).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        if followed {
-                            Image(systemName: "star.fill").font(.system(size: metrics.subtitle * 0.8))
-                                .foregroundStyle(Color.pigAccentText).accessibilityHidden(true)
-                        }
+                HStack(spacing: PigSpacing.xs) {
+                    Text(title).font(.system(size: metrics.title, weight: .bold)).lineLimit(2).pigMinimumScale(0.85, size: metrics.title)
+                    if followed {
+                        Image(systemName: "star.fill").font(.system(size: metrics.title * 0.6))
+                            .foregroundStyle(Color.pigAccentText).accessibilityHidden(true)
                     }
+                }
+                if let subtitle {
+                    Text(subtitle).font(.system(size: metrics.subtitle)).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
             }
         }
