@@ -69,7 +69,7 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   under a second instead of a launch). They replace UI tests that checked content and presses. Focus, holds, drags, Menu and
   anything the system draws cannot be checked there and stay UI tests. **A new check starts here; it is a UI test only if it needs the remote's focus or a gesture.**
 
-**UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideGridNavigationUITests`,
+**UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideJourneysUITests`,
 `RecordingsJourneysUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
 appearance: `BrandDepthUITests`, `TabFlashUITests`, `BrandSplashUITests`, `TopShelfCardsUITests`, `PigTVUITests`,
 `PigTVUITestsLaunchTests`, `SportLiveGridShotsUITests`: All live games on the Apple TV and the 13- and 11-inch iPad, its
@@ -110,7 +110,7 @@ Home (Release excludes it), and the PigTVTests "Golden answers" build phase copi
 To check a change against the cloud runner: build for testing, copy `Build/Products` elsewhere, move the source tree away, and run
 `xcodebuild test-without-building -xctestrun Products/PigTV_XcodeCloud_<platform>.xctestrun`.
 - `PigTVUITests`: Settings › Appearance switching. `PigTVUITestsLaunchTests`: launch screenshot.
-- `GuideGridNavigationUITests`: the UIKit guide's remote navigation, Now/Earlier/Later, long-press menu, focus after details;
+- `GuideJourneysUITests`: the UIKit guide's remote navigation, Now/Earlier/Later, long-press menu, focus after details;
   build 33: moving right past 24 h reaches real next-day programmes instead of stalling (`GuideFixtures.forwardHorizon`, 26 h
   of offline fixture data, no server needed).
 - `GuideJourneysUITests`, `RecordingsJourneysUITests`, `SportJourneysUITests` (Dec 2026, shared steps in `TVJourney.swift`):
@@ -198,7 +198,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `TabFlashUITests`: switches tabs in dark and light, failing if a screenshot is over half the wrong colour (the build 32 flash).
 - `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in the app's code
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
-- `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
+- `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuideDayStripTests` (unit) checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
 - `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2; 1.20.0 #438 D1): Settings › Sport shows Hide
   scores, My sports as tiles (one per catalogue sport, four to a row: the followed in the account's order, then the rest
   in the catalogue's; followed ones On with their competitions), My favourites and + Add favourite; pressing a followed
@@ -233,7 +233,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first, by the answered id, even when the
   list read after it fails, in the same change before the list is read again; a dormant answer is not saved).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
-- `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
+- `GuideJourneysUITests`' category list and Edit categories (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens
   Settings › TV Guide, where Select hides a category (it leaves the card) and hold, Down, Select moves one. Unit:
   `GuideCategoriesTests` (order, show/hide, the save body, the filter fallback, All without hidden ones, the panel words).
