@@ -5,8 +5,12 @@ extension. The server is `../PigTV`, and its [`AGENTS.md`](../PigTV/AGENTS.md) i
 repos: the session checklist, work tracking in [GitHub Issues](https://github.com/maroge1990/PigTV/issues) (label
 `apple`), reviews, and the test tiers. `docs/archive/` is frozen history, not instructions.
 
-The app's code is in the local package `PigKit/` (`Sources/PigKit`, and `Sources/PigShared`, which the Top Shelf extension
-compiles too); `PigTV/` holds the app target: its entry point, asset catalog, icon and entitlements.
+The app's code is in the local package `PigKit/`, one folder and target per area under `Sources/`, lowest first in
+`Package.swift`: an area uses only those above it in that list. Shared: `PigShared` (the Top Shelf extension compiles it too),
+`PigBase` (looks, words, the server's models), `PigState` (the app's state) and `PigKit` (the root: tabs, pop-ups, links).
+Areas: `Sport`, `Recordings`, `Player`, `Guide`, `Search` (each `…Core`, rules and models, and `…UI`, screens) and
+`SettingsUI`. `X+<Area>.swift` is the part of `X.swift` that belongs to that area. `PigTV/` holds the app target: its entry
+point, asset catalog, icon and entitlements.
 
 ## Map of the docs
 
@@ -95,6 +99,12 @@ first, push with `git push origin main` after the MacBook gate and Codex review 
 batches by area (server D-35, its `AGENTS.md` › Work in batches): a batch is Swift-only where possible, each fix its own
 commit and build number; the MacBook gate before every push (D-77). Session start and end follow the
 server's `AGENTS.md` › Session checklist (issues first; the end-of-session docs check; ask Mark about pushed-but-open issues).
+
+**Keep each change in one area** (Mark, 22 Dec: "ensure that we compartmentalise builds, especially cross area fixes"). A fix that
+crosses areas is one commit per area, and shared code it needs is a small commit of its own, first. A build takes changes
+from one area, or from areas that belong together; unrelated areas wait for their own build. Before writing to `PigBase` or
+`PigState`, ask whether it can live in the area: a change there reaches every screen and runs every suite. Never move
+code and change what it does in one commit.
 
 1. Before every commit: `sh Tools/test.sh fast` passes, plus the iOS build when shared code changed. Before every
    push the MacBook gate runs (`ssh mac`, tree rsynced to `~/pigtv-build/`, never git in the Mac's checkouts) (D-77). If it
