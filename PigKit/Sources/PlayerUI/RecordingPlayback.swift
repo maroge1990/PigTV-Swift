@@ -476,9 +476,9 @@ final class RecordingPlayerModel: ObservableObject {
     /// failures with it, so nothing of it can act beneath the error or hold up Try again). Say so and offer Try again.
     private func startRanOutOfTime() {
         guard !hasPlayed, error == nil, player.timeControlStatus != .playing else { return }
-        // Paused by the viewer, and not reported yet (`ready`: before that nothing has asked it to play). Playing on
-        // begins the wait again.
-        if ready, paused { return }
+        // Paused by the viewer, and not reported yet: playing on begins the wait again. Only once it was asked to play
+        // (`rateObservation`, not `ready`, which the resume question sets before its seek): until then it is still starting.
+        if rateObservation != nil, paused { return }
         clearPlayer()
         error = "This recording couldn’t start playing. Try again in a moment."
         canRetry = true
