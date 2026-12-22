@@ -148,20 +148,36 @@ final class SportPlannedRecordTests: XCTestCase {
                           try header(east, known: true).components(separatedBy: " · ").last, "the time too")
     }
 
-    // MARK: The rules read while Coming up is open (Codex R1)
+    // MARK: The rules read while Coming up is open (Codex R1, R2)
 
-    /// A server whose rule can be deleted elsewhere; its first answer to a rules read can be slow, with what was set when asked.
-    private func server(rule set: Locked<Bool>, reads: Locked<Int>, slowFirst: TimeInterval = 0) throws -> LocalHTTPServer {
-        let id = id
+    /// A server's rule for the game: its id (nil: none), so another device can delete or replace it; every call logged. The first
+    /// answer to a rules read can be slow, with what was set when asked.
+    private final class Rules: @unchecked Sendable {
+        let set: Locked<Int?>, reads = Locked(0), log = Locked<[String]>([])
+        init(_ id: Int?) { set = Locked(id) }
+    }
+
+    private func server(_ rules: Rules, slowFirst: TimeInterval = 0) throws -> LocalHTTPServer {
+        let game = id
+        @Sendable func json(_ id: Int) -> String {
+            #"{"id":\#(id),"kind":"game","match":"Packers v Bears","enabled":true,"gameId":"\#(game)","waiting":true}"#
+        }
         return try LocalHTTPServer { request in
+            rules.log.value.append("\(request.method) \(request.path)")
             switch (request.method, request.path) {
             case ("GET", "/api/recordings/rules"):
-                reads.value += 1
-                var answer = LocalHTTPServer.Response.json(set.value
-                    ? #"[{"id":7,"kind":"game","match":"Packers v Bears","enabled":true,"gameId":"\#(id)","waiting":true}]"# : "[]")
-                if reads.value == 1 { answer.delay = slowFirst }
+                rules.reads.value += 1
+                var answer = LocalHTTPServer.Response.json(rules.set.value.map { "[\(json($0))]" } ?? "[]")
+                if rules.reads.value == 1 { answer.delay = slowFirst }
                 return answer
-            case ("DELETE", "/api/recordings/rules/7"): return .json(#"{"error":"Rule not found"}"#, status: 404)
+            case ("POST", "/api/recordings/rules"): // the server answers the game's rule when it has one
+                let now = rules.set.value ?? 8
+                rules.set.value = now
+                return .json(json(now))
+            case ("DELETE", "/api/recordings/rules/7"):
+                guard rules.set.value == 7 else { return .json(#"{"error":"Rule not found"}"#, status: 404) }
+                rules.set.value = nil
+                return .json(#"{"success":true,"cancelled":0}"#)
             case ("GET", "/api/recordings"), ("GET", "/api/recordings/scheduled"): return .json("[]")
             default: return .notFound
             }
@@ -176,52 +192,98 @@ final class SportPlannedRecordTests: XCTestCase {
         for _ in 0..<500 where !done() { try? await Task.sleep(for: .milliseconds(20)) }
     }
 
-    /// Another device deletes the rule while Coming up stays open: the ring goes and Record is offered again.
-    func testARuleDeletedOnAnotherDeviceClearsItsRowWhileTheListIsOpen() async throws {
-        let set = Locked(true), reads = Locked(0)
-        let http = try server(rule: set, reads: reads)
+    private func held(_ browse: BrowseModel) -> SportPlannedRecord {
+        let store = browse.recordingStore
+        return SportPlannedRecord(rules: store.rules, schedules: [], hidden: store.pendingRemovals.union(store.tombstones.keys))
+    }
+
+    /// Another device deletes the rule while Coming up stays open: the ring goes and Record is offered again, and the game's
+    /// near-window card (no listing, no rule on it) does not bring it back.
+    func testARuleDeletedOnAnotherDeviceStaysGoneAlsoOnceTheGameIsNear() async throws {
+        let rules = Rules(7)
+        let http = try server(rules)
         defer { http.stop() }
-        let browse = try model(http), kept = SportPlannedAnswers(), game = try item()
-        let answers = [id: SportFutureRecord.Answer(basis: nil, rule: 7)] // set on this device
-        func record() -> SportPlannedRecord { SportPlannedRecord(rules: browse.recordingStore.rules, schedules: []) }
-        func mark() -> PigRecordingState? { record().mark(game.game, answered: kept.pending(answers[id], for: id)) }
+        let browse = try model(http), presenter = SportPresenter(app: AppModel()), game = try item().game
+        presenter.noteFuture(game, rule: 7, planned: true) // set on this device
+        func mark() -> PigRecordingState? { held(browse).mark(game, answered: presenter.futureAnswer(game)) }
         XCTAssertEqual(mark(), .willRecord, "at once, before any read")
-        let open = Task { await kept.keepReading(every: .milliseconds(50), answers: { answers }, rules: { await browse.readRules() }) }
+        let open = Task { await SportPresenter.keepReadingRules(presenter, browse: browse, every: .milliseconds(50)) }
         defer { open.cancel() }
         await waitUntil { browse.recordingStore.rules.count == 1 }
         XCTAssertEqual(mark(), .willRecord)
-        set.value = false
+        rules.set.value = nil
         await waitUntil { mark() == nil }
         XCTAssertNil(mark())
-        guard case .ask(_, .record) = press(record(), game, answered: kept.pending(answers[id], for: id)) else {
-            return XCTFail("can be set again")
-        }
+        XCTAssertEqual(held(browse).press(game, planned: .schedule, answered: presenter.futureAnswer(game), now: now),
+                       .ask(game, .record), "can be set again")
+        XCTAssertNil(SportFutureRecord.waiting(game, answered: presenter.futureAnswer(game)), "nor on its near-window card")
     }
 
-    /// The opening's slow read, overtaken by the one after an answer, must not bring that answer back once settled.
-    func testAnOvertakenReadSettlesNothing() async throws {
-        let set = Locked(false), reads = Locked(0)
-        let http = try server(rule: set, reads: reads, slowFirst: 1.5)
+    /// A near card's answer stays until its card is drawn again (the front page is read less often), unless its rule has gone.
+    func testANearCardsAnswerStaysWhileItsRuleRecords() async throws {
+        let rules = Rules(7)
+        let http = try server(rules)
         defer { http.stop() }
-        let browse = try model(http), kept = SportPlannedAnswers()
-        let opening = Task { await kept.read(answers: [:], rules: { await browse.readRules() }) }
-        await waitUntil { reads.value == 1 }
-        set.value = true
-        let answer = SportFutureRecord.Answer(basis: nil, rule: 7)
-        await kept.read(answers: [id: answer], rules: { await browse.readRules() })
-        XCTAssertNil(kept.pending(answer, for: id), "the rules have it")
-        await opening.value
-        XCTAssertNil(kept.pending(answer, for: id), "still settled after the older read came back")
-        XCTAssertEqual(browse.recordingStore.rules.count, 1)
+        let browse = try model(http), presenter = SportPresenter(app: AppModel()), game = try item().game
+        presenter.noteFuture(game, rule: 7)
+        await presenter.readRules(browse)
+        XCTAssertEqual(presenter.futureAnswer(game)?.rule, 7)
+        rules.set.value = nil
+        await presenter.readRules(browse)
+        XCTAssertNil(presenter.futureAnswer(game))
     }
 
-    /// Don't record it for a rule already gone is done, not an error that leaves the ring.
-    func testStoppingARuleAlreadyDeletedIsDone() async throws {
-        let http = try server(rule: Locked(false), reads: Locked(0))
+    /// The opening's slow read, overtaken by the one after an answer, says nothing of that answer.
+    func testAnOvertakenReadIsNotPublished() async throws {
+        let rules = Rules(nil)
+        let http = try server(rules, slowFirst: 1.5)
         defer { http.stop() }
         let browse = try model(http)
-        let done = await browse.deleteRule(id: 7)
-        XCTAssertTrue(done)
+        let opening = Task { await browse.readRules() }
+        await waitUntil { rules.reads.value == 1 }
+        rules.set.value = 7
+        let later = await browse.readRules(), first = await opening.value
+        XCTAssertTrue(later)
+        XCTAssertFalse(first)
+        XCTAssertEqual(browse.recordingStore.rules.map(\.id), [7])
+    }
+
+    /// Codex R2: Record pressed inside the Undo of this game's own rule: that removal is finished first, so its DELETE never
+    /// takes the rule Record sets.
+    func testRecordDuringTheRulesUndoOutlivesTheRemoval() async throws {
+        let suite = "planned-undo", rules = Rules(7)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let http = try server(rules)
+        defer { http.stop() }
+        let browse = try model(http), game = try item().game
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        await browse.reloadRules()
+        let undo = AppPresenter()
+        undo.sleep = { _ in try await Task.sleep(for: .seconds(3600)) }
+        browse.removeRuleWithUndo(try XCTUnwrap(browse.recordingStore.rules.first), presenter: undo)
+        XCTAssertNil(held(browse).mark(game, answered: .init(basis: nil, rule: 7)), "being removed: not marked")
+        let made = await browse.addGameRule(game)
+        XCTAssertEqual(made, 8, "a new rule, after the old one went")
+        undo.commitPendingUndo()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(rules.set.value, 8, "still set: \(rules.log.value)")
+        XCTAssertEqual(rules.log.value.filter { $0.hasPrefix("DELETE") }.count, 1)
+    }
+
+    /// Don't record it for a rule already gone is done; when another device set the game again, that is said instead.
+    func testStoppingARuleAlreadyDeleted() async throws {
+        let rules = Rules(nil)
+        let http = try server(rules)
+        defer { http.stop() }
+        let browse = try model(http)
+        let gone = await browse.deleteRule(id: 7, game: id)
+        XCTAssertTrue(gone)
         XCTAssertNil(browse.actionError)
+        rules.set.value = 9
+        let replaced = await browse.deleteRule(id: 7, game: id)
+        XCTAssertFalse(replaced)
+        XCTAssertEqual(browse.actionError, PageWords.recordSetAgain)
+        XCTAssertEqual(rules.set.value, 9, "left as it is")
     }
 }

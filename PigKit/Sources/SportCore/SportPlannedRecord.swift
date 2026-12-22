@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import PigBase
 
 /// #540: what a planned Coming up row (a season game or event past the near window, `SportScheduleRules.Planned`) does when
@@ -30,12 +29,13 @@ nonisolated package struct SportPlannedRecord: Sendable {
     private let rules: [String: Int]
     /// A game's active schedule, by its game.
     private let schedules: [String: ScheduledRecording]
+    private let hidden: Set<String>
 
     /// `hidden`: rules and schedules being removed here (`RecordingsHome.key`).
     package init(rules: [RecordingRule], schedules: [ScheduledRecording], hidden: Set<String> = []) {
+        self.hidden = hidden
         self.rules = Dictionary(rules.compactMap { rule in
-            guard rule.kind == "game", let game = rule.gameId, rule.isOn, rule.waiting == true || (rule.upcoming ?? 0) > 0,
-                  !hidden.contains(RecordingsHome.key(rule)) else { return nil }
+            guard let game = rule.recordsGame, !hidden.contains(RecordingsHome.key(rule)) else { return nil }
             return (game, rule.id)
         }, uniquingKeysWith: { first, _ in first })
         self.schedules = Dictionary(schedules.compactMap { item in
@@ -53,7 +53,7 @@ nonisolated package struct SportPlannedRecord: Sendable {
 
     /// The rose ring once anything will record it. `answered`: this device's answer the rules held here do not have yet.
     package func mark(_ game: SportsGame, answered: SportFutureRecord.Answer?) -> PigRecordingState? {
-        let waiting = SportFutureRecord.waiting(card(game), answered: answered) != nil
+        let waiting = SportFutureRecord.waiting(card(game), answered: current(answered)) != nil
         return waiting || other(game) != nil ? .willRecord : nil
     }
 
@@ -61,10 +61,16 @@ nonisolated package struct SportPlannedRecord: Sendable {
         guard planned == .schedule else { return .notYet(Self.eventNotYetWords) }
         if let schedule = other(game) { return .booked(channel: schedule.channel_name) }
         let card = self.card(game)
-        guard let offer = SportFutureRecord.offer(card, now: now, answered: answered) else {
+        guard let offer = SportFutureRecord.offer(card, now: now, answered: current(answered)) else {
             return .notYet(SportFrontBannerRules.notYetWords)
         }
         return .ask(card, offer)
+    }
+
+    /// An answer that added a rule now being removed here (its Undo open) no longer counts.
+    private func current(_ answered: SportFutureRecord.Answer?) -> SportFutureRecord.Answer? {
+        guard let rule = answered?.rule, hidden.contains(PendingRemoval.key(.rule, rule)) else { return answered }
+        return nil
     }
 
     /// The game's schedule when its own rule did not make it.
@@ -72,35 +78,5 @@ nonisolated package struct SportPlannedRecord: Sendable {
         guard let schedule = schedules[game.id] else { return nil }
         if let rule = rules[game.id], schedule.rule_id == rule { return nil }
         return schedule
-    }
-}
-
-/// #540 (Codex R1): which of this device's answers the recording rules have caught up with. Those rules then say what is set, so
-/// a rule deleted on another device clears its row here (the season's card never changes, so nothing else would). Only a read
-/// that was published settles the answers held when it began: a slow earlier one, overtaken, says nothing of a later answer.
-@MainActor
-final package class SportPlannedAnswers: ObservableObject {
-    @Published private(set) package var settled: [String: SportFutureRecord.Answer] = [:]
-
-    package init() {}
-
-    /// This device's answer for a game, until the rules have been read after it.
-    package func pending(_ answer: SportFutureRecord.Answer?, for game: String) -> SportFutureRecord.Answer? {
-        answer == settled[game] ? nil : answer
-    }
-
-    /// One read of the rules. `rules`: -> whether it was published (`BrowseModel.readRules`).
-    package func read(answers: [String: SportFutureRecord.Answer], rules: @MainActor () async -> Bool) async {
-        guard await rules(), settled != answers else { return }
-        settled = answers
-    }
-
-    /// Reads the rules now and every `every` until its task ends (while Coming up is open).
-    package func keepReading(every: Duration = .seconds(30), answers: @MainActor () -> [String: SportFutureRecord.Answer],
-                             rules: @MainActor () async -> Bool) async {
-        while !Task.isCancelled {
-            await read(answers: answers(), rules: rules)
-            do { try await Task.sleep(for: every) } catch { return }
-        }
     }
 }
