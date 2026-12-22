@@ -95,6 +95,9 @@ FAULTS = [
      "tvos", ["testACardSaysItsRecordingAndTheClash"]),
     ("SettingsSportHome.swift", '"Stopped recording \\(name) games"', '"\\(name)"',
      "tvos", ["testRecordAllGamesOffTakesTheRingAndUndoBringsItBack"]),
+    ("ScheduledRules.swift", "hidden.contains(key(rule: rule)) || hidden.contains(key(stoppedRule: rule)) else",
+     "hidden.contains(key(stoppedRule: rule)) else",
+     "tvos", ["testRecordAllGamesOffInSettingsTakesItsBookingOffScheduledAndUndoBringsItBack"]),
 ]
 
 
