@@ -110,7 +110,9 @@ final class GuideRefreshSwapTests: XCTestCase {
         SwapServer.version = "swap-2"
         SwapServer.failCursor = "500"
         let changes = watch(m)
+        let windowBefore = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
         await m.refreshGuideIfStale(maxAge: 0)
+        let windowAfter = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
         try await eventually { !m.guidePagingActive }
         XCTAssertNotNil(m.guideError)
         XCTAssertEqual(m.guide.map(\.programmes), old, "the old guide stays whole")
@@ -122,8 +124,9 @@ final class GuideRefreshSwapTests: XCTestCase {
         try await eventually { !changes().isEmpty }
         XCTAssertEqual(changes(), [1250])
         XCTAssertEqual(SwapServer.guideRequests, 3 + 2 + 2, "the refresh's page 2 failed, Try again asked it again, then page 3")
-        let window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
-        XCTAssertEqual(m.guide[1249].programmes, ProductionGuideFixture.channels(count: 1250, window: window)[1249].programmes)
+        // The day the refresh asked for, not the clock's day now: a test that runs across a half hour has two (#444).
+        XCTAssertTrue([windowBefore, windowAfter].contains(m.window), "the refresh's day")
+        XCTAssertEqual(m.guide[1249].programmes, ProductionGuideFixture.channels(count: 1250, window: m.window)[1249].programmes)
     }
 
     /// A refresh that finds the same version and a window still covering the next 12 hours downloads nothing, as before.
