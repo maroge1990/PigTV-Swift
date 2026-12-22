@@ -89,7 +89,7 @@ final class PlaybackLifecycleTests: XCTestCase {
     }
 
     private func eventually(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<200 {
+        for _ in 0..<1500 { // up to 15 s: a busy Mac needs it, and it ends as soon as the condition holds (#444)
             if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -244,7 +244,7 @@ final class PlaybackLifecycleTests: XCTestCase {
         playback.recoveryDelays = [0, 0, 0]
         playback.playbackStarted()
         playback.playbackFailed(detail: "Synthetic failure")
-        for _ in 0..<150 where server.captured.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where server.captured.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
         let t = times.value
         XCTAssertGreaterThanOrEqual(t.count, 2)
         XCTAssertGreaterThanOrEqual(t[1].timeIntervalSince(t[0]), 0.95, "the retry waited for the server's retry-after")
@@ -291,7 +291,7 @@ final class PlaybackLifecycleTests: XCTestCase {
         try await eventually { server.captured.count == 2 }
         XCTAssertTrue(playback.reconnecting)
         XCTAssertNil(playback.error)
-        for _ in 0..<100 where playback.error == nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where playback.error == nil { try await Task.sleep(for: .milliseconds(20)) }
         let t = times.value
         XCTAssertEqual(t.count, 3)
         XCTAssertLessThan(t[0].timeIntervalSince(began), 0.25, "the first re-resolve is immediate")

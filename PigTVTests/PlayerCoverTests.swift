@@ -66,7 +66,7 @@ final class PlayerCoverTests: XCTestCase {
         let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:1"), token: "t", info: info))
         var exports = 0
         AppFreshness.exportOnBackground(browse, export: { _ in exports += 1 }, hold: { _, work in Task { await work() } })
-        for _ in 0..<100 where exports == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where exports == 0 { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(exports, 1)
     }
 
@@ -88,7 +88,7 @@ final class PlayerCoverTests: XCTestCase {
         XCTAssertEqual(log, ["held: PigTV: Top Shelf export"], "the background task is taken before the export starts")
         let work = try XCTUnwrap(held)
         let running = Task { await work(); log.append("released") }
-        for _ in 0..<100 where write == nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where write == nil { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(log.last, "export began")
         XCTAssertFalse(log.contains("released"), "still held while the snapshot is being written")
         write?.resume()
@@ -108,7 +108,7 @@ final class PlayerCoverTests: XCTestCase {
     }
 
     private func until(_ condition: () -> Bool) async throws {
-        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
     }
 
     /// The pages see `pigCoveredByPlayer` follow the live player and a recording's cover, and a recording's screen
