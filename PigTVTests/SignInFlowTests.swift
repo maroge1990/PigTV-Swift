@@ -133,20 +133,23 @@ final class SignInFlowTests: XCTestCase {
     }
 
     func testPairingShowsTheCodePollsAndAnApprovalSavesTheTokenAndSignsIn() async throws {
+        // Approved only once the test has seen the code (#444: on a busy simulator the pairing was over before it looked).
+        let seen = Locked(false)
         let (server, address) = try pairingServer { n in
-            n < 2 ? #"{"status":"pending"}"# : #"{"status":"approved","token":"paired-token"}"#
+            n < 2 || !seen.value ? #"{"status":"pending"}"# : #"{"status":"approved","token":"paired-token"}"#
         }
         let model = AppModel()
         model.serverText = server.baseURL
         model.startPairing()
         try await eventually("the code is shown") { model.pairing?.code == "ABCD12" }
         XCTAssertTrue(model.authBusy)
+        seen.value = true
         // Signed in once the token is accepted; the pairing is over once its categories have loaded too.
-        try await eventually("approved after the second poll", timeout: 15) { model.loggedIn && !model.authBusy }
+        try await eventually("approved after a pending answer", timeout: 30) { model.loggedIn && !model.authBusy }
         XCTAssertEqual(try KeychainStore().token(for: address), "paired-token")
         XCTAssertNil(model.pairing)
         XCTAssertFalse(model.authBusy)
-        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), 2)
+        XCTAssertGreaterThanOrEqual(requests(server, "/api/devices/pair/poll"), 2, "a pending answer is asked again")
         let poll = try XCTUnwrap(server.requests.first { $0.path == "/api/devices/pair/poll" })
         XCTAssertEqual(poll.query, "code=ABCD12")
         let me = try XCTUnwrap(server.requests.first { $0.path == "/api/auth/me" })

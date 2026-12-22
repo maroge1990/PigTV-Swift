@@ -222,12 +222,9 @@ final class CacheTests: XCTestCase {
     func testWritesPastTheCapArePrunedWithoutANewStoreAndPrunesAreCoalesced() async throws {
         let store = ArtworkDiskStore(directory: temp.appendingPathComponent("budget"), limit: 10_000)
         let release = DispatchSemaphore(value: 0)
-        // The hook is global: the app's own store prunes in the background once it is first used (any client made
-        // without a store, as in an earlier test), and a pass of it arriving here would take the hook's one hold. That
-        // prune finishes first (on a loaded simulator it ran late: this test failed on the iPad).
-        try await appStorePruned()
-        let once = OnceFlag()
-        ArtworkBudget.afterPass = { if once.take() { release.wait() } }
+        // The hook is global, and the app's own store prunes in the background whenever the system gets to it: only
+        // this store's passes (it has counted its folder) are held until the writes are in (#444).
+        ArtworkBudget.afterPass = { if store.budget.counted != nil { release.wait(); release.signal() } }
         defer { ArtworkBudget.afterPass = nil }
         for i in 0..<40 { store.write(Data(repeating: UInt8(i), count: 1_000), key: "logo\(i)") }
         release.signal()
@@ -236,14 +233,6 @@ final class CacheTests: XCTestCase {
         XCTAssertNotNil(store.read(key: "logo39"), "the newest is kept")
         XCTAssertLessThanOrEqual(store.budget.prunes, 3, "the folder is listed per prune, not per image (\(store.budget.prunes))")
         XCTAssertEqual(store.budget.counted, folderBytes(store), "the running count matches the disk")
-    }
-
-    /// The app's own store's launch prune has run its pass and finished (polled: it starts in the background).
-    private func appStorePruned() async throws {
-        let shared = ArtworkDiskStore.shared
-        let end = Date().addingTimeInterval(10)
-        while shared.budget.prunes == 0 && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
-        await shared.budget.idle()
     }
 
     func testConcurrentWritesStayBoundedAndARecentlyReadLogoSurvives() async throws {
@@ -364,12 +353,9 @@ final class CacheTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(repeating: 1, count: 1_000).write(to: store.fileURL(forKey: "first")) // left by the previous launch
         let arrived = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
-        // The hook is global: the app's own store prunes in the background once it is first used (any client made
-        // without a store, as in an earlier test), and a pass of it arriving here would take the hook's one hold. That
-        // prune finishes first (on a loaded simulator it ran late: this test failed on the iPad).
-        try await appStorePruned()
-        let once = OnceFlag()
-        ArtworkBudget.afterPass = { if once.take() { arrived.signal(); resume.wait() } }
+        // The hook is global, and the app's own store prunes in the background whenever the system gets to it: only this
+        // store's pass (it has counted its folder) is held (#444).
+        ArtworkBudget.afterPass = { if store.budget.counted != nil { arrived.signal(); resume.wait(); resume.signal() } }
         defer { ArtworkBudget.afterPass = nil }
 
         XCTAssertTrue(store.budget.begin()) // the launch prune, as `shared` starts it
