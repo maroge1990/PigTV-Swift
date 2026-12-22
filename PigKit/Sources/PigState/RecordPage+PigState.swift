@@ -70,8 +70,13 @@ nonisolated package enum RecordPlan {
         }
         guard let listing = request.listing else { return nil }
         let start = SportFrontText.date(listing.game.start)
-        guard listing.timeKnown else { return DetailText.day(start, now: now) }
-        return "\(DetailText.day(start, now: now)) · \(start.formatted(date: .omitted, time: .shortened))"
+        var calendar = Calendar.current
+        if let zone = listing.timeZone { calendar.timeZone = zone }
+        let day = DetailText.day(start, now: now, calendar: calendar)
+        guard listing.timeKnown else { return day }
+        var time = Date.FormatStyle(date: .omitted, time: .shortened)
+        time.timeZone = calendar.timeZone
+        return "\(day) · \(start.formatted(time))"
     }
 
     /// The rule a What makes (nil for "this one").
@@ -478,13 +483,14 @@ extension BrowseModel {
     /// #345: a game to come that the guide does not list yet (#234): the page with no airings, "This game" its `game`
     /// rule. Nil when there is nothing to offer (it has a listing, has started, or is not a two-sided game).
     package func recordRequest(listing game: SportsGame, team: String? = nil, answered: SportFutureRecord.Answer? = nil,
-                       timeKnown: Bool = true, now: Date = Date(), note: @escaping @MainActor @Sendable (Int?) -> Void = { _ in }) -> RecordRequest? {
+                       timeKnown: Bool = true, timeZone: TimeZone? = nil, now: Date = Date(),
+                       note: @escaping @MainActor @Sendable (Int?) -> Void = { _ in }) -> RecordRequest? {
         guard let offer = SportFutureRecord.offer(game, now: now, answered: answered) else { return nil }
         let sides = recordSides(title: game.title, league: game.league, game: game, team: team)
         return RecordRequest(title: game.title, league: game.league, airings: [], gameId: game.id, teams: sides.teams,
                              followedTeam: sides.followed, followedTeams: sides.followedTeams,
                              sport: sportFront.front?.sports.first { $0.league == game.league }?.sport, isGame: true,
-                             listing: .init(game: game, offer: offer, timeKnown: timeKnown, answered: note))
+                             listing: .init(game: game, offer: offer, timeKnown: timeKnown, timeZone: timeZone, answered: note))
     }
 
     /// A game's teams for the header and the team rules, and the team those rules follow (#49). Also the Choose a

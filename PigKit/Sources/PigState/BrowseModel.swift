@@ -2184,14 +2184,17 @@ final package class BrowseModel: ObservableObject {
     /// Apple 127 (Codex 5b round 2, medium): rule loads may overlap. Each takes a generation; an answer older than the
     /// last one published is dropped (it could hold a rule removed since), and the tombstones are read when an answer
     /// is accepted, not when its request went.
-    package func reloadRules() async {
-        guard !isFixture else { return }
+    package func reloadRules() async { _ = await readRules() }
+
+    /// The same. -> whether this read is the one now held (false: it failed, or a read begun later was published first).
+    package func readRules() async -> Bool {
+        guard !isFixture else { return false }
         rulesGeneration += 1
         let generation = rulesGeneration
         let began = Date()
         do {
             let fetched = try await loadRules()
-            guard generation > rulesPublished else { return }
+            guard generation > rulesPublished else { return false }
             rulesPublished = generation
             let stones = recordingStore.tombstones
             let loaded = fetched.filter { stones[RecordingsHome.key($0)] == nil }
@@ -2199,10 +2202,12 @@ final package class BrowseModel: ObservableObject {
             settleTombstones(loadedSince: began) { $0.hasPrefix("rule:") }
             recordingStore.change(\.rulesError, to: nil)
             recordingStore.change(\.rulesLoaded, to: true)
+            return true
         } catch {
-            guard generation > rulesPublished, !UserMessage.isCancellation(error) else { return }
+            guard generation > rulesPublished, !UserMessage.isCancellation(error) else { return false }
             // #280: plain words, never the system's text.
             recordingStore.change(\.rulesError, to: PageWords.rulesFailed)
+            return false
         }
     }
     private var rulesGeneration = 0
@@ -2323,7 +2328,11 @@ final package class BrowseModel: ObservableObject {
         actionError = nil
         defer { mutationBusy = false }
         do {
-            let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
+            do {
+                let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
+            } catch PigTVError.http(404) {
+                // PigTV#540: already deleted, on another device: that is what was asked for.
+            }
             actionMessage = "It won't be recorded."
             await loadRecordings()
             return true
