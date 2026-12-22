@@ -9,6 +9,7 @@ import Combine
 @testable import SettingsUI
 @testable import SportCore
 @testable import SportUI
+@testable import PlayerCore
 
 /// Real playback through the app's own code (build 28). Two crashes reached
 /// the TV because no test ever played a stream: the AVKit `externalMetadata`
