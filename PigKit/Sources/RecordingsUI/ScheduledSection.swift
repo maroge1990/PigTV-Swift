@@ -160,15 +160,18 @@ struct RecordingsScheduledSection: View {
             BookingOptionsCard(request: asked, client: model.client, pick: { picked($0, asked) }, close: { request = nil })
                 .pigPopUpPresentation(width: .narrow)
         }
-        .closesForOutsidePlay { request = nil }
-        .confirmationDialog(Text(choosing.map { "Record \($0.title) instead?" } ?? ""), isPresented: Binding(
-            get: { choosing != nil }, set: { if !$0 { choosing = nil } }
-        ), titleVisibility: .visible, presenting: choosing) { item in
-            Button("Record this one") { Task { await model.chooseWhenFree(item) } }
-                .accessibilityIdentifier("scheduled.choose.confirm")
-            Button("Cancel", role: .cancel) {}
-        } message: { item in
-            Text(item.chooseMessage(in: model.schedules))
+        // The page's own pop-up, as the booking's (it was the system's dialog).
+        .pigPopUp(item: $choosing) { item in
+            ChooseInsteadCard(title: "Record \(item.title) instead?", message: item.chooseMessage(in: model.schedules), choose: {
+                // At once, not after the close: an outside play drops what waits for it, and this was confirmed.
+                Task { await model.chooseWhenFree(item) }
+                choosing = nil
+            }, close: { choosing = nil })
+                .pigPopUpPresentation(width: .narrow)
+        }
+        .closesForOutsidePlay {
+            request = nil
+            choosing = nil
         }
         .task { await model.reloadRules() }
         .accessibilityElement(children: .contain)
@@ -473,6 +476,42 @@ struct BookingOptionsCard: View {
                     .accessibilityIdentifier("scheduled.option.\(action.rawValue)")
                 }
             }
+    }
+}
+
+/// A clash's "Record this one instead" asks first (it makes another recording wait): the question and its one answer. Back
+/// or a tap outside leaves things as they are.
+private struct ChooseInsteadCard: View {
+    let title: String
+    let message: String
+    let choose: () -> Void
+    let close: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.pigPopUpCover) private var cover
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                Text(title).font(.system(size: RecordedText.title, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(message).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Button(action: choose) { Text("Record this one").foregroundStyle(Color.pigText).lineLimit(1) }
+                .buttonStyle(RecordedRowStyle())
+                .focused($focused)
+                .accessibilityIdentifier("scheduled.choose.confirm")
+        }
+        .padding(RecordedHeaderMetrics.cardPadding)
+        .frame(width: RecordedHeaderMetrics.cardWidth)
+        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        #endif
+        .defaultFocus($focused, true)
+        .onAppear { focused = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("scheduled.choose")
     }
 }
 
