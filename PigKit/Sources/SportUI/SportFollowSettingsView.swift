@@ -502,6 +502,8 @@ struct SportScoreDelayRow: View {
             Text("−10").font(SettingsSportType.stepper).pigFigures()
                 #if os(tvOS)
                 .padding(.horizontal, PigSpacing.m)
+                #else
+                .frame(minWidth: PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
                 #endif
         }
         .disabled(seconds == nil || seconds == ScoreDelay.range.lowerBound || delay.saving)
@@ -511,6 +513,8 @@ struct SportScoreDelayRow: View {
             Text("+10").font(SettingsSportType.stepper).pigFigures()
                 #if os(tvOS)
                 .padding(.horizontal, PigSpacing.m)
+                #else
+                .frame(minWidth: PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
                 #endif
         }
         .disabled(seconds == nil || seconds == ScoreDelay.range.upperBound || delay.saving)
@@ -542,9 +546,9 @@ struct SportScoreDelayRow: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 0) {
-                less.frame(minWidth: 44, minHeight: 36)
+                less
                 value
-                more.frame(minWidth: 44, minHeight: 36)
+                more
             }
             .buttonStyle(.borderless)
             .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))

@@ -104,7 +104,7 @@ package struct OnboardingView: View {
         VStack(spacing: SignInMetrics.brandSpacing) {
             PigLockup(kind: .stacked, pigInkWidth: SignInMetrics.pigInk, trimmedToInk: true)
                 .padding(DetailMetrics.heroPadding)
-                .background { PigIdentityBackdrop() }
+                .background { PigIdentityBackdrop(pigInkWidth: SignInMetrics.pigInk) }
                 .padding(-DetailMetrics.heroPadding)
             Text(SignInMetrics.welcome).font(SignInType.welcome).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
@@ -137,7 +137,7 @@ package struct OnboardingView: View {
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("signin.continue")
-                if model.authBusy { ProgressView("Checking…") }
+                if model.authBusy { SignInWait("Checking…") }
             }
             StepHeading(number: 2, title: "How to sign in", active: false).padding(.top, PigSpacing.s)
         }
@@ -209,7 +209,9 @@ package struct OnboardingView: View {
             if SignInMetrics.stacksTiles {
                 VStack(spacing: SignInMetrics.tileSpacing) { tiles }
             } else {
+                // Both tiles as tall as the taller one.
                 HStack(alignment: .top, spacing: SignInMetrics.tileSpacing) { tiles }
+                    .fixedSize(horizontal: false, vertical: true)
                     #if os(tvOS)
                     .focusSection()
                     #endif
@@ -221,7 +223,7 @@ package struct OnboardingView: View {
                 Button("Use saved sign-in") { Task { await model.restore() } }
                     .disabled(model.authBusy)
             }
-            if model.authBusy { ProgressView("Connecting…") }
+            if model.authBusy { SignInWait("Connecting…") }
         }
         #if os(tvOS)
         .defaultFocus($focus, .pair)
@@ -255,7 +257,7 @@ package struct OnboardingView: View {
                     .disabled(model.authBusy)
                     .accessibilityIdentifier("signin.back")
                 #endif
-                if model.authBusy { ProgressView("Connecting…") }
+                if model.authBusy { SignInWait("Connecting…") }
             }
             #if os(tvOS)
             .focusSection()
@@ -299,7 +301,7 @@ package struct OnboardingView: View {
             Text("Open PigTV in your browser, sign in, then approve this code in Settings → Devices.")
                 .font(SignInType.body)
             Text("Expires \(pairing.expiry, style: .time)").font(SignInType.hint).foregroundStyle(Color.pigSecondary)
-            ProgressView("Waiting for approval…")
+            SignInWait("Waiting for approval…")
             Button("Cancel pairing") { model.cancelPairing() }
                 .accessibilityIdentifier("signin.cancelPairing")
         }
@@ -350,6 +352,19 @@ struct SignInErrorNote: View {
     }
 }
 
+/// A sign-in step's wait: the spinner beside its words, at the card's leading edge (the system's stacks them, centred).
+private struct SignInWait: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+    var body: some View {
+        HStack(spacing: PigSpacing.s) {
+            ProgressView()
+            Text(words).font(SignInType.hint).foregroundStyle(Color.pigSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// "1 Server": the step's number in a disc, then its name.
 private struct StepHeading: View {
     let number: Int
@@ -396,7 +411,7 @@ private struct SignInTile: View {
             Text(detail).font(SignInType.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .opacity(0.85)
         }
-        .frame(maxWidth: .infinity, minHeight: SignInMetrics.tileHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: SignInMetrics.tileHeight, maxHeight: SignInMetrics.stacksTiles ? nil : .infinity, alignment: .topLeading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -463,7 +478,7 @@ nonisolated enum SignInMetrics {
     static let tileRadius = PigRadius.hero
     static let stacksTiles = false
     static let welcome = "Your channels. Your server."
-    static let pairDetail = "The TV shows a code; approve it in PigTV on your phone or computer. No typing with the remote."
+    static let pairDetail = "The TV shows a code; approve it in PigTV on another device. No typing with the remote."
     static let passwordDetail = "Type your PigTV account with the on-screen keyboard."
     #else
     static let width: CGFloat = 760
@@ -484,7 +499,7 @@ nonisolated enum SignInMetrics {
     static var stacksTiles: Bool { UIDevice.current.userInterfaceIdiom == .phone }
     static let welcome = "Your channels. Your server." // #243: one tagline on every platform
     static var pairDetail: String {
-        "The \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") shows a code; approve it in PigTV on your phone or computer."
+        "The \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") shows a code; approve it in PigTV on another device."
     }
     static let passwordDetail = "Type your PigTV account."
     #endif

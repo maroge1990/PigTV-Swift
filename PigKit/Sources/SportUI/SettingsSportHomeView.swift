@@ -462,9 +462,11 @@ package struct SettingsSportHomePage: View {
             } header: { heading("My favourites", id: "settings.sport.heading.favourites") }
         case .scores:
             Section {
-                spoilerRow(follows.spoilerFree)
-                // R9 (iPad): Score delay is edited here, in place.
-                if delay.shown { SportScoreDelayRow(delay: delay) }
+                SettingsPadGrid {
+                    spoilerRow(follows.spoilerFree).settingsPadCard()
+                    // R9 (iPad): Score delay is edited here, in place.
+                    if delay.shown { SportScoreDelayRow(delay: delay).settingsPadCard() }
+                }
             } header: { heading("Scores", id: "settings.sport.heading.scores") }
         }
         #endif
@@ -1357,6 +1359,10 @@ struct SettingsCompetitionsPopUp: View {
                 .accessibilityIdentifier("settings.competitions.title")
             SettingsSwitchRow(title: "Following", on: model.entry(sport) != nil, enabled: model.canEdit,
                               id: "settings.competitions.following") { stopFollowing() }
+                #if os(iOS)
+                // As the rows below it (it was 4 pt wider each side).
+                .padding(.horizontal, M.listInset)
+                #endif
                 #if os(tvOS)
                 .focused($focus, equals: .following)
                 #endif

@@ -158,6 +158,8 @@ package struct SearchTabPad: View {
             // The page lays itself out in the window's points (A3: the tab bar floats over its top); the keyboard too.
             .ignoresSafeArea()
         }
+        // The page every tab stands on (it had none: plain black, or white with the field lost on it).
+        .pigTabRootBackdrop()
         .ignoresSafeArea(.keyboard)
         .overlay(alignment: .topLeading) { SportPadPig() }
         .onAppear {
@@ -249,6 +251,8 @@ package struct SearchTabPad: View {
         .frame(height: CGFloat(SearchPadLayout.fieldHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.pigSurface, in: Capsule())
+        // White on the light page: an edge, so the field can be seen.
+        .overlay { Capsule().strokeBorder(Color.pigBorder, lineWidth: 1).allowsHitTesting(false) }
     }
 
     /// Under the field: the recent searches before typing, else the search's state, else the pills and the list.
