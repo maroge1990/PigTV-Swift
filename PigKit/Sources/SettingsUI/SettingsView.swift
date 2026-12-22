@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import GuideCore
 import GuideUI
 import PigBase
 import PigShared

@@ -125,3 +125,10 @@ nonisolated package enum RecordingResume {
         return now - lastSaved >= 10 || now < lastSaved
     }
 }
+
+extension APIClient {
+    package func recordingPosition(id: Int) async -> RecordingPosition? {
+        guard let reply = try? await response("recordings/\(id)/position", timeout: 5) else { return nil }
+        return try? JSONDecoder().decode(RecordingPosition.self, from: reply.data)
+    }
+}
