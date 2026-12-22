@@ -80,23 +80,40 @@ final package class SportPresenter: ObservableObject {
     /// #345: an answer given on the record page (the rule added, or nil once removed), so the card says it at once.
     /// `planned` (#540): a season game's, whose card never says what is set: the rules do, once read (`readRules`).
     package func noteFuture(_ game: SportsGame, rule: Int?, planned: Bool = false) {
-        if planned { plannedAnswers.insert(game.id) } else { plannedAnswers.remove(game.id) }
+        plannedAnswers[game.id] = planned ? .given : nil
         futureAnswers[game.id] = .init(basis: game.recordWhenListed?.ruleId, rule: rule)
     }
-    private var plannedAnswers: Set<String> = []
+    /// A season game's answer: given here, then read back from the rules (`readRules`), which ends it `plannedKept` later.
+    private enum Planned { case given, confirmed }
+    private var plannedAnswers: [String: Planned] = [:]
+    /// Long enough for a card of the game drawn before the answer (it came near meanwhile) to be read again.
+    package var plannedKept: Duration = .seconds(120)
 
-    /// #540 (Codex R1, R2): one read of the recording rules, then the answers it has caught up with go: a season game's (the
-    /// rules held now say it), and any whose rule will not record any more (deleted or switched off on another device),
-    /// so no card, here or once the game is near, says it will be recorded. Only answers held when a published read began.
+    /// #540 (Codex R1, R2): one read of the recording rules, then the answers it has caught up with go: at once any
+    /// whose rule will not record any more (deleted or switched off on another device), and a season game's soon after (the
+    /// rules say it now, and its card once it is near). So no card says for good what is no longer set. Only answers held
+    /// when a published read began.
     package func readRules(_ browse: BrowseModel) async {
         let held = futureAnswers
-        guard await browse.readRules() else { return }
+        guard await browse.readRules() == .published else { return }
         let recording = Set(browse.recordingStore.rules.filter { $0.recordsGame != nil }.map(\.id))
         for (game, answer) in held where futureAnswers[game] == answer {
-            guard plannedAnswers.contains(game) || answer.rule.map({ !recording.contains($0) }) == true else { continue }
-            futureAnswers[game] = nil
-            plannedAnswers.remove(game)
+            if let rule = answer.rule, !recording.contains(rule) {
+                forget(game)
+            } else if plannedAnswers[game] == .given {
+                plannedAnswers[game] = .confirmed
+                Task { [weak self, plannedKept] in
+                    try? await Task.sleep(for: plannedKept)
+                    guard let self, self.futureAnswers[game] == answer, self.plannedAnswers[game] == .confirmed else { return }
+                    self.forget(game)
+                }
+            }
         }
+    }
+
+    private func forget(_ game: String) {
+        futureAnswers[game] = nil
+        plannedAnswers[game] = nil
     }
 
     /// #540: the rules now and every `every`, until the task ends (while Coming up is open).

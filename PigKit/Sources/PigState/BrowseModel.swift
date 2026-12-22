@@ -2186,15 +2186,18 @@ final package class BrowseModel: ObservableObject {
     /// is accepted, not when its request went.
     package func reloadRules() async { _ = await readRules() }
 
-    /// The same. -> whether this read is the one now held (false: it failed, or a read begun later was published first).
-    package func readRules() async -> Bool {
-        guard !isFixture else { return false }
+    /// What a rules read came to: published (the one now held), superseded (one begun later was published first, so the rules
+    /// held are newer), or failed.
+    package enum RulesRead { case published, superseded, failed }
+
+    package func readRules() async -> RulesRead {
+        guard !isFixture else { return .failed }
         rulesGeneration += 1
         let generation = rulesGeneration
         let began = Date()
         do {
             let fetched = try await loadRules()
-            guard generation > rulesPublished else { return false }
+            guard generation > rulesPublished else { return .superseded }
             rulesPublished = generation
             let stones = recordingStore.tombstones
             let loaded = fetched.filter { stones[RecordingsHome.key($0)] == nil }
@@ -2202,12 +2205,13 @@ final package class BrowseModel: ObservableObject {
             settleTombstones(loadedSince: began) { $0.hasPrefix("rule:") }
             recordingStore.change(\.rulesError, to: nil)
             recordingStore.change(\.rulesLoaded, to: true)
-            return true
+            return .published
         } catch {
-            guard generation > rulesPublished, !UserMessage.isCancellation(error) else { return false }
+            guard generation > rulesPublished else { return .superseded }
+            guard !UserMessage.isCancellation(error) else { return .failed }
             // #280: plain words, never the system's text.
             recordingStore.change(\.rulesError, to: PageWords.rulesFailed)
-            return false
+            return .failed
         }
     }
     private var rulesGeneration = 0
@@ -2354,7 +2358,7 @@ final package class BrowseModel: ObservableObject {
             do {
                 let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
             } catch PigTVError.http(404) {
-                if !(await readRules()) {
+                if await readRules() == .failed {
                     message = "That was already removed." // what is set now is not known
                 } else if let game, recordingStore.rules.contains(where: { $0.recordsGame == game }) {
                     actionError = PageWords.recordSetAgain
