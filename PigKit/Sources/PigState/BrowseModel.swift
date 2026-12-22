@@ -38,7 +38,7 @@ final package class BrowseModel: ObservableObject {
     package init(client: APIClient, accountID: Int? = nil, guideCacheDirectory: URL = GuideCacheStore.defaultDirectory) {
         session = AccountSession(client: client)
         guideData = GuideData(session: session, cache: GuideCacheStore(scope: CacheScope(address: client.address, accountID: accountID), directory: guideCacheDirectory))
-        recordingsData = RecordingsData(session: session, guideChannel: { [guideData] in guideData.guideChannel(id: $0) })
+        recordingsData = RecordingsData(session: session, loadedGuideRow: { [guideData] in guideData.guideChannel(id: $0) })
         sportData = SportData(session: session)
         guideData.exportTopShelf = { [weak self] in self?.exportTopShelf() }
         sportData.ruleOwner = self
@@ -73,13 +73,11 @@ final package class BrowseModel: ObservableObject {
     package func loadGuide(reset: Bool = true, keepVisible: Bool = false, preview: Bool = false, swap: Bool = false, day: Date? = nil) async { await guideData.loadGuide(reset: reset, keepVisible: keepVisible, preview: preview, swap: swap, day: day) }
     #if DEBUG
     package static var extendMergeObserver: (@Sendable (_ onMainThread: Bool) -> Void)? { get { GuideData.extendMergeObserver } set { GuideData.extendMergeObserver = newValue } }
-    nonisolated package static func noteExtendMerge() { GuideData.noteExtendMerge() }
     package static var guidePageRetryDelaysOverride: [TimeInterval]? { get { GuideData.guidePageRetryDelaysOverride } set { GuideData.guidePageRetryDelaysOverride = newValue } }
     #endif
     package func retryGuide() async { await guideData.retryGuide() }
     package func extendGuideForward() async { await guideData.extendGuideForward() }
     package func loadInitialGuide() async { await guideData.loadInitialGuide() }
-    package func loadCachedGuide() async { await guideData.loadCachedGuide() }
     #if DEBUG
     package static var cacheReadGateForTesting: (@Sendable () -> Void)? { get { GuideData.cacheReadGateForTesting } set { GuideData.cacheReadGateForTesting = newValue } }
     #endif
@@ -103,7 +101,6 @@ final package class BrowseModel: ObservableObject {
     package var guideCategories: GuideCategoriesModel { guideData.guideCategories }
     #if DEBUG
     package func setGuideLoadedUntilForFixture(_ date: Date) { guideData.setGuideLoadedUntilForFixture(date) }
-    package var fixtureHoldsGuide: Bool { guideData.fixtureHoldsGuide }
     package func setGuideFixtureState(_ state: String) { guideData.setGuideFixtureState(state, retryAfter: AppFreshness.interval) }
     #endif
 
@@ -142,24 +139,18 @@ final package class BrowseModel: ObservableObject {
     package func isScheduled(_ event: SportEvent, on channel: SportEventChannel) -> Bool { recordingsData.isScheduled(event, on: channel) }
     package func schedule(channel: GuideChannel, programme: GuideProgramme, guideEnd: Double? = nil, before: Int?, after: Int?, gameId: String? = nil, context: (request: RecordRequest, airing: RecordRequest.Airing)? = nil, ownsSlot: Bool = false) async -> Bool { await recordingsData.schedule(channel: channel, programme: programme, guideEnd: guideEnd, before: before, after: after, gameId: gameId, context: context, ownsSlot: ownsSlot) }
     package func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?, keepsBooking: Bool = false) async -> Bool { await recordingsData.record(request, airing: airing, before: before, after: after, keepsBooking: keepsBooking) }
-    package typealias ScheduleReadOutcome = RecordingsData.ScheduleReadOutcome
     @discardableResult package func readSchedulesNow() async -> Bool { await recordingsData.readSchedulesNow() }
-    package func readSchedulesOnce() async -> ScheduleReadOutcome { await recordingsData.readSchedulesOnce() }
     package static var cancelNeedsUpdate: String { RecordingsData.cancelNeedsUpdate }
     package static var chooseNeedsUpdate: String { RecordingsData.chooseNeedsUpdate }
     package func cancel(_ item: ScheduledRecording) async { await recordingsData.cancel(item) }
     package static var cannotChangeText: String { RecordingsData.cannotChangeText }
     package func changeSchedule(_ item: ScheduledRecording, _ change: ScheduleChangeBody) async -> Bool { await recordingsData.changeSchedule(item, change) }
-    package func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool { await recordingsData.moveSchedule(schedule, to: airing, ownsSlot: ownsSlot) }
     package func cancelCommitted(_ item: ScheduledRecording) async { await recordingsData.cancelCommitted(item) }
-    package func waitForMutation() async { await recordingsData.waitForMutation() }
     package var removalLog: PendingRemovalLog { get { recordingsData.removalLog } set { recordingsData.removalLog = newValue } }
     package var presenter: AppPresenter? { get { recordingsData.presenter } set { recordingsData.presenter = newValue } }
     package var removalScope: String? { recordingsData.removalScope }
     package func cancellationInProgress(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool { recordingsData.cancellationInProgress(schedule, exceptHeld: exceptHeld) }
-    package func cancellingHere(_ schedule: ScheduledRecording, exceptHeld: Bool = false) -> Bool { recordingsData.cancellingHere(schedule, exceptHeld: exceptHeld) }
     package func heldHere(_ schedule: ScheduledRecording) -> Bool { recordingsData.heldHere(schedule) }
-    package func heldCancel(_ request: RecordRequest, airing: RecordRequest.Airing) -> ScheduledRecording? { recordingsData.heldCancel(request, airing: airing) }
     package func cancellingEarlier(gameId: String?, channel: GuideChannel, start: Double, end: Double, onlyHere: Bool = false, slots: [RecordRequest.Airing] = [], exceptHeld: Bool = false) -> Bool { recordingsData.cancellingEarlier(gameId: gameId, channel: channel, start: start, end: end, onlyHere: onlyHere, slots: slots, exceptHeld: exceptHeld) }
     package func scheduleGuideEnd(_ schedule: ScheduledRecording, channel: GuideChannel? = nil, slots: [RecordRequest.Airing] = []) -> Double { recordingsData.scheduleGuideEnd(schedule, channel: channel, slots: slots) }
     nonisolated package static func sameChannel(_ schedule: ScheduledRecording, _ channel: GuideChannel) -> Bool { RecordingsData.sameChannel(schedule, channel) }
@@ -167,24 +158,16 @@ final package class BrowseModel: ObservableObject {
     package func cancellingEarlier(_ request: RecordRequest) -> Bool { recordingsData.cancellingEarlier(request) }
     package func quickRecordWaits(_ request: RecordRequest) -> Bool { recordingsData.quickRecordWaits(request) }
     package var reconcileRetry: Duration { get { recordingsData.reconcileRetry } set { recordingsData.reconcileRetry = newValue } }
-    package var reconcileTries: Int { get { recordingsData.reconcileTries } set { recordingsData.reconcileTries = newValue } }
-    package var reconcileMaxRetry: Duration { get { recordingsData.reconcileMaxRetry } set { recordingsData.reconcileMaxRetry = newValue } }
-    package func reconcileWait(before attempt: Int) -> Duration { recordingsData.reconcileWait(before: attempt) }
-    package typealias ScheduleRead = RecordingsData.ScheduleRead
     package func replayPendingRemovals() { recordingsData.replayPendingRemovals() }
-    package typealias RemovalOutcome = RecordingsData.RemovalOutcome
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) { recordingsData.deleteWithUndo(item, presenter: presenter) }
     package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) { recordingsData.deleteSeveralWithUndo(items, presenter: presenter, confirmedLive: confirmedLive) }
-    package var signingOut: Bool { recordingsData.signingOut }
     package func markSigningOut() { recordingsData.markSigningOut() }
     package static var keptForReplay: (@MainActor () -> Void)? { get { RecordingsData.keptForReplay } set { RecordingsData.keptForReplay = newValue } }
-    package typealias BatchRemoval = RecordingsData.BatchRemoval
     package func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) { recordingsData.cancelWithUndo(item, presenter: presenter) }
     @discardableResult package func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool { recordingsData.cancelWithUndo(item, message: message, presenter: presenter) }
     package func deleteScheduleWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) { recordingsData.deleteScheduleWithUndo(item, presenter: presenter) }
     package func removeRuleWithUndo(_ rule: RecordingRule, presenter: AppPresenter) { recordingsData.removeRuleWithUndo(rule, presenter: presenter) }
     package func chooseWhenFree(_ item: ScheduledRecording) async { await recordingsData.chooseWhenFree(item) }
-    package static var chooseGone: String { RecordingsData.chooseGone }
     package static var chooseChanged: String { RecordingsData.chooseChanged }
     package func choose(_ item: ScheduledRecording) async { await recordingsData.choose(item) }
     package func deleteSchedule(_ item: ScheduledRecording) async { await recordingsData.deleteSchedule(item) }
