@@ -52,6 +52,9 @@ final class ShellJourneyRulesTests: XCTestCase {
         try await press(screen, "signin.password")
         try await screen.find("signin.username")
         XCTAssertTrue(screen.exists("signin.passwordField"))
+        for field in ["signin.username", "signin.passwordField"] { // the field style is another area's
+            XCTAssertEqual(screen.element(field)?.isEnabled, true, "\(field) takes no typing")
+        }
     }
 
     /// SignInUITests.testADifferentServerStartsAtTheServer.

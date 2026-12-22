@@ -98,6 +98,13 @@ FAULTS = [
     ("ScheduledRules.swift", "hidden.contains(key(rule: rule)) || hidden.contains(key(stoppedRule: rule)) else",
      "hidden.contains(key(stoppedRule: rule)) else",
      "tvos", ["testRecordAllGamesOffInSettingsTakesItsBookingOffScheduledAndUndoBringsItBack"]),
+    # A view that lives in one area and is used on another's screens (the area picker's weak spot).
+    ("DetailComponents.swift",
+     "        self.padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs)\n",
+     "        self.padding(.horizontal, PigSpacing.xs).padding(.vertical, PigSpacing.xxs).disabled(true)\n",
+     "tvos", ["testUsernameAndPasswordOpensItsFields"]),
+    ("SportSkeletonViews.swift", "Text(status.text).font(SportSkeletonType.status)", 'Text("").font(SportSkeletonType.status)',
+     "tvos", ["testUFCShowsTheMainCardAndThePrelims"]),
 ]
 
 

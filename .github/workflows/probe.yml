@@ -17,8 +17,16 @@ jobs:
   probe:
     runs-on: xcode-27
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { at: split, ref: '' }
+          - { at: before, ref: 14716f2 }
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref || github.sha }}
       - name: Ask the UI test, then the hosted tests
         run: |
           git apply .github/patches/settings-press.patch
@@ -31,6 +39,45 @@ jobs:
             grep -E "error:" build.log | sort -u | head -20 || true
             python3 .github/scripts/test-times.py "$1" "$1.xcresult" || tail -40 build.log
           }
+          # The tree under each page, one line per object (the dump's test is written here, so no test file is added).
+          IMPORTS="$(grep -E '^(@testable )?import' PigTVTests/RecordingsJourneyRulesTests.swift)"
+          { echo "$IMPORTS"; echo "import UIKit"; cat <<'SWIFT'
+          @MainActor
+          final class TreeDumpTests: XCTestCase {
+              func testDump() async throws {
+                  for section in [RecordedRules.Section.scheduled, .recurring] {
+                      let app = AppModel()
+                      app.injectHomeFixture()
+                      let browse = try XCTUnwrap(app.browse)
+                      GuideFixtures.addSchedules(to: browse)
+                      GuideFixtures.addTeamBooking(to: browse)
+                      browse.recordingsNavigation.section = section
+                      let screen = try HostedScreen(RecordingsView(model: browse, presenter: app.presenter).buttonStyle(PigSecondaryButtonStyle()))
+                      try await Task.sleep(for: .seconds(3))
+                      var seen = Set<ObjectIdentifier>()
+                      func dump(_ object: NSObject, _ depth: Int) {
+                          guard seen.insert(ObjectIdentifier(object)).inserted else { return }
+                          let id = object.responds(to: Selector(("accessibilityIdentifier"))) ? object.value(forKey: "accessibilityIdentifier") as? String ?? "" : ""
+                          let label = String((object.accessibilityLabel ?? "").prefix(40))
+                          print("TREE \(section) \(String(repeating: "  ", count: depth))\(String(describing: type(of: object)).prefix(60)) id=\(id) label=\(label) element=\(object.isAccessibilityElement) container=\(object.accessibilityContainerType.rawValue)")
+                          var children: [NSObject] = []
+                          if let listed = object.accessibilityElements { children = listed.compactMap { $0 as? NSObject } }
+                          else {
+                              let count = object.accessibilityElementCount()
+                              if count != NSNotFound, count > 0 { children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject } }
+                          }
+                          if let view = object as? UIView { children += view.subviews }
+                          for child in children { dump(child, depth + 1) }
+                      }
+                      dump(screen.window, 0)
+                      screen.close()
+                  }
+              }
+          }
+          SWIFT
+          } > PigTVTests/TreeDumpTests.swift
+          run dump -only-testing:PigTVTests/TreeDumpTests
+          grep -oE "TREE .*" build.log | cut -c1-260 || true
           run ui -only-testing:PigTVUITests/RecordingsUITests/testRecordedPageHeaderContinueLibraryAndScheduledPill
           run alone -only-testing:PigTVTests/RecordingsJourneyRulesTests
-          run after-crossing -only-testing:PigTVTests/CrossAreaJourneyRulesTests -only-testing:PigTVTests/RecordingsJourneyRulesTests
+          [ '${{ matrix.at }}' = before ] || run after-crossing -only-testing:PigTVTests/CrossAreaJourneyRulesTests -only-testing:PigTVTests/RecordingsJourneyRulesTests
