@@ -191,7 +191,6 @@ struct SportUpcomingCard: View {
     /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
     /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
     var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
-    @ObservedObject private var events: SportModel
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
     /// hold-menu action where it was).
@@ -205,6 +204,8 @@ struct SportUpcomingCard: View {
     @State private var rowPress = SportListPress()
     /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
     @State private var scrolledToArrival = false
+    /// #540: why a planned row cannot be recorded yet, or what records it already (shown over the list).
+    @State private var notice: PlannedNotice?
     @FocusState private var focus: String?
     /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
     /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
@@ -236,7 +237,6 @@ struct SportUpcomingCard: View {
         let opening = resume?.filter ?? SportScheduleRules.Filter()
         #endif
         _filter = State(initialValue: opening)
-        _events = ObservedObject(wrappedValue: browse.sport)
         let fetch = SportUpcomingLoader.fetch(for: browse.client)
         _pages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
         _teamPages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
@@ -247,33 +247,32 @@ struct SportUpcomingCard: View {
     private var context: SportScheduleRules.Context {
         let front = front
         return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
-                                          sport: { SportFrontLayout.sport(of: $0, in: front) },
-                                          followedLeagues: Set(front.sports.map(\.league)))
+                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
     }
 
     private func mark(_ game: SportsGame) -> PigRecordingState? {
         SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
     }
 
-    /// A guide event's mark: its bound schedule's (recording now: the dot; else the ring).
-    private func eventMark(_ event: SportEvent) -> PigRecordingState? {
-        guard let schedule = browse.recordRequest(event: event)?.schedule else { return nil }
-        return PigScheduleMark.state(status: schedule.status) ?? .willRecord
+    /// #540: what the rules and schedules held here say of the season's games.
+    private var plannedRecord: SportPlannedRecord {
+        let store = browse.recordingStore
+        return SportPlannedRecord(rules: store.rules, schedules: store.schedules,
+                                  hidden: store.pendingRemovals.union(store.tombstones.keys))
     }
 
     /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
     /// of `sports/upcoming` has come.
     private var frontRows: [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), allCards: front.games,
-                                events: scope == .all ? events.events : [], context: context,
-                                mark: { mark($0) }, eventMark: { eventMark($0) })
+        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), context: context, mark: { mark($0) })
     }
 
     /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
     private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games,
-                                events: scope == .all ? events.events : [], context: context,
-                                mark: { mark($0) }, eventMark: { eventMark($0) })
+        let planned = plannedRecord
+        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
+                                       mark: { mark($0) },
+                                       plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
     }
 
     /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
@@ -315,15 +314,14 @@ struct SportUpcomingCard: View {
                 #endif
                 if let panel, !new.contains(panel) { self.panel = nil }
             }
-            .onChange(of: scope) { _, value in
-                guard value == .all, browse.sportEnabled else { return }
-                Task { await events.loadIfStale() }
+            .task { await SportPresenter.keepReadingRules(presenter, browse: browse) }
+            .background {
+                if let presenter { SportAnswersReader(presenter: presenter) { Task { await presenter.readRules(browse) } } }
             }
-            .task {
-                // #429: back on All events after a hold-menu action.
-                guard scope == .all, browse.sportEnabled else { return }
-                await events.loadIfStale()
-            }
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0.words) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sport.upcoming")
     }
@@ -352,14 +350,24 @@ struct SportUpcomingCard: View {
         .focusSection()
         .defaultFocus($focus, arrival(rows))
         .task {
-            // Once the card is up, if the default focus lost the race with the cover's own (as SportTVListCard).
+            // Once the card is up, if the default focus lost the race with the cover's own.
             try? await Task.sleep(for: .milliseconds(250))
             if focus == nil { focus = arrival(rows) }
         }
         #else
+        if PadIdiom.isPad {
+            padContent(list(all: all, rows: rows, chosen: chosen, paging: paging), open: open)
+        } else {
+            phoneContent(list(all: all, rows: rows, chosen: chosen, paging: paging), open: open)
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func padContent(_ list: some View, open: SportScheduleRules.Row?) -> some View {
         GeometryReader { proxy in
             ZStack(alignment: .trailing) {
-                list(all: all, rows: rows, chosen: chosen, paging: paging)
+                list
                     .opacity(open == nil ? 1 : 0.45)
                     .allowsHitTesting(open == nil)
                 if let open {
@@ -373,8 +381,31 @@ struct SportUpcomingCard: View {
                 }
             }
         }
-        #endif
     }
+
+    /// The iPhone's: the list across the sheet; a weekend's or a Test's sessions come up over it from the bottom.
+    private func phoneContent(_ list: some View, open: SportScheduleRules.Row?) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                list
+                    .padding(.top, PigSheetMetrics.padding.top)
+                    .padding(.horizontal, PigSheetMetrics.padding.leading)
+                    .opacity(open == nil ? 1 : 0.45)
+                    .allowsHitTesting(open == nil)
+                    .accessibilityHidden(open != nil)
+                if let open {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { closePanel(open.id) }
+                        .accessibilityHidden(true)
+                    SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) }, waits: { sessionWaits($0, $1) },
+                                       press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
+                        .frame(height: proxy.size.height * 0.6)
+                        .accessibilityAction(.escape) { closePanel(open.id) }
+                        .pigSlide(from: .bottom)
+                }
+            }
+        }
+    }
+    #endif
 
     private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
                       paging: SportUpcomingLoader?) -> some View {
@@ -401,13 +432,13 @@ struct SportUpcomingCard: View {
                     // with Try again, above them.
                     firstPageRetry
                 }
-                columnHeadings
+                if !SportUpcomingMetrics.phone { columnHeadings }
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        LazyVStack(alignment: .leading, spacing: SportUpcomingMetrics.phone ? SportPhoneHomeMetrics.gap : PigSpacing.xs) {
                             ForEach(rows) { row in
                                 rowButton(row).id(row.id)
-                                if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
+                                if !SportUpcomingMetrics.phone, row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
                             }
                             if let paging { pagingFooter(paging) }
                         }
@@ -421,9 +452,10 @@ struct SportUpcomingCard: View {
                     .scrollIndicators(.hidden)
                     .accessibilityIdentifier("sport.upcoming.scroll")
                     #if os(iOS)
+                    .modifier(SportUpcomingPull())
                     // #429 (1.19.0 Codex R1, medium): back after a hold-menu action (or from a Top Shelf link), the iPad
-                    // scrolls the held row into view once the list has laid out; on All events its row may come only
-                    // with the events' answer, so a later list scrolls once too.
+                    // scrolls the held row into view once the list has laid out; its row may come only
+                    // with a later page, so a later list scrolls once too.
                     .onAppear { scrollToArrival(rows, proxy: proxy) }
                     .onChange(of: rows.map(\.id)) { _, _ in scrollToArrival(rows, proxy: proxy) }
                     #endif
@@ -594,21 +626,46 @@ struct SportUpcomingCard: View {
         return Button {
             if rowPress.take(now: Date()) { press(row) }
         } label: {
+            #if os(iOS)
+            if PadIdiom.isPad {
+                SportScheduleRowView(row: row, client: browse.client)
+            } else {
+                SportPhoneListRow(upcoming: row, front: front, client: browse.client)
+            }
+            #else
             SportScheduleRowView(row: row, client: browse.client)
+            #endif
         }
         .buttonStyle(SportGameTileStyle(press: $rowPress))
         #if os(tvOS)
         .focused($focus, equals: row.id)
         #endif
-        .contextMenu {
-            // #437: a planned row (no listing yet) has no record or watch action, so no menu.
-            if row.planned == nil { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+        .pigHoldMenu(row.title, offers: { offersMenu(row) }) {
+            if row.planned == nil {
+                SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil)
+            } else if case .ask(_, let offer) = plannedPress(row) {
+                // #540: a planned row's menu is Record alone, and only when the press would record.
+                let item: SportHoldMenu.Row = offer == .record ? .record : .changeRecording
+                Button(item.title, systemImage: item.systemImage) {
+                    if let menuThen { menuThen(place) { pressPlanned(row) } } else { closeThen { pressPlanned(row) } }
+                }
+                .accessibilityIdentifier("menu.\(item.id)")
+            }
         }
         .environment(\.sportMenuGate) { action in
             if let menuThen { menuThen(place, action) } else { closeThen(action) }
         }
         .accessibilityLabel(SportScheduleRules.speech(row))
         .accessibilityIdentifier("sport.upcoming.row.\(row.id)")
+    }
+
+    /// Whether a hold on `row` has anything to offer (`rowButton`'s menu).
+    private func offersMenu(_ row: SportScheduleRules.Row) -> Bool {
+        guard row.planned == nil else {
+            if case .ask = plannedPress(row) { return true }
+            return false
+        }
+        return SportCardMenu.offers(flow: flow, game: row.game, event: row.game == nil ? row.event : nil, presenter: presenter)
     }
 
     /// Where focus arrives: the linked game's row (or the weekend holding it), else the first row.
@@ -633,8 +690,7 @@ struct SportUpcomingCard: View {
     #endif
 
     private func press(_ row: SportScheduleRules.Row) {
-        // #437 (C-AC): a season-schedule or calendar row shows its date and time only; nothing to record or watch yet.
-        guard row.planned == nil else { return }
+        guard row.planned == nil else { return pressPlanned(row) }
         if row.multiSession {
             withAnimation(PigMotion.standard) { panel = row.id }
             return
@@ -653,6 +709,31 @@ struct SportUpcomingCard: View {
             } else {
                 closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
             }
+        }
+    }
+
+    private func plannedPress(_ row: SportScheduleRules.Row) -> SportPlannedRecord.Press? {
+        guard let planned = row.planned, let game = row.game else { return nil }
+        return plannedRecord.press(game, planned: planned, answered: presenter?.futureAnswer(game), now: Date())
+    }
+
+    /// #540: a planned row's press, over the list, which stays.
+    private func pressPlanned(_ row: SportScheduleRules.Row) {
+        switch plannedPress(row) {
+        case .ask(let card, _):
+            let presenter = presenter
+            // A schedule row with no time shown has its day alone (`timeValid`).
+            guard let request = browse.recordRequest(listing: card, answered: plannedRecord.current(presenter?.futureAnswer(card)), timeKnown: !row.time.isEmpty,
+                                                     timeZone: timeZone,
+                                                     note: { [weak presenter] rule in presenter?.noteFuture(card, rule: rule, planned: true) })
+            else { return }
+            app.presenter.present(.record(request))
+        case .booked(let channel):
+            notice = PlannedNotice(title: SportPlannedRecord.bookedTitle, words: SportPlannedRecord.bookedWords(channel: channel))
+        case .notYet(let words):
+            notice = PlannedNotice(title: SportPlannedRecord.notYetTitle, words: words)
+        case nil:
+            break
         }
     }
 
@@ -741,8 +822,26 @@ struct SportUpcomingCard: View {
     }
 }
 
+/// #540: what a planned row's press says when there is nothing to open.
+private struct PlannedNotice {
+    let title: String
+    let words: String
+}
+
+/// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
+private struct SportAnswersReader: View {
+    @ObservedObject var presenter: SportPresenter
+    let changed: () -> Void
+
+    var body: some View {
+        Color.clear.accessibilityHidden(true)
+            .onChange(of: presenter.futureAnswers) { _, _ in changed() }
+    }
+}
+
 nonisolated enum SportUpcomingMetrics {
     #if os(tvOS)
+    static let phone = false
     static let title: CGFloat = PigType.pageTitle
     static let range: CGFloat = PigType.cardTitle
     /// #451 (1.20.1, G3): between the header controls (the choice and the pills).
@@ -754,7 +853,8 @@ nonisolated enum SportUpcomingMetrics {
     /// The sessions panel's rows (half the card, less the panel's own padding): narrower, so a bigger lift and more room.
     static let panelInset: CGFloat = PigFocusLift.tile.focusRoom(forWidth: SportScheduleRowMetrics.cardWidth * 0.5 - 2 * PigSpacing.l)
     #else
-    static let title: CGFloat = PigPadType.title
+    static var phone: Bool { !PadIdiom.isPad }
+    static var title: CGFloat { phone ? PigSheetRowMetrics.title : PigPadType.title }
     static let range: CGFloat = PigPadType.label
     static let controlGap: CGFloat = 8
     /// Touch draws no focus ring or lift: no room.
@@ -767,6 +867,17 @@ nonisolated enum SportUpcomingMetrics {
     static let pillHeight: CGFloat = PigChoiceMetrics.height
     static let pillInset: CGFloat = PigChoiceMetrics.halfHorizontal
 }
+
+#if os(iOS)
+/// The iPhone's list pulled down past its top closes the sheet.
+private struct SportUpcomingPull: ViewModifier {
+    @Environment(\.pigPopUpDismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        if PadIdiom.isPad { content } else { content.pigSheetPullsToClose { dismiss?() } }
+    }
+}
+#endif
 
 // MARK: Sessions panel (Mock 7)
 

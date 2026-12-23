@@ -159,14 +159,12 @@ controls are not used for live play.
   `recordingCancelling` the server's list decides, plus what only this device knows; without it the client infers.
   The scheduled list's reads take tickets and only an answer newer than the last one published is shown
   (`ScheduleTickets`); after a write the lists are read by a load that began after it (`loadRecordings(startedAfter:)`).
-  **Recordings (D-44 batch 5, Apple 119–122, R5-Recordings/Scheduled/View/Undo).** No library: `RecordingsView` draws
-  the featured recording (the newest partly watched, else the newest finished; `RecordingsHome`, pure) with Resume /
-  Watch from start, Details and Delete, the rest as large cards, and Coming up as a strip whose chips and All › push
-  Scheduled on the tab's `NavigationStack(path:)` (`RecordingsRoute`); selecting the tab returns it to this home page,
-  its path, filter and cards reset (`BrowseModel.recordingsNavigation`, bumped by `LibraryView.tabSelected`, 1.12.0),
-  and its filter pills keep one width (`PigRootPillStyle` reserves the bold label's width). The iPad pins the strip at the bottom; the
-  iPhone shows the recordings as a paged card stack and Coming up as a fixed card at the bottom that opens Scheduled
-  (the board's card wins over D-44's "pull-up sheet" wording). A game recording ("A v B") draws its two teams
+  **Recordings (D-44 batch 5, Apple 119–122, R5-Recordings/Scheduled/View/Undo).** `RecordingsView` draws
+  the Recorded page on the Apple TV and iPad (Continue watching above the library, with the Recorded / Scheduled /
+  Recurring pills; Mock 12, 1.17.0), and on the iPhone (and an iPad in a narrow split view) a paged card stack with
+  Coming up as a fixed card at the bottom that opens Scheduled (the board's card wins over D-44's "pull-up sheet"
+  wording). Selecting the tab returns it to this home page, its path, filter and cards reset
+  (`BrowseModel.recordingsNavigation`, bumped by `LibraryView.tabSelected`, 1.12.0). A game recording ("A v B") draws its two teams
   (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
   recordings are on Scheduled only. **Scheduled** (`ScheduledPage.swift`): Coming up (every active schedule with its
   day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
@@ -543,16 +541,21 @@ controls are not used for live play.
   the D-43/D-44 sport pages (`SportF1Content`, `SportFixtureContent(.nfl)`); the standalone `F1PageView` and
   `NFLPageView` were retired in build 168 (#243). Fixtures: `PIGTV_UI_TEST_FRONT_F1=1 | live` and
   `PIGTV_UI_TEST_NFL_JSON` / `_NFL_FOLLOW` with the pages fixture; tests `F1PageTextTests`, `F1PageModelTests`, the
-  NFL and F1 cases in `SportPagesUITests`, and `StagingF1UITests` (iPad against the Unraid staging server; skipped
+  NFL case in `TouchPagesJourneyRulesTests`, and `StagingF1UITests` (iPhone against the Unraid staging server; skipped
   unless `TEST_RUNNER_PIGTV_STAGING_URL`, `_USER`, `_PASS` are given).
 
 ### Sport front page and sport pages (C-R, C-Z; D-43, D-84)
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
-  landscape, decided from the room: `SportHomeRules.rows`; with nothing to catch up on, Live now or Coming up takes
-  two lanes, and the only lane left fills the page, every slot: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
-  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). Pure
+  landscape, decided from the room: `SportHomeRules.rows`), headings with a count only, and under each lane a
+  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). No column is
+  ever empty (#489, `SportHomeRules.lanes`): one with nothing in it is not drawn, and the spare width goes to Live now
+  when more is live than a column holds, else Coming up, Catch up, Live now, whichever has a second card (stacked: a
+  fourth); one column left fills the page; none, one message. A short Coming up is filled from C-AC's planned games
+  (`SportHomeTopUp`: a press opens All coming up at the game). The columns hold until 10 s after the last focus move or
+  touch (`SportHomeSteady`), the first ones wait for the recordings (at most 3 s), and a card that goes hands focus on
+  (`SportHomeRules.focusAfter`; `SportLaneCards` keeps a card's identity when its lane widens). Pure
   rules in `SportHomeRules` (column choice and order, the card cut, marks, scores under the spoiler rules, the Top
   Shelf reveal, first focus); cards in `SportHomeCards`. A card's surface (`SportHomeCardSurface`): a Live now or
   Coming up card with two sides draws the team colours (1.19.0, #421; C-O `competitors[].color`/`alternateColor`), the
@@ -572,34 +575,26 @@ controls are not used for live play.
   Library's gap whose visible height ends through the next row's first badges (`SportLiveGridRules`; the TV's
   `SportLiveGridTVCard`, the iPad's `SportPadHomeList` in a hugging `PadCard`). UI tests read the tiles' parts as
   frames with `PIGTV_UI_TEST_FRAME_PROBE=1` (DEBUG, `SportLiveGridProbe`). The Apple TV's
-  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The banner carousel, live row and sport
-  chips below stay for the iPhone (and the code for the older layouts); no TV or iPad control opens a sport page.
-- **Front page, followed teams (D-84, Apple 421)**: `SportFrontTVPage` (tvOS, and the iPad in regular width at touch
-  size) opens with `SportBannerCarousel`: one banner card per follow from C-Z (`SportBanners`,
+  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab.
+- **Sport home on the iPhone (iPhone design spec, 1)**: the same `SportHomePage` in one column that scrolls
+  (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
+  (`SportHomeRules.phoneLanes`), three full-width cards each (`SportLiveGridRules.phone`) and the button into the full
+  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
+  over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
+  A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
+- **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
-  buttons, watched dots, result chips, ladder slice, live row grouping, chips, Top Shelf reveal. A recorded game's
-  buttons on the TV (1.5.0, R3; `recordingActions`) are Watch (with the session's noun) · Watched / Unwatched · Delete,
-  one width, white on the team colour: Watch asks first on one partly watched (`AppPresenter.watchAsk`), Delete is the
-  10 s Undo, both act only on the game's own recording id, and a recording being deleted offers none of them meanwhile
-  (`shown(removing:)`, `tileAction`). The touch apps keep Resume / From start / Watch again until their design follows. The model asks C-Z beside
-  C-R (`SportFrontModel.load`); a failed C-Z refresh keeps the banners without results, scores or ladders
-  (`banners(previous:refreshed:)`), whatever C-R's outcome. The cards' focus is `SportBannerCardStyle` (lift and ring, no
-  fill, exempt in `BrandRulesTests`). Below: `SportFrontLiveRow` (live and starting soon by competition, then sport
-  chips). Sizes: `SportFrontMetrics`.
+  buttons, watched dots, result chips. The model asks C-Z beside C-R (`SportFrontModel.load`); a failed C-Z refresh keeps
+  the cards without results, scores or ladders (`banners(previous:refreshed:)`), whatever C-R's outcome.
 - **iPhone front page (`SportFrontPhonePage`, D-84)**: the follow cards stacked and swiped (`SportFrontPhoneCards`:
   featured game, five equal boxes to pick from), then one section per sport (three games each) and More sports.
 - **iPhone league page (`SportPhoneLeaguePage`, D-44)**: "‹ Sport", the title and the scores chip, then the league's own
   content in one column (`SportLeagueContent` with `sportNarrow`). It opens for a `SportRoute(sport:league:)` (the UI
   tests' `PIGTV_UI_TEST_OPEN_LEAGUE`); a sport's own page is `SportPageView` on every device.
-- **Narrow sport pages (Apple 142)**: below 1100 pt (an iPad in portrait; the iPhone's league page) the environment's
-  `sportNarrow` (set from the Sport tab's width, never the content's) stacks a league's panels (`SportColumns`): the
-  standings under the round, F1's lists one under another and its session tiles scrolling sideways, golf's side column
-  and the UFC card under each other, the cricket tour under its scoreboard. On the iPhone the cricket columns and actions
-  are compact and golf's leaderboard drops the rounds (R5-Golf-iPhone). The Apple TV is unchanged.
 - **One spoiler decision per sport page (#192, Apple 143)**: the page's (the preference, unknown counting as on, OR the
   answer's `spoilerFree`) goes to every league panel as `sportHidesSpoilers`, and each panel ORs it with its own
-  preference, on the Apple TV, iPad and iPhone alike (`testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree`).
+  preference (`testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree`).
 - **A game card's select and hold (#345, Mark 18 Nov)**: one rule for every card (front page, league, fixture and event
   pages, the cricket page's other competitions, F1's session tiles, the iPhone's carousel and rows), pure in
   `SportCardRules`, decided again at the press (`SportGamePress`). Live means on air on any of its channels: select
@@ -616,29 +611,19 @@ controls are not used for live play.
   (`cardClock`: "Q4 0:17", "OT1 10:00", #211; at a break the served words, "Half", "End Q1", since 1.12.0), the down and distance stay in the banner; C-T's `%` is one decimal
   (`FixtureText.standingValue`); standings values are never cut. Cricket files a match under C-S's own `league` first
   (#210); Follow a driver lists C-P's whole grid (`drivers`, #202).
-- **Sport page (`SportPageView`, pushed in the front page's `NavigationStack` by `SportRoute`; B2, 8 Dec 2026)**: no
-  banner. The sport's title with its leagues as pills beside it (`SportPageHeader`, `SportPageRules.pills`: `sports[]`
-  of that `sport`, as sent; the selected pill tinted and bolder through `GuideFilterStyle`, no bar; a league playing now
-  has the live dot; one league: no pills), focus opening on the selected pill; the Apple TV goes back with Menu, the
-  iPad with "‹ Sport". The page opens on the league of `SportPageRules.hero`'s game (a follow live → the sport's league
-  live → a follow's soonest next → the league's soonest scheduled game). 48 pt below the pills, the league's D-43 module
-  with more room (`SportB2Metrics`: 64 pt between columns, game rows 98 pt, table rows 48, tour rows 60 on the
-  television): a fixture league's round as two-line rows in two columns (`SportGameRowLabel` in `SportRowsCard`s:
-  badge, name, score; the short status and channel after a thin line) with "‹ Matchweek 14" beside its title and the
-  table on the right (`SportTableCard`: column heads, the top ten and a followed team further down,
-  `SportPageLayout.topRows`); F1's weekend headed by its name; the cricket scoreboard, tour and Also today (rows, three
-  cards across); tennis, golf and UFC as before. A followed team's row: a light tint and a small star. No rose primary on
-  these pages (Mark, 8 Dec). A league with nothing in the answer (off-season, a fixture league with no rounds) shows
-  `SportOffSeason` ("No AFL games on right now", the next start when known, See all sports back to the front page).
-  Apple TV since 1.12.0: an "All N" slot (kept as a full-size
-  slot) opens the full list as a centred card in columns (item 9, T8; `SportTVListCard`, pure `SportListCardRules`:
-  one or two columns at 1120, three at 1680, the 116 pt game rows filled across with the live games first, scrolling
-  inside only past 3 × 5, focus on the first live game, else the next to start, the rose kicker over "All 15 games · 4
-  live"); a list over about 45 rows stays a page (golf's field opens the card up to 45, `golfOpensOnTV`); F1's weekend
-  name leads the session strip in a fixed 300 pt column (item 6, T1, `SportSkeletonMetrics.stripTitleWidth`); a plain
-  single table has no Table heading (item 7, T9, `SportShape.showsTableHeading`; group names keep theirs). Fixture: `PIGTV_UI_TEST_SCREEN=front`
-  with `PigTVTests/Fixtures/sport-front-0427.json` (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests
-  `SportPageTests`, `SportFixtureTests`, `SportPagesJourneyRulesTests` (the sport page's pills and off-season), `SportPagesUITests`.
+- **Sport page (`SportPageView`, iPhone only, pushed in the front page's `NavigationStack` by `SportRoute`; B2, 8 Dec
+  2026)**: no banner. "‹ Sport", the sport's title with its leagues as pills (`SportPageHeader`, `SportPageRules.pills`:
+  `sports[]` of that `sport`, as sent; a league playing now has the live dot; one league: titled by the league). The page
+  opens on the league of `SportPageRules.hero`'s game (a follow live → the sport's league live → a follow's soonest next →
+  the league's soonest scheduled game). Under it the league's own content in one scrolling column: a fixture league's
+  round with every game and its table's top ten (`SportSkeletonMetrics.topRows`; "All 20 teams ›" opens the full table,
+  `SportListRoute`), F1's weekend, the cricket scoreboard and tour, tennis, golf and UFC. A followed team's row: a light
+  tint and a small star. A league with nothing in the answer (off-season, a fixture league with no rounds) shows
+  `SportOffSeason`. Fixture: `PIGTV_UI_TEST_SCREEN=front` with `PIGTV_UI_TEST_OPEN_SPORT=<sport>`
+  (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests `SportPageTests`, `SportFixtureTests`,
+  `SportPagesJourneyRulesTests`, `SportPhoneFrontUITests`.
+- **An iPhone is upright but in the TV Guide and the player** (Mark, 22 Dec 2026; `OrientationLock`): Sport and
+  Recordings pick their layout by the device, never the width (`PhoneUprightUITests`).
 
 ### Settings, Sign in and Offline (D-44 batch 6, Apple 129–133, R5-Settings/SetSport/Account/SignIn/Offline)
 

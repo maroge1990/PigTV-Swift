@@ -123,6 +123,35 @@ final class SportUpcomingUITests: XCTestCase {
         app.descendants(matching: .any)["sport.upcoming.row.\(id)"].firstMatch
     }
 
+    /// #521: after the hold menu the next press on the same row acts, whether Record was chosen in it or it was left with Menu.
+    @MainActor
+    func testAPressAfterTheHoldMenuRecords() throws {
+        let app = try launch()
+        _ = openUpcoming(app)
+        let record = app.descendants(matching: .any)["record.page"]
+        for chosen in [true, false] {
+            let how = chosen ? "Record in the menu" : "leaving the menu"
+            XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "\(how): on the Chiefs: \(focused(app).identifier)")
+            XCUIRemote.shared.press(.select, forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 1) // the system menu is outside the accessibility tree
+            XCTAssertFalse(record.exists, "a hold opens the menu, not Record itself")
+            if chosen {
+                XCUIRemote.shared.press(.select)
+                XCTAssertTrue(record.waitForExistence(timeout: 5), "the menu's Record opened Record")
+                sleep(1)
+            }
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Record is closed")
+            XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "\(how): back on the row: \(focused(app).identifier)")
+            sleep(1)
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(record.waitForExistence(timeout: 5), "\(how): the next press opened Record")
+            sleep(1)
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Menu closes Record")
+        }
+    }
+
     /// The split by area (Codex, 22 Dec): Record over the list keeps what was chosen in it. Its page is drawn by the app's
     /// root through a hook the list's cover calls (`AppPopUpPages`), so a redraw of the page under it must not start it again:
     /// the feed chosen stays through a minute's clock change, Back returns inside Record first, then to the list's row.

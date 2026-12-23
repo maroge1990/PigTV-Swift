@@ -44,11 +44,15 @@ nonisolated package struct PadMetrics: Equatable, Sendable {
 
     /// A6: grid gaps.
     package static let gap: Double = 8
+    /// How many rows of `height` fit `space` with the grid gap between them.
+    package static func rowsFitting(_ space: Double, height: Double) -> Int {
+        guard height > 0, space >= height else { return 0 }
+        return Int(((space + gap) / (height + gap)).rounded(.down))
+    }
+
     /// A6: above and below a section label.
     package static let labelAbove: Double = 16
     package static let labelBelow: Double = 8
-    /// A6: the smallest type, and the smallest touch target (a visible pill may be 36).
-    package static let minType: Double = 12
     package static let minTarget: Double = 44
     package static let pill: Double = 36
 
@@ -82,87 +86,6 @@ nonisolated package struct PadMetrics: Equatable, Sendable {
     package static let backSize: Double = 14
     /// B4, C8: "All N games ›", rose, 14 pt semibold, right-aligned.
     package static let linkSize: Double = 14
-}
-
-/// B (SPEC-1.8.0; IP7 landscape, IP9 portrait, IP8 a quiet day): the iPad Sport home, one screen in both orientations.
-/// From the top: the banner (y 80, its height never changes), 12 below it the live count label, 8 below that the game
-/// grid (4 across in landscape, 3 in portrait), "All N games ›" when some games do not fit, and the sport buttons at the
-/// foot (48 high, top at H - 68). A1: spare height goes first to more games (rows at the tile's hug height), then the
-/// tiles grow to their cap (108), then the rest stays empty.
-nonisolated package struct SportPadHomeLayout: Equatable, Sendable {
-    package static let bannerTop: Double = PadMetrics.contentTop
-    package static let labelGap: Double = 12
-    package static let labelHeight: Double = 16
-    package static let tileCap: Double = 108
-    package static let buttonHeight: Double = 48
-    /// The sport buttons' top is this far above the screen's foot.
-    package static let buttonsFromFoot: Double = 68
-    package static let linkHeight: Double = 20
-    package static let buttonsAcross = 6
-
-    package let metrics: PadMetrics
-    package let bannerHeight: Double
-    package let columns: Int
-    package let labelTop: Double
-    package let gridTop: Double
-    /// Rows drawn, and the games in them (never more than there are).
-    package let rows: Int
-    package let shown: Int
-    package let tileHeight: Double
-    package let tileWidth: Double
-    /// B4: "All N games ›" shows only when some games do not fit.
-    package let showsLink: Bool
-    package let buttonsTop: Double
-    package let buttonWidth: Double
-
-    /// The banner's height in both orientations (B5: it never slims). 1.11.1 (R2.1): 264 on the 13-inch, 240 on the
-    /// 11-inch (were 220 and 196), for the Apple TV bar scaled (88).
-    package static func bannerHeight(_ size: PadMetrics.Size) -> Double { size == .large ? 264 : 240 }
-    /// A tile's hug height. 1.11.1 (R2.7): the venue and channel line has gone (it stays on the tile's pop-up): 72 on the
-    /// 13-inch, 76 on the 11-inch (were 90 and 95): two team lines (18 + 1 + 18), 1 pt, the time line (22), and
-    /// `tilePadding` above and below.
-    package static func hug(_ size: PadMetrics.Size) -> Double { size == .large ? 72 : 76 }
-    /// R2.7: a tile's padding above and below: 6 on a tile under the 11-inch's hug (the 13-inch's 72, the time line's
-    /// words then 4 under the second team line), else 8.
-    package static func tilePadding(_ height: Double) -> Double { height < hug(.small) ? 6 : 8 }
-
-    /// How many rows of `height` fit `space` with 8 pt between them.
-    package static func rowsFitting(_ space: Double, height: Double) -> Int {
-        guard height > 0, space >= height else { return 0 }
-        return Int(((space + PadMetrics.gap) / (height + PadMetrics.gap)).rounded(.down))
-    }
-
-    /// `notice`: the height of a slim notice above the banner (a failed refresh), which moves everything under it down.
-    package static func make(width: Double, height: Double, games: Int, sports: Int = buttonsAcross,
-                     notice: Double = 0) -> SportPadHomeLayout {
-        let metrics = PadMetrics(width: width, height: height)
-        let banner = bannerHeight(metrics.size)
-        let columns = metrics.landscape ? 4 : 3
-        let labelTop = bannerTop + notice + banner + labelGap
-        let gridTop = labelTop + labelHeight + PadMetrics.labelBelow
-        let buttonsTop = height - buttonsFromFoot
-        let full = max(0, buttonsTop - PadMetrics.gap - gridTop)
-        let withLink = max(0, full - linkHeight - PadMetrics.gap)
-        let hug = hug(metrics.size)
-        let needed = games <= 0 ? 0 : (games + columns - 1) / columns
-        let fitsAll = needed <= rowsFitting(full, height: hug)
-        let space = fitsAll ? full : withLink
-        let rows = fitsAll ? needed : rowsFitting(withLink, height: hug)
-        let grown = rows > 0 ? (space - PadMetrics.gap * Double(rows - 1)) / Double(rows) : hug
-        let tileHeight = min(tileCap, max(hug, grown))
-        let tileWidth = (metrics.contentWidth - PadMetrics.gap * Double(columns - 1)) / Double(columns)
-        let across = max(buttonsAcross, sports)
-        let buttonWidth = (metrics.contentWidth - PadMetrics.gap * Double(across - 1)) / Double(across)
-        return SportPadHomeLayout(metrics: metrics, bannerHeight: banner, columns: columns, labelTop: labelTop,
-                                  gridTop: gridTop, rows: rows, shown: min(max(0, games), rows * columns),
-                                  tileHeight: tileHeight, tileWidth: tileWidth, showsLink: !fitsAll && games > 0,
-                                  buttonsTop: buttonsTop, buttonWidth: buttonWidth)
-    }
-
-    /// The grid's foot (its last row's bottom edge).
-    package var gridBottom: Double { gridTop + Double(rows) * tileHeight + Double(max(0, rows - 1)) * PadMetrics.gap }
-    /// The link's line: right-aligned between the grid and the sport buttons.
-    package var linkTop: Double { buttonsTop - PadMetrics.gap - Self.linkHeight }
 }
 
 /// A2: the pop-up card widths (three; a card hugs its content and is never wider than the screen less its margins).

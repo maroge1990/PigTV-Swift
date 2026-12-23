@@ -71,7 +71,7 @@ nonisolated package enum SportScheduleRules {
         package let game: SportsGame?
         package let event: SportEvent?
         /// #437 (1.20.0, C-AC): a season-schedule or calendar card past the near window (no listing yet): date and time
-        /// only, no record or watch action, no hold menu. Nil for a card or event that can be acted on.
+        /// only; what a press and a hold do is `SportPlannedRecord` (#540). Nil for a card or event that can be acted on.
         package var planned: Planned? = nil
 
         package var multiSession: Bool { sessions.count > 1 }
@@ -128,9 +128,6 @@ nonisolated package enum SportScheduleRules {
         package var now: Date = Date()
         /// The sport a league belongs to (`SportFrontLayout.sport(of:in:)`).
         package var sport: @Sendable (String) -> String = { $0 }
-        /// #458: the household's followed competitions (the front page's `sports[].league`, where its cards come from).
-        /// All events keeps a guide event only in one of them; nil: not known, every league kept.
-        package var followedLeagues: Set<String>? = nil
 
         package var calendar: Calendar {
             var calendar = Calendar(identifier: .gregorian)
@@ -142,14 +139,12 @@ nonisolated package enum SportScheduleRules {
             labels: [String: String] = [:],
             timeZone: TimeZone = .current,
             now: Date = Date(),
-            sport: @escaping @Sendable (String) -> String = { $0 },
-            followedLeagues: Set<String>? = nil
+            sport: @escaping @Sendable (String) -> String = { $0 }
         ) {
             self.labels = labels
             self.timeZone = timeZone
             self.now = now
             self.sport = sport
-            self.followedLeagues = followedLeagues
         }
     }
 
@@ -324,24 +319,15 @@ nonisolated package enum SportScheduleRules {
 
     /// Following (pack §5.1): the front page's cards to come (`SportHomeRules.comingUp`, the household's competitions)
     /// that are a followed team's, driver's or player's (`followed`), an F1 weekend as one row, kept when any of its
-    /// sessions is. All events: every card to come (followed ones starred) and every guide event to come in a followed
-    /// competition that no card covers (replays left out). Soonest first.
+    /// sessions is. All events: every card to come (followed ones starred). Soonest first.
     /// #423 (1.19.0): Following kept every card, so it listed every game in the followed competitions.
-    /// #458: All events listed every guide sport event, whatever its competition.
-    package static func rows(_ scope: Scope, cards: [SportsGame], allCards: [SportsGame], events: [SportEvent], context: Context,
-                     mark: (SportsGame) -> PigRecordingState?, eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
+    /// #458: every row is an official fixture's card (the server matches its channels from the guide). All events also
+    /// listed the guide's own events that no card covered, so replays, repeats and shows came in as games to come.
+    package static func rows(_ scope: Scope, cards: [SportsGame], context: Context,
+                     mark: (SportsGame) -> PigRecordingState?) -> [Row] {
         let kept = groups(cards).filter { scope == .all || followed($0) }
-        var rows = kept.compactMap { row($0, context: context, mark: mark) }
-        if scope == .all {
-            let now = context.now.timeIntervalSince1970 * 1000
-            let followedLeagues = context.followedLeagues
-            let extra = events.filter { event in
-                !event.isReplay && event.startTime > now && card(for: event, in: allCards) == nil
-                    && (followedLeagues?.contains(event.league) ?? true)
-            }
-            rows += extra.map { row($0, context: context, mark: eventMark($0)) }
-        }
-        return rows.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        return kept.compactMap { row($0, context: context, mark: mark) }
+            .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
     /// #423: a row's cards involve someone followed: a followed team's game, or a weekend (or event) any of whose

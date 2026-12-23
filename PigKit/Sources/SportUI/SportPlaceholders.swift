@@ -19,50 +19,8 @@ struct PigPlaceholderRail<Content: View>: View {
     }
 }
 
-/// The Sport front page on Apple TV and iPad (`SportFrontTVPage`): the banner panel, the live row and the chips.
-struct SportFrontPlaceholder: View {
-    var body: some View {
-        PigLoadingPage(identifier: "sport.front.loading") {
-            VStack(alignment: .leading, spacing: PigSpacing.xl) {
-                // The banner panel: its words and button over the bar's ladder and tiles.
-                PigPlaceholderBlock(height: SportFrontMetrics.panelHeight, radius: PigRadius.hero) {
-                    VStack(alignment: .leading, spacing: PigSpacing.s) {
-                        PigPlaceholderBar(width: 320)
-                        PigPlaceholderBar(width: 620, height: PigPlaceholderMetrics.title)
-                        PigPlaceholderBar(width: 420)
-                        PigPlaceholderChip(width: 220).padding(.top, PigSpacing.s)
-                        Spacer(minLength: 0)
-                        PigPlaceholderRail {
-                            HStack(spacing: PigSpacing.m) {
-                                PigPlaceholderRows(count: 3, badge: false).frame(width: SportFrontMetrics.ladderWidth)
-                                ForEach(0..<6, id: \.self) { _ in
-                                    PigPlaceholderBlock(width: SportFrontMetrics.tile, height: SportFrontMetrics.tile)
-                                }
-                            }
-                        }
-                    }
-                }
-                // Live and starting soon, then the sport chips.
-                PigPlaceholderRail {
-                    HStack(spacing: PigSpacing.s) {
-                        ForEach(0..<8, id: \.self) { _ in
-                            PigPlaceholderBlock(width: SportFrontMetrics.miniWidth, height: SportFrontMetrics.miniHeight)
-                        }
-                    }
-                }
-                PigPlaceholderRail {
-                    HStack(spacing: PigSpacing.l) {
-                        ForEach(0..<6, id: \.self) { _ in
-                            PigPlaceholderBlock(width: SportFrontMetrics.chip.width, height: SportFrontMetrics.chip.height)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// A sport's page on Apple TV and iPad (`SportPageView`, B2): the title and its league pills, then the league's rows.
+#if os(iOS)
+/// A sport's page (`SportPageView`, B2): the title and its league pills, then the league's rows.
 struct SportPagePlaceholder: View {
     var body: some View {
         PigLoadingPage(identifier: "sport.page.loading") {
@@ -104,7 +62,6 @@ struct SportLeaguePlaceholder: View {
     /// The layout alone (a page that draws more around it wraps it itself).
     struct Layout: View {
         let kind: Kind
-        @Environment(\.sportNarrow) private var narrow
 
         var body: some View {
             switch kind {
@@ -124,13 +81,13 @@ struct SportLeaguePlaceholder: View {
             }
         }
 
-        /// B2: the round's title, its games as rows in two columns, the table beside (stacked when narrow).
+        /// B2: the round's title, its games as rows in two columns, the table below.
         private var fixture: some View {
-            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
+            VStack(alignment: .leading, spacing: SportPageMetrics.gap) {
                 VStack(alignment: .leading, spacing: PigSpacing.m) {
                     PigPlaceholderTitle(width: 260)
                     PigPlaceholderGrid(count: 6, cardWidth: nil, cardHeight: SportB2Metrics.gameRow,
-                                       columns: SportFixtureMetrics.columns, minimum: 300, gap: SportB2Metrics.rowGap)
+                                       columns: 2, minimum: 300, gap: SportB2Metrics.rowGap)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 PigPlaceholderBlock {
@@ -139,7 +96,7 @@ struct SportLeaguePlaceholder: View {
                         PigPlaceholderRows(count: 8)
                     }
                 }
-                .sportSideWidth(SportFixtureMetrics.standingsWidth, narrow: narrow)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
 
@@ -175,12 +132,12 @@ struct SportLeaguePlaceholder: View {
                 // Never wider than the page (review of 207): five tiles and the circuit are 1 330 pt on an iPad, more than
                 // an 11-inch iPad in landscape gives; past the edge they are cut off.
                 PigPlaceholderRail { tiles }
-                SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
+                VStack(alignment: .leading, spacing: SportPageMetrics.gap) {
                     ForEach(0..<2, id: \.self) { _ in
                         PigPlaceholderBlock {
                             VStack(alignment: .leading, spacing: PigSpacing.m) {
                                 PigPlaceholderTitle(width: 220)
-                                PigPlaceholderRows(count: narrow ? 5 : 10)
+                                PigPlaceholderRows(count: 5)
                             }
                         }
                     }
@@ -190,7 +147,7 @@ struct SportLeaguePlaceholder: View {
 
         /// Cricket: the lead match's scoreboard and days, the series beside.
         private var cricket: some View {
-            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
+            VStack(alignment: .leading, spacing: SportPageMetrics.gap) {
                 VStack(alignment: .leading, spacing: PigSpacing.m) {
                     PigPlaceholderBar(width: 520, height: PigPlaceholderMetrics.title)
                     PigPlaceholderBlock {
@@ -206,7 +163,7 @@ struct SportLeaguePlaceholder: View {
                         }
                     }
                     HStack(spacing: PigSpacing.s) {
-                        ForEach(0..<(narrow ? 2 : 5), id: \.self) { _ in
+                        ForEach(0..<2, id: \.self) { _ in
                             PigPlaceholderChip(width: 120)
                         }
                     }
@@ -218,22 +175,12 @@ struct SportLeaguePlaceholder: View {
                         PigPlaceholderRows(count: 5, badge: false)
                     }
                 }
-                .sportSideWidth(SportCricketMetrics.sideWidth, narrow: narrow)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         }
     }
 }
 
-/// The cricket page's series column, for its placeholder (`CricketPageView` keeps its own metrics private).
-nonisolated enum SportCricketMetrics {
-    #if os(tvOS)
-    static let sideWidth: CGFloat = 560
-    #else
-    static let sideWidth: CGFloat = 400
-    #endif
-}
-
-#if os(iOS)
 /// The iPhone's Sport front page (`SportFrontPhonePage`): the follow card, its dots, then two sports' cards of rows.
 struct SportFrontPhonePlaceholder: View {
     var body: some View {

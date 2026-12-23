@@ -326,14 +326,6 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(SportHomeRules.gamesCount(1), "1 game")
     }
 
-    func testTheListNeverBecomesAPage() {
-        XCTAssertNil(SportListCardRules.layout(count: 60), "sport pages keep their page past 45")
-        let layout = SportListCardRules.layout(count: 60, unbounded: true)
-        XCTAssertEqual(layout?.columns, 3)
-        XCTAssertEqual(layout?.scrolls, true)
-        XCTAssertEqual(SportListCardRules.layout(count: 15, unbounded: true)?.scrolls, false, "3 x 5 fits unscrolled")
-    }
-
     // MARK: Layout
 
     /// #448 (Codex R2, medium): a narrow iPad window (split view, Stage Manager) put three fixed-size cards across 335 pt,
@@ -499,17 +491,13 @@ final class SportHomeRulesTests: XCTestCase {
 
     // MARK: The sparse home (#426 item 7)
 
-    /// Mark's rule: no Catch up -> Live now takes two lanes (up to 6) when more than one lane's worth is live; else Live
-    /// now stays one lane and Coming up takes two (up to 6); only games to come is the six-slot Coming up grid. Fails
-    /// before 1.19.0: the three lanes were fixed (no `lanes`), so an empty Catch up kept its lane with its words and Live
-    /// now stopped at 3.
+    /// Mark's rule (#426, #489): no Catch up -> Live now takes two lanes (up to 6) when more than one lane's worth is live;
+    /// else Live now stays one lane and Coming up takes two (up to 6); only games to come fills the page.
     func testWithNothingToCatchUpOnLiveNowOrComingUpTakesTwoLanes() {
         typealias Lane = SportHomeRules.Lane
         let dense = [Lane(column: .catchUp, span: 1, limit: 3), Lane(column: .liveNow, span: 1, limit: 3),
                      Lane(column: .comingUp, span: 1, limit: 3)]
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 2, live: 9, comingUp: 9, rows: 3), dense, "something to catch up on")
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 0, rows: 3), dense,
-                       "nothing at all: the empty state or each lane's words, as before")
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 2, live: 9, comingUp: 9, rows: 3), dense, "all three: one each")
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 7, comingUp: 2, rows: 3),
                        [Lane(column: .liveNow, span: 2, limit: 6), Lane(column: .comingUp, span: 1, limit: 3)])
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 4, comingUp: 0, rows: 3),
@@ -520,28 +508,23 @@ final class SportHomeRulesTests: XCTestCase {
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 5, rows: 3),
                        [Lane(column: .comingUp, span: 3, limit: 9)], "only games to come: Coming up fills the page")
         // Four rows (13-inch iPad): one lane holds 4, two hold 8.
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 5, comingUp: 1, rows: 4).first,
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 5, comingUp: 2, rows: 4).first,
                        Lane(column: .liveNow, span: 2, limit: 8))
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 4, comingUp: 1, rows: 4).first,
+        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 4, comingUp: 2, rows: 4).first,
                        Lane(column: .liveNow, span: 1, limit: 4))
-        // Mark, 19 Dec 2026: only one lane left fills the page, every slot (fails before: Live now kept its lane with its
-        // words and Coming up stopped at 6, or 8 on four rows).
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 12, rows: 4), [Lane(column: .comingUp, span: 3, limit: 12)])
-        XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 0, comingUp: 1, rows: 3), [Lane(column: .comingUp, span: 3, limit: 9)])
         XCTAssertEqual(SportHomeRules.lanes(catchUp: 0, live: 10, comingUp: 0, rows: 4), [Lane(column: .liveNow, span: 3, limit: 12)])
-        // Every plan is three card widths.
-        for plan in [(0, 7, 2), (0, 2, 7), (1, 1, 1), (0, 0, 3), (0, 3, 0)] {
-            XCTAssertEqual(SportHomeRules.lanes(catchUp: plan.0, live: plan.1, comingUp: plan.2, rows: 3).map(\.span).reduce(0, +), 3)
-        }
     }
 
-    /// A two-lane column fills left to right, then down, up to its cut; portrait rows are three across.
+    /// A lane's cards fill left to right, then down, up to its cut; portrait rows are three across.
     func testATwoLaneColumnFillsItsGrid() {
-        let games = (1...8).map { "g\($0)" }
-        XCTAssertEqual(SportHomeRules.grid(games, limit: 6, across: 2), [["g1", "g2"], ["g3", "g4"], ["g5", "g6"]])
-        XCTAssertEqual(SportHomeRules.grid(Array(games.prefix(3)), limit: 6, across: 2), [["g1", "g2"], ["g3"]])
-        XCTAssertEqual(SportHomeRules.grid(games, limit: 3, across: 1), [["g1"], ["g2"], ["g3"]])
-        XCTAssertEqual(SportHomeRules.grid(games, limit: 6, across: 3), [["g1", "g2", "g3"], ["g4", "g5", "g6"]])
+        func cells(_ count: Int, _ across: Int) -> [[Int]] {
+            (0..<count).map { let cell = SportHomeRules.cell($0, across: across); return [cell.row, cell.column] }
+        }
+        XCTAssertEqual(cells(6, 2), [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]])
+        XCTAssertEqual(cells(3, 1), [[0, 0], [1, 0], [2, 0]])
+        XCTAssertEqual(cells(6, 3), [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]])
+        XCTAssertEqual(SportHomeRules.shown(Array(1...8), limit: 6), Array(1...6), "the lane's cut")
         let layout = SportHomeLayout.make(width: 1760, height: 893, portrait: false)
         XCTAssertEqual(layout.laneWidth(span: 2), 2 * layout.cardWidth + layout.gap)
         XCTAssertLessThanOrEqual(layout.laneWidth(span: 2) + layout.gap + layout.laneWidth(span: 1), 1760)

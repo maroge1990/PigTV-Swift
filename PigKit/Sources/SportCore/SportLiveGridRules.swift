@@ -121,6 +121,10 @@ nonisolated package enum SportLiveGridRules {
         }
     }
 
+    /// The iPhone's set (iPhone design spec, section 1): the same card, 124 high at the page's full width.
+    package static let phone = Sizes(badge: 34, name: 20, score: 28, topLine: 13.5, padding: 10, topGap: 0, sideGap: 0, side: 14,
+                                     bottom: 10, overs: 12, session: 13.5, bar: 4, height: 124, spread: true)
+
     /// The iPad's size from its window (`PadMetrics.size`: a longer side of 1300 pt or more is the 13-inch).
     package static func padDevice(width: Double, height: Double) -> Device {
         PadMetrics(width: width, height: height).size == .large ? .pad13 : .pad11
@@ -153,9 +157,9 @@ nonisolated package enum SportLiveGridRules {
 
     /// Apple TV: the card is the full list's widest (1680) with its side and end padding; the header (title, count,
     /// pills) is 64 high, 24 above the grid; the card keeps 60 pt clear above and below on the 1080 pt screen.
-    package static let tvCardWidth: Double = SportListCardRules.wideWidth
-    package static let tvSidePadding: Double = SportListCardRules.sidePadding
-    package static let tvEndPadding: Double = SportListCardRules.endPadding
+    package static let tvCardWidth: Double = 1680
+    package static let tvSidePadding: Double = 40
+    package static let tvEndPadding: Double = 36
     package static let tvHeader: Double = 64
     package static let tvHeaderGap: Double = 24
     package static let tvScreenHeight: Double = 1080

@@ -43,7 +43,7 @@ nonisolated package enum SportHomeRules {
             }
         }
 
-        /// What an empty column says (words only, no hint, no button).
+        /// What an empty list says (words only); on the home only while a column that has just emptied still holds (#489).
         package var emptyWords: String {
             switch self {
             case .catchUp: "Nothing to catch up on"
@@ -87,57 +87,60 @@ nonisolated package enum SportHomeRules {
     /// The home's cut: the first three (or the lane's `limit`).
     package static func shown<Item>(_ items: [Item], limit: Int = perColumn) -> [Item] { Array(items.prefix(limit)) }
 
-    // MARK: Lanes (#426 item 7, the sparse home)
+    // MARK: Lanes (#426 item 7, #489: no empty columns)
 
-    /// One lane of the home: its column, how many card widths it takes (1 or 2) and how many cards it shows.
-    package struct Lane: Equatable, Sendable {
+    /// One lane of the home: its column, how many card widths it takes (1 to 3) and how many cards it shows.
+    package struct Lane: Equatable, Hashable, Sendable {
         package let column: Column
         package let span: Int
         package let limit: Int
     }
 
-    /// #426 item 7 (Mark 19 Dec 2026; pack §4): the home's lanes, three card widths in all. With nothing to catch up on,
-    /// the Catch up lane goes: Live now takes two lanes (up to two lanes' worth of cards, 6 on three rows) when it has
-    /// more than one lane holds; else Live now stays one lane (its words when nothing is live) and Coming up takes two
-    /// (up to 6). Only one lane with anything in it (Mark, 19 Dec 2026: "it should fill the entire page"): that lane takes
-    /// all three widths and every slot, 3 x `rows` (9, or 12 on a four-row iPad), its button full width under it, so
-    /// "only games to come" is the whole page of Coming up (and only live games the whole page of Live now). With anything to catch up on, or nothing at all
-    /// (the page's empty state, or each lane's words), the three lanes of one width each. `rows`: cards in one lane.
-    /// #437 (1.20.0 Codex R1, high): `later`, Upcoming (C-AC) holds games past the near window: an empty Coming up is
-    /// never left out (Live now takes two lanes, Coming up keeps one: its words and its button into Upcoming).
-    package static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int, later: Bool = false) -> [Lane] {
-        func one(_ column: Column) -> Lane { Lane(column: column, span: 1, limit: rows) }
-        func two(_ column: Column) -> Lane { Lane(column: column, span: 2, limit: 2 * rows) }
-        func three(_ column: Column) -> Lane { Lane(column: column, span: 3, limit: 3 * rows) }
-        guard catchUp == 0, live + comingUp > 0 else { return [one(.catchUp), one(.liveNow), one(.comingUp)] }
-        // Mark, 19 Dec 2026: with only one lane left it fills the page, every slot (9, or 12 on a four-row iPad)
-        if live == 0 { return [three(.comingUp)] }
-        if comingUp == 0 { return later ? [two(.liveNow), one(.comingUp)] : [three(.liveNow)] }
-        if live > rows { return [two(.liveNow), one(.comingUp)] }
-        return [one(.liveNow), two(.comingUp)]
+    /// #489 (Mark, 22 Dec 2026: "there should be no empty columns"): the home's lanes, three card widths in all, always
+    /// in the order Catch up, Live now, Coming up. A lane with nothing in it is not drawn. All three: one width each.
+    /// One: the whole page, every slot (Mark, 19 Dec 2026). Two: one width each and the spare one to the first of these
+    /// with cards for it: Live now when more games are live than one lane holds (`rows`), Coming up, Catch up, Live now.
+    /// Nothing at all: no lanes (the page's one message). Before, any recording at all kept all three lanes, so "nothing
+    /// live" was an empty column.
+    ///
+    /// `stacked` (an iPad upright): the shares are rows of three cards, so a second share needs a fourth card; side by
+    /// side it needs a second. `unknown`: Coming up is empty but whether later games exist could not be read: its lane
+    /// stays, one width, with its words and its button into Upcoming (#437 Codex R1/R2).
+    package static func lanes(catchUp: Int, live: Int, comingUp: Int, rows: Int, stacked: Bool = false,
+                              unknown: Bool = false) -> [Lane] {
+        let counts: [Column: Int] = [.catchUp: catchUp, .liveNow: live, .comingUp: comingUp]
+        let drawn = Column.allCases.filter { counts[$0, default: 0] > 0 || ($0 == .comingUp && unknown) }
+        var spans = Dictionary(uniqueKeysWithValues: drawn.map { ($0, 1) })
+        if drawn.count == 1, let only = drawn.first { spans[only] = 3 }
+        if drawn.count == 2 {
+            let order: [Column] = (live > rows ? [.liveNow] : []) + [.comingUp, .catchUp, .liveNow]
+            let least = stacked ? perColumn + 1 : 2
+            if let wide = order.first(where: { spans[$0] != nil && counts[$0, default: 0] >= least }) { spans[wide] = 2 }
+        }
+        return drawn.map { Lane(column: $0, span: spans[$0] ?? 1, limit: (spans[$0] ?? 1) * rows) }
     }
 
-    /// A lane's cards in rows of `across` (a two-lane column fills left to right, then down; an iPad in portrait three
-    /// across), the lane's cut first.
-    package static func grid<Item>(_ items: [Item], limit: Int, across: Int) -> [[Item]] {
-        let cut = Self.shown(items, limit: limit)
-        let step = max(1, across)
-        return stride(from: 0, to: cut.count, by: step).map { Array(cut[$0..<min($0 + step, cut.count)]) }
+    /// The iPhone's sections: Live now, Coming up, Catch up, three cards each (Mark, 22 Dec 2026); one with nothing in it
+    /// is not drawn. `unknown` as in `lanes`.
+    package static func phoneLanes(catchUp: Int, live: Int, comingUp: Int, unknown: Bool = false) -> [Lane] {
+        let counts: [(Column, Int)] = [(.liveNow, live), (.comingUp, comingUp), (.catchUp, catchUp)]
+        return counts.filter { $0.1 > 0 || ($0.0 == .comingUp && unknown) }
+            .map { Lane(column: $0.0, span: 1, limit: perColumn) }
+    }
+
+    /// Where a lane's card goes: rows of `across`, left to right, then down (a two-lane column two across, an iPad in
+    /// portrait three).
+    package static func cell(_ index: Int, across: Int) -> (row: Int, column: Int) {
+        (index / max(1, across), index % max(1, across))
     }
 
     /// A lane's button (#432) opens its full list only when it has something in it.
     package static func opens(count: Int) -> Bool { count > 0 }
 
-    /// #437 (1.20.0 Codex R1, high): Coming up's button also opens Upcoming when its near window is empty but Upcoming
-    /// (C-AC) holds games or race weekends later in the season (`later`); the lane keeps its empty words above it.
-    package static func opens(_ column: Column, count: Int, later: Bool) -> Bool {
-        opens(count: count) || (column == .comingUp && later)
-    }
-
-    /// The page's own empty state (`SportFollowEmpty`) in place of the lanes: nothing in the answer or in any lane, and
-    /// (#437 Codex R1) nothing later in Upcoming either.
-    package static func pageEmpty(frontEmpty: Bool, catchUp: Int, live: Int, comingUp: Int, later: Bool) -> Bool {
-        frontEmpty && catchUp == 0 && live == 0 && comingUp == 0 && !later
+    /// Coming up's button also opens Upcoming when whether later games exist could not be read (`unknown`): the way in
+    /// is never lost to a failed ask (#437 Codex R2).
+    package static func opens(_ column: Column, count: Int, unknown: Bool) -> Bool {
+        opens(count: count) || (column == .comingUp && unknown)
     }
 
     /// A lane button's focus and accessibility key (#432).
@@ -265,7 +268,8 @@ nonisolated package enum SportHomeRules {
     }
 
     /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
-    package static func when(_ start: Double, calendar: Calendar = .current) -> (day: String, time: String) {
+    /// `timed` false (ESPN gives only the day): no time.
+    package static func when(_ start: Double, timed: Bool = true, calendar: Calendar = .current) -> (day: String, time: String) {
         let date = SportFrontText.date(start)
         // Mock 4: "Fri 5 Mar" whatever the region's order or punctuation (en_US would give "Fri, Mar 5").
         let formatter = DateFormatter()
@@ -273,6 +277,7 @@ nonisolated package enum SportHomeRules {
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "EEE d MMM"
         let day = formatter.string(from: date).replacingOccurrences(of: ".", with: "")
+        guard timed else { return (day, "") }
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
         return (day, time.lowercased())
     }

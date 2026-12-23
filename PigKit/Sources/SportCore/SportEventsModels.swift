@@ -304,21 +304,6 @@ nonisolated package enum SportEventsText {
         FightCard(main: event.bouts.filter { $0.card != "prelims" }, prelims: event.bouts.filter { $0.card == "prelims" })
     }
 
-    /// A bout's line: the winner with round and clock ("Szabová · R3 3:20") once finished (spoiler-free: "Finished"),
-    /// "Live" while on, the main event or "Up next" before.
-    package static func boutLine(_ bout: FightBout, isMainEvent: Bool, spoilerFree: Bool) -> String {
-        switch bout.status {
-        case "finished", "done", "final":
-            guard !spoilerFree else { return "Finished" }
-            let winner = bout.fighters.first { $0.winner == true }.map { surname($0.name) }
-            let result = bout.result.map { r in [r.round.map { "R\($0)" }, r.clock].compactMap { $0 }.joined(separator: " ") }
-            let parts = [winner, result].compactMap { $0 }.filter { !$0.isEmpty }
-            return parts.isEmpty ? "Finished" : parts.joined(separator: " · ")
-        case "live", "break": return "Live"
-        default: return isMainEvent ? "Main event" : "Up next"
-        }
-    }
-
     /// The bout's winner to mark (none with spoilers hidden or before the end).
     package static func winner(_ bout: FightBout, spoilerFree: Bool) -> Int? {
         spoilerFree ? nil : bout.fighters.firstIndex { $0.winner == true }
@@ -379,51 +364,6 @@ nonisolated package enum SportEventsText {
     }
 
     // MARK: Golf
-
-    package struct GolfCard: Equatable, Sendable {
-        package var name: String
-        package var pos: String?
-        package var toPar: String?
-        package var rounds: [Int?]
-        /// "9 behind", "Leader", "Level"; nil when either score is unknown.
-        package var gap: String?
-    }
-
-    package struct GolfLayout: Equatable, Sendable {
-        /// The top 11 in ESPN's order (spoiler-free: none, the leaderboard is hidden).
-        package var leaderboard: [GolfRow]
-        /// The followed players in the field (an empty list: the right column holds Also this week only).
-        package var yourPlayers: [GolfCard]
-    }
-
-    /// "-7" → -7, "E" → 0, "+2" → 2 (a typographic minus too); nil otherwise.
-    package static func par(_ text: String?) -> Int? {
-        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
-        if text.uppercased() == "E" { return 0 }
-        return Int(text.replacingOccurrences(of: "\u{2212}", with: "-").replacingOccurrences(of: "+", with: ""))
-    }
-
-    /// The gap to the leader: "Leader", "9 behind"; nil without both scores.
-    package static func gap(_ row: GolfRow, leader: GolfRow?) -> String? {
-        guard let mine = par(row.toPar), let lead = par(leader?.toPar) else { return nil }
-        let behind = mine - lead
-        return behind <= 0 ? "Leader" : "\(behind) behind"
-    }
-
-    /// Rounds 1–3 (the fourth is today's, being played or just done; D-43 shows three).
-    package static func firstRounds(_ row: GolfRow) -> [Int?] {
-        (0..<3).map { $0 < row.rounds.count ? row.rounds[$0] : nil }
-    }
-
-    package static func golf(_ event: SportEventsEvent, spoilerFree: Bool) -> GolfLayout {
-        let leader = event.leaderboard.first { $0.pos != nil }
-        let cards = event.leaderboard.filter { followed($0.name, in: event) }.map { row in
-            spoilerFree ? GolfCard(name: row.name, pos: nil, toPar: nil, rounds: [], gap: nil)
-                : GolfCard(name: row.name, pos: row.pos ?? row.status?.uppercased(), toPar: row.toPar, rounds: firstRounds(row),
-                           gap: gap(row, leader: leader))
-        }
-        return GolfLayout(leaderboard: spoilerFree ? [] : Array(event.leaderboard.prefix(11)), yourPlayers: cards)
-    }
 
     /// An Also this week row's right-hand words: the leader and score ("Yamashita -18"), or the state when spoiler-free
     /// or before it starts ("Round 4 in play", "Thu 5 Nov").

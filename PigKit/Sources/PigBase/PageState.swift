@@ -218,6 +218,8 @@ nonisolated package enum PageWords {
     /// The front page with nothing followed. With per-account follows (C-U) the button opens Settings › Sport; an older
     /// server keeps its follows in the web app, so the page says where and has no button.
     package static let followTitle = "Follow a sport to start"
+    /// #489: the Sport home with sports followed and nothing in any column.
+    package static let nothingOnTitle = "Nothing on right now"
     package static let followAction = "Choose your sport"
     package static func followText(settings: Bool) -> String {
         settings ? "Choose the sports, leagues and teams you follow. Their games show here, on every device."
@@ -238,12 +240,6 @@ nonisolated package enum PageWords {
     }
     package static let seeAllSports = "See all sports"
 
-    /// A fixture league with no rounds.
-    package static func noRoundsTitle(_ label: String) -> String { "No \(label) games listed" }
-    package static func noRoundsText(_ label: String) -> String { "The scores feed has no rounds for \(label) at the moment." }
-    /// An events league with nothing this week.
-    package static func emptyWeekTitle(_ label: String) -> String { "Nothing in \(label) this week" }
-    package static let emptyWeekText = "Its next events show here once the scores feed lists them."
     /// Formula 1 with no weekend.
     package static let noRaceTitle = "No race scheduled"
     package static let noRaceText = "The next race weekend shows here once the scores feed lists it."
@@ -356,11 +352,12 @@ nonisolated package enum PageWords {
     package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
     package static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
     package static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
+    package static let recordSetAgain = "It was set to record again on another device. Close this, then open it again to stop it."
     package static let followChangeFailed = "That couldn’t be changed. Try again."
     package static let actionFailed = "That couldn’t be done. Try again."
     package static var actionTexts: [String] {
         [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, deleteFailed, ruleAddFailed,
-         ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, followChangeFailed, actionFailed]
+         ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
     }
 }
 

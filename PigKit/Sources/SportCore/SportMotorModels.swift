@@ -65,22 +65,6 @@ nonisolated package enum SportMotorText {
         return name
     }
 
-    /// A session's start on two lines, so a narrow tile never cuts it: "Thu 10 Dec" and "2:40 pm".
-    package static func whenLines(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> (day: String, time: String) {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
-        let day = formatter.string(from: date).replacingOccurrences(of: ",", with: "")
-        let time = DateFormatter()
-        time.locale = locale
-        time.calendar = calendar
-        time.timeZone = calendar.timeZone
-        time.setLocalizedDateFormatFromTemplate("jmm")
-        return (day, time.string(from: date))
-    }
-
     /// The weekend's sessions as tiles, in order (five on a weekend; six on a sprint weekend's older shape).
     package static func tiles(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [Tile] {
         weekend.sessions.map { session in
@@ -94,49 +78,6 @@ nonisolated package enum SportMotorText {
             case .none: return Tile(id: session.id, title: session.name, when: session.start, state: .later, line: nil)
             }
         }
-    }
-
-    package struct ListRow: Equatable, Sendable {
-        package var pos: Int
-        package var name: String
-        /// The team (grid and drivers), else nil.
-        package var detail: String?
-        package var teamColor: String?
-        package var points: String?
-        package var followed: Bool
-    }
-
-    package struct Lists: Equatable, Sendable {
-        /// "Starting grid", "Last race · Mexico City GP"; nil without results.
-        package var gridTitle: String?
-        package var grid: [ListRow]
-        package var drivers: [ListRow]
-        package var constructors: [ListRow]
-        /// Spoiler-free (or the choice not known yet): every list is hidden.
-        package var hidden: Bool
-    }
-
-    /// The three lists, ten rows each. `followed`: the account's followed drivers (exact names, any case).
-    package static func lists(_ page: F1Page, followed: [String], spoilerFree: Bool) -> Lists {
-        let wanted = Set(followed.map { $0.lowercased() })
-        let grid = (page.results?.rows ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.driver, detail: $0.team, teamColor: $0.teamColor, points: nil,
-                    followed: wanted.contains($0.driver.lowercased()))
-        }
-        let drivers = (page.standings?.drivers ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.name, detail: $0.team, teamColor: $0.teamColor, points: F1PageText.points($0.points),
-                    followed: wanted.contains($0.name.lowercased()))
-        }
-        let constructors = (page.standings?.constructors ?? []).prefix(10).map {
-            ListRow(pos: $0.pos, name: $0.name, detail: nil, teamColor: $0.teamColor, points: F1PageText.points($0.points),
-                    followed: false)
-        }
-        let title = page.results.map { $0.kind == "grid" ? "Starting grid" : $0.title }
-        guard !spoilerFree else {
-            return Lists(gridTitle: title, grid: [], drivers: [], constructors: [], hidden: true)
-        }
-        return Lists(gridTitle: title, grid: Array(grid), drivers: Array(drivers), constructors: Array(constructors),
-                     hidden: false)
     }
 
     /// The account's followed F1 drivers: the sport's names (C-U, under any of its leagues) and the older single follow.
