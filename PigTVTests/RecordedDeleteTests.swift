@@ -207,7 +207,9 @@ final class RecordedDeleteTests: XCTestCase {
                     model.mutationBusy = true
                     model.recordingsData.deleteFailedWithUndo(model.recordings[0], presenter: presenter)
                     presenter.commitPendingUndo()
-                    XCTAssertFalse(model.removalLog.all().isEmpty)
+                    try await Task.sleep(for: .milliseconds(200))
+                    XCTAssertFalse(model.removalLog.all().isEmpty, "it waits for the other change")
+                    XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") })
                     model.mutationBusy = false
                 }
                 await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
@@ -219,7 +221,7 @@ final class RecordedDeleteTests: XCTestCase {
     }
 
     func testAMissedScheduleThatRecordsAfterAllIsKept() async throws {
-        func schedule(_ status: String) -> String {
+        @Sendable func schedule(_ status: String) -> String {
             #"{"id":7,"title":"Final","channel_name":"ABC TV","program_start":1000,"program_end":2000,"status":"\#(status)"}"#
         }
         let log = Locked<[String]>([])
@@ -236,6 +238,11 @@ final class RecordedDeleteTests: XCTestCase {
         presenter.commitPendingUndo()
         await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
         XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed)
+        // Logged by an earlier version, with no mark: asked too.
+        let scope = CacheScope(address: model.client.address, accountID: 1).digest
+        model.removalLog.add(PendingRemoval(kind: .deleteSchedule, id: 7, scope: scope))
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "\(log.value)")
     }
 

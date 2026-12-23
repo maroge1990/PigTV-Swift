@@ -1106,7 +1106,8 @@ final package class RecordingsData {
         for op in removalLog.pending(scope: scope)
         where !removalLog.inFlight.contains(op.flightKey) && !openUndoKeys.contains(op.key) {
             recordingStore.pendingRemovals.insert(op.key)
-            sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true, logged: op)
+            // `.deleteSchedule` is only ever a failed or missed one's, also when an earlier version logged it unmarked.
+            sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true || op.kind == .deleteSchedule, logged: op)
         }
     }
 
