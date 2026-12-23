@@ -7,6 +7,7 @@ import XCTest
 @testable import SearchCore
 @testable import SearchUI
 @testable import SportCore
+@testable import SportUI
 
 /// The iPhone's Search: grouped by kind, no buttons on the rows (iPhone design spec, section 7).
 final class SearchPhoneTests: XCTestCase {
@@ -148,6 +149,46 @@ final class SearchPhoneHostedTests: XCTestCase {
         let done = try await screen.find("search.done")
         XCTAssertTrue(done.press())
         XCTAssertTrue(closed)
+    }
+
+    /// Fails before the review's fix: a result kept the times and the state the search answered with.
+    func testAResultIsActedOnAsTheGuideAndRecordingsHaveItNow() throws {
+        let app = AppModel()
+        app.injectGuideFixture()
+        let browse = try XCTUnwrap(app.browse)
+        let search = SearchTouchModel(app: app, browse: browse)
+        let channel = browse.guide[0]
+        let live = try XCTUnwrap(channel.programmes.first { $0.isLive(at: Date()) })
+        let early = GuideProgramme(title: live.title, description: nil, startTime: live.startTime - 600_000, endTime: live.endTime - 600_000)
+        guard case .programme(let hit) = search.current(.programme(GuideSearchHit(channel: channel, programme: early))) else {
+            return XCTFail("a programme")
+        }
+        XCTAssertEqual(hit.programme, live)
+        func recording(_ status: String) throws -> Recording {
+            try JSONDecoder().decode(Recording.self, from: Data(#"{"id":7,"title":"R","status":"\#(status)"}"#.utf8))
+        }
+        browse.recordings = [try recording("completed")]
+        guard case .recording(let made) = search.current(.recording(try recording("recording"))) else { return XCTFail("a recording") }
+        XCTAssertEqual(made.status, "completed")
+    }
+
+    /// Fails before the review's fix: the question waited for an answer no screen could give, and the team stayed followed.
+    func testAQuestionAfterSearchClosedAnswersItselfAndKeepsTheRecording() async throws {
+        let app = AppModel()
+        app.injectHomeFixture(sportFront: true)
+        let search = SearchTouchModel(app: app, browse: try XCTUnwrap(app.browse))
+        let shown = try HostedScreen(SearchPhonePage(search) {}.pigPopUpHost(PigPopUpHost()),
+                                     size: CGSize(width: 390, height: 844))
+        screen = shown
+        try await shown.find("search.done", "the Search page")
+        XCTAssertFalse(search.questions.closed)
+        shown.close()
+        screen = nil
+        for _ in 0..<40 where !search.questions.closed { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(search.questions.closed, "the page has gone")
+        let keeps = await search.questions.ask(SportFollowLogic.keepRecordingQuestion("Carlton"))
+        XCTAssertTrue(keeps)
+        XCTAssertNil(search.questions.current)
     }
 }
 #endif
