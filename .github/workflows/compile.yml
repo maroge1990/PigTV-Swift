@@ -32,6 +32,6 @@ jobs:
           set -o pipefail
           xcodebuild -version
           xcodebuild build-for-testing -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV \
-            -destination 'generic/platform=${{ matrix.platform }} Simulator' ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
-            > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -100; tail -30 build.log; exit 1; }
+            -destination 'generic/platform=${{ matrix.platform }} Simulator' -IDEBuildingContinueBuildingAfterErrors=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -300; tail -30 build.log; exit 1; }
           grep -E "warning:" build.log | grep -v "appintentsmetadataprocessor" | sort -u | head -40 || true
