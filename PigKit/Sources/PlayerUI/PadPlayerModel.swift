@@ -8,8 +8,8 @@ import CoreGraphics
 // App 1.10.0 (iPad parity, part 3: the players; SPEC-1.10.0 P1-P6): the iPad's live sport, live TV and recording players
 // translate the Apple TV's info card. One tap on the picture shows the card, the top pills and the middle transport (P1);
 // the card's buttons open the lists above themselves (P6). These are the rules behind them, pure so they are tested
-// without a player (`PadPlayerModelTests`); the views are PadPlayerViews.swift and PadPlayerChrome.swift. iPhone keeps
-// `TouchPlayerChrome` and `RecordingTouchPlayer` unchanged.
+// without a player (`PadPlayerModelTests`); the views are PadPlayerViews.swift and PadPlayerChrome.swift. The iPhone's
+// slim card has its own numbers (PlayerPhone.swift) and the same rules.
 //
 // The spec gives the numbers for the 13-inch in landscape (1376 × 1032) and the 11-inch upright (820 × 1180). The other
 // two (Claude's call, approved 14 Dec): the card stays pinned to the bottom with the same margins and stretches to the
