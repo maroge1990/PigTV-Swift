@@ -1,6 +1,6 @@
 # Guide
 
-The TV Guide: a UIKit grid on Apple TV and iPad, an "On now" list on iPhone, with categories and programme cards.
+The TV Guide: a UIKit grid on Apple TV and iPad, on iPhone a list of what is on now upright and the grid sideways, with categories and programme cards.
 
 | Looking for | File |
 |---|---|
@@ -9,8 +9,8 @@ The TV Guide: a UIKit grid on Apple TV and iPad, an "On now" list on iPhone, wit
 | Loading, paging, keeping it fresh | `GuideData`; what screens observe: `BrowseStores` (`GuideStore`) |
 | Categories and headings | `GuideCategories`, `GuideHeadings` |
 | Cards for a programme or channel | Apple TV `GuideTVCards`, `GuideTVCardRules`; iPad `GuidePadCards`, `GuidePadViews`, `GuidePadRules` |
-| iPhone list | `OnNowList` |
-| Pages pushed from the Guide, sheets, the long press | `GuidePages`, `GuideSheets`, `ProgrammeMenu`, `GuideWatchOnCard` |
+| iPhone | upright `OnNowList`; sideways the grid under `GuidePhoneBand` (`GuidePhoneViews`); cards `GuidePhoneCards`; sizes and words `GuidePhoneRules` |
+| Search's page and routes, Apple TV's long press | `GuidePages`, `GuideSheets`, `ProgrammeMenu`, `GuideWatchOnCard` |
 | Speed readout | `GuidePerfProbe`, `GuidePerf`, `GuideSpeedReadout` |
 | Fixture data | `GuideFixtures`, `GuideFixturesProduction` |
 
@@ -21,7 +21,7 @@ The TV Guide: a UIKit grid on Apple TV and iPad, an "On now" list on iPhone, wit
 - Grid: `GuideGridMathTests`, `GuideGridStoreTests`, `GuideGridCorrectionTests`, `GuideNoJumpTests`
 - Loading: `GuideFirstPageTests`, `GuideRefreshSwapTests`, `GuideExtendOffMainTests`, `GuideLoadReviewTests`, `GuideRetryPagingTests`, `CacheTests`
 - Categories and headings: `GuideCategoriesTests`, `GuideHeading*Tests`, `ChannelGroupingTests`
-- Cards and pages: `GuideTVCard*Tests`, `GuideTVChannelCardTests`, `GuidePadTests`, `GuidePagesTests`, `ProgrammeMenu*Tests`, `OnNow*Tests`
+- Cards and pages: `GuideTVCard*Tests`, `GuideTVChannelCardTests`, `GuidePadTests`, `GuidePagesTests`, `ProgrammeMenu*Tests`, `OnNow*Tests`, `GuidePhoneTests`
 - Favourites: `FavouritesChipStateTests`, `FavouritesRetryTests`
 
 **Screen tests:** `GuideGridNavigationUITests`, `GuideCategoriesUITests`, `GuideHeadingsUITests`, `GuidePagesUITests`,
