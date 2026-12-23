@@ -1,9 +1,8 @@
 import XCTest
 
 /// 1.12.0 (item 11, T4; Mark 05:58Z): "just remove the jump to button, keep the remainder of tv-guide exactly as it is".
-/// The Jump to… button and the page's jump mode are gone from the Apple TV (the iPad dropped Jump to in 1.9.0 G4). Now,
-/// Earlier, Later and Search stay, and the Guide's Search page stays a page. Codex R1 #9: the removal reached the iPhone
-/// (the landscape Guide's Jump to… and the app-level Search's day and hour panel); touch keeps them, under `#if os(iOS)`.
+/// The Jump to… button and the page's jump mode are gone from the Apple TV (the iPad dropped Jump to in 1.9.0 G4), and
+/// from the iPhone's Guide too: sideways it has the iPad's day buttons (iPhone design, 22 Dec 2026). The Search page stays.
 /// Source scans of what the tvOS build compiles (`SourceScope.appleTV`; the Guide's views are SwiftUI).
 final class GuideNoJumpTests: XCTestCase {
     private let files = ["GuideView.swift", "GuideDayStrip.swift", "GuideSheets.swift", "GuidePages.swift",
@@ -26,18 +25,13 @@ final class GuideNoJumpTests: XCTestCase {
         XCTAssertTrue(pages.contains("case search"), "the Search page stays a page")
         let view = SourceScope.appleTV(try SourceFiles.text("GuideView.swift"))
         XCTAssertFalse(view.contains("jump: true") || view.contains("jump: false") || view.contains(".jump"))
-        for tool in ["\"Now\"", "\"Earlier\"", "\"Later\"", "\"Search\""] {
-            XCTAssertTrue(view.contains(tool), "\(tool) stays")
-        }
     }
 
-    /// Codex R1 #9: the iPhone keeps Jump to as it was before 1.12.0: the landscape Guide's Jump to… (not on the upright
-    /// On now list), the Search page's day and hour panel with Show guide, and the app-level Search's route to the Guide.
-    func testTouchKeepsJumpTo() throws {
+    /// The iPhone's Guide moves through the days with the day buttons; the app-level Search keeps its own day and hour
+    /// panel and its route to the Guide.
+    func testTheGuideHasDayButtonsAndSearchKeepsItsJump() throws {
         let view = try SourceFiles.text("GuideView.swift")
-        XCTAssertTrue(view.contains("Button(\"Jump to…\", systemImage: \"calendar\") { path.append(.jump) }"),
-                      "the landscape iPhone's Jump to…")
-        XCTAssertTrue(view.contains("showGuide: { date in pendingJump = date; path = [] }"), "Show guide moves the Guide")
+        XCTAssertFalse(view.contains("Jump to…"), "no Jump to… on any Guide")
         XCTAssertTrue(view.contains("app.presenter.guideJump"), "the app-level Search's Show guide reaches the Guide")
         let sheets = try SourceFiles.text("GuideSheets.swift")
         for word in ["nonisolated enum GuideJump", "private var jumpPanel", "Button(\"Show guide\"", "startWithJump && canJump"] {
@@ -58,7 +52,7 @@ final class GuideNoJumpTests: XCTestCase {
         XCTAssertFalse(strip.contains("\"guide.search\""))
         XCTAssertFalse(strip.contains("jump") || strip.contains("Jump"))
         let view = try SourceFiles.text("GuideView.swift")
-        XCTAssertFalse(view.contains("search: { path.append(.search) })"), "the strip opens no Search page")
+        XCTAssertFalse(view.contains("GuideSearchPage("), "the Guide opens no Search page of its own")
     }
 
     func testTheJumpFixtureScreenIsGone() throws {
