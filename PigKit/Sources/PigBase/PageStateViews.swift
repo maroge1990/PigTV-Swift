@@ -435,26 +435,6 @@ package struct PigLoadingPage<Content: View>: View {
 
 // MARK: Placeholder parts shared by the page layouts
 
-/// A card in a rail: a kicker, a title and a line.
-package struct PigPlaceholderCard: View {
-    package var width: CGFloat? = nil
-    package var height: CGFloat
-    package var body: some View {
-        PigPlaceholderBlock(width: width, height: height, inset: PigSpacing.m) {
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                PigPlaceholderBar(width: 110)
-                PigPlaceholderBar(width: 240, height: PigPlaceholderMetrics.title)
-                PigPlaceholderBar(width: 190)
-            }
-        }
-    }
-
-    package init(width: CGFloat? = nil, height: CGFloat) {
-        self.width = width
-        self.height = height
-    }
-}
-
 /// A section's title line.
 package struct PigPlaceholderTitle: View {
     package var width: CGFloat = 300
@@ -462,65 +442,5 @@ package struct PigPlaceholderTitle: View {
 
     package init(width: CGFloat = 300) {
         self.width = width
-    }
-}
-
-/// A list of rows: a badge, a name and a value each.
-package struct PigPlaceholderRows: View {
-    package var count: Int
-    package var badge = true
-    package var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            ForEach(0..<count, id: \.self) { _ in
-                HStack(spacing: PigSpacing.m) {
-                    if badge { PigPlaceholderDisc() }
-                    PigPlaceholderBar(width: 200)
-                    Spacer(minLength: 0)
-                    PigPlaceholderBar(width: 80)
-                }
-                .frame(height: PigPlaceholderMetrics.rowHeight)
-            }
-        }
-    }
-
-    package init(count: Int, badge: Bool = true) {
-        self.count = count
-        self.badge = badge
-    }
-}
-
-/// A grid of game cards, `columns` across (or as many as fit: cards of `cardWidth`, or at least `minimum` wide and
-/// sharing the row, as the real grid's columns are).
-package struct PigPlaceholderGrid: View {
-    package var count: Int
-    package var cardWidth: CGFloat?
-    package var cardHeight: CGFloat
-    package var columns: Int? = nil
-    package var minimum: CGFloat? = nil
-    package var gap: CGFloat
-
-    package var body: some View {
-        let items: [GridItem] = columns.map { Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: $0) }
-            ?? [GridItem(.adaptive(minimum: cardWidth ?? minimum ?? 260, maximum: cardWidth ?? .infinity), spacing: gap,
-                         alignment: .topLeading)]
-        LazyVGrid(columns: items, alignment: .leading, spacing: gap) {
-            ForEach(0..<count, id: \.self) { _ in PigPlaceholderCard(width: columns == nil ? cardWidth : nil, height: cardHeight) }
-        }
-    }
-
-    package init(
-        count: Int,
-        cardWidth: CGFloat? = nil,
-        cardHeight: CGFloat,
-        columns: Int? = nil,
-        minimum: CGFloat? = nil,
-        gap: CGFloat
-    ) {
-        self.count = count
-        self.cardWidth = cardWidth
-        self.cardHeight = cardHeight
-        self.columns = columns
-        self.minimum = minimum
-        self.gap = gap
     }
 }

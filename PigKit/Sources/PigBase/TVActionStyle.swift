@@ -140,45 +140,6 @@ package enum PigFocusRing {
     package static func inset(inside: Bool) -> CGFloat { inside ? PigFocus.ringOutset : 0 }
 }
 
-/// Codex round 2 M7: a display-only row. On the Apple TV it is focusable (the remote scrolls a long list to its last
-/// row) with the rows' focus look, but it is not a button: VoiceOver reads it, and there is nothing to activate. On
-/// touch, the row as it is.
-package struct PigDisplayRow: ViewModifier {
-    package var cornerRadius: CGFloat
-    /// A11: the ring on the row's own edge (a row in a card that clips; `PigSurfaceButtonStyle.ringInside`).
-    package var ringInside = false
-    package func body(content: Content) -> some View {
-        #if os(tvOS)
-        PigDisplayRowLook(cornerRadius: cornerRadius, ringInside: ringInside) { content }
-            .focusable()
-            .accessibilityElement(children: .combine)
-        #else
-        content
-        #endif
-    }
-
-    package init(cornerRadius: CGFloat, ringInside: Bool = false) {
-        self.cornerRadius = cornerRadius
-        self.ringInside = ringInside
-    }
-}
-
-#if os(tvOS)
-private struct PigDisplayRowLook<Label: View>: View {
-    let cornerRadius: CGFloat
-    var ringInside = false
-    @ViewBuilder let label: () -> Label
-    @Environment(\.isFocused) private var focused
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        label().modifier(PigFocusSurface(focused: focused, scheme: scheme,
-                                         shape: RoundedRectangle(cornerRadius: cornerRadius)
-                                             .inset(by: PigFocusRing.inset(inside: ringInside)),
-                                         drawSurface: false, restingFill: nil, lift: ringInside ? .cell : .row))
-    }
-}
-#endif
-
 /// D-44 (Apple 107): a row of the long-press menu: nothing drawn until focused (tvOS) or pressed (touch), then the shared
 /// focus look (PigFocus.swift).
 package struct PigMenuRowStyle: ButtonStyle {
