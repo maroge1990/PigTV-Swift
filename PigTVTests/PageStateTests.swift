@@ -428,7 +428,7 @@ final class PageStateTests: XCTestCase {
             texts += [failure.title, failure.message, failure.stillWorks]
         }
         texts += [PageWords.stale(since: Date(timeIntervalSince1970: 1_800_000_000)), PageWords.stale(since: nil),
-                  PageWords.followTitle, PageWords.followText(settings: true), PageWords.followText(settings: false),
+                  PageWords.followTitle, PageWords.nothingOnTitle, PageWords.followText(settings: true), PageWords.followText(settings: false),
                   PageWords.followAction, PageWords.openGuide, PageWords.nothingSoonTitle, PageWords.nothingSoonText("AFL"),
                   PageWords.noRoundsTitle("AFL"), PageWords.noRoundsText("AFL"), PageWords.emptyWeekTitle("UFC"),
                   PageWords.emptyWeekText, PageWords.noRaceTitle, PageWords.noRaceText, PageWords.noCricketTitle,
