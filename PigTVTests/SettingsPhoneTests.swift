@@ -125,7 +125,7 @@ final class SettingsPhoneTests: XCTestCase {
         let rugby = "settings.sport.tile.Rugby league"
         try await screen.until("not followed") { screen.element(rugby)?.value == "Off" }
         try await press(screen, rugby)
-        try await screen.until("followed") { screen.element(rugby)?.value?.hasPrefix("On") == true }
+        try await screen.until("followed") { screen.element(rugby)?.value.hasPrefix("On") == true }
         try await screen.find("undo.toast.undo", "Undo is offered")
         XCTAssertFalse(screen.exists("settings.competitions"), "its competitions wait for the next tap")
         try await press(screen, "undo.toast.undo")
