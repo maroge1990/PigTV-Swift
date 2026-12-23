@@ -177,7 +177,7 @@ capture() {
             [ "$device" = tv ] || xcrun simctl status_bar "$udid" override --time "$CLOCK_BAR" --batteryState charged --batteryLevel 100
             took="$(date +%s)"
             xcodebuild -quiet -xctestrun "$run" -destination "platform=$platform,id=$udid" -resultBundlePath "$result" \
-                test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
+                -derivedDataPath "$DERIVED" test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
             [ "$device" = tv ] || xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
             [ -s "$proof" ] || { echo "snapshots: the app did not have the fixed clock on $device" >&2; status=1; }
         else
