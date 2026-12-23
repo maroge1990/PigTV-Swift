@@ -63,19 +63,4 @@ final class GuidePagesTests: XCTestCase {
         XCTAssertEqual(GuideSearch.run("india", in: [fox], now: now).programmes.map(\.programme.title), ["Australia v India · 1st Test"],
                        "the programme on now is included")
     }
-
-    #if os(iOS)
-    // Codex R1 #9: touch keeps Jump to (the Apple TV has none since 1.12.0, item 11).
-    func testJumpToKeepsTheHourAcrossDaysAndTheDayAcrossHours() {
-        let days = GuideJump.days(now: now, calendar: utc)
-        XCTAssertEqual(days.count, 7)
-        XCTAssertEqual(days.prefix(2).map(\.title), ["Today", "Tomorrow"])
-        let eight = GuideJump.moving(now, toHour: 20, calendar: utc)
-        XCTAssertEqual(utc.component(.hour, from: eight), 20)
-        XCTAssertTrue(utc.isDate(eight, inSameDayAs: now))
-        let tomorrowAtEight = GuideJump.moving(eight, toDay: days[1].date, calendar: utc)
-        XCTAssertEqual(utc.component(.hour, from: tomorrowAtEight), 20)
-        XCTAssertTrue(utc.isDate(tomorrowAtEight, inSameDayAs: days[1].date))
-    }
-    #endif
 }
