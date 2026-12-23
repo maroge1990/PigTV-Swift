@@ -191,6 +191,8 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     package let kind: Kind
     package let id: Int
     package let scope: String
+    /// A recording's delete that was asked about while it was being made, so it may stop it. nil: not (or an older version's).
+    package var stops: Bool? = nil
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
@@ -204,7 +206,8 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
         }
     }
 
-    package init(kind: Kind, id: Int, scope: String) {
+    package init(kind: Kind, id: Int, scope: String, stops: Bool = false) {
+        self.stops = stops ? true : nil
         self.kind = kind
         self.id = id
         self.scope = scope
