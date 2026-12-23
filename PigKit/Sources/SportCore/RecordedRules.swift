@@ -829,13 +829,16 @@ nonisolated package enum RecordedRules {
 
     /// The words when a delete of several ends with some not deleted (each failure restores its recording): "1 of 3
     /// recordings not deleted: Day 2. They are back in the library." An answer that never came: "not confirmed".
-    package static func batchFailureWords(total: Int, failed: [String], unconfirmed: [String]) -> String? {
+    package static func batchFailureWords(total: Int, failed: [String], unconfirmed: [String], restarted: [String] = []) -> String? {
         var lines: [String] = []
         if !failed.isEmpty {
             lines.append("\(failed.count) of \(total) recordings not deleted: \(failed.joined(separator: ", ")). They are back in the library.")
         }
         if !unconfirmed.isEmpty {
             lines.append("\(unconfirmed.count) of \(total) not confirmed yet: \(unconfirmed.joined(separator: ", ")).")
+        }
+        if !restarted.isEmpty {
+            lines.append("\(restarted.count) of \(total) kept, recording again: \(restarted.joined(separator: ", ")).")
         }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
