@@ -20,7 +20,13 @@ final package class SportQuestionPresenter: ObservableObject {
     @Published private(set) package var current: SportQuestion?
     private var continuation: CheckedContinuation<Bool, Never>?
 
+    /// The screen that shows the questions has closed: one asked from now on answers itself, as when it is dismissed.
+    package var closed = false {
+        didSet { if closed { dismiss() } }
+    }
+
     package func ask(_ question: SportQuestion) async -> Bool {
+        if closed { return question.dismissAnswer }
         if let current { answer(current.dismissAnswer) }
         return await withCheckedContinuation { c in
             continuation = c
