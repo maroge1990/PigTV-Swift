@@ -66,6 +66,7 @@ final class SportListFilterTests: XCTestCase {
     func testOnTheTVTheFilterIsAButtonAndPopUpNotAMenu() throws {
         XCTAssertEqual(SportListFilter.presentation(tv: true), .buttonAndPopUp)
         XCTAssertEqual(SportListFilter.presentation(tv: false), .menu)
+        XCTAssertEqual(SportListFilter.presentation(tv: false, phone: true), .buttonAndPopUp, "the iPhone's is a sheet")
         let source = try SourceFiles.text("SportListFilter.swift")
         let pill = try XCTUnwrap(source.range(of: "struct SportListFilterPill: View {")).upperBound
         let end = try XCTUnwrap(source.range(of: "nonisolated enum SportListFilterLook {")).lowerBound

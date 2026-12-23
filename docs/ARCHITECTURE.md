@@ -581,8 +581,13 @@ controls are not used for live play.
   Library's gap whose visible height ends through the next row's first badges (`SportLiveGridRules`; the TV's
   `SportLiveGridTVCard`, the iPad's `SportPadHomeList` in a hugging `PadCard`). UI tests read the tiles' parts as
   frames with `PIGTV_UI_TEST_FRAME_PROBE=1` (DEBUG, `SportLiveGridProbe`). The Apple TV's
-  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The front page and sport pages below are
-  the iPhone's alone (Mark, 22 Dec 2026: the TV and iPad versions, which nothing opened any more, were removed).
+  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab.
+- **Sport home on the iPhone (iPhone design spec, 1)**: the same `SportHomePage` in one column that scrolls
+  (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
+  (`SportHomeRules.phoneLanes`), three full-width cards each (`SportLiveGridRules.phone`) and the button into the full
+  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
+  over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
+  A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
 - **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,

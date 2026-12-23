@@ -10,7 +10,7 @@ final class PhoneUprightUITests: XCTestCase {
 
     @MainActor func testSportAndRecordingsStayUprightWhenThePhoneIsTurned() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("an iPhone only: an iPad turns everywhere") }
-        for (screen, element) in [("home", "sport.front.carousel"), ("tab-recordings", "recordings.stack.card")] {
+        for (screen, element) in [("home", "sport.front"), ("tab-recordings", "recordings.stack.card")] {
             XCUIDevice.shared.orientation = .portrait
             let app = XCUIApplication()
             app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen

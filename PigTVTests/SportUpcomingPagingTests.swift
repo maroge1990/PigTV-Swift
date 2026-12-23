@@ -646,7 +646,7 @@ final class SportUpcomingPagingTests: XCTestCase {
     func testAFailedFirstPageWithNearRowsStillOffersTryAgain() throws {
         let views = try SourceFiles.text("SportScheduleViews.swift")
         let rowsBranch = try XCTUnwrap(views.range(of: "if pages.firstPageFailed {\n"))
-        let headings = try XCTUnwrap(views.range(of: "columnHeadings\n                ScrollViewReader"))
+        let headings = try XCTUnwrap(views.range(of: "columnHeadings }\n                ScrollViewReader"))
         XCTAssertLessThan(rowsBranch.lowerBound, headings.lowerBound, "Try again above the rows")
     }
 }

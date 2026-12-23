@@ -14,7 +14,7 @@ import UIKit
 // it plays as Select plays it, through `SportFeeds.pick`). Remind me and a page's own items (Make this the hero) stay
 // below. Before, the TV drew a "Record" header row that could not be chosen, then "Record this game" and "More options…"
 // (both Record), and 1.12.0 had taken away its only way to pick a feed before playing (Watch another channel). No channel
-// pop-up returns. The iPhone keeps its menu until its parity build.
+// pop-up returns. The iPhone has the same two rows, in a sheet (`pigHoldMenu`).
 
 /// The hold menu's rows. Pure; tested (`SportHoldMenuTests`).
 nonisolated enum SportHoldMenu {
@@ -39,9 +39,6 @@ nonisolated enum SportHoldMenu {
             }
         }
     }
-
-    /// Whether a device draws the two-row menu: the Apple TV and the iPad; the iPhone keeps its own.
-    static func twoRows(phone: Bool) -> Bool { !phone }
 
     /// The rows for a card whose RECORD items (`SportRecordFlow.menuItems`: none once it has ended, or while an earlier
     /// recording of it is being cancelled) are `recordItems` and whose feeds on air now read as `qualityRows`.
@@ -194,17 +191,6 @@ nonisolated struct SportListReturn: Equatable, Sendable {
     }
 }
 
-extension SportHoldMenu {
-    /// This device's answer (`twoRows(phone:)`).
-    @MainActor static var twoRowsHere: Bool {
-        #if os(tvOS)
-        twoRows(phone: false)
-        #else
-        twoRows(phone: UIDevice.current.userInterfaceIdiom == .phone)
-        #endif
-    }
-}
-
 /// 1.12.1 (item E): the Choose quality card, a pop-up over the page it came from (the TV's cover, the iPad's card host):
 /// the kicker Watch (rose), the game, one meta line, then one row per feed on air, quality first, ✓ on the one Select
 /// plays now. Choosing keeps that feed for the game and plays it; Back (Menu), a tap outside or Escape closes it.
@@ -255,12 +241,12 @@ struct SportQualityCard: View {
             .focusSection()
             #endif
         }
-        .padding(Metrics.padding)
+        .pigPopUpPadding(Metrics.padding)
         .frame(maxWidth: Metrics.cardWidth, alignment: .leading)
         #if os(tvOS)
         .frame(width: Metrics.cardWidth, alignment: .leading)
         #endif
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .pigPopUpSurface()
         #if os(tvOS)
         .onExitCommand(perform: close)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

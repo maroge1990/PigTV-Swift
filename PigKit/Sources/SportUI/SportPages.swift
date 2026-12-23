@@ -61,13 +61,16 @@ private struct SportPages: ViewModifier {
     /// The pages' presentation: everything but the iPad's cards. #452 (1.20.1): not while a full list's cover on the
     /// Apple TV has claimed them (`sportPagesOver`).
     private var pagesBinding: Binding<SportPresentation?> {
-        Binding(get: { PadIdiom.isPad || presenter.popUpLayer != nil ? nil : presenter.presented },
-                set: { if !PadIdiom.isPad { presenter.presented = $0 } })
+        #if os(tvOS)
+        Binding(get: { presenter.popUpLayer != nil ? nil : presenter.presented }, set: { presenter.presented = $0 })
+        #else
+        .constant(nil)
+        #endif
     }
 
-    /// The iPad's cards (A2).
+    /// The iPad's cards (A2), the iPhone's sheets.
     private var cardsBinding: Binding<SportPresentation?> {
-        Binding(get: { PadIdiom.isPad ? presenter.presented : nil }, set: { if PadIdiom.isPad { presenter.presented = $0 } })
+        Binding(get: { presenter.presented }, set: { presenter.presented = $0 })
     }
 
     #if os(iOS)

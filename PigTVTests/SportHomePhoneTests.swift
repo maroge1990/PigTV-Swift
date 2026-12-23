@@ -1,0 +1,129 @@
+import SwiftUI
+import XCTest
+@testable import PigBase
+@testable import PigKit
+@testable import PigShared
+@testable import PigState
+@testable import SportCore
+@testable import SportUI
+
+/// The iPhone's Sport home: the iPad's in one column (iPhone design spec, section 1).
+final class SportHomePhoneTests: XCTestCase {
+    func testTheSectionsGoLiveNowComingUpCatchUp() {
+        XCTAssertEqual(SportHomeRules.phoneLanes(catchUp: 9, live: 5, comingUp: 4).map(\.column), [.liveNow, .comingUp, .catchUp])
+        XCTAssertEqual(SportHomeRules.phoneLanes(catchUp: 9, live: 5, comingUp: 4).map(\.limit), [3, 3, 3], "three cards each")
+        XCTAssertEqual(SportHomeRules.phoneLanes(catchUp: 1, live: 0, comingUp: 0).map(\.column), [.catchUp], "an empty section goes")
+        XCTAssertEqual(SportHomeRules.phoneLanes(catchUp: 0, live: 1, comingUp: 0, unknown: true).map(\.column), [.liveNow, .comingUp],
+                       "#437: the way into Coming up stays when its later games could not be read")
+        XCTAssertTrue(SportHomeRules.phoneLanes(catchUp: 0, live: 0, comingUp: 0).isEmpty)
+    }
+
+    func testOneCardAcrossTheScreenBetweenItsMargins() {
+        let layout = SportHomeLayout.phone(width: 390 - 2 * SportPhoneHomeMetrics.margin)
+        XCTAssertEqual(layout.cardWidth, 358)
+        XCTAssertEqual(layout.cardHeight, 124)
+        XCTAssertEqual(layout.across(span: 1), 1)
+        XCTAssertTrue(layout.scrolls)
+        XCTAssertEqual(layout.rowGap, 8)
+        XCTAssertGreaterThanOrEqual(layout.cardHeight, SportHomeLayout.minimumCardHeight(SportLiveGridRules.phone))
+    }
+
+    func testTheIPadsAndAppleTVsLayoutsAreNotThePhones() {
+        for layout in [SportHomeLayout.make(width: 1700, height: 900, portrait: false, device: .tv),
+                       SportHomeLayout.make(width: 780, height: 1100, portrait: true, device: .pad11)] {
+            XCTAssertFalse(layout.phone)
+            XCTAssertEqual(layout.rowGap, SportHomeLayout.cardGap)
+            XCTAssertEqual(layout.sectionGap, SportHomeLayout.cardGap)
+        }
+    }
+}
+
+#if os(iOS)
+/// The page and its two lists as an iPhone draws them. Holds and pulls stay in PigTVUITests.
+@MainActor
+final class SportHomePhoneHostedTests: XCTestCase {
+    private var wasPad = false
+    private var screen: HostedScreen?
+    private let phone = CGSize(width: 390, height: 844)
+    private static let hour = 3_600_000.0
+    private static let packers = "espn:football/nfl:401", chiefs = "espn:football/nfl:406"
+
+    override func setUp() async throws {
+        wasPad = PadIdiom.isPad
+        PadIdiom.isPad = false
+    }
+
+    override func tearDown() async throws {
+        screen?.close()
+        screen = nil
+        PadIdiom.isPad = wasPad
+    }
+
+    private func open() async throws -> HostedScreen {
+        let app = AppModel()
+        app.injectHomeFixture(sportFront: true)
+        let browse = try XCTUnwrap(app.browse)
+        let now = Date().timeIntervalSince1970 * 1000
+        let recordings: [[String: Any]] = [
+            ["id": 901, "title": "Packers v Bears", "status": "completed", "started_at": now - 3 * Self.hour, "duration_sec": 10_800,
+             "watched": false, "gameId": "espn:football/nfl:405", "teams": [["name": "Packers"], ["name": "Bears"]]],
+        ]
+        browse.recordings += try JSONDecoder().decode([Recording].self, from: JSONSerialization.data(withJSONObject: recordings))
+        browse.sportFront.setFixture(try JSONDecoder().decode(SportFront.self, from: Fixture.data("sport-front-0381.json")))
+        browse.f1Page.setFixture(F1Page(available: false))
+        let shown = try HostedScreen(SportFrontView(app: app, browse: browse)
+            .appPresentations(app.presenter, app: app, browse: browse)
+            .pigPopUpHost(PigPopUpHost()), size: phone)
+        screen = shown
+        try await shown.find("sport.home.liveNow", "the Sport home")
+        return shown
+    }
+
+    private func press(_ screen: HostedScreen, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let element = try await screen.find(identifier, file: file, line: line)
+        XCTAssertTrue(element.press(), "\(identifier) does nothing", file: file, line: line)
+    }
+
+    func testOneColumnOfFullWidthCardsInTheAgreedOrder() async throws {
+        let screen = try await open()
+        let live = try await screen.find("sport.home.liveNow").frame, coming = try await screen.find("sport.home.comingUp").frame
+        let catchUp = try await screen.find("sport.home.catchUp").frame
+        XCTAssertLessThan(live.maxY, coming.minY)
+        XCTAssertLessThan(coming.maxY, catchUp.minY)
+        let cards = screen.elements.filter { $0.identifier.hasPrefix("sport.front.game.") && $0.isButton }
+        XCTAssertGreaterThan(cards.count, 2)
+        for card in cards {
+            XCTAssertEqual(card.frame.minX, 16, accuracy: 1, card.identifier)
+            XCTAssertEqual(card.frame.width, 358, accuracy: 1, card.identifier)
+        }
+        for button in ["liveNow", "comingUp", "catchUp"] {
+            let height = try await screen.find("sport.home.button.\(button)").frame.height
+            XCTAssertGreaterThanOrEqual(height, 44, button)
+        }
+        XCTAssertTrue(screen.identifiers(startingWith: "sport.chip.").isEmpty, "no sport chips")
+        XCTAssertFalse(screen.exists("sport.front.banners"))
+    }
+
+    func testAllLiveGamesComesUpFromTheBottomAsRows() async throws {
+        let screen = try await open()
+        try await press(screen, "sport.home.button.liveNow")
+        let sheet = try await screen.find("pop.sheet")
+        XCTAssertEqual(sheet.frame.width, 390, accuracy: 1)
+        let row = try await screen.find("sport.home.list.game.\(Self.packers)", "the list's rows")
+        XCTAssertEqual(row.frame.width, 358, accuracy: 1)
+        XCTAssertLessThan(row.frame.height, 80, "a row, not a card")
+        try await press(screen, "sport.home.list.sport")
+        try await screen.until("the sports, over the list") { !screen.identifiers(startingWith: "sport.filter.option").isEmpty }
+    }
+
+    func testComingUpComesUpFromTheBottom() async throws {
+        let screen = try await open()
+        try await press(screen, "sport.home.button.comingUp")
+        try await screen.find("sport.upcoming.range", "Coming up")
+        XCTAssertTrue(screen.exists("pop.sheet"))
+        let row = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("sport.upcoming.row.") && $0.isButton }, screen.summary)
+        XCTAssertLessThanOrEqual(row.frame.maxX, 390 - 15, "nothing runs off the side")
+        XCTAssertGreaterThanOrEqual(row.frame.minX, 15)
+    }
+}
+#endif

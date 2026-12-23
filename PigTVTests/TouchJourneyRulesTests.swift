@@ -63,7 +63,7 @@ final class TouchJourneyRulesTests: XCTestCase {
         browse.nflPage.setFixture(NFLPage(available: false))
         let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
-        try await screen.find("sport.front", "the Sport home")
+        try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the Sport home")
         return screen
     }
 

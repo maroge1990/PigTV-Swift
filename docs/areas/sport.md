@@ -5,8 +5,8 @@ The Sport tab, a sport's pages, the banners, follows and hide-scores. The server
 | Looking for | File |
 |---|---|
 | The tab: which layout a device gets | `SportsLandingView`, `SportFrontView` |
-| Home on Apple TV and iPad | `SportHomePage`, `SportHomeCards`, `SportFrontPadPage`; rules `SportHomeRules`, `SportHomeColumns` |
-| Home on iPhone | `SportFrontPhonePage`, `SportFrontPhoneCards`, `SportPhoneModels` |
+| Home | `SportHomePage`, `SportHomeCards`, `SportHomePhone` (iPhone), `SportFrontPadPage` (the iPad's pig); rules `SportHomeRules`, `SportHomeColumns` |
+| The iPhone's old home | `SportFrontPhonePage`, `SportFrontPhoneCards`, `SportPhoneModels` |
 | Banners | `SportFrontBanners`; `SportFrontBannerModels`, `SportFrontBannerRules` |
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
 | Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportUpcomingPaging`, `SportPlannedRecord` |
@@ -21,7 +21,7 @@ The Sport tab, a sport's pages, the banners, follows and hide-scores. The server
 C-P/C-Q/C-S/C-T/C-V pages.
 
 **Unit tests:**
-- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
+- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
 - Banners: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`

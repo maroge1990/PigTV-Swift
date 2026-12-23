@@ -120,6 +120,14 @@ nonisolated package enum SportHomeRules {
         return drawn.map { Lane(column: $0, span: spans[$0] ?? 1, limit: (spans[$0] ?? 1) * rows) }
     }
 
+    /// The iPhone's sections: Live now, Coming up, Catch up, three cards each (Mark, 22 Dec 2026); one with nothing in it
+    /// is not drawn. `unknown` as in `lanes`.
+    package static func phoneLanes(catchUp: Int, live: Int, comingUp: Int, unknown: Bool = false) -> [Lane] {
+        let counts: [(Column, Int)] = [(.liveNow, live), (.comingUp, comingUp), (.catchUp, catchUp)]
+        return counts.filter { $0.1 > 0 || ($0.0 == .comingUp && unknown) }
+            .map { Lane(column: $0.0, span: 1, limit: perColumn) }
+    }
+
     /// Where a lane's card goes: rows of `across`, left to right, then down (a two-lane column two across, an iPad in
     /// portrait three).
     package static func cell(_ index: Int, across: Int) -> (row: Int, column: Int) {
