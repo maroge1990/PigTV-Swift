@@ -169,7 +169,6 @@ final class BrandRulesTests: XCTestCase {
 
     /// Files allowed the system bordered style, each with its reason.
     private static let borderedAllowlist: [String: String] = [
-        "GuideView.swift": "the guide's icon-only toolbar (Now, Earlier, Later, Search): navigation controls, not actions",
         "SettingsView.swift": "Sign out's destructive confirmation, tinted danger",
     ]
 
