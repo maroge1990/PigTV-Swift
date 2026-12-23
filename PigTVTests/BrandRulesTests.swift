@@ -13,7 +13,6 @@ final class BrandRulesTests: XCTestCase {
     private static let radiusAllowlist: [String: String] = [
         "CricketPageView.swift": "build 99 (D-43 sport pages) is under Codex review; its radii move with the review's fixes",
         "SportFrontView.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportFrontTVPage.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportEventsViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportMotorViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportPageParts.swift": "build 99 (D-43 sport pages) is under Codex review",
@@ -726,9 +725,7 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
-        ("CricketPageView.swift", "Text(score)", 1), ("SportPageParts.swift", "Text(score)", 1),
-        ("SportEventsViews.swift", "Text(games)", 1), ("SportEventsViews.swift", "Text(toPar)", 1),
-        ("SportMotorViews.swift", "Text(points)", 1), ("SportMotorViews.swift", "Text(String(row.pos))", 1),
+        ("SportSkeletonViews.swift", "Text(score).font(SportSkeletonType.score)", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
         ("ContentView.swift", "RetryCountdown.text(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),

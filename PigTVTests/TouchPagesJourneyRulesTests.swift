@@ -297,8 +297,8 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         let screen: HostedScreen
         if let type { screen = try HostedScreen(library.dynamicTypeSize(type)) } else { screen = try HostedScreen(library) }
         self.screen = screen
-        // The iPhone pushes the league's own page; the iPad opens the sport's page on that league.
-        let page = if let league, !isPad { "sport.page.more.\(league)" } else if let sport { "sport.page.\(sport)" } else { "sport.front" }
+        // The iPhone pushes the league's own page.
+        let page = if let league { "sport.page.more.\(league)" } else if let sport { "sport.page.\(sport)" } else { "sport.front" }
         try await screen.find(page, "the page")
         return screen
     }
@@ -338,6 +338,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
 
     /// SportPhoneFrontUITests.testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree.
     func testEachLeaguePageHidesItsScoresWhenSpoilerFree() async throws {
+        try only(.phone)
         for (sport, league, shown, hidden) in [
             ("Australian football", "AFL", "Geelong Cats", ["101", "137.0"]),
             ("Cricket", "Cricket", "Australia in South Africa", ["294/5", "329"]),
@@ -346,32 +347,10 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         ] {
             let screen = try await openSport(sport, league: league, spoilerFree: true)
             try await screen.until("\(league)'s content") { screen.says(shown) }
-            if !isPad { XCTAssertEqual(label(screen, "sport.page.scores"), "Scores hidden", league) }
+            XCTAssertEqual(label(screen, "sport.page.scores"), "Scores hidden", league)
             let words = screen.elements.flatMap { [$0.label, $0.value] }
             for token in hidden { XCTAssertEqual(words.filter { $0.contains(token) }, [], "\(league) shows \(token)") }
             screen.close()
-        }
-    }
-
-    /// SportTouchSkeletonUITests.testEveryIPadSportPageIsOneScreen and SportFitUITests.testTheFormula1PageFitsTheScreen, as
-    /// the device stands, without the drag.
-    func testEveryIPadSportPageEndsOnTheScreen() async throws {
-        try only(.pad)
-        try await bothWays { way in
-            for sport in ["Motorsport", "Australian football", "Cricket", "Combat", "Tennis", "Golf", "Football", "American football"] {
-                let screen = try await openSport(sport)
-                let title = try await screen.find("sport.page.title", sport)
-                try await Task.sleep(for: .milliseconds(300)) // so a part that arrives late is looked at too
-                let bounds = screen.window.bounds
-                XCTAssertGreaterThanOrEqual(title.frame.minX, -0.5, "\(sport): the title starts on screen")
-                try await screen.until("\(sport) \(way): a part is past the foot of the screen") {
-                    screen.elements.allSatisfy {
-                        !$0.identifier.hasPrefix("sport.") || $0.frame.height == 0 || $0.frame.height >= bounds.height
-                            || $0.frame.maxY <= bounds.maxY + 1
-                    }
-                }
-                screen.close()
-            }
         }
     }
 }

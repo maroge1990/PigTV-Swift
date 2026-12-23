@@ -118,7 +118,6 @@ final class SettingsSportHomeTests: XCTestCase {
     func testASportRowListsItsCompetitionsByLabelInOrder() {
         let entry = SportFollows.Entry(sport: "Cricket", leagues: ["BBL", "Cricket"])
         XCTAssertEqual(SettingsSportHome.competitions(entry, catalog: catalog), "BBL, International (men)")
-        XCTAssertEqual(SettingsSportHome.rowLabel(entry, number: 2), "2, Cricket")
     }
 
     func testFavouritesAreEveryFollowedNameInTheAccountsSportOrderWithTheirRing() throws {

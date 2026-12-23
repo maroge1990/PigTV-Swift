@@ -4,11 +4,10 @@ import PigState
 import PlayerUI
 import SportCore
 
-// Round 50 (9 Dec 2026, board R50TvUFC): a fight league (UFC) in the sport skeleton. The strip: the week's events (the
-// server's `periods`, else the answer's events; the event shown selected). The main area: the event's main card and its
-// prelims as two columns of 116 pt bout rows (weight class above the names; the winner's rose tick; spoiler-free, "–"),
-// past five a column keeps four and "All N bouts ›" (rule 47). The side: the event's facts (where, when, how many
-// bouts) and the early prelims. Rules: SportFightSkeletonRules (tests `SportSkeletonTests`).
+// Round 50 (9 Dec 2026): a fight league (UFC) on the iPhone's sport page. The strip: the week's events (the server's
+// `periods`, else the answer's events; the event shown selected). Then the event's main card, its prelims and early
+// prelims as bout rows (weight class above the names; the winner's rose tick; spoiler-free, "–"), and the event's facts
+// (where, when, how many bouts). Rules: SportFightSkeletonRules (tests `SportSkeletonTests`).
 
 nonisolated enum SportFightSkeletonRules {
     static func phase(_ status: String) -> SportSkeletonText.Phase {
@@ -91,10 +90,10 @@ nonisolated enum SportFightSkeletonRules {
     }
 }
 
-/// The fight skeleton (tvOS today; iPad and iPhone in phase 3).
+#if os(iOS)
+/// The iPhone's fight page.
 struct SportFightSkeleton: View {
     let page: SportEventsPage
-    var sport = ""
     let league: String
     let label: String
     let hidden: Bool
@@ -102,12 +101,7 @@ struct SportFightSkeleton: View {
     let client: APIClient?
     @ObservedObject var navigation: SportNavigation
     @FocusState private var focus: SportFocusKey?
-    @Environment(\.sportShape) private var shape
     @State private var opened = false
-    /// 1.8.0 C: the iPad page's layout (nil on the Apple TV and the iPhone).
-    @Environment(\.sportPadPage) private var padPage
-    /// 1.8.0 C8: the event's bouts as a card (iPad).
-    @State private var padList = false
 
     var body: some View {
         let periods = SportFightSkeletonRules.periods(page, chosen: navigation.periods[league])
@@ -122,10 +116,10 @@ struct SportFightSkeleton: View {
                            focus: $focus) { period in navigation.periods[league] = period.key }
                 SportHeadingLine(title: event.name, identifier: "sport.fight.heading")
                     .padding(.top, SportSkeletonMetrics.gapAbove)
-                SportTwoColumns {
+                SportStackedLists {
                     column(columns[0].title, columns[0].bouts, event: event,
                            mainEvent: columns[0].id == "main" ? cards.main.last?.id : nil, id: columns[0].id)
-                } right: {
+                } second: {
                     column(columns[1].title, columns[1].bouts, event: event,
                            mainEvent: columns[1].id == "main" ? cards.main.last?.id : nil, id: columns[1].id)
                 }
@@ -145,25 +139,6 @@ struct SportFightSkeleton: View {
                     .padding(.top, SportSkeletonMetrics.stripGap)
                     .accessibilityIdentifier("sport.fight.early")
                 }
-            }
-            .sportPadListCover(isPresented: $padList) {
-                #if os(tvOS)
-                // 1.12.0 (item 9, Q3 A): the TV's bouts as a card in columns (live first, then running order, across).
-                SportTVListCard(kicker: event.name, title: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"),
-                                items: cards.early + cards.prelims + cards.main,
-                                live: { SportFightSkeletonRules.phase($0.status) == .live },
-                                upcoming: { SportFightSkeletonRules.phase($0.status) == .upcoming }, start: { _ in 0 }) { bout in
-                    row(bout, event: event, mainEvent: cards.main.last?.id, inCard: true)
-                }
-                .environment(\.sportShape, shape)
-                #else
-                SportPadListCard(title: event.name, items: cards.early + cards.prelims + cards.main,
-                                 rowHeight: CGFloat(SportPadPageLayout.gameRow), close: { padList = false }) { bout in
-                    row(bout, event: event, mainEvent: cards.main.last?.id)
-                }
-                .environment(\.sportPadPage, padPage)
-                .environment(\.sportShape, shape)
-                #endif
             }
             .task(id: event.id) {
                 guard !opened else { return }
@@ -185,11 +160,7 @@ struct SportFightSkeleton: View {
     }
 
     private func column(_ title: String, _ bouts: [FightBout], event: SportEventsEvent, mainEvent: String?, id: String) -> some View {
-        let slots = shape.rowsPerColumn
-        // Running order: the main card ends with the main event.
-        // 1.8.0 C8: on the iPad every slot is a bout and "All N bouts ›" is a link below the column.
-        let shown = bouts.count > slots ? Array(bouts.suffix(padPage == nil ? slots - 1 : slots)) : bouts
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary)
                 .frame(height: SportSkeletonMetrics.headingHeight, alignment: .bottomLeading)
                 .accessibilityAddTraits(.isHeader)
@@ -197,28 +168,10 @@ struct SportFightSkeleton: View {
                 SportSkeletonNote(text: "No bouts listed.")
             } else {
                 SportSkeletonCard {
-                    ForEach(Array(shown.enumerated()), id: \.element.id) { offset, bout in
+                    ForEach(Array(bouts.enumerated()), id: \.element.id) { offset, bout in
                         if offset > 0 { SportRowLine() }
                         row(bout, event: event, mainEvent: mainEvent)
                     }
-                    if shown.count < bouts.count && padPage == nil {
-                        SportRowLine()
-                        Button {
-                            // 1.12.0 (item 9, Q3 A): on the TV the row slot opens the bouts as a card; over ~45 a page.
-                            if SportListCardRules.opensOnTV(event.bouts.count) { padList = true; return }
-                            navigation.path.append(SportRoute(sport: sport, list: SportListRoute(league: league, kind: .bouts, event: event.id)))
-                        } label: {
-                            SportMoreRowLabel(text: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"))
-                        }
-                        .sportRowButton()
-                        .focused($focus, equals: .more(id))
-                        .accessibilityIdentifier("sport.fight.\(id).all")
-                    }
-                }
-                if shown.count < bouts.count && padPage != nil {
-                    SportPadAllLink(text: SportSkeletonText.moreLabel(event.bouts.count, noun: "bouts"),
-                                    identifier: "sport.fight.\(id).all") { padList = true }
-                        .padding(.top, CGFloat(SportPadPageLayout.gap))
                 }
             }
         }
@@ -226,8 +179,7 @@ struct SportFightSkeleton: View {
         .accessibilityIdentifier("sport.fight.\(id)")
     }
 
-    /// `inCard`: 1.12.0 (item 9), a row in the TV's list card, with its own focus key (never the page's row under it).
-    private func row(_ bout: FightBout, event: SportEventsEvent, mainEvent: String?, inCard: Bool = false) -> some View {
+    private func row(_ bout: FightBout, event: SportEventsEvent, mainEvent: String?) -> some View {
         let winner = SportEventsText.winner(bout, spoilerFree: hidden)
         let sides = bout.fighters.enumerated().map { index, fighter in
             SportSkeletonSide(name: fighter.name, followed: SportEventsText.followed(fighter.name, in: event),
@@ -237,7 +189,7 @@ struct SportFightSkeleton: View {
         return SportSkeletonRowLabel(sides: sides, league: league, status: status, rec: bout.rec, kicker: bout.weightClass,
                                      client: client)
             .sportDisplayRow()
-            .focused($focus, equals: .row(inCard ? SportListCardRules.cardKey(bout.id) : bout.id))
+            .focused($focus, equals: .row(bout.id))
         .accessibilityIdentifier("sport.bout.\(bout.id)")
     }
 
@@ -264,3 +216,4 @@ struct SportFightSkeleton: View {
         .accessibilityIdentifier("sport.fight.facts")
     }
 }
+#endif
