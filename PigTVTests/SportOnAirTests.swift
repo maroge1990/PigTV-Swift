@@ -85,19 +85,6 @@ final class SportOnAirTests: XCTestCase {
         XCTAssertEqual(SportFrontLayout.hero(live, in: f, hidden: false, now: now).liveWord, "Live")
     }
 
-    func testThePhoneCardAndRowSayOnAir() throws {
-        let f = try front()
-        let game = try XCTUnwrap(f.game(Self.chiefs))
-        let now = Date(timeIntervalSince1970: (game.start - 20 * 60_000) / 1000)
-        let row = SportPhoneLayout.row(game, in: f, hidden: false, now: now, follows: [], calendar: Self.utc)
-        XCTAssertEqual(row.live, SportFrontText.onAirLine(game, calendar: Self.utc), "the row's live dot and words, in its calendar")
-        let card = SportPhoneLayout.card(game, in: f, hidden: false, now: now, index: -1, id: game.id, league: "NFL",
-                                         follow: nil, follows: [], calendar: Self.utc)
-        XCTAssertTrue(card.live)
-        XCTAssertEqual(card.kicker, "On air · NFL")
-        XCTAssertTrue(card.line.hasPrefix("On air · starts \(time(game.start))"), card.line)
-    }
-
     // MARK: #313 item 2: an on-air game counts as under way for the hero and the poll
 
     /// The hero shows an on-air game; the next answer's server hero is another game. Before, only a game under way was
@@ -147,44 +134,6 @@ final class SportOnAirTests: XCTestCase {
         XCTAssertFalse(plain.hasLiveGame, "upcoming only")
     }
 
-    /// The card's on-air words use the caller's calendar (its time zone), as the hero and the rows do; before, the
-    /// device's own (`.current`).
-    func testTheCardClockUsesTheCallersCalendar() throws {
-        let f = try front()
-        let game = try XCTUnwrap(f.game(Self.chiefs))
-        var far = Calendar(identifier: .gregorian)
-        far.timeZone = try XCTUnwrap(TimeZone(identifier: TimeZone.current.secondsFromGMT() == 14 * 3600 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati"))
-        XCTAssertNotEqual(SportFrontText.onAirLine(game, calendar: far), SportFrontText.onAirLine(game), "the zones differ")
-        XCTAssertEqual(SportFrontText.cardClock(game, in: f, hidden: false, calendar: far), SportFrontText.onAirLine(game, calendar: far))
-        let now = Date(timeIntervalSince1970: (game.start - 20 * 60_000) / 1000)
-        XCTAssertEqual(SportPhoneLayout.row(game, in: f, hidden: false, now: now, follows: [], calendar: far).live,
-                       SportFrontText.onAirLine(game, calendar: far), "the phone row passes its calendar on")
-    }
-
     // MARK: F1 sessions (C-P)
 
-    func testAnF1SessionOnAirIsATileWithTheLiveDotWordedOnAir() throws {
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: F1PageTextTests.fixture()) as? [String: Any])
-        var weekend = try XCTUnwrap(json["weekend"] as? [String: Any])
-        var sessions = try XCTUnwrap(weekend["sessions"] as? [[String: Any]])
-        sessions[0]["onAir"] = true // practice 1
-        sessions[1]["onAir"] = "yes" // malformed: not on air, the session still decodes
-        weekend["sessions"] = sessions
-        json["weekend"] = weekend
-        let page = try JSONDecoder().decode(F1Page.self, from: JSONSerialization.data(withJSONObject: json))
-        let w = try XCTUnwrap(page.weekend)
-        XCTAssertEqual(w.sessions.map(\.onAir), [true, false, false, false, false])
-        let p1 = w.sessions[0]
-        let before = Date(timeIntervalSince1970: p1.startTime / 1000 - 20 * 60)
-        let tile = try XCTUnwrap(SportMotorText.tiles(w, now: before, spoilerFree: false).first)
-        XCTAssertEqual(tile.state, .live, "the live pill and outline")
-        XCTAssertEqual(tile.liveWord, "On air")
-        XCTAssertEqual(tile.line, F1PageText.onAirLine(p1))
-        XCTAssertTrue(tile.line?.hasPrefix("On air · starts ") == true)
-        XCTAssertEqual(F1PageText.headline(w, now: before), "Practice 1 · \(F1PageText.onAirLine(p1))")
-        // Once it starts it is live as before.
-        let during = Date(timeIntervalSince1970: p1.startTime / 1000 + 60)
-        XCTAssertEqual(SportMotorText.tiles(w, now: during, spoilerFree: false).first?.line, "On now")
-        XCTAssertEqual(SportMotorText.tiles(w, now: during, spoilerFree: false).first?.liveWord, "Live")
-    }
 }

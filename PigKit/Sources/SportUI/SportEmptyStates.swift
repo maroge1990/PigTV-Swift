@@ -19,18 +19,3 @@ struct SportFollowEmpty: View {
     }
 }
 
-#if os(iOS)
-/// #280 (E1): a league's page with nothing to show: its one action is Open the TV Guide. It is the screen's rose button.
-struct SportLeagueEmpty: View {
-    let app: AppModel
-    let title: String
-    let text: String
-    let identifier: String
-
-    var body: some View {
-        PigEmptyState(title: title, text: text,
-                      action: PigStateAction(label: PageWords.openGuide, prominent: true) { app.requestedTab = "guide" },
-                      identifier: identifier)
-    }
-}
-#endif

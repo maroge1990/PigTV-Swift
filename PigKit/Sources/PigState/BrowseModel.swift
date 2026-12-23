@@ -274,7 +274,6 @@ final package class BrowseModel: ObservableObject {
     package var eventPages: SportEventsPageModel { sportData.eventPages }
     package var eventPagesEnabled: Bool { sportData.eventPagesEnabled }
     package var sportFront: SportFrontModel { sportData.sportFront }
-    package var sportNavigation: SportNavigation { sportData.sportNavigation }
     package var sportFollows: SportFollowSettingsModel { sportData.sportFollows }
     package var sportFollowsEnabled: Bool { sportData.sportFollowsEnabled }
 

@@ -314,16 +314,13 @@ extension RecordPageTests {
         let game = try XCTUnwrap(front.game("espn:soccer/eng.1:1"))
         let event = try XCTUnwrap(SportFrontText.event(game))
         let at = Date(timeIntervalSince1970: front.now / 1000)
-        let cards = SportPhoneLayout.cards(front, hidden: false, now: at)
-        XCTAssertEqual(cards[0].team, "Liverpool")
-        XCTAssertEqual(cards[1].team, "Man City")
-        for card in cards.prefix(2) {
-            let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: card.team, now: at))
-            XCTAssertEqual(request.everyGameTeam, card.team)
+        for team in ["Liverpool", "Man City"] {
+            let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: team, now: at))
+            XCTAssertEqual(request.everyGameTeam, team)
             // The iPhone's hold menu (Codex R1 #10: the Apple TV's and the iPad's have no team rule).
             let items = SportRecordFlow.menuItems(request, now: at, teamRule: true)
-            XCTAssertTrue(items.contains { $0.title == "Record every \(card.team) game" }, items.map(\.title).joined(separator: ", "))
-            XCTAssertEqual(RecordPlan.whats(request), [.this, .everyTeam(card.team), .everyLeague("EPL")])
+            XCTAssertTrue(items.contains { $0.title == "Record every \(team) game" }, items.map(\.title).joined(separator: ", "))
+            XCTAssertEqual(RecordPlan.whats(request), [.this, .everyTeam(team), .everyLeague("EPL")])
         }
         let unnamed = try XCTUnwrap(browse.recordRequest(event: event, game: game, now: at))
         XCTAssertNil(unnamed.followedTeam)
@@ -332,8 +329,6 @@ extension RecordPageTests {
         XCTAssertFalse(SportRecordFlow.menuItems(unnamed, now: at, teamRule: true).contains { $0.id == "recordEvery" })
         XCTAssertEqual(RecordPlan.whats(unnamed),
                        [.this, .everyTeam("Liverpool"), .everyTeam("Man City"), .everyLeague("EPL")])
-        let rows = SportPhoneLayout.groups(front, hidden: false, now: at)[0].rows
-        XCTAssertEqual(rows[0].sides.map(\.followed), [true, true], "both sides starred")
     }
 }
 
@@ -375,9 +370,7 @@ extension RecordPageTests {
         let game = try XCTUnwrap(front.game("espn:racing/f1:1"))
         let event = try XCTUnwrap(SportFrontText.event(game))
         let at = Date(timeIntervalSince1970: front.now / 1000)
-        let card = try XCTUnwrap(SportPhoneLayout.cards(front, hidden: false, now: at).first { $0.gameId == game.id })
-        XCTAssertEqual(card.team, "Oscar Piastri")
-        let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: card.team, now: at))
+        let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: "Oscar Piastri", now: at))
         XCTAssertNil(request.followedTeam)
         XCTAssertNil(request.everyGameTeam)
         XCTAssertFalse(SportRecordFlow.menuItems(request, now: at, teamRule: true).contains { $0.id == "recordEvery" })

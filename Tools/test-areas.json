@@ -25,9 +25,7 @@
    "PhoneGuideFilterUITests",
    "PhoneGuideOrientationUITests",
    "PhoneUprightUITests",
-   "SportHeaderPinUITests",
-   "SportPhoneFrontUITests",
-   "StagingF1UITests"
+   "SportHeaderPinUITests"
   ],
   "iphone": [
    "IPadGuideUITests",
@@ -41,8 +39,7 @@
    "IPadSportUpcomingPagedUITests",
    "IPadSportUpcomingUITests",
    "PadPlayerShotsUITests",
-   "PadPlayerUITests",
-   "StagingF1UITests"
+   "PadPlayerUITests"
   ],
   "tvos": [
    "IPadGuideUITests",
@@ -405,15 +402,6 @@
    ],
    "asserts": "the Sport home's focus, All live games, Upcoming and its sessions, Top Shelf links, Record over each by hold and by press"
   },
-  "SportPhoneFrontUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI",
-    "RecordingsCore",
-    "RecordingsUI"
-   ],
-   "asserts": "the iPhone's front page and a card's recording mark"
-  },
   "SportSettingsUITests": {
    "areas": [
     "SettingsUI",
@@ -437,13 +425,6 @@
     "RecordingsUI"
    ],
    "asserts": "Upcoming; a press records; Menu returns to the row"
-  },
-  "StagingF1UITests": {
-   "areas": [
-    "SportCore",
-    "SportUI"
-   ],
-   "asserts": "F1 against the rig"
   },
   "TabPushUITests": {
    "areas": [

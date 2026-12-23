@@ -255,14 +255,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   Username and password, Menu back); Offline's one line, Try again focused, and Use a different server opening Sign in at
   the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
-- `SportPhoneFrontUITests` (Apple 139, iPhone only; the tvOS tiers skip it): the iPhone front page on
-  `sport-pages-d43.json`: the follow cards, a part per sport with its games, a header opens its page, spoiler-free draws no
-  score; with `sport-front-banners.json` (C-Z) a game box puts its game at the top of the card (Resume and From start,
-  the same size). Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`). Unit:
-  `SportFrontPhoneTests` (the page's layout by size, the card's progress words and boxes, the sports and More sports).
-  It also opens a sport's page (B2: the league's round and table inline, no carousel).
-- `SportPagesJourneyRulesTests` (unit, iPhone only): the sport pages in a hosted window: league pills and flipping them,
-  a league loading, failed and stale, a quiet sport and one with nothing on.
+- `SportHomePhoneTests` (unit): the iPhone's one-column Sport home, its two full lists and a filter as sheets.
 - `PhoneUprightUITests` (iPhone only): Sport and Recordings stay upright when the phone is turned; run it on a Pro Max too.
 - `TopShelfCardsUITests`: renders the Top Shelf cards through the real export, then focuses PigTV on the Home Screen.
 

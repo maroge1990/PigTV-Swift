@@ -1,19 +1,18 @@
 # Sport
 
-The Sport tab, a sport's pages, the banners, follows and hide-scores. The server decides what is a game; the app draws it.
+The Sport tab, follows and hide-scores. The server decides what is a game; the app draws it.
 
 | Looking for | File |
 |---|---|
 | The tab: which layout a device gets | `SportsLandingView`, `SportFrontView` |
 | Home | `SportHomePage`, `SportHomeCards`, `SportHomePhone` (iPhone), `SportFrontPadPage` (the iPad's pig); rules `SportHomeRules`, `SportHomeColumns` |
-| The iPhone's old home | `SportFrontPhonePage`, `SportFrontPhoneCards`, `SportPhoneModels` |
-| Banners | `SportFrontBanners`; `SportFrontBannerModels`, `SportFrontBannerRules` |
+| Banners' data (a Top Shelf link, a recording's game) | `SportFrontBannerModels`, `SportFrontBannerRules`; `SportFrontBanners` (what a press does) |
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
 | Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportUpcomingPaging`, `SportPlannedRecord` |
 | A game card, its colours, its long press | `SportGameCard`, `SportCardTint`, `SportsGameModels`, `SportHoldMenu` |
-| A sport's pages (iPhone only) | `SportPages`, `SportPageView`, `SportPageParts`; `LeaguePageModel`, `NFLPageModel`, `F1PageModel`, `CricketPageModel`, `SportEventsPageModel` |
+| Pages' data, no page draws it since the sport pages went | `LeaguePageModel`, `NFLPageModel`, `F1PageModel` (also Hide scores), `CricketPageModel`, `SportEventsPageModel` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
-| Loading shapes, line art, sizes | `SportSkeletonViews`, `SportSkeletonModels`, `SportLineArt`, `SportMetrics` |
+| Shared rows' words, line art, sizes | `SportSkeletonModels`, `SportPageParts`, `SportLineArt`, `SportMetrics` |
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server
@@ -28,6 +27,6 @@ C-P/C-Q/C-S/C-T/C-V pages.
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
 **Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`,
-`SportSettingsUITests`, `IPadSport*UITests`, `SportPhoneFrontUITests`, `PhoneUprightUITests`.
+`SportSettingsUITests`, `IPadSport*UITests`, `PhoneUprightUITests`.
 
 **Watch for:** a score must never show where scores are hidden. Recording a game belongs to [Recordings](recordings.md).

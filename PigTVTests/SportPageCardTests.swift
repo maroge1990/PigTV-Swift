@@ -77,13 +77,6 @@ final class SportPageCardTests: XCTestCase {
         XCTAssertNil(presenter.presented?.gameID, "none given: none, as before")
     }
 
-    func testAnF1SessionIsItsOwnCardFirst() {
-        var session = F1Session(id: "race", name: "Race", startTime: 1, endTime: 2, status: .done)
-        XCTAssertNil(SportMotorText.gameId(session, in: nil))
-        session.card = "espn:racing/f1:600052"
-        XCTAssertEqual(SportMotorText.gameId(session, in: nil), "espn:racing/f1:600052", "found with no front page at all")
-    }
-
     func testRecordingAPageItemSendsItsCardAsTheGame() throws {
         let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", accountID: 1),
                                  accountID: 1)

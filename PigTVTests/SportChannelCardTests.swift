@@ -17,21 +17,6 @@ final class SportChannelCardTests: XCTestCase {
                           measured: label.map { MeasuredQuality(label: $0, fps: fps) })
     }
 
-    /// 1.12.0 (item 12, Q7 B, Mark): Select on a game plays the best feed at once; no "Choose a channel" pop-up on the
-    /// TV, from a card's hold menu or a cricket lead (before: item 18's pop-up card opened from both). iPhone and iPad
-    /// keep theirs, and the card stays the iPad's.
-    func testTheTVOffersNoChannelChoiceOnTheWatchPath() throws {
-        XCTAssertFalse(SportPage.offersChoice(tv: true), "the player's Quality list is the TV's only choice")
-        XCTAssertTrue(SportPage.offersChoice(tv: false), "iPhone and iPad keep Choose a channel")
-        // The two ways in ask the rule, and the TV's page presentation never draws the card.
-        let card = try SourceFiles.text("SportGameCard.swift")
-        let cricket = try SourceFiles.text("CricketPageView.swift")
-        XCTAssertTrue(card.contains("hold.watchAnother, SportPage.offersChoice"))
-        XCTAssertTrue(cricket.contains("SportPage.offersChoice"))
-        let pages = try SourceFiles.text("SportPages.swift")
-        XCTAssertFalse(pages.contains(".pigPopUpPresentation()"), "the TV's pop-up channel card")
-    }
-
     /// 1.12.0 (item 10, Mark): the sport event page is removed: nothing in the app opened it, only the UI-test screen
     /// "sport-event". Before this change `SportPage.details` existed and both files drew `SportEventDetails`.
     func testTheSportEventPageIsGone() throws {

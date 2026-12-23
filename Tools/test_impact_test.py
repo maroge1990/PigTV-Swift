@@ -457,8 +457,8 @@ class AreaTests(unittest.TestCase):
         table, _, users = self.real()
         suites = ti.ui_suites()
         for f, p, wanted in (("SportUI/DetailComponents+SportUI", "tvos", ["SignInUITests", "OfflineUITests"]),
-                             ("PlayerUI/SportSkeletonViews+PlayerUI", "tvos", ["SportJourneysUITests"]),
-                             ("PlayerUI/SportSkeletonViews+PlayerUI", "ipad", ["IPadSportHomeUITests"]),
+                             ("PlayerUI/SportSkeletonViews", "tvos", ["SportJourneysUITests"]),
+                             ("PlayerUI/SportSkeletonViews", "ipad", ["IPadSportHomeUITests"]),
                              ("SportUI/ProgrammeMenu+SportUI", "tvos", ["GuideJourneysUITests"]),
                              ("SportUI/ProgrammeMenu+SportUI", "iphone", ["PhoneGuideFilterUITests"]),
                              ("SettingsUI/SettingsView", "iphone", ["ReturnFromBackgroundUITests"])):

@@ -90,20 +90,12 @@ final class SportRedesignShotsUITests: XCTestCase {
             XCUIDevice.shared.orientation = orientation
             let app = try launch()
             let name = "\(idiom)-\(orientation == .portrait ? "portrait" : "landscape")"
-            // 1.14.0: the iPad home is the three sections (no banner); the iPhone keeps its follow cards.
-            if idiom == "ipad" {
-                XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 15), "Live now")
-            } else {
-                XCTAssertTrue(app.descendants(matching: .any).bannerTitle.waitForExistence(timeout: 15))
-            }
+            XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 15), "Live now")
             sleep(2)
             shot(app, "\(name)-front")
             if idiom == "ipad" { app.terminate(); continue }
             app.swipeUp(); sleep(1)
             shot(app, "\(name)-front-scrolled")
-            let chip = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.'")).matching(
-                NSPredicate(format: "label CONTAINS 'Football' OR label CONTAINS 'Basketball'")).firstMatch
-            if chip.exists { chip.tap(); sleep(3); shot(app, "\(name)-sport-page") }
             app.terminate()
         }
     }
