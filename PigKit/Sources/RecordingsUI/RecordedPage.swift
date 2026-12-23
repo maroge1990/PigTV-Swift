@@ -138,7 +138,7 @@ struct RecordedChoiceRequest: Identifiable {
 /// A hold menu asked (Mock 17).
 struct RecordedHoldRequest: Identifiable {
     let id = UUID()
-    let tile: RecordedRules.Tile
+    var tile: RecordedRules.Tile
     let rows: [RecordedRules.Hold]
     let look: RecordedLook
     let meta: String
@@ -776,8 +776,11 @@ struct RecordedPage<Other: View>: View {
         case .delete:
             // Codex R1 (high): something still recording asks first (its capture stops and is erased): the card
             // turns into the question; Stop and delete answers it.
-            if RecordedRules.deleteAsks(tile), !asked.confirming {
+            // Asked of the recording as it is now: it may have started again while the menu was open.
+            let tile = RecordedRules.current(asked.tile, in: model.recordings)
+            if RecordedRules.deleteAsks(tile, shown: asked.tile, confirming: asked.confirming) {
                 var confirm = asked
+                confirm.tile = tile
                 confirm.confirming = true
                 if tile.isGroup { // Codex fix check (high): listed whether or not a part is recording
                     let names = RecordedRules.partNames(tile)
@@ -792,9 +795,9 @@ struct RecordedPage<Other: View>: View {
             }
             // A finished recording: no confirmation, deleted at once with Undo (UI.undoable, 10 s).
             let parts = tile.parts
-            let confirmed = asked.confirming
+            let confirmed = asked.confirming ? RecordedRules.liveIDs(asked.tile) : []
             after.choose {
-                if parts.count == 1 { model.deleteWithUndo(parts[0], presenter: presenter) }
+                if parts.count == 1 { model.deleteWithUndo(parts[0], presenter: presenter) } // live: its question was answered
                 else { model.deleteSeveralWithUndo(parts, presenter: presenter, confirmedLive: confirmed) }
             }
         case .selectSeveral:
