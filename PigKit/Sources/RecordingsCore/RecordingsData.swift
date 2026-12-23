@@ -723,9 +723,10 @@ final package class RecordingsData {
     /// call; a refused call puts it back, says why and stays in the log. The server stops a recording still being made
     /// before deleting it (C-M).
     /// `stands`: checked at the press and as the Undo ends; false leaves the item as it is. `onlyFailed`: the server is
-    /// asked too, just before the call.
+    /// asked too, just before the call. `stops` false: a recording being made by the time the Undo ends, or by
+    /// the time it is sent, is kept, and the page says so.
     private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter, onlyFailed: Bool = false,
-                                while stands: @escaping @MainActor () -> Bool = { true }) {
+                                stops: Bool = false, while stands: @escaping @MainActor () -> Bool = { true }) {
         let key = PendingRemoval.key(kind, id)
         // Codex check of 320: a second removal of something whose removal is already in progress is not made (it would
         // commit the first one's Undo early).
@@ -752,9 +753,16 @@ final package class RecordingsData {
                 self.actionError = Self.noLongerFailed
                 return
             }
-            let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0, onlyFailed: onlyFailed ? true : nil) }
+            if kind == .recording, !stops, self.isRecordingNow(id) {
+                self.recordingStore.pendingRemovals.remove(key)
+                self.actionError = Self.noLongerFailed
+                return
+            }
+            let op = self.removalScope.map {
+                PendingRemoval(kind: kind, id: id, scope: $0, onlyFailed: onlyFailed ? true : nil, stops: stops)
+            }
             if let op, !self.isFixture { self.removalLog.add(op) }
-            self.sendRemoval(kind, id: id, onlyFailed: onlyFailed, logged: self.isFixture ? nil : op)
+            self.sendRemoval(kind, id: id, onlyFailed: onlyFailed, logged: self.isFixture ? nil : op, stops: stops)
         }
     }
 
@@ -1031,8 +1039,9 @@ final package class RecordingsData {
     private var scheduleTickets = ScheduleTickets()
 
     /// Sends one removal (a committed Undo, or one replayed from the log) and settles the log and the lists.
+    /// `stops`: whether a recording being made may be stopped by it (it was asked about).
     private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, logged op: PendingRemoval?,
-                             reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
+                             stops: Bool, reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
         let key = PendingRemoval.key(kind, id)
         // 1.12.0 (Codex R1 #3): a held cancel committed by `record`, which holds the slot for it (`slotHeldFor`).
         let insideRecord = slotHeldFor == key
@@ -1049,7 +1058,7 @@ final package class RecordingsData {
             // Done meanwhile by another send of the same operation: nothing to do.
             // (A delete of several counts it as done: another send of it is under way.)
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
-            let outcome = await self.performRemoval(kind, id: id, onlyFailed: onlyFailed, takesSlot: !insideRecord)
+            let outcome = await self.performRemoval(kind, id: id, onlyFailed: onlyFailed, stops: stops, takesSlot: !insideRecord)
             switch outcome {
             case .done:
                 if let op { self.removalLog.remove(op) }
@@ -1107,7 +1116,8 @@ final package class RecordingsData {
         where !removalLog.inFlight.contains(op.flightKey) && !openUndoKeys.contains(op.key) {
             recordingStore.pendingRemovals.insert(op.key)
             // `.deleteSchedule` is only ever a failed or missed one's, also when an earlier version logged it unmarked.
-            sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true || op.kind == .deleteSchedule, logged: op)
+            sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true || op.kind == .deleteSchedule, logged: op,
+                        stops: op.stops == true)
         }
     }
 
@@ -1127,24 +1137,24 @@ final package class RecordingsData {
     /// `unknown`: no answer came (a transport error or a timeout): the server may or may not have done it.
     package enum RemovalOutcome: Equatable { case done, failed(String), unknown(String) }
 
-    /// Whether the server lists the item as failed or missed now; nil when it is gone. The page's own list can be minutes
-    /// old, and a delete stops a recording in progress and erases its file.
-    private func stillFailed(_ kind: PendingRemoval.Kind, id: Int) async throws -> Bool? {
-        let status: String?
+    /// The item's status on the server now; nil when it is gone. The page's own list can be minutes old, and a delete stops
+    /// a recording in progress and erases its file.
+    private func statusOnServer(_ kind: PendingRemoval.Kind, id: Int) async throws -> String? {
         if kind == .recording {
             let list: [Recording] = try await client.decodedOffMain("recordings")
-            status = list.first { $0.id == id }?.status
+            return list.first { $0.id == id }?.status
         } else {
             let list: [ScheduledRecording] = try await client.decodedOffMain(
                 "recordings/scheduled", query: [URLQueryItem(name: "include", value: "recent")])
-            status = list.first { $0.id == id }?.status
+            return list.first { $0.id == id }?.status
         }
-        return status.map { ["missed", "failed"].contains($0) }
     }
 
     /// One removal's call. The item already gone (404, or the server's "not found") counts as done.
+    /// The server is asked just before a delete that nobody was asked to stop a recording with (`stops` false): one being
+    /// made is kept, whatever the page says. PigTV #572 closes the moment between the answer and the delete.
     /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
-    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, takesSlot: Bool = true) async -> RemovalOutcome {
+    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, stops: Bool, takesSlot: Bool = true) async -> RemovalOutcome {
         struct Deleted: Decodable { let cancelled: Int? }
         if takesSlot { mutationBusy = true }
         actionError = nil
@@ -1152,11 +1162,10 @@ final package class RecordingsData {
         defer { if takesSlot { mutationBusy = false } }
         do {
             if onlyFailed, !isFixture {
-                switch try await stillFailed(kind, id: id) {
-                case true?: break
-                case false?: return .failed(Self.noLongerFailed)
-                case nil: return .done
-                }
+                guard let status = try await statusOnServer(kind, id: id) else { return .done }
+                guard ["missed", "failed"].contains(status) else { return .failed(Self.noLongerFailed) }
+            } else if kind == .recording, !stops, !isFixture, try await statusOnServer(kind, id: id) == "recording" {
+                return .failed(Self.noLongerFailed)
             }
             switch kind {
             case .recording:
@@ -1196,7 +1205,7 @@ final package class RecordingsData {
     }
 
     /// A failed recording's Delete (its amber card, Needs attention). Codex on the look fixes (high): only while it is still
-    /// failed, at the press, as its Undo ends, and on the server just before it is sent (`stillFailed`; it can wait for
+    /// failed, at the press, as its Undo ends, and on the server just before it is sent (`statusOnServer`; it can wait for
     /// another change, or for the next launch): one that records again meanwhile was never asked about and is kept.
     package func deleteFailedWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
@@ -1205,25 +1214,30 @@ final package class RecordingsData {
         }
     }
 
+    /// A finished recording that has started recording again by the time its Undo ends (a re-recording) is kept: its Stop
+    /// and delete was never asked, as for a delete of several. One deleted while it was recording was asked about.
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
-        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted", presenter: presenter)
+        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted", presenter: presenter,
+                       stops: item.status == "recording")
     }
+
+    private func isRecordingNow(_ id: Int) -> Bool { recordings.first { $0.id == id }?.status == "recording" }
 
     /// 1.17.0 (Mock 18, and a group's Delete in the hold menu): several recordings deleted at once, no question. Each is
     /// hidden at once and one Undo toast ("3 recordings deleted") holds them all; when it ends (10 s, or the app goes to the
     /// background) each goes through the same logged removal as one Delete (`sendRemoval`), and Undo puts every one back.
     /// One already being removed (its own Undo open, or sent with no answer) is left to that removal. A single one is an
     /// ordinary Delete.
-    /// `confirmedLive` (Codex R1 high): a recording still in progress is deleted only once its Stop and delete was
+    /// `confirmedLive` (Codex R1 high): the ones the question named; any other recording still in progress is deleted only once its Stop and delete was
     /// asked and answered; otherwise it is left out, and one that has started recording meanwhile is kept at the commit.
-    package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) {
+    package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Set<Int> = []) {
         var seen = Set<Int>()
         let fresh = items.filter { item in
             let key = PendingRemoval.key(.recording, item.id)
             let current = recordings.first { $0.id == item.id } ?? item
             return seen.insert(item.id).inserted && !recordingStore.pendingRemovals.contains(key)
-                && recordingStore.uncertainRemovals[key] == nil && (confirmedLive || current.status != "recording")
+                && recordingStore.uncertainRemovals[key] == nil && (confirmedLive.contains(item.id) || current.status != "recording")
         }
         guard !fresh.isEmpty else { return }
         if fresh.count == 1 {
@@ -1249,29 +1263,32 @@ final package class RecordingsData {
             }
         }) { [weak self] in
             guard let self else { return }
-            var sent: [Int] = []
+            var sent: [Int] = [], kept: [Int] = []
             for id in ids {
                 let key = PendingRemoval.key(.recording, id)
                 self.openUndoKeys.remove(key)
                 // Started recording meanwhile (a re-recording): kept, it was never asked about.
-                if !confirmedLive, self.recordings.first(where: { $0.id == id })?.status == "recording" {
+                if !confirmedLive.contains(id), self.isRecordingNow(id) {
                     self.recordingStore.pendingRemovals.remove(key)
+                    kept.append(id)
                     continue
                 }
                 sent.append(id)
             }
             let titles = Dictionary(fresh.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
-            let batch = BatchRemoval(total: sent.count) { [weak self] failed, unconfirmed in
-                guard let self, let words = RecordedRules.batchFailureWords(total: sent.count, failed: failed.compactMap { titles[$0] },
-                                                                            unconfirmed: unconfirmed.compactMap { titles[$0] }) else { return }
+            let batch = BatchRemoval(total: ids.count) { [weak self] failed, unconfirmed, restarted in
+                guard let self, let words = RecordedRules.batchFailureWords(total: ids.count, failed: failed.compactMap { titles[$0] },
+                                                                            unconfirmed: unconfirmed.compactMap { titles[$0] },
+                                                                            restarted: restarted.compactMap { titles[$0] }) else { return }
                 // One result for the whole delete: a later success no longer hides an earlier failure.
                 self.actionMessage = nil
                 self.actionError = words
             }
+            for id in kept { batch.report(id, .failed(Self.noLongerFailed)) }
             for id in sent {
-                let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0) }
+                let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0, stops: confirmedLive.contains(id)) }
                 if let op, !self.isFixture { self.removalLog.add(op) }
-                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op) { outcome in batch.report(id, outcome) }
+                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op, stops: confirmedLive.contains(id)) { outcome in batch.report(id, outcome) }
             }
         }
     }
@@ -1284,16 +1301,18 @@ final package class RecordingsData {
     /// Called (by AppModel) when a removal of a session that has gone was kept with no answer.
     package static var keptForReplay: (@MainActor () -> Void)?
 
-    /// The answers of a delete of several, gathered; `finished` runs once with every failed and unanswered id.
+    /// The answers of a delete of several, gathered; `finished` runs once with every failed and unanswered id, and those
+    /// kept because they have started recording again.
     @MainActor
     final package class BatchRemoval {
         private let total: Int
         private var answered = 0
         private var failed: [Int] = []
         private var unconfirmed: [Int] = []
-        private let finished: ([Int], [Int]) -> Void
+        private var restarted: [Int] = []
+        private let finished: ([Int], [Int], [Int]) -> Void
 
-        package init(total: Int, finished: @escaping ([Int], [Int]) -> Void) {
+        package init(total: Int, finished: @escaping ([Int], [Int], [Int]) -> Void) {
             self.total = total
             self.finished = finished
         }
@@ -1301,11 +1320,12 @@ final package class RecordingsData {
         package func report(_ id: Int, _ outcome: RemovalOutcome) {
             switch outcome {
             case .done: break
+            case .failed(RecordingsData.noLongerFailed): restarted.append(id)
             case .failed: failed.append(id)
             case .unknown: unconfirmed.append(id)
             }
             answered += 1
-            if answered == total { finished(failed, unconfirmed) }
+            if answered == total { finished(failed, unconfirmed, restarted) }
         }
     }
 
