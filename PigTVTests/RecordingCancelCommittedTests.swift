@@ -31,7 +31,8 @@ final class RecordingCancelCommittedTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "nothing is sent while the other change runs")
         model.mutationBusy = false
-        await committed.value
+        let refusal = await committed.value
+        XCTAssertNil(refusal)
         XCTAssertTrue(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "the cancel is sent once it is free: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.mutationBusy)
@@ -77,11 +78,57 @@ final class RecordingCancelCommittedTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/95/cancel"), "waits for the change in flight")
         model.mutationBusy = false
-        await confirmed.value
+        _ = await confirmed.value
         XCTAssertEqual(log.value.filter { $0 == "POST /api/recordings/scheduled/95/cancel" }.count, 1, "\(log.value)")
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "never the DELETE: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.schedules.contains { $0.id == 95 }, "gone once read again")
         XCTAssertNil(presenter.pendingUndo, "no Undo")
+    }
+
+    /// Codex fix check (medium): a stop answers for itself. Fails before: the page read the shared `actionError`, so another
+    /// action failing while the lists were read again made a stop that worked look refused.
+    func testAStopAnswersForItselfWhateverElseFails() async throws {
+        let accepts = Locked(true), reads = Locked(0), held = Locked(true)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/recordings/scheduled/95/cancel"):
+                return accepts.value ? .json(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#) : .notFound
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"):
+                reads.value += 1
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.held = held
+                return answer
+            default:
+                return .notFound
+            }
+        }
+        defer { held.value = false; http.stop() }
+        let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        let live = try JSONDecoder().decode(ScheduledRecording.self,
+            from: Data(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
+        /// One stop, answered within 10 s or nil: a stop that never ends fails here instead of holding the suite.
+        func answer(_ during: () async throws -> Void = {}) async throws -> (failure: String?, done: Bool) {
+            var result: (failure: String?, done: Bool) = (nil, false)
+            let stop = Task { result = (await model.cancelCommitted(live), true) }
+            defer { stop.cancel() }
+            try await during()
+            for _ in 0..<500 where !result.done { try await Task.sleep(for: .milliseconds(20)) }
+            return result
+        }
+        let worked = try await answer {
+            for _ in 0..<500 where reads.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            guard reads.value > 0 else { throw PigTVError.message("The lists were never read again.") }
+            // The stop is still waiting for the lists when another action fails.
+            model.actionError = "Watched could not be saved."
+            held.value = false
+        }
+        XCTAssertTrue(worked.done, "the stop ended")
+        XCTAssertNil(worked.failure, "the stop worked")
+        XCTAssertEqual(model.actionError, "Watched could not be saved.", "the other failure was there when it answered")
+        accepts.value = false
+        let refused = try await answer()
+        XCTAssertTrue(refused.done, "the refused stop ended")
+        XCTAssertNotNil(refused.failure, "a refused stop says so")
     }
 }
