@@ -2,7 +2,7 @@ import XCTest
 
 #if os(iOS)
 /// #58 option B on iPad and iPhone (Apple 406-407; run by the `ios` tier on one iPad and one iPhone): Skip break and Go to
-/// live at the scrub bar's end with the controls up, Auto-skip breaks there and working, Start over and Go to live on the
+/// live at the scrub bar's end with the controls up, Auto-skip breaks there and working, Go to live on the
 /// live bar; and (Codex review of 406) a finger held on Skip break past the 4 s idle deadline keeps the controls, so the
 /// press still skips. Needs the review movie (Tools/generate-brand-review-media.sh).
 final class TouchPlayerButtonsUITests: XCTestCase {
@@ -77,20 +77,16 @@ final class TouchPlayerButtonsUITests: XCTestCase {
     }
 
     @MainActor
-    func testLiveTVHasStartOverAtTheBarsStartAndGoToLiveAtItsEnd() throws {
-        // 1.10.0 (SPEC-1.10.0): the iPad player has no Start over (PadPlayerUITests covers its card).
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("no Start over on the iPad player (1.10.0)") }
-        let app = try launch("player", ["PIGTV_UI_TEST_START_OVER": "1"])
-        let pause = app.buttons["player.playPause"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 20))
-        if !pause.isHittable { showControls(app, "player.playPause") }
-        pause.tap() // paused: the controls stay, and the play is behind live
-        let bar = app.descendants(matching: .any)["player.scrub"]
-        let startOver = app.buttons["player.startOver"], goLive = app.buttons["player.goToLive"]
-        XCTAssertTrue(startOver.waitForExistence(timeout: 5), "no Start over (#308)")
+    func testLiveTVBehindLiveHasGoToLiveAtTheBarsEnd() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
+        let app = try launch("player")
+        showControls(app, "player.playPause")
+        app.buttons["player.playPause"].tap() // paused: the controls stay, and the play is behind live
+        let goLive = app.buttons["player.goToLive"]
         XCTAssertTrue(goLive.waitForExistence(timeout: 5), "no Go to live")
-        XCTAssertLessThanOrEqual(startOver.frame.maxX, bar.frame.minX + 1, "Start over \(startOver.frame) is not before the bar \(bar.frame)")
-        atBarsEnd(goLive, bar, "Go to live")
+        atBarsEnd(goLive, app.descendants(matching: .any)["player.scrub"], "Go to live")
+        XCTAssertTrue(app.descendants(matching: .any)["player.pad.card"].frame.contains(goLive.frame), "on the card")
+        XCTAssertFalse(app.buttons["player.startOver"].exists, "the iPad has no Start over, nor does the iPhone")
         app.terminate()
     }
 }
