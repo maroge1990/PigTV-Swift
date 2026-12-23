@@ -606,8 +606,10 @@ controls are not used for live play.
 
 - **Settings** (`SettingsView.swift`): `SettingsMenu` (pure) lists Sport (only with `sportFollows`), Account, Appearance,
   Labs, Diagnostics (tvOS only) and About, each with a summary ("2 sports · 3 follows", "mark · pigtv.local", "App 129 ·
-  Server 0444"). The iPad (regular width) uses `NavigationSplitView`, the menu in its sidebar and the page in a
-  `NavigationStack` beside it; the iPhone (compact) a `NavigationStack` whose list rows push the pages. On tvOS 27
+  Server 0444"). The iPad lays the menu and the page side by side. The iPhone (and a narrow iPad window) has the menu
+  alone (`SettingsPhoneMenu`), a tap moving to the page in a `NavigationStack` under its own "‹ Settings" and name
+  (`SettingsPhonePageHeader`); the navigation bar is hidden, so `SettingsSwipeBack` keeps the system's swipe from the left
+  edge. Which of the two is by the device, not the width: a large iPhone on its side reports the iPad's. On tvOS 27
   `NavigationSplitView` inside the tab bar drew only its sidebar, full width, so the TV lays the menu (460 pt) and the
   page side by side as two focus sections (`defaultFocus` lands on the selected item). Since Apple 201 (#279, the owner's
   choice; brand 1.8: moving focus never selects) focus shows the section's read-only summary beside the menu
@@ -620,10 +622,7 @@ controls are not used for live play.
   own row (D-44's one confirmation, never a dialog): "Sign out of PigTV?" with Stay signed in (the rose primary, focused on
   the TV; Menu does the same) and Sign out. Use a different server opens the same row and then Sign in at its server step
   (`AppModel.signInAtServer`).
-- **Settings › Sport** (`SportSettingsSection`, `SettingsSport.swift`): Hide scores and Score delay side by side (a Form
-  section on iOS), then the followed sports in order (leagues, the first two followed names with the cached `/api/logo/`
-  logo the loaded C-R front page gives each, `SettingsSportLogos`, else a monogram `SportBadge`), suggestions, Add a sport.
-  Score delay (`ScoreDelaySetting`) is C-O's `sports/preferences` `scoreDelaySeconds`, hidden when that answers 404 (scores off): −10 / +10 within 0–300, sent with the revision read; a refused save reads it again and says so.
+- **Score delay** (Settings › Sport, `ScoreDelaySetting`) is C-O's `sports/preferences` `scoreDelaySeconds`, hidden when that answers 404 (scores off): −10 / +10 within 0–300, sent with the revision read; a refused save reads it again and says so.
 - **Sign in** (`SignInView.swift`, `OnboardingView`): the stacked lockup, then step 1, the server's address, whose Continue
   reaches `/api/info` (`AppModel.checkServer`), and step 2, the server as a chip (a check once reached) with Change and two
   tiles: Pair with browser (recommended, the one rose primary, focused) and
@@ -647,12 +646,9 @@ controls are not used for live play.
   (`SettingsCompetitionsPopUp`): Following first (off stops following at once with the Undo toast), then its competitions
   (no search). Pressing a tile not followed follows it with its first competition, joining the end of the followed tiles,
   and opens its competitions at once when the catalogue has more than one (`opensCompetitions`). The T3 shots' hook
-  `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The iPhone shows the section after Appearance
-  (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide scores", a
-  row per followed sport (its leagues and names) and "Add a sport"; its sports, and a sport's leagues on its page, always
-  show the system reorder handle and are dragged by it, saved at the drop (`setSportOrder`): the Form is always in edit
-  mode, where a NavigationLink does not open, so its rows that open a page are buttons that set a
-  `SportSettingsRoute` (or the search flag), pushed by `navigationDestination` outside the Form. A sport's page (`SportFollowScreen`, a
+  `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The
+  iPhone's is the same page (`SettingsSportLook.phone`; iPhone design spec, section 8): Scores first, tiles and favourites
+  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. A sport's page (`SportFollowScreen`, a
   `detailCover` on tvOS, a NavigationLink on iOS): Stop following, its leagues (Remove, Add a league under the catalogue's headings; none for a one-league sport), its teams or players with "Record every
   game" (a C-M `team` rule; only with `recordingRules` and for team sports) and Unfollow (on Apple TV and iPad since
   1.12.0, item 12, Q5b C, `SportTeamRow.isSwitch`: the row is the switch, disc, name and the rose recording mark,
@@ -833,9 +829,9 @@ with `BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in Icon C
   the iPad the whole row (`PigTouchSwitchRow`, at least 44 pt) or tile is tapped. A switch row reads as one element with
   its label, "On"/"Off" and the toggle trait (`pigSwitchAccessibility`). Used by Settings › Sport (Hide scores, the team
   pop-up, Choose competitions, the My sports tiles, Add favourite's results, whose rows lost their tint), Settings ›
-  TV Guide › Categories (TV and iPad), Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
+  TV Guide › Categories, Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
   switch are one control, Remove beside it; it was the system's green Toggle). Labs and the rules draw it on the iPhone
-  too; the iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
+  too. `PigSwitchTests`.
 - **One two-way choice (#405, 1.19.0):** `PigTwoWayChoice` (`PigChoice.swift`), first on Upcoming's Following / All
   events: two halves in a track (`pigChoiceTrack`, white 8 % on dark, with a 1 pt `pigChoiceLine` edge, white 16 %),
   4 pt inside it and 6 pt apart. The chosen half is solid `pigChoiceChosen` (#F5F1F4) with `pigChoiceChosenText`

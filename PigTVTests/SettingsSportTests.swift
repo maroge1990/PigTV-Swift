@@ -231,21 +231,4 @@ final class SettingsSportTests: XCTestCase {
         XCTAssertEqual(SettingsSportLogos.names(cricket, follows: follows), [.init(name: "Australia", logo: nil)],
                        "an older server's follow matches by league; only same-server cached logos are drawn")
     }
-
-    /// 1.12.0 (Codex R2 #1): `SportSettingsSection.destination` is static, so it cannot read the instance's
-    /// `frontFollows` (an iOS compile error); the caller passes them. The iPad split view's sport page gets them too.
-    func testTheTouchSportRoutesAreGivenTheCachedFollows() throws {
-        let section = try SourceFiles.text("SportFollowSettingsView.swift")
-        let start = try XCTUnwrap(section.range(of: "static func destination(")).lowerBound
-        let destination = String(section[start...].prefix(700))
-        XCTAssertTrue(destination.contains("me: String?, frontFollows: [SportFront.Follow]) -> some View"),
-                      "the static route takes the follows as an argument")
-        let settings = try SourceFiles.text("SettingsView.swift")
-        XCTAssertTrue(settings.contains("SportSettingsSection.destination(route, model: model, delay: delay, me: me, frontFollows: frontFollows)"),
-                      "the pushed route (iPhone) passes the page's follows")
-        let step = try XCTUnwrap(settings.range(of: "private func stepView(")).lowerBound
-        let stepView = String(settings[step...].prefix(700))
-        XCTAssertTrue(stepView.contains("frontFollows: model.browse?.sportFront.front?.follows ?? []"),
-                      "the iPad split view's sport page takes the cached follows, not the empty default")
-    }
 }
