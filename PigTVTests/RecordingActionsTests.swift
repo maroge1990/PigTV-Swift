@@ -44,7 +44,7 @@ final class RecordingActionsTests: XCTestCase {
         XCTAssertEqual(RecordingActions.watchedTitle(watched: false), "Watched")
         XCTAssertEqual(RecordingActions.watchedTitle(watched: true), "Unwatched")
         XCTAssertEqual(RecordingActions.watchedLabel(watched: false), "Mark as watched")
-        XCTAssertEqual(RecordingActions.watchedLabel(watched: true), "Mark as not watched")
+        XCTAssertEqual(RecordingActions.watchedLabel(watched: true), "Mark as unwatched")
 
         let partly = try recording(position: 2480)
         let mark = RecordingActions.toggleBody(partly, progress: partly.progress())
