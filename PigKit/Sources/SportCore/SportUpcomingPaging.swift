@@ -26,8 +26,8 @@ nonisolated package struct SportUpcomingItem: Decodable, Equatable, Identifiable
 
     package var id: String { game.id }
 
-    /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false), no record or watch
-    /// action, until listings exist.
+    /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false). #540: a season game
+    /// can be set to record once it is listed; nothing plays.
     package var planned: Bool { source != .scoreboard }
 
     package init(game: SportsGame, source: Source = .scoreboard, listed: Bool? = nil, timeValid: Bool = true) {
@@ -527,7 +527,8 @@ nonisolated extension SportScheduleRules {
     /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row),
     /// then each season-schedule and calendar card as a planned row. Soonest first.
     package static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame],
-                     context: Context, mark: (SportsGame) -> PigRecordingState?) -> [Row] {
+                     context: Context, mark: (SportsGame) -> PigRecordingState?,
+                     plannedMark: (SportsGame) -> PigRecordingState? = { _ in nil }) -> [Row] {
         let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // Codex R2 (medium): every item is resolved against the front page's cards first (ids match by contract:
         // `espn:<path>:<eventId>`): a season-schedule card that has since come into the near window, with its channels,
@@ -548,14 +549,15 @@ nonisolated extension SportScheduleRules {
             .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) }
         var out = rows(scope, cards: near, context: context, mark: mark)
         let shown = Set(out.map(\.id) + out.flatMap { $0.sessions.compactMap { $0.game?.id } })
-        out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context) }
+        out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context, mark: plannedMark) }
         return out.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
     /// A season-schedule card (the day and its time, the day alone when the time is to be decided) or a calendar card
-    /// (the event's name, its first day, its dates under the title). No sessions, no mark: nothing to record until it is
-    /// listed.
-    package static func plannedRow(_ item: SportUpcomingItem, context: Context) -> Row? {
+    /// (the event's name, its first day, its dates under the title). No sessions. `mark` (#540): a game already set to
+    /// record once it is listed.
+    package static func plannedRow(_ item: SportUpcomingItem, context: Context,
+                                   mark: (SportsGame) -> PigRecordingState? = { _ in nil }) -> Row? {
         guard item.planned, let base = row([item.game], context: context, mark: { _ in nil }) else { return nil }
         let game = item.game
         let when = SportHomeRules.when(game.start, calendar: context.calendar)
@@ -571,8 +573,8 @@ nonisolated extension SportScheduleRules {
         }
         return Row(id: game.id, start: game.start, day: when.day, time: time, live: false, art: base.art,
                    title: base.title, subtitle: subtitle?.isEmpty == false ? subtitle : nil, followed: base.followed,
-                   competition: base.competition, league: base.league, sport: base.sport, teams: base.teams, mark: nil,
-                   sessions: [], game: game, event: nil, planned: kind)
+                   competition: base.competition, league: base.league, sport: base.sport, teams: base.teams,
+                   mark: kind == .schedule ? mark(game) : nil, sessions: [], game: game, event: nil, planned: kind)
     }
 }
 
