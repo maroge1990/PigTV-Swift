@@ -216,7 +216,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
+        "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
         "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
