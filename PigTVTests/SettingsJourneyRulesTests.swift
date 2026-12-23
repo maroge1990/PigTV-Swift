@@ -19,6 +19,7 @@ final class SettingsJourneyRulesTests: XCTestCase {
     override func tearDown() async throws {
         screen?.close()
         screen = nil
+        GuidePerfProbe.setEnabled(false) // kept in the app's settings, so a test that stops half-way would leave it on for the next run
     }
 
     private func open(_ page: SettingsPage, olderServer: Bool = false) async throws -> HostedScreen {
