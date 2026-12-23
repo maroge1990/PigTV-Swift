@@ -38,8 +38,6 @@ extension View {
                                  startAgain: { SportGamePress.playLiveChoice(recording, fromLive: true, app: app) },
                                  close: { presenter.dismiss() })
                         .pigPopUpPresentation()
-                case .search(let from):
-                    AppSearchHost(app: app, browse: browse, from: from)
                 case .recordingPlayer, .playRecording, .programmeCard, .channelCard:
                     EmptyView()
                 }
@@ -51,11 +49,7 @@ extension View {
             Color.clear.fullScreenCover(item: Binding(get: { presenter.presented.flatMap { $0.coversScreen && !$0.presentsAsPopUp ? $0 : nil } },
                                                       set: { presenter.hostSet($0) }),
                                         onDismiss: { presenter.didDismiss() }) { item in
-                if let browse, case .search(let from) = item {
-                    // iOS only (`coversScreen`): Search as a full page, as the Guide's.
-                    AppSearchHost(app: app, browse: browse, from: from)
-                        .pigPopUpOverPage()
-                } else if let browse, case .recordingPlayer(let recording, let noLive, let fromLive) = item {
+                if let browse, case .recordingPlayer(let recording, let noLive, let fromLive) = item {
                     RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: !fromLive, fromLive: fromLive,
                                           noLive: noLive) {
                         Task { await browse.loadRecordings() }
