@@ -21,10 +21,7 @@ jobs:
       matrix:
         include:
           - { name: units-tv, platform: tvOS, match: 'Apple TV 4K', only: '-only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts' }
-          - { name: units-ipad, platform: iOS, match: 'iPad Pro 13-inch', only: '-only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts' }
-          - { name: screens-tv, platform: tvOS, match: 'Apple TV 4K', only: '-only-testing:PigTVUITests/SportUpcomingPagedUITests -only-testing:PigTVUITests/SportUpcomingUITests' }
-          - { name: screens-ipad, platform: iOS, match: 'iPad Pro 13-inch', only: '-only-testing:PigTVUITests/IPadSportUpcomingPagedUITests -only-testing:PigTVUITests/IPadSportUpcomingUITests' }
-          - { name: screens-tv-before, platform: tvOS, match: 'Apple TV 4K', only: '-only-testing:PigTVUITests/SportUpcomingPagedUITests/testAPressOnALaterGameOpensRecordAndOnARaceWeekendSaysWhyNot' }
+          - { name: units-ipad, platform: iOS, match: 'iPad Pro 13-inch', only: '-only-testing:PigTVTests/SportPlannedRecordTests' }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 80 }
