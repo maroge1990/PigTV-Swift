@@ -17,16 +17,45 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
 jobs:
-  pictures:
+  try1: # GitHub cancels a job that waits 15 minutes for a Mac
     runs-on: xcode-27
     timeout-minutes: 100
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
+      - { id: ran, run: 'echo ran=1 >> $GITHUB_OUTPUT' }
       - uses: actions/checkout@v5
         with: { fetch-depth: 50 }
       - run: bash .github/scripts/pictures.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: build/out
-          retention-days: 3
+  try2: # GitHub cancels a job that waits 15 minutes for a Mac
+    needs: [try1]
+    if: always() && needs.try1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 100
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - { id: ran, run: 'echo ran=1 >> $GITHUB_OUTPUT' }
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 50 }
+      - run: bash .github/scripts/pictures.sh
+  try3: # GitHub cancels a job that waits 15 minutes for a Mac
+    needs: [try1, try2]
+    if: always() && needs.try1.outputs.ran != '1' && needs.try2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 100
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - { id: ran, run: 'echo ran=1 >> $GITHUB_OUTPUT' }
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 50 }
+      - run: bash .github/scripts/pictures.sh
+  try4: # GitHub cancels a job that waits 15 minutes for a Mac
+    needs: [try1, try2, try3]
+    if: always() && needs.try1.outputs.ran != '1' && needs.try2.outputs.ran != '1' && needs.try3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 100
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - { id: ran, run: 'echo ran=1 >> $GITHUB_OUTPUT' }
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 50 }
+      - run: bash .github/scripts/pictures.sh
