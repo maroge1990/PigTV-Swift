@@ -365,9 +365,19 @@ struct SportUpcomingCard: View {
             if focus == nil { focus = arrival(rows) }
         }
         #else
+        if PadIdiom.isPad {
+            padContent(list(all: all, rows: rows, chosen: chosen, paging: paging), open: open)
+        } else {
+            phoneContent(list(all: all, rows: rows, chosen: chosen, paging: paging), open: open)
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private func padContent(_ list: some View, open: SportScheduleRules.Row?) -> some View {
         GeometryReader { proxy in
             ZStack(alignment: .trailing) {
-                list(all: all, rows: rows, chosen: chosen, paging: paging)
+                list
                     .opacity(open == nil ? 1 : 0.45)
                     .allowsHitTesting(open == nil)
                 if let open {
@@ -381,8 +391,31 @@ struct SportUpcomingCard: View {
                 }
             }
         }
-        #endif
     }
+
+    /// The iPhone's: the list across the sheet; a weekend's or a Test's sessions come up over it from the bottom.
+    private func phoneContent(_ list: some View, open: SportScheduleRules.Row?) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                list
+                    .padding(.top, PigSheetMetrics.padding.top)
+                    .padding(.horizontal, PigSheetMetrics.padding.leading)
+                    .opacity(open == nil ? 1 : 0.45)
+                    .allowsHitTesting(open == nil)
+                    .accessibilityHidden(open != nil)
+                if let open {
+                    Color.clear.contentShape(Rectangle()).onTapGesture { closePanel(open.id) }
+                        .accessibilityHidden(true)
+                    SportSessionsPanel(row: open, timeZone: timeZone, client: browse.client, mark: { sessionMark($0, $1) }, waits: { sessionWaits($0, $1) },
+                                       press: { pressSession($0, in: open) }, close: { closePanel(open.id) })
+                        .frame(height: proxy.size.height * 0.6)
+                        .accessibilityAction(.escape) { closePanel(open.id) }
+                        .pigSlide(from: .bottom)
+                }
+            }
+        }
+    }
+    #endif
 
     private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
                       paging: SportUpcomingLoader?) -> some View {
@@ -409,13 +442,13 @@ struct SportUpcomingCard: View {
                     // with Try again, above them.
                     firstPageRetry
                 }
-                columnHeadings
+                if !SportUpcomingMetrics.phone { columnHeadings }
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        LazyVStack(alignment: .leading, spacing: SportUpcomingMetrics.phone ? SportPhoneHomeMetrics.gap : PigSpacing.xs) {
                             ForEach(rows) { row in
                                 rowButton(row).id(row.id)
-                                if row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
+                                if !SportUpcomingMetrics.phone, row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
                             }
                             if let paging { pagingFooter(paging) }
                         }
@@ -429,6 +462,7 @@ struct SportUpcomingCard: View {
                     .scrollIndicators(.hidden)
                     .accessibilityIdentifier("sport.upcoming.scroll")
                     #if os(iOS)
+                    .modifier(SportUpcomingPull())
                     // #429 (1.19.0 Codex R1, medium): back after a hold-menu action (or from a Top Shelf link), the iPad
                     // scrolls the held row into view once the list has laid out; its row may come only
                     // with a later page, so a later list scrolls once too.
@@ -602,19 +636,27 @@ struct SportUpcomingCard: View {
         return Button {
             if rowPress.take(now: Date()) { press(row) }
         } label: {
+            #if os(iOS)
+            if PadIdiom.isPad {
+                SportScheduleRowView(row: row, client: browse.client)
+            } else {
+                SportPhoneListRow(upcoming: row, front: front, client: browse.client)
+            }
+            #else
             SportScheduleRowView(row: row, client: browse.client)
+            #endif
         }
         .buttonStyle(SportGameTileStyle(press: $rowPress))
         #if os(tvOS)
         .focused($focus, equals: row.id)
         #endif
-        .contextMenu {
+        .pigHoldMenu(row.title, offers: { offersMenu(row) }) {
             if row.planned == nil {
                 SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil)
             } else if case .ask(_, let offer) = plannedPress(row) {
                 // #540: a planned row's menu is Record alone, and only when the press would record.
                 let item: SportHoldMenu.Row = offer == .record ? .record : .changeRecording
-                Button(item.title) {
+                PigHoldButton(item.title) {
                     if let menuThen { menuThen(place) { pressPlanned(row) } } else { closeThen { pressPlanned(row) } }
                 }
                 .accessibilityIdentifier("menu.\(item.id)")
@@ -625,6 +667,15 @@ struct SportUpcomingCard: View {
         }
         .accessibilityLabel(SportScheduleRules.speech(row))
         .accessibilityIdentifier("sport.upcoming.row.\(row.id)")
+    }
+
+    /// Whether a hold on `row` has anything to offer (`rowButton`'s menu).
+    private func offersMenu(_ row: SportScheduleRules.Row) -> Bool {
+        guard row.planned == nil else {
+            if case .ask = plannedPress(row) { return true }
+            return false
+        }
+        return SportCardMenu.offers(flow: flow, game: row.game, event: row.game == nil ? row.event : nil, presenter: presenter)
     }
 
     /// Where focus arrives: the linked game's row (or the weekend holding it), else the first row.
@@ -801,6 +852,7 @@ private struct SportAnswersReader: View {
 
 nonisolated enum SportUpcomingMetrics {
     #if os(tvOS)
+    static let phone = false
     static let title: CGFloat = PigType.pageTitle
     static let range: CGFloat = PigType.cardTitle
     /// #451 (1.20.1, G3): between the header controls (the choice and the pills).
@@ -812,7 +864,8 @@ nonisolated enum SportUpcomingMetrics {
     /// The sessions panel's rows (half the card, less the panel's own padding): narrower, so a bigger lift and more room.
     static let panelInset: CGFloat = PigFocusLift.tile.focusRoom(forWidth: SportScheduleRowMetrics.cardWidth * 0.5 - 2 * PigSpacing.l)
     #else
-    static let title: CGFloat = PigPadType.title
+    static var phone: Bool { !PadIdiom.isPad }
+    static var title: CGFloat { phone ? PigSheetRowMetrics.title : PigPadType.title }
     static let range: CGFloat = PigPadType.label
     static let controlGap: CGFloat = 8
     /// Touch draws no focus ring or lift: no room.
@@ -825,6 +878,17 @@ nonisolated enum SportUpcomingMetrics {
     static let pillHeight: CGFloat = PigChoiceMetrics.height
     static let pillInset: CGFloat = PigChoiceMetrics.halfHorizontal
 }
+
+#if os(iOS)
+/// The iPhone's list pulled down past its top closes the sheet.
+private struct SportUpcomingPull: ViewModifier {
+    @Environment(\.pigPopUpDismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        if PadIdiom.isPad { content } else { content.pigSheetPullsToClose { dismiss?() } }
+    }
+}
+#endif
 
 // MARK: Sessions panel (Mock 7)
 
