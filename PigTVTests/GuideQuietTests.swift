@@ -84,12 +84,11 @@ final class GuideQuietTests: XCTestCase {
 
     // MARK: G5
 
+    #if os(tvOS)
     /// Review of 377: the long-press menu card drew its items from a time taken when GuideView.body last ran, and since
     /// 377 the 30 s tick no longer runs it, so a card left open past its programme's end kept offering to record a
     /// programme that had finished. The card now reads the clock: the tick after the end takes the RECORD items away.
     func testAMenuLeftOpenPastItsProgrammesEndDropsTheRecordItemsAtTheTick() async throws {
-        // 1.9.0 (G1): on the iPad a hold opens the programme card, not this menu.
-        try XCTSkipIf(PadIdiom.isPad, "the iPad has no long-press menu on the Guide")
         let (_, grid) = try await hostGuide()
         GuideView.menuItemsForTesting = nil
         let programme = try XCTUnwrap(grid.openMenuForTesting(section: 0), "row 0 has a programme on now or later")
@@ -110,7 +109,9 @@ final class GuideQuietTests: XCTestCase {
         XCTAssertTrue(GuideView.stillOffered(.schedule, subject, now: programme.end.addingTimeInterval(1)))
     }
 
-    /// Codex sign-off of 380: the iPhone's On now menu shows "Change recording" with the status it had when it opened; the
+    #endif
+
+    /// Codex sign-off of 380: a menu shows "Change recording" with the status it had when it opened; the
     /// Guide rebuilds the subject when it is chosen, and a schedule refresh may have moved "Recording scheduled" to
     /// "Recording now" meanwhile. The programme is still on air, so the choice must run: only its end can take it away.
     func testAChangeRecordingChosenAfterTheStatusChangedStillRuns() {
