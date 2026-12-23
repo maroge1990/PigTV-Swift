@@ -3,7 +3,7 @@
 | Looking for | File |
 |---|---|
 | Search | Apple TV `SearchTab`, iPad `SearchTabPad`, iPhone `SearchPhone` (over the tabs, opened in `LibraryView`); what both touch pages share `SearchTouchModel`; results and order `LibrarySearch`, `LibrarySearchModels` |
-| Settings | `SettingsView` (menu and pages), iPad `SettingsPad` |
+| Settings | `SettingsView` (menu and pages), iPad `SettingsPad`, iPhone `SettingsPhone` (its menu, a page's header) |
 | Settings › Sport | `SettingsSportHomeView`, `SportFollowSettingsView`; see [Sport](sport.md) |
 | Sign in and pairing | `SignInView`; keeping the sign-in: `KeychainStore`, `AppModel` |
 | Labs switches | `Labs` |
@@ -14,7 +14,7 @@
 
 **Unit tests:**
 - Search: `LibrarySearchTests`, `SearchTabListTests`, `SearchPadLayoutTests`, `SearchPhoneTests`
-- Settings: `SettingsMenuTests`, `SettingsPadTests`, `SettingsRecordingLoadTests`, `SettingsSport*Tests`
+- Settings: `SettingsMenuTests`, `SettingsPadTests`, `SettingsPhone*Tests`, `SettingsRecordingLoadTests`, `SettingsSport*Tests`
 - Sign in: `SignIn*Tests`, `SessionTeardownTests`, `MinimumServerTests`, `ClientIdentityTests`
 
 **Screen tests:** `SearchTabUITests`, `IPadSearchUITests`, `SettingsUITests`, `IPadSettingsUITests`, `SettingsSportPopUpsUITests`, `SignInUITests`,
