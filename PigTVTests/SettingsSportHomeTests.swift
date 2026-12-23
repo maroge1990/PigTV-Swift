@@ -1656,6 +1656,13 @@ final class SettingsSportStopTests: XCTestCase {
         let undone = await model.stopFollowingNow("Football", only: added)
         XCTAssertNotNil(undone)
         XCTAssertNil(model.entry("Football"))
+        model.forgetStopped(try XCTUnwrap(undone))
+
+        // Fails before the review's second round: with its answer lost, whatever the next read found was taken as added here.
+        server.putAnswerLost.value = true
+        let unsure = await model.followSportAdding("Football")
+        XCTAssertTrue(unsure.followed, "the read again found it")
+        XCTAssertNil(unsure.added, "perhaps another device's: no Undo")
     }
 
     /// Codex fix check (#408): an older server (no `sportTeamIds`) books every competition for a team rule whose maker

@@ -282,9 +282,11 @@ final package class SportFollowSettingsModel: ObservableObject {
     /// `kept` (optional) runs on the list the server answered (or, its answer lost, the list read again), just before it
     /// is shown (before any further await), so
     /// what the change leaves behind (a stop's Undo snapshot) is in place by the time a press can see it.
+    /// `answered` (optional): as `kept`, but only on the answer to this change, never on a list read again after it was lost.
     package func save(_ next: @escaping @MainActor (SportFollows) -> SportFollows?, order: [String]? = nil,
               check: (@MainActor (SportFollows) async -> Bool)? = nil,
               kept: (@MainActor (SportFollows) -> Void)? = nil,
+              answered: (@MainActor (SportFollows) -> Void)? = nil,
               done: @escaping @MainActor () -> String = { "" }) async -> Bool {
         pending += 1
         let previous = queue
@@ -313,6 +315,7 @@ final package class SportFollowSettingsModel: ObservableObject {
             if !self.isFixture, order == nil, SportFollowsPatch.between(current, body) == nil { return true }
             if self.isFixture {
                 kept?(body)
+                answered?(body)
                 self.follows = body
                 self.showDone(done())
                 return true
@@ -331,6 +334,7 @@ final package class SportFollowSettingsModel: ObservableObject {
                 }
                 self.answers += 1
                 kept?(answer)
+                answered?(answer)
                 self.follows = answer
                 self.keepCopy()
                 self.showDone(done())
@@ -881,7 +885,7 @@ final package class SportFollowSettingsModel: ObservableObject {
     package func followSportNow(_ sport: String) async -> Bool { await followSportAdding(sport).followed }
 
     /// `followSportNow`, and what this press added for its own Undo: nil when the save found the sport followed already (on
-    /// another device), or brought back a stopped one.
+    /// another device), brought back a stopped one, or had no answer (what a later read finds may be another device's).
     package func followSportAdding(_ sport: String) async -> (followed: Bool, added: SportFollows.Entry?) {
         guard canEdit else { message = Self.cannotChange; return (false, nil) }
         let stopped = stoppedSports[sport]
@@ -890,7 +894,7 @@ final package class SportFollowSettingsModel: ObservableObject {
         await save({ [catalog] state in
             adds.value = stopped == nil && state.entry(sport) == nil
             return SettingsSportHome.followingSport(state, sport, stopped: stopped, catalog: catalog)
-        }, kept: { answer in
+        }, answered: { answer in
             if adds.value == true { added.value = answer.entry(sport) }
         })
         let followed = entry(sport) != nil
