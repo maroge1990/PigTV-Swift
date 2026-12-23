@@ -21,8 +21,6 @@ package enum AppPresentation: Identifiable {
     /// Item 11 (1.21.0): what the Sport hub's Catch up card asks of a recording still being recorded, as the Recordings
     /// page does: Watch from start or Watch from live.
     case watchLiveAsk(Recording)
-    /// D-66 (#57): Search, from a page header's magnifier on any tab (`from`: that tab's name).
-    case search(from: String)
     /// 1.9.0 (iPad, SPEC-1.9.0 G1): a programme's card, the one programme details pop-up on the iPad (the Guide, Search and
     /// the channel card open it). `origin`: what a Watch from it says it played from.
     case programmeCard(GuideChannel, GuideProgramme, origin: String)
@@ -38,7 +36,6 @@ package enum AppPresentation: Identifiable {
         case .playRecording(let recording, _, _): "play:\(recording.id)"
         case .watchAsk(let recording, _): "ask:\(recording.id)"
         case .watchLiveAsk(let recording): "askLive:\(recording.id)"
-        case .search: "search"
         case .programmeCard(let channel, let programme, _): "programmeCard:\(channel.id)|\(programme.startTime)"
         case .channelCard(let channel, _): "channelCard:\(channel.id)"
         }
@@ -89,12 +86,10 @@ package enum AppPresentation: Identifiable {
         }
     }
 
-    /// Covers the whole screen on touch rather than being a page sheet: a player, and Search (D-66: its page is too wide
-    /// for a narrow iPad sheet). On the TV every page covers the screen.
+    /// Covers the whole screen on touch rather than being a page sheet: a player. On the TV every page covers the screen.
     package var coversScreen: Bool {
         if isPlayer { return true }
         #if os(iOS)
-        if case .search = self { return true }
         if isPadCard { return true }
         #endif
         return false
@@ -142,11 +137,6 @@ final package class AppPresenter {
         return item
     }
     @ObservationIgnored private var afterClose: [() -> Void] = []
-    #if os(iOS)
-    /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it
-    /// then, and clears it). Touch only since 1.12.0 (Codex R1 #9: the Apple TV has no Jump to, item 11).
-    package var guideJump: Date?
-    #endif
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored package var refusing = false
@@ -230,8 +220,7 @@ final package class AppPresenter {
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
-    /// page, the one queued after it and (touch) Search's guide jump are dropped, and so are the actions waiting for the page to
-    /// close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
+    /// page and the one queued after it are dropped, and so are the actions waiting for the page to close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
     /// never run. The host resolves a page against whatever session exists when it draws, so one left here would reopen
     /// in the next session (another server or account). The host's late onDismiss for the page that was open then finds
     /// nothing to run.
@@ -241,9 +230,6 @@ final package class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
-        #if os(iOS)
-        guideJump = nil
-        #endif
     }
 
     // MARK: Undo toast
