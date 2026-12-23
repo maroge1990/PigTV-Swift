@@ -64,62 +64,6 @@ package struct SearchResultsPlaceholder: View {
     package init() {}
 }
 
-/// The Coming up strip (Apple TV, iPad) and card (iPhone) while the schedules load: a surface of their size, no
-/// "Nothing scheduled" before the answer.
-package struct ComingUpPlaceholder: View {
-    package var card = false
-    package var body: some View {
-        PigLoadingPage(identifier: "recordings.comingUp.loading") {
-            PigPlaceholderBlock(height: card ? RecordingsMetrics.comingUpCardHeight : RecordingsMetrics.comingUpStripHeight,
-                                radius: card ? PigRadius.hero : PigRadius.card) {
-                HStack(spacing: PigSpacing.m) {
-                    PigPlaceholderBar(width: card ? 140 : 120)
-                    if !card {
-                        PigPlaceholderBar(width: 260)
-                        PigPlaceholderBar(width: 260)
-                    }
-                }
-            }
-        }
-    }
-
-    package init(card: Bool = false) {
-        self.card = card
-    }
-}
-#if os(iOS)
-/// The iPhone's recording card (`RecordingStackCard`): the art, the kicker and title, Play and More.
-package struct RecordingsPhonePlaceholder: View {
-    package var body: some View {
-        PigLoadingPage(identifier: "recordings.loading") {
-            VStack(alignment: .leading, spacing: 0) {
-                // The art gives way when the screen is short (an iPhone on its side), as the real card's does inside its
-                // page view: the page's header stays on screen (review of 207).
-                PigPlaceholderBlock(radius: 0).frame(minHeight: 0, maxHeight: RecordingsMetrics.phoneCardHeight * 0.58)
-                    .layoutPriority(1)
-                VStack(alignment: .leading, spacing: PigSpacing.m) {
-                    PigPlaceholderBar(width: 140)
-                    PigPlaceholderBar(width: 220, height: PigPlaceholderMetrics.title)
-                    HStack(spacing: PigSpacing.m) {
-                        Capsule().fill(Color.pigBorder).frame(height: 50)
-                        PigPlaceholderDisc(size: 50)
-                    }
-                    .padding(.top, PigSpacing.s)
-                }
-                .padding(PigSpacing.l)
-                Spacer(minLength: 0)
-            }
-            .frame(maxHeight: RecordingsMetrics.phoneCardHeight)
-            .background(Color.pigSurface)
-            .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-        }
-        .layoutPriority(1) // its full height before the page's spacer below it, where the screen has room
-    }
-
-    package init() {}
-}
-#endif
-
 /// Scheduled's Coming up (and the rules column): rows of the day and time, the title and its line, and the row's button.
 package struct ScheduledRowsPlaceholder: View {
     package var rows = 4

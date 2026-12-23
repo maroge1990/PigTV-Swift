@@ -287,9 +287,6 @@ nonisolated package enum PageWords {
     package static let scheduledFailed = PageFailure(reason: .couldNotLoad, title: "Your scheduled recordings didn’t load",
                                              message: "PigTV couldn’t get them from your server.")
     package static let noRecordingsTitle = "No recordings yet"
-    package static let noRecordingsText = "Record a programme from the TV Guide, or a game from Sport. It shows here as soon as it starts."
-    package static let nothingScheduledTitle = "Nothing scheduled"
-    package static let nothingScheduledText = "Choose a programme in the TV Guide, or a game in Sport, and record it. It shows here until it starts."
     /// Scheduled's rules column when they did not load (the schedules themselves may have).
     package static let rulesFailed = "Your recording rules didn’t load. Anything they set to record will still record."
 

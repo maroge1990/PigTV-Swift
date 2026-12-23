@@ -37,35 +37,6 @@ nonisolated enum ScheduledRows {
             }
         }
     }
-
-    /// The chip naming the rule a schedule came from: "Series", "Every Collingwood game"; "From a rule" when the rule is
-    /// not loaded; nil for a one-off.
-    static func ruleChip(_ item: ScheduledRecording, rules: [RecordingRule]) -> String? {
-        guard let id = item.rule_id else { return nil }
-        guard let rule = rules.first(where: { $0.id == id }) else { return "From a rule" }
-        switch rule.kind {
-        case "series": return "Series"
-        case "game": return nil // 1.4.2: one game ("Arsenal v AFC Bournemouth"), never "Every … game"
-        default: return "Every \(rule.match) game"
-        }
-    }
-
-    /// "4 on · 1 off", the iPhone's rules tile.
-    static func rulesSummary(_ rules: [RecordingRule]) -> String {
-        let on = rules.filter(\.isOn).count, off = rules.count - on
-        if rules.isEmpty { return "None yet" }
-        return off == 0 ? "\(on) on" : "\(on) on · \(off) off"
-    }
-
-    /// "1 missed · 1 failed", the iPhone's Needs attention tile.
-    static func attentionSummary(_ items: [AttentionItem]) -> String {
-        let missed = items.filter { if case .schedule(let s) = $0 { s.status == "missed" } else { false } }.count
-        let failed = items.count - missed
-        var parts: [String] = []
-        if missed > 0 { parts.append("\(missed) missed") }
-        if failed > 0 { parts.append("\(failed) failed") }
-        return parts.isEmpty ? "Nothing" : parts.joined(separator: " · ")
-    }
 }
 
 extension ScheduledRows {

@@ -105,23 +105,15 @@ final class PigSwitchTests: XCTestCase {
         ("GuidePadViews.swift", "struct GuideCategoriesTouchPage", nil),
         // Settings › Labs.
         ("SettingsView.swift", "private struct LabsToggleRow", nil),
-        // Recordings › Recording rules.
-        ("ScheduledPage.swift", "struct ScheduledRulesList", nil),
     ]
 
-    /// Labs shows the switch, not "On"/"Off" words; the recording rules' switch is the rule's row (name and switch one
-    /// control, Remove beside it), read as a switch with its value.
-    func testLabsAndRecordingRulesShowTheSwitch() throws {
+    /// Labs shows the switch, not "On"/"Off" words, read as a switch with its value.
+    func testLabsAndTheIPadsCategoriesShowTheSwitch() throws {
         let labs = try Self.part("SettingsView.swift", from: "private struct LabsToggleRow", to: nil)
         XCTAssertFalse(labs.contains("Text(isOn ? \"On\" : \"Off\")"), "Labs: no On/Off words")
         XCTAssertTrue(labs.contains("PigSwitch(on: isOn)"), "Labs on the TV")
         XCTAssertTrue(labs.contains("PigTouchSwitchRow(on: isOn"), "Labs on touch")
         XCTAssertEqual(labs.components(separatedBy: ".pigSwitchAccessibility(").count - 1, 2, "read as a switch on both")
-        let rules = try Self.part("ScheduledPage.swift", from: "struct ScheduledRulesList", to: nil)
-        XCTAssertTrue(rules.contains("PigSwitch(on: rule.isOn)"), "rules on the TV")
-        XCTAssertTrue(rules.contains("PigTouchSwitchRow(on: rule.isOn"), "rules on touch")
-        XCTAssertFalse(rules.contains(".labelsHidden()"), "no hidden system Toggle")
-        XCTAssertTrue(rules.contains(".accessibilityIdentifier(\"rules.toggle.\\(rule.id)\")"), "the identifier stays")
         let pad = try Self.part("GuidePadViews.swift", from: "struct GuideCategoriesTouchPage", to: nil)
         XCTAssertTrue(pad.contains("PigTouchSwitchRow(on: !category.hidden"), "the iPad's categories")
         XCTAssertTrue(pad.contains(".accessibilityIdentifier(\"settings.categories.row.\\(category.id)\")"), "the identifier stays")

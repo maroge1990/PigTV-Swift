@@ -547,8 +547,7 @@ final class PageStatesTests: XCTestCase {
                   PageWords.noMatchingTitle, PageWords.noMatchingText, PageWords.showAllChannels,
                   PageWords.searchNothingTitle("curling"), PageWords.searchNothingText, PageWords.clearSearch,
                   PageWords.searchNothingAnywhereText, PageWords.searchGuideOnly,
-                  PageWords.noRecordingsTitle, PageWords.noRecordingsText, PageWords.nothingScheduledTitle,
-                  PageWords.nothingScheduledText, PageWords.rulesFailed, PageWords.noSportsTitle, PageWords.noSportsText,
+                  PageWords.noRecordingsTitle, PageWords.rulesFailed, PageWords.noSportsTitle, PageWords.noSportsText,
                   PageWords.addSport, PageWords.openGuide] + PageWords.actionTexts
         for text in texts {
             XCTAssertNil(text.range(of: #"\b[1-9][0-9]{2}\b"#, options: .regularExpression), "a status code: \(text)")
