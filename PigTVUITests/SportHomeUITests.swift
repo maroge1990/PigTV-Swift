@@ -13,6 +13,9 @@ import XCTest
 final class SportHomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    private static let packers = "espn:football/nfl:401"
+    private static let chiefs = "espn:football/nfl:406"
+
     private func focused(_ app: XCUIApplication) -> XCUIElement {
         // Focus can be between two targets for a moment while it moves: wait for it to land.
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
@@ -42,18 +45,25 @@ final class SportHomeUITests: XCTestCase {
     }
 
     /// `link` (#412): the game a Top Shelf link names, delivered each time the test calls `sendGameLink()`.
-    private func launch(link: String? = nil, _ change: (inout [String: Any]) -> Void = { _ in }) throws -> XCUIApplication {
+    /// `next` (#489): the answer `sendNextFront()` replaces it with. `column`: the one the page must open with.
+    private func launch(link: String? = nil, next: ((inout [String: Any]) -> Void)? = nil, waitFor column: String = "liveNow",
+                        _ change: (inout [String: Any]) -> Void = { _ in }) throws -> XCUIApplication {
         let fixture = try UIFixture.url("sport-front-0381.json")
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
         change(&json)
         let app = XCUIApplication()
         if let link { app.launchEnvironment["PIGTV_UI_TEST_GAME_LINK"] = link }
+        if let next {
+            var after = json
+            next(&after)
+            app.launchEnvironment["PIGTV_UI_TEST_FRONT_NEXT_JSON"] = try JSONSerialization.data(withJSONObject: after).base64EncodedString()
+        }
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: json).base64EncodedString()
         app.launchEnvironment["PIGTV_UI_TEST_RECORDINGS_JSON"] = try Self.recordings()
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["sport.home.liveNow"].waitForExistence(timeout: 15), "the Sport home")
+        XCTAssertTrue(app.descendants(matching: .any)["sport.home.\(column)"].waitForExistence(timeout: 15), "the Sport home")
         return app
     }
 
@@ -77,6 +87,101 @@ final class SportHomeUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { clock.value as? String == "shown" }, "shown with the tab bar: \(String(describing: clock.value))")
         XCTAssertGreaterThan(clock.frame.minX, 1600, "still top right: \(clock.frame)")
         attach(app, "sport-home-clock-guide")
+    }
+
+    /// Focus onto the first live game (it is first focus; from the tab bar, the first press down).
+    private func toFirstLive(_ app: XCUIApplication) -> XCUIElement {
+        let packers = app.buttons["sport.front.game.\(Self.packers)"]
+        if !waitUntil(3, { packers.hasFocus }) { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(waitUntil(5) { packers.hasFocus }, "focus on the Packers: \(focused(app).identifier)")
+        return packers
+    }
+
+    /// Moves focus onto `card` with the remote, steering by the frames (along a row first, then up or down a column).
+    private func walk(_ app: XCUIApplication, to card: XCUIElement) {
+        for _ in 0..<30 where !card.hasFocus {
+            let at = focused(app)
+            guard at.exists else { XCUIRemote.shared.press(.down); continue }
+            if abs(at.frame.midX - card.frame.midX) > 20 {
+                XCUIRemote.shared.press(at.frame.midX < card.frame.midX ? .right : .left)
+            } else {
+                XCUIRemote.shared.press(at.frame.midY < card.frame.midY ? .down : .up)
+            }
+            usleep(300_000)
+        }
+        XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
+    }
+
+    // MARK: No empty columns (#489)
+
+    private static func sendNextFront() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("au.markrogers.PigTV.uiTest.frontNext" as CFString), nil, nil, true)
+    }
+
+    /// Nothing live: every game on now leaves the answer.
+    private static func nothingLive(_ json: inout [String: Any]) {
+        json["games"] = (json["games"] as? [[String: Any]] ?? []).filter { ["scheduled", "finished"].contains($0["status"] as? String ?? "") }
+    }
+
+    /// The Chiefs game goes live: the Packers' live card with the Chiefs game's id and sides.
+    private static func chiefsLive(_ json: inout [String: Any]) {
+        var games = json["games"] as? [[String: Any]] ?? []
+        guard var live = games.first(where: { $0["id"] as? String == packers }),
+              let index = games.firstIndex(where: { $0["id"] as? String == chiefs }) else { return }
+        live["id"] = chiefs
+        live["competitors"] = games[index]["competitors"]
+        live["title"] = games[index]["title"]
+        games[index] = live
+        json["games"] = games
+    }
+
+    /// Mark's third case: recordings and nothing live: Catch up one column, Coming up two, no Live now. Fails before
+    /// #489: Live now kept an empty column ("Nothing live right now").
+    @MainActor
+    func testNothingLiveWithRecordingsLeavesNoEmptyColumn() throws {
+        let app = try launch(waitFor: "comingUp", Self.nothingLive)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["sport.home.catchUp"].waitForExistence(timeout: 5), "Catch up")
+        XCTAssertFalse(any["sport.home.liveNow"].exists, "no Live now column")
+        let catchUp = any["sport.home.button.catchUp"].firstMatch.frame.width
+        let comingUp = any["sport.home.button.comingUp"].firstMatch.frame.width
+        XCTAssertGreaterThan(comingUp, 1.9 * catchUp, "Coming up is two columns wide: \(comingUp) beside \(catchUp)")
+        attach(app, "sport-home-nothing-live")
+    }
+
+    /// A focused game that goes live keeps focus in Live now.
+    @MainActor
+    func testFocusFollowsAGameThatGoesLive() throws {
+        let app = try launch(next: Self.chiefsLive)
+        let any = app.descendants(matching: .any)
+        _ = toFirstLive(app)
+        let toCome = any["sport.home.comingUp"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(toCome.waitForExistence(timeout: 5), "the Chiefs in Coming up")
+        walk(app, to: toCome)
+        Self.sendNextFront()
+        let live = any["sport.home.liveNow"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(live.waitForExistence(timeout: 5), "the Chiefs in Live now")
+        XCTAssertTrue(waitUntil(5) { live.hasFocus }, "focus went with the game: \(focused(app).identifier)")
+    }
+
+    /// The last live games end under a viewer on a Coming up card: the columns hold, then the empty one goes and focus is
+    /// still on the same card.
+    @MainActor
+    func testTheColumnsMoveOnlyOnceThePageIsQuietAndFocusStays() throws {
+        let app = try launch(next: Self.nothingLive)
+        let any = app.descendants(matching: .any)
+        _ = toFirstLive(app)
+        let card = any["sport.home.comingUp"].buttons["sport.front.game.\(Self.chiefs)"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "the Chiefs in Coming up")
+        walk(app, to: card)
+        let before = card.frame.minX
+        Self.sendNextFront()
+        XCTAssertTrue(any["sport.home.liveNow.empty"].firstMatch.waitForExistence(timeout: 5), "Live now holds its place, emptied")
+        XCTAssertEqual(card.frame.minX, before, accuracy: 2, "nothing moved under the viewer")
+        XCTAssertTrue(any["sport.home.liveNow"].waitForNonExistence(timeout: 20), "then the empty column goes")
+        XCTAssertTrue(waitUntil(5) { card.hasFocus }, "focus is on the same card: \(focused(app).identifier)")
+        attach(app, "sport-home-last-live-ended")
     }
 }
 #endif
