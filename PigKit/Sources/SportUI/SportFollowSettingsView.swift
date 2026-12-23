@@ -495,6 +495,8 @@ package struct SportSettingsSection: View {
 /// Score delay: −10, the delay, +10 (C-O; only where the server keeps it). #280: one level down from Settings › Sport.
 struct SportScoreDelayRow: View {
     @ObservedObject var delay: ScoreDelaySetting
+    /// The iPhone's: the row's own words, no fill behind the two presses (`iphone-design/9-settings/A2`).
+    var plain = false
 
     var body: some View {
         let seconds = delay.preferences?.scoreDelaySeconds
@@ -542,12 +544,12 @@ struct SportScoreDelayRow: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 0) {
-                less.frame(minWidth: 44, minHeight: 36)
+                less.frame(minWidth: plain ? 52 : 44, minHeight: plain ? 44 : 36).contentShape(Rectangle())
                 value
-                more.frame(minWidth: 44, minHeight: 36)
+                more.frame(minWidth: plain ? 52 : 44, minHeight: plain ? 44 : 36).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+            .background(plain ? Color.clear : Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
         }
         .listRowBackground(Color.pigRaised)
         #endif
