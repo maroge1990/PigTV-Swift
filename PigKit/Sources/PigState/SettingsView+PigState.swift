@@ -10,13 +10,15 @@ import PigBase
 nonisolated package enum SettingsPage: String, CaseIterable, Hashable, Identifiable, Sendable {
     /// 1.16.0 (SPEC-sport-home.md, Mock 8): no Recording item; a team's Record all games is in Settings › Sport's team
     /// pop-up.
-    case sport, tvGuide, account, appearance, labs, diagnostics, about
+    /// C-AD: `notifications` on the iPhone and iPad, where the server can send alerts.
+    case sport, tvGuide, notifications, account, appearance, labs, diagnostics, about
     package var id: String { rawValue }
 
     package var title: String {
         switch self {
         case .sport: "Sport"
         case .tvGuide: "TV Guide"
+        case .notifications: "Notifications"
         case .account: "Account"
         case .appearance: "Appearance"
         case .labs: "Labs"
@@ -29,6 +31,7 @@ nonisolated package enum SettingsPage: String, CaseIterable, Hashable, Identifia
         switch self {
         case .sport: "sportscourt"
         case .tvGuide: "calendar"
+        case .notifications: "bell"
         case .account: "person.crop.circle"
         case .appearance: "circle.lefthalf.filled"
         case .labs: "flask"

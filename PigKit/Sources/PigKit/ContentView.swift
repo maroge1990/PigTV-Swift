@@ -157,6 +157,18 @@ struct ContentView: View {
             // launch frame, which waits for it; the passes after it wait for the splash to land.
             await AppRootCover.keepFresh(browse, model: model, splash: splash)
         }
+        // C-AD: at each sign-in this device registers again (if its alerts are on) and reads the account's switches.
+        .task(id: model.browse.map(ObjectIdentifier.init)) {
+            guard let client = model.alertsClient, let user = model.user?.username else { return }
+            await AlertCenter.shared.signedIn(client, user: user)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await AlertCenter.shared.refresh() } }
+        }
+        // C-AD: a tapped alert goes the way a link does (`LinkGate`).
+        .onChange(of: AlertCenter.shared.pendingTap, initial: true) {
+            if let tap = AlertCenter.shared.takeTap() { links.receive(tap.url, into: model) }
+        }
         // A4.1: Top Shelf items open pigtv://play: at once while the scene is active; one that arrives before it is active
         // waits for it and for the trip to the background's clean-up, which would otherwise cancel it (LinkGate).
         .onOpenURL { url in links.receive(url, into: model) }

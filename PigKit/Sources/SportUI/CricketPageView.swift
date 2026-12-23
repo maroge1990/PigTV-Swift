@@ -657,7 +657,7 @@ struct CricketPageView: View {
                     play(CricketPageText.event(current))
                 }
             case .otherChannels: presenter?.open(event, .channels, gameID: lead.card)
-            case .cancelRemind: app.cancelPendingWatch()
+            case .cancelRemind: app.forgetReminder(event)
             // #347: with the match's front card id (every day of a Test carries the same one).
             case .record: app.record(event, card: lead.card)
             }

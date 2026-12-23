@@ -137,10 +137,12 @@ final package class AppModel: ChangeSuppressing {
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
+    /// C-AD: the signed-in client, for `AlertCenter`.
+    package var alertsClient: APIClient? { client }
     @ObservationIgnored private let keychain = KeychainStore()
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var authGeneration = UUID()
-    @ObservationIgnored private var currentPlayback: PlaybackModel?
+    @ObservationIgnored private(set) var currentPlayback: PlaybackModel?
 
     package init() {
         // 1.17.0 (Codex fix check 2, medium): a delete an ended session left with no answer is sent by the one signed in
@@ -399,6 +401,7 @@ final package class AppModel: ChangeSuppressing {
         // goes, and left with no answer, stays logged and is sent again by this account's session (`keptForReplay`).
         browse?.markSigningOut()
         do {
+            AlertCenter.shared.signedOut() // C-AD: this account's alerts stop on this device
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)
             RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
@@ -608,7 +611,7 @@ final package class AppModel: ChangeSuppressing {
     @ObservationIgnored private var pendingLink: (link: PendingLink, at: Date)?
 
     /// A Top Shelf link waiting for sign-in: a channel to play, or (#232) a game's card to open.
-    private enum PendingLink { case play(PigTVLink.Play), game(String) }
+    private enum PendingLink { case play(PigTVLink.Play), game(String), alert(AlertTap) }
 
     /// `pigtv://play?…`: plays that channel when signed in; ignored otherwise.
     package func open(_ url: URL) {
@@ -621,6 +624,11 @@ final package class AppModel: ChangeSuppressing {
             if loggedIn { showGame(game) } else { pendingLink = (.game(game), Date()) }
             return
         }
+        // C-AD: a tapped alert (`AlertTap.url`).
+        if let tap = AlertTap(url: url) {
+            if loggedIn { follow(tap) } else { pendingLink = (.alert(tap), Date()) }
+            return
+        }
         guard let link = PigTVLink.parse(url) else { return }
         if loggedIn { play(link) } else { pendingLink = (.play(link), Date()) }
     }
@@ -631,6 +639,7 @@ final package class AppModel: ChangeSuppressing {
         switch pending.link {
         case .play(let link): play(link)
         case .game(let id): showGame(id)
+        case .alert(let tap): follow(tap)
         }
     }
 
@@ -1174,6 +1183,7 @@ final package class AppModel: ChangeSuppressing {
         }
         let pending = PendingWatch(eventID: event.id, title: event.title, channelName: chosen.name, at: start)
         pendingWatch = pending
+        tellServer(reminder: event, on: true)
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }

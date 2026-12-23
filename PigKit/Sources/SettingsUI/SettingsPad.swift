@@ -25,6 +25,8 @@ nonisolated struct SettingsMenuFacts {
     var serverInfo: ServerInfo?
     /// The iPhone's menu (its About row says what is under the menu instead of the versions).
     var compact = false
+    /// C-AD: this device's own alerts switch.
+    var alertsOn = false
 }
 
 /// One row of the menu: the page's name and the value line under it (nil: not read yet; the line keeps its place).
@@ -39,6 +41,7 @@ nonisolated extension SettingsMenu {
         switch page {
         case .sport: sportSummary(facts.sportFollows)
         case .tvGuide: guideSummary(facts.guideShown, loaded: facts.guideLoaded)
+        case .notifications: facts.alertsOn ? "On" : "Off"
         case .account: accountSummary(user: facts.user, server: facts.server)
         case .appearance: appearanceSummary(facts.appearance)
         case .labs: labsSummary(Labs.toggles) { facts.labsOn.contains($0) }

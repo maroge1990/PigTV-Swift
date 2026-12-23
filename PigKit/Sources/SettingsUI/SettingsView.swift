@@ -21,12 +21,13 @@ nonisolated enum SettingsMenu {
     /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories) on the Apple
     /// TV where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
     /// 1.9.0 (iPad, SPEC-1.9.0 G3): the iPad has TV Guide too (the Guide's Edit categories… opens it), drawn for touch.
-    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV,
+    static func pages(sportFollows: Bool, guideCategories: Bool = false, notifications: Bool = false, isTV: Bool = isTV,
                       isPad: Bool = PadIdiom.isPad) -> [SettingsPage] {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
             case .tvGuide: guideCategories && (isTV || isPad)
+            case .notifications: notifications && !isTV
             case .diagnostics: isTV
             default: true
             }
@@ -190,7 +191,8 @@ package struct LibrarySettings: View {
 
     private var pages: [SettingsPage] {
         SettingsMenu.pages(sportFollows: model.browse?.sportFollowsEnabled == true,
-                           guideCategories: model.browse?.guideCategoriesEnabled == true)
+                           guideCategories: model.browse?.guideCategoriesEnabled == true,
+                           notifications: AlertCenter.shared.available)
     }
 
     private var compact: Bool {
@@ -515,6 +517,8 @@ package struct LibrarySettings: View {
                 SettingsSummaryLine(label: toggle.title,
                                     value: (toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")
             }
+        case .notifications:
+            return [] // not on the Apple TV
         case .diagnostics:
             return [SettingsSummaryLine(label: "Top Shelf snapshot", value: "Written or not"),
                     SettingsSummaryLine(label: "Top Shelf request", value: "Asked by tvOS or not")]
@@ -535,7 +539,8 @@ package struct LibrarySettings: View {
         SettingsMenuFacts(sportFollows: sportFollows, guideShown: model.categories.count, guideLoaded: model.categoriesLoaded,
                           user: model.user?.username, server: model.serverText, appearance: appearance,
                           labsOn: Set(Labs.toggles.map(\.key).filter { $0 == Labs.streamInfo ? streamInfo : Labs.isOn($0) }),
-                          appBuild: Self.appBuild, serverInfo: model.serverInfo, compact: compact)
+                          appBuild: Self.appBuild, serverInfo: model.serverInfo, compact: compact,
+                          alertsOn: AlertCenter.shared.deviceOn)
     }
 
     package static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
@@ -564,6 +569,10 @@ package struct LibrarySettings: View {
             #else
             // 1.9.0 (iPad): the same list for touch (switches, and the shown ones dragged into their order).
             if PadIdiom.isPad, let browse = model.browse { GuideCategoriesTouchPage(model: browse.guideCategories) }
+            #endif
+        case .notifications:
+            #if os(iOS)
+            NotificationsSettingsPage(showsTitle: !compact)
             #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
