@@ -553,6 +553,27 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertFalse(SportUpcomingLoader(fetch: nil).awaits(bash), "a server without the route")
     }
 
+    /// Codex (high): the filter cleared and chosen again while its request is on its way. Fails before: the request ran in
+    /// the view's task, so the cancelled one reset the loader to `.idle` after the second ask had found it loading.
+    func testACompetitionClearedAndChosenAgainStillLoads() async {
+        let bash = SportUpcomingQuery(scope: .all, league: "BBL")
+        var calls = 0
+        let loader = SportUpcomingLoader(fetch: { _, _ in
+            calls += 1
+            try await Task.sleep(for: .milliseconds(100))
+            return SportUpcomingPage(items: [Self.schedule("a", start: Self.nowMs + 4 * Self.day)])
+        })
+        let first = Task { await loader.start(bash) }
+        while loader.phase != .loading { await Task.yield() }
+        first.cancel()
+        await loader.start(bash)
+        await first.value
+        XCTAssertEqual(loader.phase, .loaded)
+        XCTAssertFalse(loader.awaits(bash))
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertEqual(calls, 1, "one request for the one choice")
+    }
+
     // MARK: Codex R2 (medium): a refused cursor's restart outlives the footer's task
 
     /// A server whose first pages after the first one are answered late (and fail while `failRestart`).
@@ -684,7 +705,7 @@ final class SportUpcomingPagingTests: XCTestCase {
     /// Fails before: the list showed the near window's rows alone when the season's first page failed (no Try again).
     func testAFailedFirstPageWithNearRowsStillOffersTryAgain() throws {
         let views = try SourceFiles.text("SportScheduleViews.swift")
-        let rowsBranch = try XCTUnwrap(views.range(of: "if pages.firstPageFailed {\n"))
+        let rowsBranch = try XCTUnwrap(views.range(of: "if let failed {\n"))
         let headings = try XCTUnwrap(views.range(of: "columnHeadings\n                ScrollViewReader"))
         XCTAssertLessThan(rowsBranch.lowerBound, headings.lowerBound, "Try again above the rows")
     }
