@@ -73,6 +73,33 @@ final class PlayerPhoneLayoutTests: XCTestCase {
         XCTAssertEqual(layout.tiers(cardWidth: 635), 1, "the smallest iPhone, sideways, has one")
     }
 
+    /// Fails before the review's fix: a break beginning or ending mid-drag changed the narrow card's bar.
+    func testTheNarrowCardHoldsOnePlaceWhateverTheBreaksDo() {
+        let kinds: [PlayerButton] = [.skipBreak, .goLive]
+        XCTAssertEqual(layout.slots(kinds, inBreak: true, cardWidth: 360), [.skipBreak])
+        XCTAssertEqual(layout.slots(kinds, inBreak: false, cardWidth: 360), [.goLive])
+        XCTAssertEqual(layout.slots([.skipBreak], inBreak: false, cardWidth: 360), [.skipBreak], "held empty between breaks")
+        XCTAssertEqual(layout.slots([], inBreak: false, cardWidth: 360), [])
+        XCTAssertEqual(layout.slots(kinds, inBreak: false, cardWidth: 726), kinds, "a wide card has both")
+    }
+
+    /// Fails before the review's fix: Back to hid while Audio & subtitles was open, and its eight seconds ran out unseen.
+    func testBackToIsClearOfTheOpenList() {
+        let screens = [(CGSize(width: 844, height: 390), EdgeInsets(top: 0, leading: 47, bottom: 21, trailing: 47)),
+                       (CGSize(width: 667, height: 375), EdgeInsets()),
+                       (CGSize(width: 390, height: 844), EdgeInsets(top: 47, leading: 0, bottom: 34, trailing: 0))]
+        for (size, safe) in screens {
+            let card = layout.card(in: size, safe: safe)
+            let list = layout.list(card: card, height: layout.tracksHeight(rows: 4, sections: 2))
+            let notice = layout.notice(card: card, list: list)
+            XCTAssertFalse(notice.intersects(list), "\(size)")
+            XCTAssertFalse(notice.intersects(card), "\(size)")
+            XCTAssertGreaterThan(notice.width, 280, "\(size): room for its words")
+            XCTAssertGreaterThan(notice.minY, layout.pillTop(safe: safe) + 44, "\(size): under Close")
+            XCTAssertEqual(layout.notice(card: card, list: nil).maxX, card.maxX, "\(size): the card's right end without one")
+        }
+    }
+
     /// The parts the two players share are the iPad's sizes unless the iPhone's player asks for its own.
     func testTheIPadsPartsKeepTheirSizes() {
         let pad = PlayerControlLook.pad
