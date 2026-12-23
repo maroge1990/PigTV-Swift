@@ -73,6 +73,121 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertEqual((body["programEnd"] as? NSNumber)?.int64Value, start + 7_200_000)
     }
 
+    /// Codex round 1 (high, 24 Dec 2026): the guide moved the booking after the pop-up opened, so its airings have the old
+    /// times. Choosing another channel sent those times, and the booking went back to the slot the game had left. Nothing is
+    /// sent now, whether or not the server can move it, also when the old and new times no longer overlap.
+    func testABookingTheGuideMovedSinceThePopUpOpenedIsLeftAlone() async throws {
+        for (moves, minutes) in [(true, 30), (false, 30), (true, 180)] as [(Bool, Int64)] {
+            let before = row(status: "scheduled")
+            let from = start + minutes * 60_000
+            let after = before.replacingOccurrences(of: "\(start)", with: "\(from)").replacingOccurrences(of: "\(start + 7_200_000)", with: "\(from + 7_200_000)")
+            let listed = Locked(before)
+            let (browse, request, http) = try await page(moves: moves) { request in
+                switch (request.method, request.path) {
+                case ("GET", "/api/recordings/scheduled"): return .json("[\(listed.value)]")
+                case ("GET", "/api/recordings"): return .json("[]")
+                default: return .json(#"{"error":"unexpected"}"#, status: 500)
+                }
+            }
+            defer { http.stop() }
+            listed.value = after
+            await browse.readSchedulesNow()
+            let kayo = try airing(request, "kayo2")
+            let made = await browse.record(RecordPlan.forAiring(request, try XCTUnwrap(request.airings.firstIndex { $0.id == kayo.id })),
+                                           airing: kayo, before: nil, after: nil)
+            XCTAssertFalse(made)
+            XCTAssertEqual(browse.actionError, PageWords.bookingMovedText, "\(moves) \(minutes)")
+            XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" }, "nothing is moved or made: \(moves) \(minutes)")
+        }
+    }
+
+    /// Codex round 2 (high): the page can also open on the old times with the booking already moved, so it is not bound to it.
+    /// The channel it is booked on is offered here, but at another time: nothing is sent.
+    func testAPageOpenedOnOldTimesNeverMovesTheBookingBack() async throws {
+        let from = start + 30 * 60_000
+        let moved = row(status: "scheduled").replacingOccurrences(of: "\(start)", with: "\(from)")
+            .replacingOccurrences(of: "\(start + 7_200_000)", with: "\(from + 7_200_000)")
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(moved)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .json(#"{"error":"unexpected"}"#, status: 500)
+            }
+        }
+        defer { http.stop() }
+        XCTAssertTrue((request.airingSchedules ?? [:]).isEmpty, "opened with nothing bound")
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, PageWords.bookingMovedText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+    }
+
+    /// Codex, round 2's check (high): the same page, where the booking's own channel is not offered: its airing is over by the
+    /// old times. Its card still says where the game was, so nothing is sent; one still at that start moves as before.
+    func testAPageWhoseOwnChannelIsOverByOldTimesNeverMovesTheBooking() async throws {
+        let old = Double(start) - 3 * 3_600_000, moved = row(status: "scheduled")
+        let (browse, _, http) = try await page { request in
+            request.path == "/api/recordings/scheduled" ? .json("[\(moved)]") : .json("[]")
+        }
+        defer { http.stop() }
+        func opened(foxFrom: Double, to foxEnd: Double) throws -> RecordRequest {
+            let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: old, endTime: Double(start) + 3_600_000, channels: [
+                SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: old, endTime: Double(start) + 3_600_000),
+                SportEventChannel(sourceId: 1, rawID: "fox", stableId: "fx", name: "Fox Footy", startTime: foxFrom, endTime: foxEnd),
+            ])
+            return try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B"))
+        }
+        let request = try opened(foxFrom: old, to: old + 3_600_000)
+        XCTAssertEqual(request.airings.map(\.channel.rawID), ["kayo2"], "Fox Footy is over, by the page")
+        guard case .changed? = RecordPlan.move(request, to: request.airings[0], schedules: browse.schedules) else {
+            return XCTFail("the booking would go back to the old times")
+        }
+        let made = await browse.record(request, airing: request.airings[0], before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, PageWords.bookingMovedText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+
+        let current = try opened(foxFrom: Double(start), to: Double(start) + 7_200_000)
+        guard case .move? = RecordPlan.move(current, to: try airing(current, "kayo2"), schedules: browse.schedules) else {
+            return XCTFail("a booking where the page says it is moves")
+        }
+
+        // Codex's next check (high): the card may not have the booked channel at all. Nothing to go by, so it is kept.
+        let without = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: old, endTime: Double(start) + 3_600_000, channels: [
+            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: old, endTime: Double(start) + 3_600_000)])
+        let unlisted = try XCTUnwrap(browse.recordRequest(event: without, card: "espn:afl:B"))
+        let kept = await browse.record(unlisted, airing: unlisted.airings[0], before: nil, after: nil)
+        XCTAssertFalse(kept)
+        XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy. Cancel that recording first to record it here.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+
+        // Its cancel still inside its Undo (Codex, high): not sent early to book the page's times instead.
+        let presenter = AppPresenter()
+        presenter.sleep = { _ in try await Task.sleep(for: .seconds(3600)) }
+        browse.presenter = presenter
+        browse.cancelWithUndo(try XCTUnwrap(browse.schedules.first), presenter: presenter)
+        let early = await browse.record(unlisted, airing: unlisted.airings[0], before: nil, after: nil)
+        XCTAssertFalse(early)
+        XCTAssertEqual(browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+        presenter.undoPending()
+    }
+
+    /// Codex round 1 (medium): Change recording's date line follows its booking when the guide moves it.
+    func testChangeRecordingShowsTheTimeItsBookingHasNow() throws {
+        let opened = try JSONDecoder().decode(ScheduledRecording.self, from: Data(row(status: "scheduled").utf8))
+        let moved = try JSONDecoder().decode(ScheduledRecording.self, from: Data(
+            row(status: "scheduled").replacingOccurrences(of: #""program_start":\#(start)"#, with: #""program_start":\#(start + 900_000)"#).utf8))
+        let programme = GuideProgramme(title: "B v C", description: nil, startTime: Double(start), endTime: Double(start + 7_200_000))
+        let fox = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox Footy", logo: nil, category: nil, programmes: [programme])
+        let request = RecordRequest(title: "B v C", airings: [.init(channel: fox, programme: programme)], schedule: opened)
+        let shown = RecordPlan.when(request, airing: request.airings[0], now: Date())
+        XCTAssertEqual(RecordPlan.when(request, airing: request.airings[0], live: opened, now: Date()), shown)
+        let now = try XCTUnwrap(RecordPlan.when(request, airing: request.airings[0], live: moved, now: Date()))
+        XCTAssertNotEqual(now, shown)
+        XCTAssertTrue(now.contains(moved.start.formatted(date: .omitted, time: .shortened)), now)
+    }
+
     func testTheChannelItIsSetOnChangesNothing() async throws {
         let scheduled = row(status: "scheduled")
         let (browse, request, http) = try await page { request in
