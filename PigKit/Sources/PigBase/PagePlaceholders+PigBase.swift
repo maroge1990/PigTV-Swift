@@ -2,30 +2,27 @@ import SwiftUI
 #if os(iOS)
 /// The iPhone's On now list (`OnNowList`): rows of a logo tile, the channel's line, the title and the progress bar.
 package struct OnNowPlaceholder: View {
-    /// The list's row insets (OnNowList: 6 above and below each row, 16 leading, 12 trailing).
-    private static let rowGap: CGFloat = 12
-    private static let leading: CGFloat = 16
-    private static let trailing: CGFloat = 12
-    private static let top: CGFloat = 6
-
+    /// The list's cards (OnNowList: 88 high, 8 apart, 16 from the edges).
     package var body: some View {
         PigLoadingPage(identifier: "guide.loading") {
-            VStack(alignment: .leading, spacing: Self.rowGap) {
-                ForEach(0..<9, id: \.self) { row in
+            VStack(spacing: PigSpacing.s) {
+                ForEach(0..<8, id: \.self) { row in
                     HStack(spacing: PigSpacing.m) {
-                        PigPlaceholderBlock(width: 76, height: 48, radius: PigRadius.compact)
-                        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                        PigPlaceholderBlock(width: 66, height: 46, radius: PigRadius.card)
+                        VStack(alignment: .leading, spacing: PigSpacing.s) {
                             PigPlaceholderBar(width: 90)
-                            PigPlaceholderBar(width: row % 2 == 0 ? 200 : 160, height: 14)
-                            PigPlaceholderBar(width: 220, height: 4)
+                            PigPlaceholderBar(width: row % 2 == 0 ? 190 : 150, height: 14)
+                            PigPlaceholderBar(width: 210, height: 4)
                         }
                         Spacer(minLength: 0)
-                        PigPlaceholderDisc(size: 22)
                     }
+                    .padding(.horizontal, PigSpacing.m)
+                    .frame(height: 88)
+                    .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                 }
             }
-            .padding(.leading, Self.leading).padding(.trailing, Self.trailing).padding(.top, Self.top)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
