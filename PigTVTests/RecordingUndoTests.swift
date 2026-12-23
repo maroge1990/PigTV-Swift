@@ -247,6 +247,40 @@ final class RecordingUndoTests: XCTestCase {
         XCTAssertEqual(deletes(log, "/api/recordings/30"), 1, "never sent twice: \(log.value)")
     }
 
+    /// Fails before the review's last check: at launch nothing has been read yet, so a delete left over from last time
+    /// stopped a recording that had begun again. With no answer it waits for the next return to the app.
+    func testALeftOverDeleteNeverStopsARecordingInProgress() async throws {
+        let log = Locked<[String]>([])
+        let answers = Locked(false)
+        let http = try LocalHTTPServer { request in
+            log.value.append("\(request.method) \(request.path)")
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings"):
+                return answers.value ? .json(#"[{"id":30,"title":"The Headlines","status":"recording"}]"#) : .json(#"{"error":"Starting"}"#, status: 503)
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings/rules"):
+                return .json("[]")
+            case ("DELETE", "/api/recordings/30"):
+                return .json(#"{"success":true}"#)
+            default:
+                return .notFound
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        let scope = CacheScope(address: model.client.address, accountID: 1).digest
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 30, scope: scope))
+        model.replayPendingRemovals()
+        await waitUntil { log.value.contains("GET /api/recordings") && model.removalLog.inFlight.isEmpty }
+        XCTAssertEqual(model.removalLog.all().map(\.id), [30], "no answer: it waits")
+        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "and shows meanwhile")
+        answers.value = true
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty }
+        XCTAssertTrue(model.removalLog.all().isEmpty)
+        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "it is back in the list")
+        XCTAssertEqual(deletes(log, "/api/recordings/30"), 0, "never sent: \(log.value)")
+    }
+
     /// The item already gone (the server's "Recording not found", a 404 to the client) counts as done.
     func testAReplayedRemovalOfSomethingAlreadyGoneClearsIt() async throws {
         let log = Locked<[String]>([])
