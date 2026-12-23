@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+@testable import SportCore
 @testable import SportUI
 
 /// A home card that carries a warning (maroge1990/PigTV#416) has the amber tint.
