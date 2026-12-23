@@ -1024,7 +1024,6 @@ final class BrandRulesTests: XCTestCase {
         "PigRecordingMark.swift": "the recording mark's own ring shape (rule 41)",
         "ContentView.swift": "the tuning progress ring, a figure, not a control",
         "DetailComponents.swift": "pigField: a text field's edge, not a control state (§7)",
-        "RecordPage.swift": "the record sheet's option cards' hairline edge, not a state",
         "SportMetrics.swift": "QualityBadge: the unmeasured quality's dashed edge (D-65), a measurement cue, not a state",
         "SportFrontLiveRow.swift": "the live tile's hairline edge in the light appearance (a surface boundary, not a state)",
         "PigSwitch.swift": "#405 (Mark, 19 Dec 2026): the off switch's track edge, drawn inside it (the control's boundary)",
