@@ -193,6 +193,7 @@ nonisolated package enum ScheduledRules {
     package static let stopMessage = "What it has recorded so far is kept."
     package static let stopConfirm = "Stop recording"
     package static let stopKeep = "Keep recording"
+    package static let stopFailedTitle = "Not stopped"
 
     // MARK: Recurring (item 3)
 

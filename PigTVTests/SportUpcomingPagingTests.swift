@@ -553,6 +553,48 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertFalse(SportUpcomingLoader(fetch: nil).awaits(bash), "a server without the route")
     }
 
+    /// Codex (high): the filter cleared and chosen again while its request is on its way. Fails before: the request ran in
+    /// the view's task, so the cancelled one reset the loader to `.idle` after the second ask had found it loading.
+    func testACompetitionClearedAndChosenAgainStillLoads() async {
+        let bash = SportUpcomingQuery(scope: .all, league: "BBL")
+        var calls = 0
+        let loader = SportUpcomingLoader(fetch: { _, _ in
+            calls += 1
+            try await Task.sleep(for: .milliseconds(100))
+            return SportUpcomingPage(items: [Self.schedule("a", start: Self.nowMs + 4 * Self.day)])
+        })
+        let first = Task { await loader.start(bash) }
+        while loader.phase != .loading { await Task.yield() }
+        first.cancel()
+        await loader.start(bash)
+        await first.value
+        XCTAssertEqual(loader.phase, .loaded)
+        XCTAssertFalse(loader.awaits(bash))
+        XCTAssertEqual(loader.items.map(\.id), ["a"])
+        XCTAssertEqual(calls, 1, "one request for the one choice")
+    }
+
+    /// Codex round 2 (high): the same with a later page on its way: its footer goes and another comes before the cancelled
+    /// request has unwound. Fails before: the page was dropped with its cursor unchanged, so nothing asked for it again.
+    func testALaterPageOutlivesItsFooter() async {
+        let bash = SportUpcomingQuery(scope: .all, league: "BBL")
+        let loader = SportUpcomingLoader(fetch: { _, cursor in
+            guard cursor != nil else { return Self.page([Self.schedule("a", start: Self.nowMs + 4 * Self.day)], next: "c2") }
+            try await Task.sleep(for: .milliseconds(100))
+            return Self.page([Self.schedule("b", start: Self.nowMs + 11 * Self.day)])
+        })
+        await loader.start(bash)
+        let footer = Task { await loader.loadMore() }
+        while !loader.loadingMore { await Task.yield() }
+        footer.cancel()
+        await loader.start(bash)
+        await loader.loadMore()
+        await footer.value
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertFalse(loader.hasMore)
+        XCTAssertFalse(loader.loadingMore)
+    }
+
     // MARK: Codex R2 (medium): a refused cursor's restart outlives the footer's task
 
     /// A server whose first pages after the first one are answered late (and fail while `failRestart`).
@@ -684,7 +726,7 @@ final class SportUpcomingPagingTests: XCTestCase {
     /// Fails before: the list showed the near window's rows alone when the season's first page failed (no Try again).
     func testAFailedFirstPageWithNearRowsStillOffersTryAgain() throws {
         let views = try SourceFiles.text("SportScheduleViews.swift")
-        let rowsBranch = try XCTUnwrap(views.range(of: "if pages.firstPageFailed {\n"))
+        let rowsBranch = try XCTUnwrap(views.range(of: "if let failed {\n"))
         let headings = try XCTUnwrap(views.range(of: "columnHeadings\n                ScrollViewReader"))
         XCTAssertLessThan(rowsBranch.lowerBound, headings.lowerBound, "Try again above the rows")
     }
