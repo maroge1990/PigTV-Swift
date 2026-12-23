@@ -1,3 +1,4 @@
+import ImageIO
 import UIKit
 import UserNotifications
 
@@ -21,28 +22,35 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         }
         let addresses = Self.badges(request.content.userInfo)
         guard addresses.count == 2 else { return finish(nil) }
-        let identifier = request.identifier
-        task = Task { [weak self] in
-            let picture = await Self.picture(addresses, identifier: identifier)
+        let work = Task { [weak self] in
+            let picture = await Self.picture(addresses)
             self?.finish(picture)
         }
+        lock.withLock { task = work }
     }
 
     override func serviceExtensionTimeWillExpire() {
-        task?.cancel()
+        lock.withLock { task }?.cancel()
         finish(nil)
     }
 
-    /// Delivers once, with the picture when there is one.
+    /// Delivers once, with the picture when there is one. All under the lock, so the expiry and the picture can't
+    /// cross: whichever comes first delivers, complete.
     private func finish(_ picture: URL?) {
         lock.lock()
-        let deliver = handler, content = content
+        defer { lock.unlock() }
+        guard let deliver = handler, let content else {
+            if let picture { try? FileManager.default.removeItem(at: picture) }
+            return
+        }
         handler = nil
         self.content = nil
-        lock.unlock()
-        guard let deliver, let content else { return }
-        if let picture, let attachment = try? UNNotificationAttachment(identifier: "badges", url: picture) {
-            content.attachments = [attachment]
+        if let picture {
+            if let attachment = try? UNNotificationAttachment(identifier: "badges", url: picture) {
+                content.attachments = [attachment]
+            } else {
+                try? FileManager.default.removeItem(at: picture)
+            }
         }
         deliver(content)
     }
@@ -52,10 +60,13 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         return listed.compactMap(URL.init(string:)).filter { $0.scheme == "https" && $0.host() == "a.espncdn.com" }
     }
 
-    private static func picture(_ addresses: [URL], identifier: String) async -> URL? {
+    /// A crest is a few tens of kilobytes; anything near this is not one.
+    static let largest = 1_000_000
+
+    private static func picture(_ addresses: [URL]) async -> URL? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: configuration)
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         async let first = image(addresses[0], session)
         async let second = image(addresses[1], session)
@@ -64,10 +75,31 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         return (try? data.write(to: file)) == nil ? nil : file
     }
 
+    /// Stops reading at `largest`, and draws from a small copy, so a huge picture is never held whole.
     private static func image(_ address: URL, _ session: URLSession) async -> UIImage? {
-        guard let (data, response) = try? await session.data(from: address),
-              (response as? HTTPURLResponse)?.statusCode == 200, data.count < 2_000_000 else { return nil }
-        return UIImage(data: data)
+        guard let (bytes, response) = try? await session.bytes(from: address),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              response.expectedContentLength <= Int64(largest) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                guard data.count < largest else { return nil }
+                data.append(byte)
+            }
+        } catch { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 240]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: small)
+    }
+
+    /// Only ESPN's picture host is asked: an answer that sends elsewhere is not followed.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
     }
 
     /// Square, since the alert's picture is shown square: the two crests beside each other, each in its own half.
