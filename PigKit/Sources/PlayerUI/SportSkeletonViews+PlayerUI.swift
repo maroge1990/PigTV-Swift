@@ -143,10 +143,6 @@ package struct SportSkeletonRowLabel: View {
     /// UFC: the weight class above the names.
     package var kicker: String? = nil
     package let client: APIClient?
-    /// 1.8.0 C3: the iPad page's 72 pt row (nil elsewhere: the platform's).
-    @Environment(\.sportPadPage) private var pad
-
-    private var height: CGFloat { pad == nil ? SportSkeletonMetrics.gameRow : CGFloat(SportPadPageLayout.gameRow) }
 
     package var body: some View {
         let followed = sides.contains { $0.followed }
@@ -196,7 +192,7 @@ package struct SportSkeletonRowLabel: View {
             .padding(.leading, PigSpacing.m)
             .frame(width: SportSkeletonMetrics.statusWidth, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+        .frame(maxWidth: .infinity, minHeight: SportSkeletonMetrics.gameRow, maxHeight: SportSkeletonMetrics.gameRow)
         .background(followed ? Color.pigAccent.opacity(SportSkeletonMetrics.followTint) : .clear)
         .sportRecCorner(rec)
         .contentShape(Rectangle())
