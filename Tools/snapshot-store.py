@@ -144,8 +144,10 @@ def cmd_record(a):
         for line in f:
             verdict, key = line.rstrip("\n").split("\t")
             verdicts[key] = verdict
+    # The fingerprints of what was compared, not read again: what is put there from now on does not match them.
+    stored, taken = a.before.split()
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump({"from": getattr(a, "from"), "head": a.head, "stored": digest(a.stored), "taken": digest(a.set),
+        json.dump({"from": getattr(a, "from"), "head": a.head, "stored": stored, "taken": taken,
                    "devices": a.devices, "verdicts": verdicts}, f, indent=1, sort_keys=True)
 
 
@@ -189,6 +191,8 @@ def cmd_merge(a):
             for key, files in shots(taken).items():
                 if key in differs:
                     keep(taken, key, files, out)
+    if r["taken"] != digest(a.set) or r["stored"] != digest(a.stored):
+        sys.exit("snapshots: the pictures changed while they were copied: run check again")
     found = [p for side in ("shots", "again") for p in problems(os.path.join(a.out, side), r["devices"].split(), sorted(names))]
     for line in found[:40]:
         print("   NOT WHOLE %s" % line)

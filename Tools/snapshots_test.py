@@ -161,6 +161,13 @@ class Snapshots(unittest.TestCase):
         self.assertIn("run check again", self.expect(2, "check", FAKE_RETAKEN="1"))
         self.expect(2, "accept")
 
+    def test_a_reference_replaced_after_the_check_is_not_accepted(self):
+        self.edit()
+        self.expect(1, "check")
+        with open(self.stored("again/tv/tv-guide-dark.png"), "ab") as f:
+            f.write(b"retaken")
+        self.assertIn("run check again", self.expect(2, "accept"))
+
     def test_only_docs_take_nothing_and_say_so(self):
         self.edit("x\n", "Tools/notes.md")
         self.assertIn("nothing to take", self.expect(3, "check"))
