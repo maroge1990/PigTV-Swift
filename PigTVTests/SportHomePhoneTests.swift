@@ -39,6 +39,15 @@ final class SportHomePhoneTests: XCTestCase {
 }
 
 #if os(iOS)
+final class SportNarrowWindowTests: XCTestCase {
+    /// Mark, 23 Dec 2026: an iPad window too narrow for the columns shows the iPhone's page.
+    func testANarrowIPadWindowHasTheIPhonesSportHome() {
+        XCTAssertTrue(SportFrontView.phone(isPad: true, width: .compact))
+        XCTAssertFalse(SportFrontView.phone(isPad: true, width: .regular))
+        XCTAssertTrue(SportFrontView.phone(isPad: false, width: .regular), "a large iPhone on its side")
+    }
+}
+
 /// The page and its two lists as an iPhone draws them. Holds and pulls stay in PigTVUITests.
 @MainActor
 final class SportHomePhoneHostedTests: XCTestCase {
