@@ -71,7 +71,7 @@ nonisolated package enum SportScheduleRules {
         package let game: SportsGame?
         package let event: SportEvent?
         /// #437 (1.20.0, C-AC): a season-schedule or calendar card past the near window (no listing yet): date and time
-        /// only, no record or watch action, no hold menu. Nil for a card or event that can be acted on.
+        /// only; what a press and a hold do is `SportPlannedRecord` (#540). Nil for a card or event that can be acted on.
         package var planned: Planned? = nil
 
         package var multiSession: Bool { sessions.count > 1 }
