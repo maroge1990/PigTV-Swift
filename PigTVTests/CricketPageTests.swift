@@ -97,8 +97,6 @@ final class CricketPageTests: XCTestCase {
         XCTAssertEqual(lead.id, "7", "a numeric id")
         XCTAssertEqual(CricketPageText.innings(lead.innings[0]), "335/5")
         XCTAssertNil(CricketPageText.innings(lead.innings[1]), "not batted: nothing, never 0")
-        XCTAssertEqual(CricketPageText.battingNote(lead.innings[0], status: .live), "batting · 98.2 ov")
-        XCTAssertNil(CricketPageText.battingNote(lead.innings[1], status: .live))
         XCTAssertEqual(lead.days.map(\.state), [.live, .later])
     }
 
@@ -108,7 +106,6 @@ final class CricketPageTests: XCTestCase {
         XCTAssertEqual(CricketPageText.innings([CricketInnings(runs: 406, wickets: 5, declared: true), CricketInnings(runs: 169, wickets: 10)]), "406/5d & 169")
         XCTAssertEqual(CricketPageText.innings([CricketInnings(runs: 0, wickets: 0, current: true)]), "0/0", "batting with no runs yet is a score")
         XCTAssertNil(CricketPageText.innings([]))
-        XCTAssertEqual(CricketPageText.battingNote([CricketInnings(runs: 287, wickets: 7, overs: "90", current: true)], status: .onBreak), "90 ov")
         XCTAssertEqual(CricketPageText.crease([CricketBatter(name: "RD Rickelton", runs: 31, balls: 70), CricketBatter(name: "PWA Mulder", runs: 4, balls: 9)]),
                        "Rickelton 31* · Mulder 4*")
         XCTAssertNil(CricketPageText.crease(nil))
@@ -125,7 +122,6 @@ final class CricketPageTests: XCTestCase {
             XCTAssertNil(lead.summary, "summary")
             XCTAssertNil(lead.crease, "crease")
             XCTAssertNil(lead.seriesLine, "series line")
-            XCTAssertFalse(CricketPageText.venueLine(lead).contains("Series"), "the venue line carries no series line")
             XCTAssertTrue(v.series?.matches.allSatisfy { $0.result == nil } == true, "results")
             let done = try XCTUnwrap(v.series?.matches.first { $0.status == .done })
             XCTAssertEqual(CricketPageText.seriesResult(done, lead: lead, spoilerFree: true, now: Self.now), "Finished")
@@ -149,22 +145,12 @@ final class CricketPageTests: XCTestCase {
 
     func testTheKickerPillAndDayChips() throws {
         let live = try XCTUnwrap(try Self.page("live").lead)
-        XCTAssertEqual(CricketPageText.kicker(live), "3rd Test · Day 4 · Session 3")
-        XCTAssertEqual(CricketPageText.pill(live, now: Self.now), "Live")
         XCTAssertEqual(live.days.map(\.state), [.done, .done, .done, .live, .next])
-        XCTAssertEqual(CricketPageText.daySub(live.days[3], lead: live, now: Self.now), "Live now")
         XCTAssertEqual(CricketPageText.title(live.teams), "South Africa v Australia")
         let current = try XCTUnwrap(try Self.page("live").series?.matches.first(where: \.current))
         XCTAssertEqual(CricketPageText.seriesResult(current, lead: live, spoilerFree: true, now: Self.now), "Live · day 4")
 
         let stumps = try XCTUnwrap(try Self.page("stumps").lead)
-        XCTAssertEqual(CricketPageText.kicker(stumps), "3rd Test · Stumps, Day 4")
-        XCTAssertEqual(CricketPageText.pill(stumps, now: Self.now), "Day 5 in 6 h")
-        XCTAssertEqual(CricketPageText.daySub(stumps.days[3], lead: stumps, now: Self.now), "Stumps", "the current day at stumps")
-        let first = CricketPageText.daySub(stumps.days[0], lead: stumps, now: Self.now, calendar: Self.melbourne)
-        XCTAssertTrue(first.hasPrefix("Tue") && first.hasSuffix("27 Oct"), "the date, in the device's own format: \(first)")
-        XCTAssertTrue(CricketPageText.daySub(stumps.days[4], lead: stumps, now: Self.now, calendar: Self.melbourne).contains("7:30"), "the next day's start")
-        XCTAssertEqual(CricketPageText.venueLine(stumps, calendar: Self.melbourne), "Newlands, Cape Town · 5-day match, 27–31 Oct · Series level 1–1 · third of three Tests")
         let currentAtStumps = try XCTUnwrap(try Self.page("stumps").series?.matches.first(where: \.current))
         XCTAssertEqual(CricketPageText.seriesResult(currentAtStumps, lead: stumps, spoilerFree: false, now: Self.now), "Stumps · day 4")
     }
@@ -373,4 +359,3 @@ final class CricketPageSpoilerTests: XCTestCase {
         XCTAssertFalse(CricketPageText.actions(stumps, now: CricketPageTests.now, pendingEventID: app.pendingWatch?.eventID).contains(.cancelRemind))
     }
 }
-

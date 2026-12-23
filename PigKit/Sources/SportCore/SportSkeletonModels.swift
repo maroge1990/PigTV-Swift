@@ -1,12 +1,12 @@
 import Foundation
 import PigBase
 
-// Round 50 (9 Dec 2026, the sport build spec §1; consistency rules 1–12, 17, 29, 36, 47, 51): every sport page is one
-// skeleton: the sport's title and league pills, a strip of up to five periods (matchweeks, Test days, F1 sessions,
-// tennis rounds, golf rounds, UFC card parts), a main area of equal rows in two columns and a 570 pt side column. A list
-// longer than its slots shows nine items and an "All N … ›" row that opens one shared full-list screen. The server's
-// round 50 fields (`periods`, `counts`, `offSeason`, `spoiler`, per-item `rec`) are all optional: without them the
-// strip, the counts and the marks are worked out from the answer the page already has. Pure (tests `SportSkeletonTests`).
+// Round 50 (9 Dec 2026, the sport build spec §1; consistency rules 1–12, 17, 29, 36, 47, 51): every sport page on the
+// iPhone is one skeleton: the sport's title and league pills, a strip of up to five periods (matchweeks, Test days, F1
+// sessions, tennis rounds, golf rounds, UFC card parts), then its lists in one column. A long table shows its top ten and an
+// "All N … ›" row that opens the full-list screen. The server's round 50 fields (`periods`, `counts`, `offSeason`,
+// `spoiler`, per-item `rec`) are all optional: without them the strip, the counts and the marks are worked out from the
+// answer the page already has. Pure (tests `SportSkeletonTests`).
 
 /// An item's (or a period's) recording mark (rule 14, 41): ring = will record, filled = recorded and not watched,
 /// half = partly watched. "watched" and anything unknown are no mark.
@@ -186,11 +186,6 @@ nonisolated package struct SportSkeletonFields: Decodable, Equatable, Sendable {
 /// The skeleton's sizes, per platform (the generator's `P` profiles, rules/xp.py: TV in points = px; iPad pt = px × 0.63).
 nonisolated package enum SportSkeletonMetrics {
     #if os(tvOS)
-    package static let mainWidth: CGFloat = 1126
-    package static let sideWidth: CGFloat = 570
-    package static let gutter: CGFloat = 64
-    /// Between the two main columns.
-    package static let columnGap: CGFloat = 24
     package static let gameRow: CGFloat = 116
     package static let listRow: CGFloat = 52
     package static let tableRow: CGFloat = 36
@@ -205,9 +200,6 @@ nonisolated package enum SportSkeletonMetrics {
     /// Strip heading to the chips.
     package static let stripGap: CGFloat = 8
     package static let statusWidth: CGFloat = 196
-    /// 1.12.0 (item 6, T1): the F1 strip's title column: the weekend's name leads the session row in this fixed width, so the
-    /// cells start at the same x on every weekend.
-    package static let stripTitleWidth: CGFloat = 300
     package static let recDisc: CGFloat = 22
     package static let recMark: CGFloat = 12
     package static let recInset: CGFloat = 10
@@ -215,15 +207,9 @@ nonisolated package enum SportSkeletonMetrics {
     package static let tableBadge: CGFloat = 24
     package static let rowInset: CGFloat = 22
     package static let liveDot: CGFloat = 10
-    /// Below the title and pills, to the strip heading.
-    package static let belowHeader: CGFloat = 20
     /// A table's value column (P, GD, Pts).
     package static let valueWidth: CGFloat = 64
     #else
-    package static let mainWidth: CGFloat = 709
-    package static let sideWidth: CGFloat = 359
-    package static let gutter: CGFloat = 40
-    package static let columnGap: CGFloat = 15
     /// Choice 1B (Mark, 9 Dec): 92 pt game rows on iPad and web.
     package static let gameRow: CGFloat = 92
     package static let listRow: CGFloat = 44
@@ -236,7 +222,6 @@ nonisolated package enum SportSkeletonMetrics {
     package static let gapAbove: CGFloat = 18
     package static let stripGap: CGFloat = 6
     package static let statusWidth: CGFloat = 124
-    package static let stripTitleWidth: CGFloat = 180 // the iPad strip's title width (SportPadPageLayout.stripTitleWidth)
     package static let recDisc: CGFloat = 16
     package static let recMark: CGFloat = 9
     package static let recInset: CGFloat = 6
@@ -244,18 +229,12 @@ nonisolated package enum SportSkeletonMetrics {
     package static let tableBadge: CGFloat = 18
     package static let rowInset: CGFloat = 14
     package static let liveDot: CGFloat = 8
-    package static let belowHeader: CGFloat = 14
     package static let valueWidth: CGFloat = 40
     #endif
     /// Strip chips, at most.
     package static let chips = 5
-    /// Game rows per main column (two columns: ten slots).
-    package static let rowsPerColumn = 5
-    /// The full-list screen's column length (TV: 6 + 6 + 4 across the main and side columns).
-    package static let fullListColumn = 6
-    /// 1.3.1: the full-list screen's column width on the TV (`SportThreeColumns`): three equal columns with `columnGap`
-    /// between each across the main and side columns' width (tvOS 570 pt); before, 551 | 24 | 551 | 64 | 570.
-    package static let fullListWidth: CGFloat = ((mainWidth + gutter + sideWidth - 2 * columnGap) / 3).rounded(.down)
+    /// Rows of a table (or an event's field) on the page itself, before "See the full table".
+    package static let topRows = 10
     /// The light tint on a followed row (rule 9).
     package static let followTint: Double = 0.12
 }
@@ -376,7 +355,7 @@ nonisolated package enum SportSkeletonText {
                     toCome: phases.filter { $0 == .upcoming }.count)
     }
 
-    // MARK: Nine and "All N" (rule 47)
+    // MARK: Order
 
     /// What the pick order needs to know of an item.
     package struct PickKey: Equatable, Sendable {
@@ -391,50 +370,14 @@ nonisolated package enum SportSkeletonText {
         }
     }
 
-    /// A list cut to its slots.
-    package struct Trimmed<T> {
-        /// In kick-off order.
-        package var shown: [T]
-        /// The whole list's length.
-        package var total: Int
-        /// The list is longer than the slots: the last slot is the "All N ›" row.
-        package var trimmed: Bool { shown.count < total }
-
-        package init(shown: [T], total: Int) {
-            self.shown = shown
-            self.total = total
-        }
+    /// The items by start (ties keep the answer's order).
+    package static func inOrder<T>(_ items: [T], start: (T) -> Double) -> [T] {
+        items.enumerated().sorted { a, b in
+            let (sa, sb) = (start(a.element), start(b.element))
+            return sa != sb ? sa < sb : a.offset < b.offset
+        }.map(\.element)
     }
 
-    /// The items that fill `slots`: all of them when they fit; else `slots - 1` of them (the last slot is the "All N ›"
-    /// row), picked followed first, then live, then the next to start, then the most recently finished; shown in kick-off
-    /// order (ties keep the answer's order).
-    /// 1.8.0 C8 (`link`): on an iPad the "All N ›" link sits below the section, never in a slot, so every slot is an item.
-    package static func pick<T>(_ items: [T], slots: Int, link: Bool = false, key: (T) -> PickKey) -> Trimmed<T> {
-        let keyed = items.enumerated().map { (index: $0.offset, key: key($0.element), item: $0.element) }
-        func kickOff(_ a: (index: Int, key: PickKey, item: T), _ b: (index: Int, key: PickKey, item: T)) -> Bool {
-            a.key.start != b.key.start ? a.key.start < b.key.start : a.index < b.index
-        }
-        guard items.count > slots, slots > 0 else { return Trimmed(shown: keyed.sorted(by: kickOff).map(\.item), total: items.count) }
-        func group(_ k: PickKey) -> Int {
-            if k.followed { return 0 }
-            switch k.phase {
-            case .live: return 1
-            case .upcoming: return 2
-            case .finished: return 3
-            }
-        }
-        let ranked = keyed.sorted { a, b in
-            let (ga, gb) = (group(a.key), group(b.key))
-            if ga != gb { return ga < gb }
-            // the most recently finished first; otherwise the soonest
-            if ga == 3, a.key.start != b.key.start { return a.key.start > b.key.start }
-            return kickOff(a, b)
-        }
-        return Trimmed(shown: ranked.prefix(link ? slots : slots - 1).sorted(by: kickOff).map(\.item), total: items.count)
-    }
-
-    /// A list split into columns of `per` (the first columns full).
     /// N4 (Mark, 10 Dec; replaces rule 11): a sport page's arrival focus: the live row, else the followed team's next
     /// item (the earliest to come), else the first row. Never a strip chip. Nil when there is no row.
     package static func arrival<T>(_ items: [T], id: (T) -> String, key: (T) -> PickKey) -> String? {
@@ -442,11 +385,6 @@ nonisolated package enum SportSkeletonText {
         let next = items.filter { key($0).followed && key($0).phase == .upcoming }.min { key($0).start < key($1).start }
         if let next { return id(next) }
         return items.first.map(id)
-    }
-
-    package static func columns<T>(_ items: [T], per: Int) -> [[T]] {
-        guard per > 0, !items.isEmpty else { return [] }
-        return stride(from: 0, to: items.count, by: per).map { Array(items[$0..<min($0 + per, items.count)]) }
     }
 
     // MARK: Tables
@@ -494,72 +432,5 @@ nonisolated package struct SportSkeletonStatus: Equatable, Sendable {
         self.text = text
         self.tone = tone
         self.detail = detail
-    }
-}
-
-/// Round 50 phase 3: the skeleton's shape on each screen (rules 29, 31, 44, 47; boards R50IPadL*, R50IPadP*, R50Phone*).
-/// The Apple TV and an iPad in landscape: the main area beside the side column, two columns of five, nine and "All N ›".
-/// An iPad in portrait: the side column below the main area in two columns; the full list 8 + 8. The iPhone: one
-/// scrolling column (strip, main, side), every item (no trim), two-column lists as one card, the table's top ten and
-/// "All N teams ›". Pure.
-nonisolated package enum SportShape: Equatable, Sendable {
-    case tv, padLandscape, padPortrait, phone
-
-    /// From the screen: a regular width is an iPad (portrait when taller than wide), a compact one the iPhone.
-    package static func of(regular: Bool, width: Double, height: Double) -> SportShape {
-        guard regular else { return .phone }
-        return height > width ? .padPortrait : .padLandscape
-    }
-
-    /// The main area's slots for a list: two columns of five, else every item (the iPhone).
-    package var slots: Int { self == .phone ? Int.max : 2 * SportSkeletonMetrics.rowsPerColumn }
-    /// Rows per main column: five, else one column of all of them.
-    package var rowsPerColumn: Int { self == .phone ? Int.max : SportSkeletonMetrics.rowsPerColumn }
-    /// Whether the page scrolls (the iPhone only; the TV and the iPad never do).
-    package var scrolls: Bool { self == .phone }
-    /// The side's table in two columns side by side (the iPad in portrait).
-    package var splitsSide: Bool { self == .padPortrait }
-    /// 1.8.0 C: an iPad's shape (the iPad page's layout applies only on an iPad, `PadIdiom.isPad`).
-    package var isPad: Bool { self == .padLandscape || self == .padPortrait }
-    /// 1.12.0 (item 7, T9): whether a side table draws a "Table" heading. The TV and the iPad do not (the head row is enough,
-    /// 1.8.0 C4/C5); a group's name (`groups` > 1), a frozen table's label (`hasNote`) and a hidden or missing table's words
-    /// (not `plain`) keep theirs, and so does the iPhone's top ten.
-    package func showsTableHeading(groups: Int, hasNote: Bool, plain: Bool) -> Bool {
-        self == .phone || groups > 1 || hasNote || !plain
-    }
-    /// The table's rows before "All N teams ›" (the iPhone), else all.
-    package var tableRows: Int { self == .phone ? 10 : Int.max }
-
-    /// The items a main list shows: nine and "All N ›" past ten, all of them on the iPhone (rule 31).
-    package func trim<T>(_ items: [T], key: (T) -> SportSkeletonText.PickKey) -> SportSkeletonText.Trimmed<T> {
-        SportSkeletonText.pick(items, slots: slots, key: key)
-    }
-
-    /// M7: what a full-list screen holds without scrolling (6 + 6 + 4, or 8 + 8).
-    package static let fullListCapacity = 16
-
-    /// M7: a longer full list scrolls (bounded, row by row with the remote), in even columns: three on the TV and the
-    /// iPad in landscape, two in portrait. The iPhone's page scrolls anyway.
-    package func fullListScrolls(_ count: Int) -> Bool { self != .phone && count > Self.fullListCapacity }
-
-    /// The full-list screen's columns: 6 + 6 + 4 across main and side (TV, iPad landscape), 8 + 8 (iPad portrait), one
-    /// column (the iPhone); past what the screen holds, even columns that scroll (M7).
-    package func fullList<T>(_ items: [T]) -> [[T]] {
-        if fullListScrolls(items.count) {
-            let count = self == .padPortrait ? 2 : 3
-            return SportSkeletonText.columns(items, per: (items.count + count - 1) / count)
-        }
-        switch self {
-        case .tv, .padLandscape: return SportSkeletonText.columns(items, per: SportSkeletonMetrics.fullListColumn)
-        case .padPortrait: return SportSkeletonText.columns(items, per: max(1, (items.count + 1) / 2))
-        case .phone: return items.isEmpty ? [] : [items]
-        }
-    }
-
-    /// The table's rows split for the side: halves on the iPad in portrait, else one list (the iPhone's top ten).
-    package func table<T>(_ rows: [T]) -> [[T]] {
-        if rows.isEmpty { return [] }
-        if splitsSide { return SportSkeletonText.columns(rows, per: (rows.count + 1) / 2) }
-        return [Array(rows.prefix(tableRows))]
     }
 }

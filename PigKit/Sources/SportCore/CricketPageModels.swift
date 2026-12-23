@@ -301,12 +301,6 @@ nonisolated package enum CricketPageText {
         return parts.isEmpty ? nil : parts.joined(separator: " & ")
     }
 
-    /// The note beside the batting team: "batting · 71.4 ov" while in play, "90 ov" at a break; nil otherwise.
-    package static func battingNote(_ list: [CricketInnings], status: CricketStatus) -> String? {
-        guard let open = list.last(where: \.current), let overs = open.overs, status == .live || status == .onBreak else { return nil }
-        return status == .live ? "batting · \(overs) ov" : "\(overs) ov"
-    }
-
     /// "Rickelton 31* · Mulder 4*" (surnames); nil without a crease.
     package static func crease(_ batters: [CricketBatter]?) -> String? {
         guard let batters, !batters.isEmpty else { return nil }
@@ -326,48 +320,6 @@ nonisolated package enum CricketPageText {
 
     /// The day play resumes or starts on: the `next` chip's number.
     package static func nextDay(_ lead: CricketLead) -> Int? { lead.days.first { $0.state == .next }?.number }
-
-    /// "3RD TEST · DAY 4 · SESSION 1" while live; "3RD TEST · STUMPS, DAY 4" on a break.
-    package static func kicker(_ lead: CricketLead) -> String {
-        var parts = [lead.label ?? lead.competition ?? "Cricket"]
-        switch lead.status {
-        case .live:
-            if let day = lead.day { parts.append(day) }
-            if let s = lead.session { parts.append("Session \(s)") }
-        case .onBreak:
-            parts.append([lead.breakLabel ?? "Break", lead.day].compactMap { $0 }.joined(separator: ", "))
-        case .scheduled:
-            if lead.days.count > 1, let n = nextDay(lead) { parts.append("Day \(n)") }
-        case .done:
-            break
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    /// The pill beside the kicker: "Live"; "DAY 5 IN 21 H" before the next day; "LUNCH" on a break with no next start;
-    /// "STARTS IN 3 H" before the match; "Finished".
-    package static func pill(_ lead: CricketLead, now: Date) -> String {
-        switch lead.status {
-        case .live: return "Live"
-        case .done: return "Finished"
-        case .onBreak, .scheduled:
-            guard let next = lead.nextStart ?? (lead.status == .scheduled ? lead.start : nil) else { return (lead.breakLabel ?? "Break") }
-            let seconds = Date(timeIntervalSince1970: next / 1000).timeIntervalSince(now)
-            let label: String
-            if lead.status == .onBreak { label = nextDay(lead).map { "Day \($0)" } ?? "Play" }
-            else if lead.days.count > 1, let n = nextDay(lead), n > 1 { label = "Day \(n)" }
-            else { label = "Starts" }
-            return seconds > 0 ? "\(label) in \(shortSpan(seconds))" : (lead.breakLabel ?? "Soon")
-        }
-    }
-
-    /// "21 h", "40 min", "3 days".
-    package static func shortSpan(_ seconds: TimeInterval) -> String {
-        let minutes = max(1, Int((seconds / 60).rounded(.up)))
-        if minutes < 60 { return "\(minutes) min" }
-        let hours = minutes / 60
-        return hours < 48 ? "\(hours) h" : "\(hours / 24) days"
-    }
 
     private static func formatter(_ template: String, calendar: Calendar) -> DateFormatter {
         let f = DateFormatter()
@@ -400,44 +352,6 @@ nonisolated package enum CricketPageText {
         let sameMonth = calendar.component(.month, from: a) == calendar.component(.month, from: b)
         let first = formatter(sameMonth ? "d" : "dMMM", calendar: calendar).string(from: a)
         return "\(first)–\(formatter("dMMM", calendar: calendar).string(from: b))"
-    }
-
-    /// "Newlands, Cape Town · 5-day match, 27–31 Oct · Series level 1–1 · third of three Tests" (the series line only
-    /// when the page may show it).
-    package static func venueLine(_ lead: CricketLead, calendar: Calendar = .current) -> String {
-        let length: String? = {
-            // By the days' local midnights when there are several (a Test that ends after midnight here still reads 27–31 Oct).
-            let dates = lead.days.count > 1 ? span(start: lead.days.first?.date, end: lead.days.last?.date.map { $0 + 1 }, calendar: calendar)
-                : span(start: lead.start, end: lead.end, calendar: calendar)
-            let kind: String? = lead.days.count > 1 ? "\(lead.days.count)-day match" : formatName(lead.format)
-            let joined = [kind, dates].compactMap { $0 }.joined(separator: ", ")
-            return joined.isEmpty ? nil : joined
-        }()
-        return [lead.venue, length, lead.seriesLine].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    package static func formatName(_ format: String?) -> String? {
-        switch format {
-        case "test": return "Test"
-        case "odi": return "One-day match"
-        case "t20": return "T20"
-        case "first-class": return "First-class match"
-        case "list-a": return "One-day match"
-        default: return nil
-        }
-    }
-
-    /// A day chip's second line: "Live now", the break ("Stumps") on the current day, the next day's start, else its date.
-    package static func daySub(_ day: CricketDay, lead: CricketLead, now: Date, calendar: Calendar = .current) -> String {
-        switch day.state {
-        case .live: return "Live now"
-        case .next:
-            if let next = lead.nextStart { return when(next, now: now, calendar: calendar) }
-        case .done:
-            if lead.status == .onBreak, day.number == dayNumber(lead), let label = lead.breakLabel { return label }
-        case .later: break
-        }
-        return day.date.map { dayDate($0, calendar: calendar) } ?? ""
     }
 
     /// A series match's right-hand text: the lead's state on the current match ("Live · day 4", "Stumps · day 4"), the
@@ -537,16 +451,6 @@ nonisolated package enum CricketPageText {
         return "on \(best.name)"
     }
 
-    /// An other match's status: "Live", "Resumes Sat 10:30 am", the start, "Finished".
-    package static func otherStatus(_ other: CricketOther, now: Date, calendar: Calendar = .current) -> String {
-        switch other.status {
-        case .live: return "Live"
-        case .onBreak: return other.nextStart.map { "Resumes \(when($0, now: now, calendar: calendar))" } ?? "Break"
-        case .scheduled: return (other.nextStart ?? other.start).map { when($0, now: now, calendar: calendar) } ?? "Upcoming"
-        case .done: return "Finished"
-        }
-    }
-
     /// Whether selecting an other match plays it now: its best channel airs it at `now` (its own times).
     package static func othersPlaysNow(_ other: CricketOther, now: Date) -> Bool {
         let event = event(other)
@@ -586,95 +490,24 @@ nonisolated package struct CricketLeagueScope: Equatable, Sendable {
     package let labels: [String: String]
     /// The C-R cricket cards' ESPN match ids (the id's last part) by league.
     package let cardLeagues: [String: String]
-    /// 1.11.1 (item 7): the iPad's International pages show the same games as the Sport home's row: the top international
-    /// game (`CricketNations.inRow`), not an unfollowed associate nations' match. False: every match (Apple TV,
-    /// iPhone).
-    package let topFlightOnly: Bool
-    /// 1.11.1 (item 7): `inRow` for each international C-R card, by ESPN match id (the server's answer, else its rule).
-    package let cardInRow: [String: Bool]
-    /// 1.11.1 (item 7): the followed names, lower-cased, for a match with no C-R card.
-    package let followedNames: Set<String>
 
-    package init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:],
-         topFlightOnly: Bool = false, cardInRow: [String: Bool] = [:], followedNames: Set<String> = []) {
+    package init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:]) {
         self.league = league; self.leagues = leagues; self.labels = labels; self.cardLeagues = cardLeagues
-        self.topFlightOnly = topFlightOnly; self.cardInRow = cardInRow; self.followedNames = followedNames
     }
 
     /// From the front page's answer: the cards of every cricket league on the page.
-    package init(league: String, leagues: [String], labels: [String: String], games: [SportsGame], follows: [String] = [],
-         topFlightOnly: Bool = false) {
+    package init(league: String, leagues: [String], labels: [String: String], games: [SportsGame]) {
         var cards: [String: String] = [:]
-        var inRow: [String: Bool] = [:]
         for game in games where leagues.contains(game.league) {
             guard let last = game.id.split(separator: ":").last else { continue }
             cards[String(last)] = game.league
-            if CricketLeagueFilter.internationalGroups.contains(game.league) { inRow[String(last)] = CricketNations.inRow(game) }
         }
-        self.init(league: league, leagues: leagues, labels: labels, cardLeagues: cards, topFlightOnly: topFlightOnly,
-                  cardInRow: inRow, followedNames: Set(follows.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }))
-    }
-
-    /// 1.11.1 (Codex round 2): a tour's match (it has no sides: judged by its card, else kept).
-    package func keepsSeriesMatch(_ match: CricketSeries.Match) -> Bool {
-        let cardID = match.card?.split(separator: ":").last.map(String.init)
-        return keeps(id: match.id, teams: []) && (cardID.map { keeps(id: $0, teams: []) } ?? true)
-    }
-
-    /// 1.11.1 (item 7): whether a match belongs on this page. Always, unless `topFlightOnly` on an International page: then
-    /// its C-R card's `inRow` when it has one (by ESPN id), else a followed side or two ICC full members (as `inRow`
-    /// judges a game with no server answer); a match without two sides has nothing to judge by and stays.
-    package func keeps(id: String, teams: [CricketTeam]) -> Bool {
-        guard topFlightOnly, CricketLeagueFilter.internationalGroups.contains(league) else { return true }
-        if let known = cardInRow[id] { return known }
-        guard teams.count == 2 else { return true }
-        if teams.contains(where: { followedNames.contains($0.name.trimmingCharacters(in: .whitespaces).lowercased()) }) { return true }
-        return teams.allSatisfy { CricketNations.fullMember($0.name) }
+        self.init(league: league, leagues: leagues, labels: labels, cardLeagues: cards)
     }
 }
 
 nonisolated package enum CricketLeagueFilter {
     package static let internationalGroups: Set<String> = ["Cricket", "Women's Cricket"]
-
-    /// 1.11.1 (Codex round 1): the top-flight filter applies on an iPad, to the International and Women's pages only (a
-    /// domestic league keeps every game), on every route (the C-S page and the C-R games).
-    package static func topFlightOnly(league: String, pad: Bool) -> Bool { pad && internationalGroups.contains(league) }
-
-    /// 1.11.1 (Codex fix check 1): the strip once the tour's matches are filtered. A Test's day strip (`dayN`) is left
-    /// whole. A match strip is windowed again as the server does (`sportPeriods.js` `strip`: five around the selected
-    /// match, shifted at the ends): from the filtered matches, keeping the server's chip (sub, recording mark) for each
-    /// match it sent; a match it did not send has only what the series carries (label, dates, status). The server's
-    /// selection stays when it is kept, else the series' current match when none is live (as `cricketStrip`), else the
-    /// first live, the first not finished, the last (`defaultKey`).
-    package static func rebuiltStrip(_ server: [SportPeriod], series: CricketSeries) -> [SportPeriod] {
-        guard server.contains(where: { !($0.key.hasPrefix("day") && Int($0.key.dropFirst(3)) != nil) }) else { return server }
-        let known = Dictionary(server.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-        let all: [SportPeriod] = series.matches.map { match in
-            var period = known[match.id] ?? SportPeriod(
-                key: match.id, label: match.label ?? match.id,
-                state: match.status == .done ? .finished : (match.status == .live || match.status == .onBreak) ? .live : .upcoming,
-                live: match.status == .live || match.status == .onBreak ? 1 : 0, start: match.start, end: match.end)
-            period.selected = false
-            return period
-        }
-        guard !all.isEmpty else { return [] }
-        let chosen = server.first(where: \.selected)?.key
-        let key: String
-        if let chosen, all.contains(where: { $0.key == chosen }) {
-            key = chosen
-        } else if let current = series.matches.first(where: \.current), !all.contains(where: { $0.state == .live }) {
-            key = current.id
-        } else {
-            key = (all.first { $0.state == .live } ?? all.first { $0.state != .finished } ?? all[all.count - 1]).key
-        }
-        let index = all.firstIndex { $0.key == key } ?? 0
-        let from = max(0, min(index - 2, all.count - 5))
-        return all[from..<min(all.count, from + 5)].enumerated().map { offset, period in
-            var shown = period
-            shown.selected = from + offset == index
-            return shown
-        }
-    }
 
     /// What the page shows for one league.
     package struct Scoped: Equatable, Sendable {
@@ -720,21 +553,11 @@ nonisolated package enum CricketLeagueFilter {
         var out = Scoped(lead: nil, series: nil, mine: [])
         out.spoiler = page.skeleton.spoiler
         out.periods = page.skeleton.periods
-        if let lead = page.lead, isMine(lead.id, lead.league, lead.competition), scope.keeps(id: lead.id, teams: lead.teams) {
+        if let lead = page.lead, isMine(lead.id, lead.league, lead.competition) {
             out.lead = lead
             out.series = page.series
-            // 1.11.1 (Codex round 2): the tour's matches and the strip's match chips follow the same filter (the server builds
-            // the series from every match in the competition); a Test's day chips (`dayN`) stay with the kept lead.
-            if scope.topFlightOnly, var series = page.series {
-                let dropped = Set(series.matches.filter { !scope.keepsSeriesMatch($0) }.map(\.id))
-                if !dropped.isEmpty {
-                    series.matches.removeAll { dropped.contains($0.id) }
-                    out.series = series
-                    out.periods = page.skeleton.periods.map { rebuiltStrip($0, series: series) }
-                }
-            }
         }
-        out.mine = page.others.filter { isMine($0.id, $0.league, $0.competition) && scope.keeps(id: $0.id, teams: $0.teams) }
+        out.mine = page.others.filter { isMine($0.id, $0.league, $0.competition) }
         return out
     }
 }
@@ -838,13 +661,6 @@ nonisolated package enum CricketSkeletonRules {
         case .noRecording: ChipNotice(key: key, text: "No recording of this match.", retry: false)
         case .failed: ChipNotice(key: key, text: "Recordings didn’t load.", retry: true)
         }
-    }
-
-    /// M5: "Also today" on a fixed layout keeps four (two columns of two) and "All N matches ›"; the iPhone every one.
-    package static func others(_ mine: [CricketOther], phone: Bool) -> (shown: [CricketOther], more: Int?) {
-        let slots = 4
-        if phone || mine.count <= slots { return (mine, nil) }
-        return (Array(mine.prefix(slots)), mine.count)
     }
 
     package static func periods(_ lead: CricketLead, series: CricketSeries?) -> [SportPeriod] {

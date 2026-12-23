@@ -6,7 +6,7 @@ import PlayerUI
 import SportCore
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed boards "AgreedPhone", "AgreedPhoneF1", "AgreedPhoneCricket",
-// "AgreedIPadP"): the follow cards at the top of the iPhone's Sport front page (and of an iPad in portrait, widened). One
+// "AgreedIPadP"): the follow cards at the top of the iPhone's Sport front page. One
 // card per C-Z banner, in C-R's follows order, swiped sideways with the dots under them. A card: the two crests (a team
 // or a national side; a driver's card has the circuit faded on the right instead), the kicker (competition, then the
 // state: "34 of 112 min" for a recording partly watched), the event's name, the meta line, one rose button (and a second
@@ -27,8 +27,6 @@ struct SportFollowCards: View {
     let flow: SportRecordFlow
     /// The server has per-account follows (C-U): the empty card offers Choose teams.
     let settings: Bool
-    /// An iPad in portrait: wider cards and margins.
-    let wide: Bool
     /// 1.4.0 (D2): the catalogue's league labels (a follow's usual league is never named on its tiles).
     var labels: [String: String] = [:]
     @Environment(\.sportPresenter) private var presenter
@@ -46,11 +44,11 @@ struct SportFollowCards: View {
 
     private var scoresUnavailable: Bool { banners.scoresUnavailable || front.scoresUnavailable }
 
-    private var margin: CGFloat { wide ? PigSpacing.section : PigSpacing.xl }
+    private var margin: CGFloat { PigSpacing.xl }
 
     var body: some View {
         if banners.banners.isEmpty {
-            empty.padding(.horizontal, wide ? PigSpacing.xl : SportPhoneMetrics.edge)
+            empty.padding(.horizontal, SportPhoneMetrics.edge)
         } else {
             VStack(spacing: PigSpacing.s) {
                 ScrollView(.horizontal) {
@@ -113,6 +111,14 @@ struct SportFollowCards: View {
         index == current ? "sport.front.banner.\(part)" : "sport.front.follow.\(index).\(part)"
     }
 
+    /// The card's wash: the follow's own colour, strong on the left (behind the words), fading to the right; its league's
+    /// colour when it has none.
+    private static func wash(_ banner: SportBanners.Banner) -> LinearGradient {
+        let tint = Color(teamHex: SportFrontBannerRules.tintHex(banner.follow.color))
+            ?? Color(SportFrontText.leagueColorName(banner.follow.league))
+        return LinearGradient(colors: [tint, tint.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
+    }
+
     // MARK: Actions
 
     private func perform(_ action: SportFrontBannerRules.Action, id: String, recordingId: Int?, team: String,
@@ -165,7 +171,7 @@ struct SportFollowCards: View {
         .background(alignment: .topTrailing) { backdrop(banner, state) }
         // Mark, 9 Dec 2026 (on 426: "should I see colours on the iPhone banners?"): the Apple TV banner's colour (round
         // 47), the follow's team colour on the dark base, the card drawn dark so its words read white in light mode too
-        .background(SportBannerCarousel.wash(banner))
+        .background(Self.wash(banner))
         .background(Color.pigMediaSolidPanel)
         .environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
@@ -196,7 +202,7 @@ struct SportFollowCards: View {
         if let logo, let client {
             ChannelArtwork(logo: logo, client: client, fill: true)
                 .frame(width: SportPhoneMetrics.backdrop, height: SportPhoneMetrics.backdrop)
-                .opacity(SportFrontMetrics.backdropOpacity)
+                .opacity(0.14)
                 .padding(PigSpacing.s)
                 .accessibilityHidden(true)
         }
@@ -280,7 +286,7 @@ struct SportFollowCards: View {
                                 .offset(x: PigSpacing.xxs, y: -PigSpacing.xxs)
                         }
                     }
-                    .buttonStyle(SportBannerCardStyle(cornerRadius: PigRadius.compact))
+                    .buttonStyle(SportBannerCardStyle())
                     .contextMenu { menu(session.id, team: banner.follow.name) }
                     .accessibilityLabel("\(session.name), \(when)")
                     .accessibilityValue(marked ? "Selected" : "")
@@ -369,7 +375,7 @@ struct SportFollowCards: View {
                         .offset(x: PigSpacing.xxs, y: -PigSpacing.xxs)
                 }
         }
-        .buttonStyle(SportBannerCardStyle(cornerRadius: PigRadius.compact))
+        .buttonStyle(SportBannerCardStyle())
         .contextMenu { menu(event.id, team: banner.follow.name) }
         .accessibilityLabel([lines.title, lines.detail, chip].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(selected ? "Selected" : "")
