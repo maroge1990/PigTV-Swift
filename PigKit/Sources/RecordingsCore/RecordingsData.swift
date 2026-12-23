@@ -1454,14 +1454,20 @@ final package class RecordingsData {
     /// Apple 127 (Codex 5b round 2, medium): rule loads may overlap. Each takes a generation; an answer older than the
     /// last one published is dropped (it could hold a rule removed since), and the tombstones are read when an answer
     /// is accepted, not when its request went.
-    package func reloadRules() async {
-        guard !isFixture else { return }
+    package func reloadRules() async { _ = await readRules() }
+
+    /// What a rules read came to: published (the one now held), superseded (one begun later was published first, so the rules
+    /// held are newer), or failed.
+    nonisolated package enum RulesRead: Equatable, Sendable { case published, superseded, failed }
+
+    package func readRules() async -> RulesRead {
+        guard !isFixture else { return .failed }
         rulesGeneration += 1
         let generation = rulesGeneration
         let began = Date()
         do {
             let fetched = try await loadRules()
-            guard generation > rulesPublished else { return }
+            guard generation > rulesPublished else { return .superseded }
             rulesPublished = generation
             let stones = recordingStore.tombstones
             let loaded = fetched.filter { stones[RecordingsHome.key($0)] == nil }
@@ -1469,10 +1475,13 @@ final package class RecordingsData {
             settleTombstones(loadedSince: began) { $0.hasPrefix("rule:") }
             recordingStore.change(\.rulesError, to: nil)
             recordingStore.change(\.rulesLoaded, to: true)
+            return .published
         } catch {
-            guard generation > rulesPublished, !UserMessage.isCancellation(error) else { return }
+            guard generation > rulesPublished else { return .superseded }
+            guard !UserMessage.isCancellation(error) else { return .failed }
             // #280: plain words, never the system's text.
             recordingStore.change(\.rulesError, to: PageWords.rulesFailed)
+            return .failed
         }
     }
     private var rulesGeneration = 0
@@ -1566,6 +1575,10 @@ final package class RecordingsData {
 
     /// #234: "Record when it's listed": the game's `game` rule; its id, or nil (actionError says why).
     package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? {
+        guard await finishRuleRemoval(of: game.id) else {
+            actionError = PageWords.recordWhenListedFailed
+            return nil
+        }
         guard !mutationBusy else { return nil }
         mutationBusy = true
         actionError = nil
@@ -1584,17 +1597,45 @@ final package class RecordingsData {
         }
     }
 
-    /// #234: a rule known only by its id (a card's `recordWhenListed`).
+    /// #540 (Codex R2, medium): this game's rule being removed here (its Undo open, or the DELETE on its way) goes first, or
+    /// that DELETE would take the rule Record is about to set. False when no answer came to it: it may yet take effect.
+    private func finishRuleRemoval(of game: String) async -> Bool {
+        let store = recordingStore
+        for rule in store.rules where rule.kind == "game" && rule.gameId == game {
+            let key = PendingRemoval.key(.rule, rule.id)
+            if store.uncertainRemovals[key] != nil { return false }
+            guard store.pendingRemovals.contains(key), store.tombstones[key] == nil else { continue }
+            let outcome: RemovalOutcome? = await withCheckedContinuation { done in
+                removalWaiters[key, default: []].append(done)
+                undoHosts[key]?.commitPendingUndo(key: key) // else it is already on its way, and answers the waiter
+            }
+            if case .unknown = outcome { return false }
+        }
+        return true
+    }
+
+    /// #234: a rule known only by its id (a card's `recordWhenListed`). `game`: its game. One already deleted elsewhere (404)
+    /// is done, unless another rule records the game now (#540, Codex R2): that is said, never "It won't be recorded."
     @discardableResult
-    package func deleteRule(id: Int) async -> Bool {
+    package func deleteRule(id: Int, game: String? = nil) async -> Bool {
         struct Deleted: Decodable { let cancelled: Int? }
         guard !mutationBusy else { return false }
         mutationBusy = true
         actionError = nil
         defer { mutationBusy = false }
         do {
-            let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
-            actionMessage = "It won't be recorded."
+            var message = "It won't be recorded."
+            do {
+                let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
+            } catch PigTVError.http(404) {
+                if await readRules() == .failed {
+                    message = "That was already removed." // what is set now is not known
+                } else if let game, recordingStore.rules.contains(where: { $0.recordsGame == game }) {
+                    actionError = PageWords.recordSetAgain
+                    return false
+                }
+            }
+            actionMessage = message
             await loadRecordings()
             return true
         } catch {
