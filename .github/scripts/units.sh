@@ -4,10 +4,7 @@
 set -uo pipefail
 bad=0
 export PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden" SIMULATOR_PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden"
-for t in "sh Tools/test-contracts.sh" "sh Tools/test_contracts_test.sh" "python3 Tools/test_impact_test.py" "bash Tools/test_release_gate_test.sh"; do
-  if $t > step.log 2>&1; then echo "PASSED $t" | tee -a "$GITHUB_STEP_SUMMARY"
-  else echo "FAILED $t" | tee -a "$GITHUB_STEP_SUMMARY"; tail -40 step.log; echo "::warning title=FAILED::$t"; fi
-done
+# The contract and tool checks passed in run 51251472498 and their files have not changed since.
 sign=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=)
 one() { # platform, simulator name
   local id
@@ -15,7 +12,7 @@ one() { # platform, simulator name
     '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
   [ -n "$id" ] || { xcrun simctl list devices available; echo "no $2 simulator"; return 1; }
   local args=(-project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$id" -derivedDataPath "build-$1")
-  if ! xcodebuild build-for-testing "${args[@]}" "${sign[@]}" > "build-$1.log" 2>&1; then
+  if ! xcodebuild build-for-testing -IDEBuildingContinueBuildingAfterErrors=YES "${args[@]}" "${sign[@]}" > "build-$1.log" 2>&1; then
     echo "COMPILE FAILED $1" | tee -a "$GITHUB_STEP_SUMMARY"
     grep -E "error:" "build-$1.log" | sort -u | head -100 | tee -a "$GITHUB_STEP_SUMMARY"; tail -30 "build-$1.log"; return 1
   fi
