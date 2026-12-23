@@ -94,7 +94,11 @@ one() {
             *) if [ -d "$ext" ]; then codesign --force --sign - "$ext"; fi ;;
         esac
     done
-    codesign --force --sign - --entitlements PigTV/PigTV.entitlements "$app"
+    # The iPhone and iPad app also has the alerts' entitlements (the export turns Apple's test service into the real one).
+    case "$platform" in
+        iOS) codesign --force --sign - --entitlements PigTV/PigTV-iOS.entitlements "$app" ;;
+        *) codesign --force --sign - --entitlements PigTV/PigTV.entitlements "$app" ;;
+    esac
     if [ "$MODE" = "--archive" ]; then keep "PigTV-$name.xcarchive"; return 0; fi
     passed
     if [ "$MODE" = "--export" ]; then echo "== cloud-sign $name (no upload)"; else echo "== cloud-sign and upload $name"; fi

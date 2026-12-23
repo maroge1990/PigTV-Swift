@@ -538,7 +538,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -568,7 +568,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -728,8 +728,10 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -771,8 +773,10 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -901,7 +905,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -938,7 +942,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 810;
+				CURRENT_PROJECT_VERSION = 811;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
