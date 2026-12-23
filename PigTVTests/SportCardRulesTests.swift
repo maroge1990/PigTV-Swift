@@ -221,7 +221,7 @@ final class SportCardRulesTests: XCTestCase {
         browse.sportFront.setFixture(try front())
         let request = try XCTUnwrap(browse.recordRequest(event: fixtureEvent, game: unlisted, now: now))
         XCTAssertEqual(request.gameId, Self.chiefs, "the record page and the menu's Record this game send the card's id")
-        XCTAssertFalse(SportRecordFlow.menuItems(request, now: now, teamRule: false).isEmpty, "the hold menu's RECORD section")
+        XCTAssertFalse(SportRecordFlow.menuItems(request, now: now).isEmpty, "the hold menu's RECORD section")
         let finished = try XCTUnwrap(try front().game(Self.packersFinished))
         XCTAssertNil(SportCardRules.menuEvent(game: finished, event: fixtureEvent))
         XCTAssertEqual(SportCardRules.hold(game: finished, event: fixtureEvent, now: now), .init())
