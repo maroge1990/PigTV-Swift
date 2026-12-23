@@ -152,9 +152,10 @@ final class PlayerPhoneTests: XCTestCase {
         }
     }
 
-    private func live(sport: Bool) throws -> (HostedScreen, AppModel) {
+    private func live(sport: Bool, oneFeed: Bool = false) throws -> (HostedScreen, AppModel) {
         let app = AppModel()
         app.injectPlayerFixture(media: nil, sportFront: sport)
+        if oneFeed { app.zapList = [try XCTUnwrap(app.playback).channel] }
         if sport { app.injectPlayerGamesFixture(PlayerGamesFixture.front(), playing: PlayerGamesFixture.playing) }
         let shown = try HostedScreen(Live(app: app, playback: try XCTUnwrap(app.playback), browse: try XCTUnwrap(app.browse)),
                                      size: Self.size)
@@ -198,13 +199,33 @@ final class PlayerPhoneTests: XCTestCase {
         XCTAssertLessThan(card.height, Self.size.height / 3, "under a third of the picture")
     }
 
+    func testQualityIsPressedOnlyWhenThereIsAChoice() async throws {
+        for oneFeed in [false, true] {
+            let (screen, app) = try live(sport: true, oneFeed: oneFeed)
+            XCTAssertEqual(app.playerGameChannels.count > 1, !oneFeed)
+            let quality = try await screen.find("player.pad.quality")
+            XCTAssertEqual(quality.isEnabled, !oneFeed)
+            screen.close()
+        }
+    }
+
+    /// The list a row is in, from its first row: the panel's own name is its scroll view's, which a test inside the app may
+    /// not see.
+    private func panel(_ screen: HostedScreen, _ prefix: String) throws -> CGRect {
+        let rows = screen.elements.filter { $0.identifier.hasPrefix(prefix) && $0.isButton }
+        let first = try XCTUnwrap(rows.min { $0.frame.minY < $1.frame.minY }).frame, padding = PlayerPhoneLayout.listPadding
+        return CGRect(x: first.minX - padding, y: first.minY - padding, width: first.width + padding * 2,
+                      height: PlayerPhoneLayout.listHeight(count: rows.count))
+    }
+
     func testLiveGamesOpensAboveTheCardWithoutTheGamePlaying() async throws {
         let (screen, _) = try live(sport: true)
         try await screen.find("player.playPause")
         try await press(screen, "player.pad.liveGames")
-        let list = try await screen.find("player.pad.game.fixture:nba-lal-bos", "the list").frame
-        let card = try await screen.find("player.pad.card").frame
-        XCTAssertLessThan(list.maxY, card.minY)
+        try await screen.find("player.pad.game.fixture:nba-lal-bos", "the list")
+        let list = try panel(screen, "player.pad.game."), card = try await screen.find("player.pad.card").frame
+        XCTAssertEqual(list.width, 330, accuracy: 1)
+        XCTAssertLessThan(list.maxY, card.minY, "all of it clears the card")
         XCTAssertGreaterThanOrEqual(list.minY, 0)
         try await screen.until("the transport makes room") { !screen.exists("player.playPause") }
         XCTAssertTrue(screen.exists("player.pad.game.fixture:f1-mex"), "a race too")
