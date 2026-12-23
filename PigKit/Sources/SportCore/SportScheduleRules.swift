@@ -359,12 +359,36 @@ nonisolated package enum SportScheduleRules {
         }
     }
 
-    /// The sports among the rows, in the order they first appear.
-    package static func sports(_ rows: [Row]) -> [String] { unique(rows.map(\.sport)) }
+    /// #544: a followed competition the menus offer before a row of it has loaded, in the rows' own words (`competition`
+    /// and `sport` as `Row` has them).
+    package struct Competition: Equatable, Sendable {
+        /// Canonical (C-U): the server's `league=`.
+        package let league: String
+        package let name: String
+        package let sport: String
 
-    /// The competitions within the sport chosen, in the order they first appear.
-    package static func leagues(_ rows: [Row], _ filter: Filter) -> [String] {
-        unique(filtered(rows, Filter(sport: filter.sport)).map(\.competition))
+        package init(league: String, name: String, sport: String) {
+            self.league = league
+            self.name = name
+            self.sport = sport
+        }
+    }
+
+    /// The account's followed competitions (`GET sports/front` `sports[]`), in its order.
+    package static func competitions(_ front: SportFront, labels: [String: String]) -> [Competition] {
+        front.sports.map { Competition(league: $0.league, name: SportLabels.label($0.league, in: labels),
+                                       sport: SportFrontLayout.sport(of: $0.league, in: front)) }
+    }
+
+    /// The sports among the rows, in the order they first appear, then those of `offered` (#544).
+    package static func sports(_ rows: [Row], offered: [Competition] = []) -> [String] {
+        unique(rows.map(\.sport) + offered.map(\.sport))
+    }
+
+    /// The competitions within the sport chosen, in the order they first appear, then those of `offered` (#544).
+    package static func leagues(_ rows: [Row], _ filter: Filter, offered: [Competition] = []) -> [String] {
+        unique(filtered(rows, Filter(sport: filter.sport)).map(\.competition)
+            + offered.filter { filter.sport == nil || $0.sport == filter.sport }.map(\.name))
     }
 
     /// The teams within the sport and competition chosen, followed teams' first, then by name.
@@ -379,11 +403,11 @@ nonisolated package enum SportScheduleRules {
     }
 
     /// A refreshed list (or a changed choice above) drops a choice that no longer has rows: a sport that has gone, a
-    /// competition outside the sport, a team outside both.
-    package static func normalized(_ filter: Filter, rows: [Row]) -> Filter {
+    /// competition outside the sport, a team outside both. One of `offered` stays without rows (#544).
+    package static func normalized(_ filter: Filter, rows: [Row], offered: [Competition] = []) -> Filter {
         var out = filter
-        if let sport = out.sport, !sports(rows).contains(sport) { out.sport = nil }
-        if let league = out.league, !leagues(rows, out).contains(league) { out.league = nil }
+        if let sport = out.sport, !sports(rows, offered: offered).contains(sport) { out.sport = nil }
+        if let league = out.league, !leagues(rows, out, offered: offered).contains(league) { out.league = nil }
         if let team = out.team, !teams(rows, out).contains(team) { out.team = nil }
         return out
     }
