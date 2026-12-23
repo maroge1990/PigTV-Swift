@@ -1,0 +1,32 @@
+# Advisory, on this branch only (never merged): proves Tools/snapshots.sh reference/check/accept on a GitHub Mac.
+name: Pictures
+
+on:
+  push:
+    branches: ['claude/project-thread-x49bha']
+    paths: ['.github/workflows/pictures.yml', '.github/scripts/pictures.sh']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  pictures:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 50 }
+      - run: bash .github/scripts/pictures.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: out
+          retention-days: 3
