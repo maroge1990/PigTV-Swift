@@ -31,6 +31,41 @@ extension View {
     }
 }
 
+/// An action in a hold menu (`pigHoldMenu`). Not a plain `Button`: the sheet has to close as it runs, and a button style
+/// that did it was passed by when VoiceOver pressed the row.
+package struct PigHoldButton: View {
+    let title: String
+    let role: ButtonRole?
+    let action: @MainActor () -> Void
+    @Environment(\.pigHoldRun) private var run
+
+    package init(_ title: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.role = role
+        self.action = action
+    }
+
+    package var body: some View {
+        Button(role: role) {
+            if let run { run(action) } else { action() }
+        } label: {
+            Text(title)
+        }
+    }
+}
+
+private struct PigHoldRunKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// How a hold menu's action runs in the iPhone's sheet; nil in the system's menu.
+    var pigHoldRun: (@MainActor (@escaping @MainActor () -> Void) -> Void)? {
+        get { self[PigHoldRunKey.self] }
+        set { self[PigHoldRunKey.self] = newValue }
+    }
+}
+
 #if os(iOS)
 private struct PigHoldSheet<Items: View>: ViewModifier {
     let title: String
@@ -47,7 +82,7 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
             .pigPopUp(isPresented: $shown) {
                 VStack(alignment: .leading, spacing: PigSheetRowMetrics.gap) {
                     PigSheetTitle(title)
-                    items().buttonStyle(PigHoldRowStyle())
+                    PigHoldItems(items: items)
                 }
                 .padding(PigSheetMetrics.padding)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -62,23 +97,21 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
     }
 }
 
-/// An action's row: the sheet closes, then the action runs (what it opens waits for the sheet to have gone).
-private struct PigHoldRowStyle: PrimitiveButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
+/// The actions under a hold menu's title. One action a menu: the sheet closes, then it runs (what it opens waits for the
+/// sheet to have gone), and a second tap while it closes does nothing.
+struct PigHoldItems<Items: View>: View {
+    @ViewBuilder let items: () -> Items
+    @Environment(\.pigPopUpDismiss) private var dismiss
+    @Environment(\.pigPopUpHost) private var host
 
-    private struct Row: View {
-        let configuration: Configuration
-        @Environment(\.pigPopUpDismiss) private var dismiss
-
-        var body: some View {
-            Button {
-                dismiss?()
-                configuration.trigger()
-            } label: {
-                configuration.label.labelStyle(.titleOnly)
-            }
+    var body: some View {
+        items()
             .buttonStyle(PigSheetRowStyle())
-        }
+            .environment(\.pigHoldRun) { action in
+                guard host?.stage != .after else { return }
+                dismiss?()
+                action()
+            }
     }
 }
 
