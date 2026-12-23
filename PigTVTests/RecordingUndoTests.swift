@@ -224,13 +224,22 @@ final class RecordingUndoTests: XCTestCase {
         XCTAssertEqual(try body(try XCTUnwrap(bodies.value.last)) as NSDictionary, sent as NSDictionary)
         await waitUntil { next.actionError != nil }
 
+        // Codex, round 2's check (high): an earlier version's log has the id alone. It never stops a recording either.
+        let old = try JSONDecoder().decode(PendingRemoval.self, from: Data(#"{"kind":"cancelSchedule","id":9,"scope":"\#(scope)"}"#.utf8))
+        next.actionError = nil
+        next.removalLog.add(old)
+        next.replayPendingRemovals()
+        await waitUntil { bodies.value.count == 3 && next.actionError != nil }
+        XCTAssertEqual(try body(try XCTUnwrap(bodies.value.last)) as NSDictionary, ["notStarted": true] as NSDictionary)
+        XCTAssertNil(PendingRemoval(kind: .cancelSchedule, id: 9, scope: scope, stops: true).replayCondition, "a stop was asked about")
+
         // One that was recording when it was cancelled was asked about: no conditions.
         refuses.value = false
         let live = try decode(now)
         next.schedules = [live]
         XCTAssertNil(CancelCondition(live))
         _ = await next.cancelCommitted(live)
-        XCTAssertEqual(bodies.value.count, 3)
+        XCTAssertEqual(bodies.value.count, 4)
         XCTAssertEqual(bodies.value.last, "")
     }
 

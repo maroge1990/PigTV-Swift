@@ -571,6 +571,9 @@ final package class RecordingsData {
     private func publishSchedules(_ read: ScheduleRead) {
         let stones = recordingStore.tombstones
         let planned = read.list.filter { stones[RecordingsHome.key($0)] == nil }
+        if !recordingStore.schedulesRead {
+            recordingStore.firstListed = Dictionary(planned.map { ($0.id, Date()) }, uniquingKeysWith: { a, _ in a })
+        }
         if planned != schedules {
             let starts = Dictionary(schedules.map { ($0.id, $0.program_start) }, uniquingKeysWith: { a, _ in a })
             for row in planned where starts[row.id].map({ $0 != row.program_start }) == true { recordingStore.movedStarts[row.id] = Date() }
@@ -1138,7 +1141,7 @@ final package class RecordingsData {
             recordingStore.pendingRemovals.insert(op.key)
             // `.deleteSchedule` is only ever a failed or missed one's, also when an earlier version logged it unmarked.
             sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true || op.kind == .deleteSchedule, logged: op,
-                        stops: op.stops == true, condition: op.condition) { [weak self] outcome in
+                        stops: op.stops == true, condition: op.replayCondition) { [weak self] outcome in
                 guard let self else { return }
                 switch outcome {
                 case .done: break
@@ -1382,7 +1385,8 @@ final package class RecordingsData {
 
     package func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         let message = item.status == "recording" ? "Recording of \(item.title) stopped" : "Recording of \(item.title) cancelled"
-        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter, condition: CancelCondition(item))
+        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter,
+                       stops: item.status == "recording", condition: CancelCondition(item))
     }
 
     /// 1.18.0 (Mock 21): the same cancel (or skip, or stop) with the booking pop-up's own toast words ("Arsenal v
@@ -1391,7 +1395,8 @@ final package class RecordingsData {
     package func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool {
         let key = PendingRemoval.key(.cancelSchedule, item.id)
         guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
-        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter, condition: CancelCondition(item))
+        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter,
+                       stops: item.status == "recording", condition: CancelCondition(item))
         return true
     }
 

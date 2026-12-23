@@ -370,8 +370,9 @@ nonisolated package enum RecordPlan {
             }
             if isOn(airing.channel), abs(start - airing.programme.startTime) < 1000 { return nil }
             // The page can also open on old times with the booking already moved, so not bound to it (Codex round 2, high): its
-            // own channel is offered here, but not at the time it is booked for now.
-            let own = request.airings.filter { isOn($0.channel) }
+            // own channel is on the game's card, but not at the time it is booked for now. Also where the page doesn't offer
+            // it, as its airing is over by those old times (Codex, round 2's check, high).
+            let own = (request.listedAirings ?? request.airings).filter { isOn($0.channel) }
             let elsewhere = !own.isEmpty && !own.contains { abs($0.programme.startTime - start) < 1000 }
             if left || elsewhere { return .changed(live) }
             if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding

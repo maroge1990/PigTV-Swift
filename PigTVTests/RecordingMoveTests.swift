@@ -122,6 +122,37 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
     }
 
+    /// Codex, round 2's check (high): the same page, where the booking's own channel is not offered: its airing is over by the
+    /// old times. Its card still says where the game was, so nothing is sent; one still at that start moves as before.
+    func testAPageWhoseOwnChannelIsOverByOldTimesNeverMovesTheBooking() async throws {
+        let old = Double(start) - 3 * 3_600_000, moved = row(status: "scheduled")
+        let (browse, _, http) = try await page { request in
+            request.path == "/api/recordings/scheduled" ? .json("[\(moved)]") : .json("[]")
+        }
+        defer { http.stop() }
+        func opened(foxFrom: Double, to foxEnd: Double) throws -> RecordRequest {
+            let event = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: old, endTime: Double(start) + 3_600_000, channels: [
+                SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: old, endTime: Double(start) + 3_600_000),
+                SportEventChannel(sourceId: 1, rawID: "fox", stableId: "fx", name: "Fox Footy", startTime: foxFrom, endTime: foxEnd),
+            ])
+            return try XCTUnwrap(browse.recordRequest(event: event, card: "espn:afl:B"))
+        }
+        let request = try opened(foxFrom: old, to: old + 3_600_000)
+        XCTAssertEqual(request.airings.map(\.channel.rawID), ["kayo2"], "Fox Footy is over, by the page")
+        guard case .changed? = RecordPlan.move(request, to: request.airings[0], schedules: browse.schedules) else {
+            return XCTFail("the booking would go back to the old times")
+        }
+        let made = await browse.record(request, airing: request.airings[0], before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, PageWords.bookingMovedText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+
+        let current = try opened(foxFrom: Double(start), to: Double(start) + 7_200_000)
+        guard case .move? = RecordPlan.move(current, to: try airing(current, "kayo2"), schedules: browse.schedules) else {
+            return XCTFail("a booking where the page says it is moves")
+        }
+    }
+
     /// Codex round 1 (medium): Change recording's date line follows its booking when the guide moves it.
     func testChangeRecordingShowsTheTimeItsBookingHasNow() throws {
         let opened = try JSONDecoder().decode(ScheduledRecording.self, from: Data(row(status: "scheduled").utf8))
