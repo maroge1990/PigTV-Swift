@@ -97,6 +97,23 @@ nonisolated enum PlayerPhoneLayout {
         return CGRect(x: right - width, y: card.minY - listGap - height, width: width, height: height)
     }
 
+    /// "Jumped to live · Back to …" above the card's right end; with a list open, beside it, or over it on a narrow card.
+    static func notice(card: CGRect, list: CGRect?) -> CGRect {
+        let row = CGRect(x: card.minX, y: card.minY - PigSpacing.s - PigTouch.minTarget, width: card.width, height: PigTouch.minTarget)
+        guard let list else { return row }
+        guard tiers(cardWidth: card.width) == 1 else {
+            return CGRect(x: row.minX, y: list.minY - PigSpacing.s - row.height, width: row.width, height: row.height)
+        }
+        return CGRect(x: row.minX, y: row.minY, width: list.minX - PigSpacing.s - row.minX, height: row.height)
+    }
+
+    /// The buttons with a place on a recording's progress line. A narrow card has one place, Skip break's or Go to live's,
+    /// held while either could come, so the bar never changes length under a finger.
+    static func slots(_ kinds: [PlayerButton], inBreak: Bool, cardWidth: CGFloat) -> [PlayerButton] {
+        guard tiers(cardWidth: cardWidth) == 2, !kinds.isEmpty else { return kinds }
+        return [inBreak || !kinds.contains(.goLive) ? .skipBreak : .goLive]
+    }
+
     // MARK: Progress line
 
     static let lineGap: CGFloat = 12
@@ -568,6 +585,8 @@ extension PadRecordingChrome {
         let card = layout.card(in: screen.size, safe: screen.safe)
         let buttons = self.buttons
         let bar = layout.recordingBar(cardWidth: card.width, slots: phoneSlots(cardWidth: card.width).count)
+        let tracks = state.tracks
+            ? layout.list(card: card, height: PlayerPhoneTracks.height(audio: model.audioTracks, subtitles: model.subtitleTracks)) : nil
         ZStack(alignment: .topLeading) {
             HStack(spacing: PigSpacing.xs) {
                 PadGlassPill(title: "Close", icon: "xmark") { close() }
@@ -594,10 +613,11 @@ extension PadRecordingChrome {
                 phoneProgress(timeline: timeline, bar: bar, cardWidth: card.width)
             }
             .offset(x: card.minX, y: card.minY)
-            if let undo = model.goLiveUndo, !state.panelOpen {
+            if let undo = model.goLiveUndo {
+                let place = layout.notice(card: card, list: tracks)
                 undoNotice(undo)
-                    .frame(width: card.width, alignment: .trailing)
-                    .offset(x: card.minX, y: card.minY - PigSpacing.s - PigTouch.minTarget)
+                    .frame(width: place.width, height: place.height, alignment: tracks == nil ? .trailing : .leading)
+                    .offset(x: place.minX, y: place.minY)
                     .transition(.opacity)
             }
             if let drag = dragFraction, let timeline, let store = model.thumbnails {
@@ -607,8 +627,7 @@ extension PadRecordingChrome {
                     .offset(x: min(max(x, card.minX), card.maxX - 192), y: card.minY - PigSpacing.s - 108)
                     .allowsHitTesting(false)
             }
-            if state.tracks {
-                let frame = layout.list(card: card, height: PlayerPhoneTracks.height(audio: model.audioTracks, subtitles: model.subtitleTracks))
+            if let frame = tracks {
                 PlayerPhoneTracks(audio: model.audioTracks, subtitles: model.subtitleTracks) { touch(); model.selectTrack($0) }
                     .frame(width: frame.width, height: frame.height)
                     .offset(x: frame.minX, y: frame.minY)
@@ -619,11 +638,8 @@ extension PadRecordingChrome {
         .environment(\.playerControlLook, .phone(cell: layout.cell(cardWidth: card.width, count: buttons.count)))
     }
 
-    /// The places held on the progress line; a narrow card has room for one, Skip break first.
     private func phoneSlots(cardWidth: CGFloat) -> [PlayerButton] {
-        guard PlayerPhoneLayout.tiers(cardWidth: cardWidth) == 2 else { return slotKinds }
-        let first: PlayerButton? = model.inBreak != nil ? .skipBreak : (model.canGoLive ? .goLive : nil)
-        return first.map { [$0] } ?? []
+        PlayerPhoneLayout.slots(slotKinds, inBreak: model.inBreak != nil, cardWidth: cardWidth)
     }
 
     @ViewBuilder
