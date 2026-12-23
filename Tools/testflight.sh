@@ -88,7 +88,11 @@ one() {
     # replaces it with the cloud signature and keeps them. Extensions first, then the app that contains them.
     app="$OUT/PigTV-$name.xcarchive/Products/Applications/PigTV.app"
     for ext in "$app"/PlugIns/*.appex; do
-        [ -d "$ext" ] && codesign --force --sign - --entitlements PigTVTopShelf/PigTVTopShelf.entitlements "$ext"
+        # Only the Top Shelf shares the App Group; the iOS alert extension has no entitlements of its own.
+        case "$ext" in
+            */PigTVTopShelf.appex) [ -d "$ext" ] && codesign --force --sign - --entitlements PigTVTopShelf/PigTVTopShelf.entitlements "$ext" ;;
+            *) if [ -d "$ext" ]; then codesign --force --sign - "$ext"; fi ;;
+        esac
     done
     codesign --force --sign - --entitlements PigTV/PigTV.entitlements "$app"
     if [ "$MODE" = "--archive" ]; then keep "PigTV-$name.xcarchive"; return 0; fi
