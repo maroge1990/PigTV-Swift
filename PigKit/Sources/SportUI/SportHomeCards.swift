@@ -174,8 +174,8 @@ package struct SportHomeCardSurface: View {
                                               startPoint: .topLeading, endPoint: .bottomTrailing))
                 }
                 if followed { shape.fill(Color.pigSelection) }
-                if warning { shape.fill(Color.pigWarning.opacity(Self.warningTint)) }
             }
+            if warning { shape.fill(Color.pigWarning.opacity(Self.warningTint)) }
             if let art { SportLineArt(sport: art).clipShape(shape) }
         }
         .accessibilityHidden(true)

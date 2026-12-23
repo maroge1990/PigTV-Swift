@@ -81,5 +81,8 @@ final class SharedLookTests: XCTestCase {
         }
         let view = try SourceFiles.text("PageStateViews.swift")
         XCTAssertFalse(view.contains(").countdown\")"), "no countdown in words")
+        XCTAssertFalse(view.contains("failure.message) \\("), "the message is the one line")
+        // The ring is hidden from VoiceOver: both Try again buttons say when a try is under way.
+        XCTAssertEqual(view.components(separatedBy: "trying ? PageWords.tryingAgain : PageWords.tryAgain").count - 1, 2)
     }
 }

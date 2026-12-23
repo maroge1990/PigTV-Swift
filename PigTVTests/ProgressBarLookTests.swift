@@ -13,11 +13,11 @@ final class ProgressBarLookTests: XCTestCase {
                 .environment(\.colorScheme, .dark))
             renderer.scale = 1
             let image = try XCTUnwrap(renderer.cgImage)
-            var pixel = [UInt8](repeating: 0, count: 4)
-            let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                                   space: CGColorSpaceCreateDeviceRGB(),
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.draw(image, in: CGRect(x: -4, y: -4, width: image.width, height: image.height))
+            let pixel = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
             return Int(pixel[0]) - Int(pixel[1]) > 60
         }
         XCTAssertFalse(try rose(0))

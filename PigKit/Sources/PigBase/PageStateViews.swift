@@ -197,7 +197,8 @@ package struct PigErrorState: View {
                     }
                 }
             }
-            Button { Task { await attempt() } } label: { Text(PageWords.tryAgain) }
+            // The ring is hidden from VoiceOver, so the button says a try is under way, as the stale notice's does.
+            Button { Task { await attempt() } } label: { Text(trying ? PageWords.tryingAgain : PageWords.tryAgain) }
                 .pigPrimaryButton()
                 #if os(iOS)
                 .controlSize(.large)
