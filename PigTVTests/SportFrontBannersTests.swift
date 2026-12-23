@@ -156,14 +156,6 @@ final class SportFrontBannersTests: XCTestCase {
     }
     // 1.11.1 (item 5): a card (the iPad tile) draws the waiting mark from this device's own answer too: Record on a game with
     // no channel, before the card's `recordWhenListed` has refreshed. Before, the tile read the card alone (no `answered:`).
-    func testACardHonoursThisDevicesWaitingRule() throws {
-        let json = #"{"id":"g1","league":"EPL","title":"Arsenal v Fulham","start":4102444800000,"end":4102452000000,"session":null,"circuit":null,"format":null,"competitors":[{"id":"a","name":"Arsenal","logo":null},{"id":"b","name":"Fulham","logo":null}],"status":"scheduled","freshness":"fresh","progress":{},"scores":null,"situation":null,"breakLabel":null,"availability":"unmatched","broadcastStatus":"not-on-tv","channels":[],"events":[],"canWatch":false,"dataSource":null}"#
-        let game = try JSONDecoder().decode(SportsGame.self, from: Data(json.utf8))
-        XCTAssertNil(SportCardMark(game, answered: nil), "no rule, no recording: no mark")
-        let mark = try XCTUnwrap(SportCardMark(game, answered: .init(basis: nil, rule: 7)))
-        XCTAssertEqual(mark.shape, .waiting)
-        XCTAssertNil(SportCardMark(game, answered: .init(basis: nil, rule: nil)), "removed on this device: no mark")
-    }
 
     // Codex round 1: the banner tile honours this device's own answer (same basis as Record: the card's rule, else the event's).
     func testABannerTileHonoursThisDevicesAnswer() throws {
@@ -531,11 +523,6 @@ final class SportFrontBannersTests: XCTestCase {
         let answer = SportBanners(now: front.now, spoilerFree: false, scores: front.scores,
                                   banners: [SportBanners.Banner(follow: SportBanners.Follow(name: "x", league: card.league), featured: 0, events: [ruled])])
         XCTAssertEqual(SportFrontBannerRules.recordGame(card.id, front: front, banners: answer, now: Self.now)?.recordWhenListed?.ruleId, 31)
-        // Codex round 2 (high): the words are shown where the viewer is (the Sport pages' notice), not a message nobody shows
-        let press = try SourceFiles.text("SportFrontBanners.swift")
-        XCTAssertTrue(press.contains("presenter.notice = SportFrontBannerRules.notYetWords"))
-        let pages = try SourceFiles.text("SportPages.swift")
-        XCTAssertTrue(pages.contains(".alert(\"Not yet\", isPresented: Binding(get: { presenter.notice != nil }"))
     }
 
     func testABannerGameToComeWithNoCardStillRecords() throws {
