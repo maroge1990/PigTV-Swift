@@ -394,6 +394,9 @@ nonisolated package enum RecordPlan {
             : nil
     }
 
+    /// The iPhone's: Set to record has no Done; this shows once something has changed.
+    package static let saveTitle = "Save"
+
     /// The primary button. 1.5.0 (R5): its words follow the chosen pill (Record game, Record every Bulls game, Record
     /// every NBA game).
     package static func primaryTitle(_ what: What, request: RecordRequest, leagueLabel: String? = nil) -> String {
