@@ -12,58 +12,58 @@ final class PhoneGuideFilterUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
         app.launch()
-        let list = app.collectionViews["guide.onNow"]
+        let list = app.scrollViews["guide.onNow"]
         XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
         // 1.16.0 (the new cloud tier): the category is kept, so on a simulator that ran this test before, the Guide opened
         // on News and HBO was not there. Start from All channels.
         choose("All channels", in: app)
-        XCTAssertTrue(list.staticTexts["HBO"].waitForExistence(timeout: 5), "fixture rows not shown")
+        XCTAssertTrue(logo("HBO", in: app).waitForExistence(timeout: 5), "fixture rows not shown")
 
         choose("News", in: app)
 
-        XCTAssertTrue(list.staticTexts["BBC News"].waitForExistence(timeout: 5), "News row missing")
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: list.staticTexts["HBO"])
+        XCTAssertTrue(logo("BBC News", in: app).waitForExistence(timeout: 5), "News row missing")
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: logo("HBO", in: app))
         wait(for: [gone], timeout: 5)
     }
 
-    /// The category menu's button shows the chosen category; its menu lists the categories as buttons.
+    @MainActor
+    private func logo(_ channel: String, in app: XCUIApplication) -> XCUIElement { app.buttons["Schedule for \(channel)"].firstMatch }
+
+    /// The Category button shows the chosen category; its list comes up from the bottom.
     @MainActor
     private func choose(_ name: String, in app: XCUIApplication) {
-        let menu = app.buttons.containing(.image, identifier: "line.3.horizontal.decrease.circle").firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 5), "no category menu")
-        for _ in 0..<3 where menu.label != name {
-            menu.tap()
-            let item = app.buttons[name].firstMatch
-            if item.waitForExistence(timeout: 3) { item.tap() }
-            _ = waitUntil(3) { menu.label == name }
-        }
-        XCTAssertEqual(menu.label, name, "the category did not change")
+        let category = app.buttons["guide.category"].firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 5), "no category button")
+        if category.label == name { return }
+        category.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.filter.' AND label == %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "no \(name) in the list")
+        row.tap()
+        XCTAssertTrue(waitUntil(5) { category.exists && category.label == name }, "the category did not change")
     }
 
-    /// #219 (Codex batch 4 round 2): a failed action from the On now context menu said nothing: the menu closed and the
-    /// error was dropped. The fixture has no server, so Record this programme fails, and says so after the menu closes.
+    /// The gestures a hosted test can't make: a hold opens the programme's sheet (and never also plays), a pull down on the
+    /// sheet closes it, and the list still scrolls from a card.
     @MainActor
-    func testAFailedOnNowMenuActionSaysWhy() throws {
+    func testAHoldOpensTheProgrammeAPullClosesItAndTheListScrolls() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
+        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = "all"
         app.launch()
-        let list = app.collectionViews["guide.onNow"]
-        XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
-        let row = list.cells.element(boundBy: 1)
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 1.2)
-        let record = app.buttons["Record this programme"].firstMatch
-        XCTAssertTrue(record.waitForExistence(timeout: 5), "the menu offers Record this programme")
-        record.tap()
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 15), "the failure was not shown")
-        // 1.16.0: tf/648 and tf/651 failed here. Record checks the recordings first, and the fixture (no server) fails that
-        // check, so the alert says nothing was recorded (PageState's scheduleCheckFailed), not "schedule".
-        let why = NSPredicate(format: "label CONTAINS[c] 'nothing was recorded' OR label CONTAINS[c] 'schedule'")
-        XCTAssertTrue(alert.staticTexts.containing(why).firstMatch.exists, alert.debugDescription)
-        alert.buttons["OK"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.onNow.row.'")).element(boundBy: 1)
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "no channels")
+        row.press(forDuration: 1.0)
+        let record = app.buttons["card.record"].firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5), "no programme sheet")
+        let status = app.descendants(matching: .any)["card.programme.status"].firstMatch
+        let from = status.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)))
+        XCTAssertTrue(waitUntil(5) { !record.exists }, "a pull down did not close it")
+        let before = row.frame.minY
+        app.swipeUp()
+        XCTAssertTrue(waitUntil(5) { !row.exists || row.frame.minY < before - 50 }, "the list did not scroll")
     }
 }
 #endif
