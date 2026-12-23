@@ -772,6 +772,17 @@ nonisolated package enum RecordedRules {
     /// Codex R2 (high): a group put together from titles alone (an event without one game id, a series) can hold
     /// recordings that are not one thing; its Delete shows each part (name, channel, day) and asks first.
     package static func deleteAsks(_ tile: Tile) -> Bool { tile.isRecording || isInferred(tile) }
+    /// Whether Delete asks now: `shown` is what the menu was opened on, `now` the same tile as the library has it. A part that
+    /// has started recording since the question (or since the menu opened) is asked about, whatever was answered before.
+    package static func deleteAsks(_ now: Tile, shown: Tile, confirming: Bool) -> Bool {
+        confirming ? !liveIDs(now).isSubset(of: liveIDs(shown)) : deleteAsks(now)
+    }
+    /// The recordings of `tile` being made: what a Stop and delete question names, and so what its answer covers.
+    package static func liveIDs(_ tile: Tile) -> Set<Int> { Set(tile.parts.filter { $0.status == "recording" }.map(\.id)) }
+    /// `tile` with its recordings as they are now (a menu can stay open over a refresh).
+    package static func current(_ tile: Tile, in recordings: [Recording]) -> Tile {
+        Tile(id: tile.id, kind: tile.kind, parts: tile.parts.map { part in recordings.first { $0.id == part.id } ?? part })
+    }
     package static func isInferred(_ tile: Tile) -> Bool {
         switch tile.kind {
         case .single: false
