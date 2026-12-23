@@ -172,6 +172,55 @@ nonisolated enum SettingsSportHomeMetrics {
 
 private typealias M = SettingsSportHomeMetrics
 
+/// How the page is laid out: as on the Apple TV and the iPad beside the menu, or the iPhone's own page (iPhone design
+/// spec, section 8; `iphone-design/9-settings/A2`). What it says and does is the same page.
+nonisolated struct SettingsSportLook: Sendable {
+    var sections = SettingsSportHome.sections
+    var tileColumns = SettingsSportHome.tileColumns
+    var gridGap = SettingsSportHomeMetrics.gridGap
+    var tileHeight = SettingsSportHomeMetrics.tileHeight
+    var tilePadding = SettingsSportHomeMetrics.tilePadding
+    var tileSpacing = PigSpacing.xs
+    var tileTitle = SettingsSportHomeMetrics.tileTitle
+    var tileLine = SettingsSportHomeMetrics.tileLine
+    var tileTitleLines = 2
+    /// The › at a followed tile's foot.
+    var tileChevron = true
+    var heading = SettingsSportType.heading
+    var badge = SettingsSportHomeMetrics.badge
+    var cardSpacing = SettingsSportHomeMetrics.cardSpacing
+    var cardPadding = SettingsSportHomeMetrics.cardPadding
+    var cardHeight = SettingsSportHomeMetrics.cardHeight
+    var cardText = SettingsSportHomeMetrics.cardText
+    var cardName = SettingsSportHomeMetrics.cardName
+    var cardLine = SettingsSportHomeMetrics.cardLine
+    var cardNameLines = 2
+    var cardTextSpacing = SettingsSportHomeMetrics.textSpacing
+    /// The iPhone: a sport followed from its tile offers Undo (the others open its competitions when it has several), and
+    /// Score delay's presses have no fill behind them.
+    var phone = false
+
+    static let wide = SettingsSportLook()
+
+    #if os(iOS)
+    /// The iPhone's sizes: a tile's name and line, a heading, a card's name and line.
+    private enum PhoneSize {
+        static let tileTitle: CGFloat = 16
+        static let line: CGFloat = 13
+        static let heading: CGFloat = 19
+        static let cardName: CGFloat = 15
+    }
+
+    static let phone = SettingsSportLook(
+        sections: SettingsSportHome.phoneSections, tileColumns: SettingsSportHome.phoneTileColumns, gridGap: 8,
+        tileHeight: 72, tilePadding: 12, tileSpacing: 3, tileTitle: .system(size: PhoneSize.tileTitle, weight: .bold),
+        tileLine: .system(size: PhoneSize.line), tileTitleLines: 1, tileChevron: false, heading: .system(size: PhoneSize.heading, weight: .bold),
+        badge: 28, cardSpacing: 10, cardPadding: 12, cardHeight: 54, cardText: 36,
+        cardName: .system(size: PhoneSize.cardName, weight: .medium), cardLine: .system(size: PhoneSize.line), cardNameLines: 1, cardTextSpacing: 1,
+        phone: true)
+    #endif
+}
+
 /// Q4: the Undo toasts Settings › Sport offers. Undo saves the follows back (the change itself was saved at once).
 @MainActor
 enum SettingsSportUndo {
@@ -200,6 +249,15 @@ enum SettingsSportUndo {
                             undone: { Task { await model.restoreSport(removed) } }, commit: { model.forgetStopped(removed) })
     }
 
+    /// The iPhone: a sport followed from its tile. Undo stops it again, and leaves no Undo of its own.
+    static func followed(_ sport: String, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        presenter.offerUndo(SettingsSportHome.followed(sport), key: "followed:\(sport)", undone: {
+            Task {
+                if let removed = await model.stopFollowingNow(sport) { model.forgetStopped(removed) }
+            }
+        }, commit: {})
+    }
+
     /// The sport's tile followed it again: its stop's Undo, if still open, has nothing left to do and goes.
     static func restoredByTile(_ sport: String, presenter: AppPresenter) {
         presenter.commitPendingUndo(key: "sport:\(sport)")
@@ -215,7 +273,7 @@ enum SettingsSportUndo {
 
 // MARK: The page (Mock 8)
 
-/// Settings › Sport beside the menu (Apple TV, iPad). The page is always the model's: its follows, rules and score delay.
+/// Settings › Sport: beside the menu (Apple TV, iPad), a page of its own on the iPhone. The page is always the model's: its follows, rules and score delay.
 package struct SettingsSportHomePage: View {
     package let app: AppModel
     package let browse: BrowseModel
@@ -225,6 +283,7 @@ package struct SettingsSportHomePage: View {
     /// The loaded Sport front page's follows (their cached logos) and games (Next recording's competition).
     package let frontFollows: [SportFront.Follow]
     package let frontGames: [SportsGame]
+    private let look: SettingsSportLook
     @ObservedObject private var model: SportFollowSettingsModel
     @ObservedObject private var delay: ScoreDelaySetting
     @State private var popUp: SettingsSportPopUp?
@@ -264,7 +323,12 @@ package struct SettingsSportHomePage: View {
     #endif
 
     package init(app: AppModel, browse: BrowseModel, title: String, showsTitle: Bool, frontFollows: [SportFront.Follow],
-         frontGames: [SportsGame]) {
+         frontGames: [SportsGame], phone: Bool = false) {
+        #if os(iOS)
+        look = phone ? .phone : .wide
+        #else
+        look = .wide
+        #endif
         self.app = app
         self.browse = browse
         self.title = title
@@ -420,7 +484,7 @@ package struct SettingsSportHomePage: View {
         Section { statusLines }
         if let follows = model.follows {
             // #447 (1.20.1): My sports, My favourites, then Scores (`SettingsSportHome.sections`).
-            ForEach(SettingsSportHome.sections, id: \.self) { section in pageSection(section, follows: follows) }
+            ForEach(look.sections, id: \.self) { section in pageSection(section, follows: follows) }
         } else {
             Section { loadingOrFailed }
         }
@@ -462,10 +526,15 @@ package struct SettingsSportHomePage: View {
             } header: { heading("My favourites", id: "settings.sport.heading.favourites") }
         case .scores:
             Section {
-                SettingsPadGrid {
-                    spoilerRow(follows.spoilerFree).settingsPadCard()
-                    // R9 (iPad): Score delay is edited here, in place.
-                    if delay.shown { SportScoreDelayRow(delay: delay).settingsPadCard() }
+                if look.phone {
+                    spoilerRow(follows.spoilerFree)
+                    if delay.shown { SportScoreDelayRow(delay: delay, plain: true) }
+                } else {
+                    SettingsPadGrid {
+                        spoilerRow(follows.spoilerFree).settingsPadCard()
+                        // R9 (iPad): Score delay is edited here, in place.
+                        if delay.shown { SportScoreDelayRow(delay: delay).settingsPadCard() }
+                    }
                 }
             } header: { heading("Scores", id: "settings.sport.heading.scores") }
         }
@@ -507,7 +576,7 @@ package struct SettingsSportHomePage: View {
     }
 
     private func heading(_ title: String, id: String) -> some View {
-        Text(title).font(SettingsSportType.heading).foregroundStyle(Color.pigText)
+        Text(title).font(look.heading).foregroundStyle(Color.pigText)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier(id)
             .textCase(nil)
@@ -558,7 +627,7 @@ package struct SettingsSportHomePage: View {
     @ViewBuilder
     private func sportTiles(_ follows: SportFollows) -> some View {
         let tiles = SettingsSportHome.tiles(catalog: model.catalog, follows: follows, order: reorder?.order ?? savingOrder)
-        let columns = SettingsSportHome.tileColumns
+        let columns = look.tileColumns
         if tiles.isEmpty {
             noSports
         } else {
@@ -592,8 +661,8 @@ package struct SettingsSportHomePage: View {
             }
             #else
             let lifted = reorder?.moving.flatMap { moving in tiles.first { $0.sport == moving } }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: columns), alignment: .leading,
-                      spacing: M.gridGap) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: look.gridGap), count: columns), alignment: .leading,
+                      spacing: look.gridGap) {
                 ForEach(tiles) { sportTile($0) }
             }
             .coordinateSpace(name: M.tileSpace)
@@ -612,32 +681,32 @@ package struct SettingsSportHomePage: View {
     /// line art in the corner; a tile not followed is muted, and dims further while another is lifted. #461: no switch
     /// (`M.tileFace`).
     private func tileFace(_ tile: SettingsSportHome.SportTile, dimmed: Bool) -> some View {
-        let look = M.tileFace(followed: tile.followed, dimmed: dimmed)
-        return VStack(alignment: .leading, spacing: PigSpacing.xs) {
-            Text(tile.sport).font(M.tileTitle).foregroundStyle(Color.pigText).lineLimit(2).pigMinimumScale(M.tileTitleScale, size: PigType.cardTitle)
+        let face = M.tileFace(followed: tile.followed, dimmed: dimmed)
+        return VStack(alignment: .leading, spacing: look.tileSpacing) {
+            Text(tile.sport).font(look.tileTitle).foregroundStyle(Color.pigText).lineLimit(look.tileTitleLines).pigMinimumScale(M.tileTitleScale, size: PigType.cardTitle)
                 .multilineTextAlignment(.leading)
             if tile.followed, let names = tile.names, let count = tile.count {
                 ViewThatFits(in: .horizontal) {
                     Text(names).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     Text(count).lineLimit(1).truncationMode(.tail)
                 }
-                .font(M.tileLine).foregroundStyle(Color.pigSecondary)
+                .font(look.tileLine).foregroundStyle(Color.pigSecondary)
             }
             Spacer(minLength: 0)
             HStack(spacing: PigSpacing.s) {
-                if look.showsSwitch { PigSwitch(on: tile.followed) }
+                if face.showsSwitch { PigSwitch(on: tile.followed) }
                 Spacer(minLength: 0)
-                if tile.followed {
-                    Image(systemName: "chevron.right").font(M.tileLine).foregroundStyle(Color.pigSecondary)
+                if tile.followed, look.tileChevron {
+                    Image(systemName: "chevron.right").font(look.tileLine).foregroundStyle(Color.pigSecondary)
                         .accessibilityHidden(true)
                 }
             }
         }
-        .padding(M.tilePadding)
+        .padding(look.tilePadding)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: M.tileHeight)
+        .frame(height: look.tileHeight)
         .background { SportLineArt(sport: SportLineArtRules.sport(sport: tile.sport, league: nil, catalog: model.catalog)) }
-        .opacity(look.opacity)
+        .opacity(face.opacity)
         .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
     }
@@ -701,14 +770,20 @@ package struct SettingsSportHomePage: View {
         #else
         guard reorder == nil else { return }
         #endif
-        let model = model, presenter = app.presenter
+        let model = model, presenter = app.presenter, offersUndo = look.phone
         switch SettingsSportHome.tilePress(sport, follows: model.follows, catalog: model.catalog, canEdit: model.canEdit) {
         case .open(let sport):
             popUp = .competitions(sport)
         case .follow(let sport, let opensCompetitions):
             Task {
+                // A stop just undone by this press comes back as it was: that is the Undo, so it offers none of its own.
+                let restores = model.stoppedSports[sport] != nil
                 guard await model.followSportNow(sport) else { return }
                 SettingsSportUndo.restoredByTile(sport, presenter: presenter)
+                if offersUndo {
+                    if !restores { SettingsSportUndo.followed(sport, model: model, presenter: presenter) }
+                    return
+                }
                 // Opened once the sport is followed (a pop-up whose sport is not followed closes, `closeIfGone`).
                 if opensCompetitions, popUp == nil { popUp = .competitions(sport) }
             }
@@ -740,7 +815,7 @@ package struct SettingsSportHomePage: View {
     @discardableResult
     private func lift(_ sport: String) -> Bool {
         guard reorder == nil, model.canEdit, model.entry(sport) != nil else { return false }
-        var next = SportTileReorder(order: shownOrder)
+        var next = SportTileReorder(order: shownOrder, columns: look.tileColumns)
         guard next.begin(sport) else { return false }
         reorder = next
         #if os(tvOS)
@@ -853,8 +928,8 @@ package struct SettingsSportHomePage: View {
     private func dragged(_ sport: String, to location: CGPoint?, from start: CGPoint?) {
         if reorder == nil, !lift(sport) { return }
         guard reorder?.moving == sport, let location, var current = reorder else { return }
-        let width = Double(gridWidth), columns = SettingsSportHome.tileColumns
-        let gap = Double(M.gridGap), height = Double(M.tileHeight)
+        let width = Double(gridWidth), columns = look.tileColumns
+        let gap = Double(look.gridGap), height = Double(look.tileHeight)
         if dragAt == nil, let landing = current.landing {
             let origin = SportTileReorder.origin(of: landing, width: width, columns: columns, tileHeight: height, gap: gap)
             let held = start ?? location
@@ -880,14 +955,14 @@ package struct SettingsSportHomePage: View {
 
     /// The lifted tile drawn over the grid: under the finger, or at rest over its landing place.
     private func floatingTile(_ tile: SettingsSportHome.SportTile) -> some View {
-        let width = Double(gridWidth), columns = SettingsSportHome.tileColumns
-        let gap = Double(M.gridGap), height = Double(M.tileHeight)
+        let width = Double(gridWidth), columns = look.tileColumns
+        let gap = Double(look.gridGap), height = Double(look.tileHeight)
         let rest = SportTileReorder.origin(of: reorder?.landing ?? 0, width: width, columns: columns, tileHeight: height, gap: gap)
         let x = dragAt.map { Double($0.x - grab.width) } ?? rest.x
         let y = dragAt.map { Double($0.y - grab.height) } ?? rest.y
         return tileFace(tile, dimmed: false)
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-            .frame(width: CGFloat(SportTileReorder.tileWidth(width: width, columns: columns, gap: gap)), height: M.tileHeight)
+            .frame(width: CGFloat(SportTileReorder.tileWidth(width: width, columns: columns, gap: gap)), height: look.tileHeight)
             .modifier(SportTileLiftLook(lit: true))
             .offset(x: CGFloat(x), y: CGFloat(y))
             // It follows the finger at once; only its neighbours glide.
@@ -942,10 +1017,12 @@ package struct SettingsSportHomePage: View {
             .padding(.horizontal, M.gridRoom).padding(.bottom, M.gridRoom)
             .focusSection()
             #else
-            // #447 (1.20.1): four across once the page is wide enough (the wide page, `widePageWidth`), else three.
-            let columns = SettingsSportHome.favouriteColumns(width: Double(favouritesWidth), gap: Double(M.gridGap))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: M.gridGap), count: columns), alignment: .leading,
-                      spacing: M.gridGap) {
+            // #447 (1.20.1): four across once the page is wide enough (the wide page, `widePageWidth`), else three; the
+            // iPhone's two, as its tiles.
+            let columns = look.tileColumns == SettingsSportHome.phoneTileColumns ? look.tileColumns
+                : SettingsSportHome.favouriteColumns(width: Double(favouritesWidth), gap: Double(look.gridGap))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: look.gridGap), count: columns), alignment: .leading,
+                      spacing: look.gridGap) {
                 ForEach(items) { favouriteCard($0) }
                 if adds { addFavouriteCard }
             }
@@ -955,30 +1032,32 @@ package struct SettingsSportHomePage: View {
     }
 
     private func favouriteCard(_ favourite: SettingsSportHome.Favourite) -> some View {
-        Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
+        // The iPhone's narrow card keeps the ring's place only for a favourite that has one.
+        let keepsRing = !look.phone || favourite.records
+        return Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
             // #427 (Board D renders): fixed slots in a fixed height: the badge's slot (kept with no badge), then the
             // name (up to two lines) over the small grey line's space.
-            HStack(alignment: .center, spacing: M.cardSpacing) {
+            HStack(alignment: .center, spacing: look.cardSpacing) {
                 ZStack {
                     // #448 item 3 (1.20.1): no logo (a driver, a player): the competition's logo, else the sport's line
                     // art, in the badge's square slot (never an empty slot, never initials).
-                    SportBadge(name: favourite.title, logo: favourite.logo, league: "", client: model.client, size: M.badge,
+                    SportBadge(name: favourite.title, logo: favourite.logo, league: "", client: model.client, size: look.badge,
                                fallback: favouriteFallback(favourite))
                 }
-                .frame(width: M.badge, height: M.badge)
-                VStack(alignment: .leading, spacing: M.textSpacing) {
+                .frame(width: look.badge, height: look.badge)
+                VStack(alignment: .leading, spacing: look.cardTextSpacing) {
                     // #431: one display name per club (ESPN's short name when the follows carry it).
-                    Text(favourite.title).font(M.cardName).foregroundStyle(Color.pigText).lineLimit(2)
+                    Text(favourite.title).font(look.cardName).foregroundStyle(Color.pigText).lineLimit(look.cardNameLines)
                         .multilineTextAlignment(.leading)
                     // #435: the sport, in the small grey font (and the competition when the name is two clubs).
-                    Text(favourite.line).font(M.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                    Text(favourite.line).font(look.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, minHeight: M.cardText, maxHeight: M.cardText, alignment: .leading)
-                .padding(.trailing, M.ring)
+                .frame(maxWidth: .infinity, minHeight: look.cardText, maxHeight: look.cardText, alignment: .leading)
+                .padding(.trailing, keepsRing ? M.ring : 0)
             }
-            .padding(M.cardPadding)
+            .padding(.horizontal, look.cardPadding)
             .frame(maxWidth: .infinity)
-            .frame(height: M.cardHeight)
+            .frame(height: look.cardHeight)
             .overlay(alignment: .topTrailing) {
                 // Q1: the rose ring while Record all games is on.
                 if favourite.records {
@@ -1015,9 +1094,9 @@ package struct SettingsSportHomePage: View {
 
     private var addFavouriteCard: some View {
         Button(action: addFavourite) {
-            Text("+ Add favourite").font(M.cardName).foregroundStyle(Color.pigText)
+            Text("+ Add favourite").font(look.cardName).foregroundStyle(Color.pigText)
                 .frame(maxWidth: .infinity)
-                .frame(height: M.cardHeight)
+                .frame(height: look.cardHeight)
                 #if os(iOS)
                 .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                 #endif
