@@ -306,7 +306,8 @@ struct RecordingsScheduledSection: View {
             request = nil
             return
         }
-        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions else {
+        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions,
+              ScheduledRules.isAsShown(asked.item, loss: asked.loss, now: current, in: model.schedules) else {
             request = makeRequest(for: current, look: bookingLook(current))
             return
         }

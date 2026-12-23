@@ -479,6 +479,11 @@ final package class RecordingsData {
                 actionError = PageWords.cannotMoveRecordingText(live.channel_name)
                 return false
             }
+            if case .changed(let live)? = sameGame, live.id == held.id {
+                withdrawHeldCancel(held)
+                actionError = PageWords.bookingMovedText
+                return false
+            }
             if moves, !keepsBooking, case .move(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
                 return await moveSchedule(live, to: airing)
@@ -509,13 +514,18 @@ final package class RecordingsData {
             actionError = RecordPlan.keptText(found)
             return false
         }
-        switch moves ? RecordPlan.move(request, to: airing, schedules: listed) : nil {
+        let found = RecordPlan.move(request, to: airing, schedules: listed)
+        if case .changed? = found {
+            actionError = PageWords.bookingMovedText
+            return false
+        }
+        switch moves ? found : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false
         case .move(let live)?:
             return await moveSchedule(live, to: airing, ownsSlot: holdsSlot)
-        case nil:
+        case .changed?, nil:
             break
         }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,
