@@ -14,7 +14,7 @@ import SportUI
 // Games · Recordings · Channels, each with its count), then one ranked list of 84-high rows: name, a grey detail line,
 // and the action Select does (Follow / Following, Watch, Record, Play). Long press: the row's other choices. Before
 // typing: this device's recent searches. The search is the same as the header's (GuideSearchPage's runner: the server's
-// index, or the loaded guide on an older server); a result's page is pushed on the tab's own stack, as AppSearchHost does.
+// index, or the loaded guide on an older server); a result's page is pushed on the tab's own stack.
 
 // MARK: Pure (tested: SearchTabListTests)
 
