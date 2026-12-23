@@ -577,6 +577,8 @@ class AreaTests(unittest.TestCase):
     def test_an_area_choice_without_a_tested_base_runs_everything_and_says_so(self):
         import subprocess
         self.real()
+        if not os.path.exists(os.path.join(ti.ROOT, ".git")):
+            self.skipTest("not a git checkout")  # the Mac's copy of the commit
         for extra in ([], ["--base", "0000000"]):
             out = subprocess.run([sys.executable, os.path.join(ti.ROOT, "Tools", "test-impact.py"), "select", "--areas", *extra],
                                  cwd=ti.ROOT, capture_output=True, text=True, check=True).stdout

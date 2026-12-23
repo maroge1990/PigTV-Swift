@@ -242,7 +242,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let browse = rig.browse
         let record = Task { await browse.record(request, airing: fox, before: nil, after: nil) }
         // The cancel confirmed and its refresh out: another write is pressed then.
-        for _ in 0..<300 where rig.sent("GET", "/api/recordings") == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where rig.sent("GET", "/api/recordings") == 0 { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 1, "\(rig.order())")
         await browse.choose(item)
         let made = await record.value
@@ -299,7 +299,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
 
     /// Waits until the scheduled list has been asked for more than `count` times (a Record's press-time read is out).
     private func waitForRead(_ rig: Rig, after count: Int) async throws {
-        for _ in 0..<200 where rig.sent("GET", "/api/recordings/scheduled") <= count {
+        for _ in 0..<2000 where rig.sent("GET", "/api/recordings/scheduled") <= count {
             try await Task.sleep(for: .milliseconds(5))
         }
         XCTAssertGreaterThan(rig.sent("GET", "/api/recordings/scheduled"), count, "the Record's read went out")
@@ -431,7 +431,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         let item = try XCTUnwrap(rig.browse.schedules.first { $0.id == 7 })
         rig.browse.cancelWithUndo(item, presenter: rig.presenter)
         rig.presenter.commitPendingUndo()
-        for _ in 0..<100 where rig.sent("POST", "/api/recordings/scheduled/7/cancel") == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<500 where rig.sent("POST", "/api/recordings/scheduled/7/cancel") == 0 { try await Task.sleep(for: .milliseconds(20)) }
         let request = try rig.request()
         let fox = try rig.airing(request, "fox")
         XCTAssertTrue(rig.browse.cancellingEarlier(request, airing: fox, exceptHeld: true), "Cancelling… on the pop-up")

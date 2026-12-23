@@ -200,7 +200,7 @@ final class SettingsSportTests: XCTestCase {
     }
 
     private func waitFor(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<100 {
+        for _ in 0..<750 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(20))
         }

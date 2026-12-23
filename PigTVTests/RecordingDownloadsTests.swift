@@ -695,7 +695,7 @@ final class RecordingDownloadsTests: XCTestCase {
 
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         try FileManager.default.removeItem(at: store.outcomesFolder) // the disk recovers
-        for _ in 0..<150 where model.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where model.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertNil(model.items[item.id], "removed once it can be saved")
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
         XCTAssertTrue(store.load().isEmpty)
@@ -724,7 +724,7 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNotEqual(relaunched.items[item.id]?.state, .done, "inert meanwhile")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
         try FileManager.default.removeItem(at: store.outcomesFolder) // the disk recovers; nobody signs in
-        for _ in 0..<150 where relaunched.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where relaunched.items[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertNil(relaunched.items[item.id])
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path))
         XCTAssertTrue(store.load().isEmpty)
@@ -774,7 +774,7 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNil(model.items[item.id])
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path), "the file could not be deleted yet")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
-        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
     }
 
@@ -814,7 +814,7 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertNil(model.items[item.id])
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
-        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
     }
 
@@ -865,7 +865,7 @@ final class RecordingDownloadsTests: XCTestCase {
         relaunched.reattach([]) // its one sweep cannot delete it either
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(name).path))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
-        for _ in 0..<150 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where FileManager.default.fileExists(atPath: store.file(name).path) { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(name).path), "deleted once it could be")
         XCTAssertTrue(store.savedLeftovers().isEmpty, "its record goes with it")
     }
@@ -987,7 +987,8 @@ final class RecordingDownloadsTests: XCTestCase {
     }
 
     /// Codex sign-off of round 10 of #374: a lookup whose cancellation handler stalls still gives way at the deadline.
-    func testAPositionLookupWithAStalledCancelHandlerStillGivesUpAtItsDeadline() async {
+    func testAPositionLookupWithAStalledCancelHandlerStillGivesUpAtItsDeadline() async throws {
+        let released = Locked(false)
         let started = Date()
         let answer = await RecordingResume.within(.milliseconds(200)) {
             await withTaskCancellationHandler {
@@ -997,10 +998,14 @@ final class RecordingDownloadsTests: XCTestCase {
                 return RecordingPosition(position_sec: 9, watched: false)
             } onCancel: {
                 Thread.sleep(forTimeInterval: 2) // a handler that holds whoever cancels
+                released.value = true
             }
         }
         XCTAssertNil(answer)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the cancel handler")
+        // The handler holds one of the few threads every task shares: given back before the next test (#444).
+        for _ in 0..<500 where !released.value { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(released.value)
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.

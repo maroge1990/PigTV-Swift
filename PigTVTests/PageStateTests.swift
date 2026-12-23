@@ -239,9 +239,9 @@ final class PageStateTests: XCTestCase {
 
     private static func seconds(_ duration: Duration) -> TimeInterval { Double(duration.components.seconds) }
 
-    /// Waits (up to 3 s) until `route` has been asked `count` times.
+    /// Waits (up to 15 s) until `route` has been asked `count` times.
     private func waitForRequests(_ route: String, _ count: Int) async {
-        for _ in 0..<60 where StateRoutes.count(route) < count { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<300 where StateRoutes.count(route) < count { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     /// A failed page asks no more often than a healthy one: its polling schedules the next request at the healthy interval,
@@ -257,7 +257,7 @@ final class PageStateTests: XCTestCase {
         let front = SportFrontModel(client: try client())
         let task = Task { await front.keepFresh() }
         await waitForRequests("\(Self.base)/front", 1)
-        for _ in 0..<60 where front.schedule == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<300 where front.schedule == nil { try? await Task.sleep(for: .milliseconds(50)) }
         XCTAssertEqual(front.state, .failed(PageWords.sportFailed))
         XCTAssertEqual(front.schedule?.interval, Self.seconds(SportFrontModel.refreshInterval), "the healthy interval")
         try? await Task.sleep(for: .milliseconds(600))
@@ -269,7 +269,7 @@ final class PageStateTests: XCTestCase {
             StateRoutes.set(league.route, status: 500)
             let task = Task { await league.keepFresh() }
             await waitForRequests(league.route, 1)
-            for _ in 0..<60 where league.schedule() == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<300 where league.schedule() == nil { try? await Task.sleep(for: .milliseconds(50)) }
             XCTAssertEqual(league.state(), .failed(PageWords.leagueFailed(league.label)), league.label)
             XCTAssertEqual(league.schedule()?.interval, league.healthy, "\(league.label): the healthy interval")
             try? await Task.sleep(for: .milliseconds(600))

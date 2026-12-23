@@ -130,7 +130,7 @@ final class PageStatesTests: XCTestCase {
         PageRoutes.during = { if PageRoutes.count(Self.guide) >= 2 { PageRoutes.set(Self.guide, status: 500) } }
         let m = try browse()
         await m.loadGuide()
-        for _ in 0..<100 where m.guidePaging { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where m.guidePaging { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertFalse(m.guidePaging, "paging stopped")
         XCTAssertTrue(m.guideHasMore, "the retry cursor stays")
         XCTAssertNotNil(m.guideError)

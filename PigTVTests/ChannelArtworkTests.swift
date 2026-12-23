@@ -69,10 +69,12 @@ final class ChannelArtworkTests: XCTestCase {
         }
         ChannelArtwork.preload(green, for: logo, address: client.address)
         _ = show(ChannelArtwork(logo: logo, client: client).frame(width: 64, height: 64)) // one layout pass, no run loop turn
-        XCTAssertGreaterThanOrEqual(GuidePerf.logoSyncHitsForTesting, 1, "the first layout pass did not draw the logo in memory")
+        XCTAssertEqual(ChannelArtwork.drawnForTesting[logo], true, "the first layout pass did not draw the logo in memory")
+        XCTAssertGreaterThanOrEqual(GuidePerf.logoSyncHitsForTesting, 1, "it was not counted as drawn from memory")
         try await spin(0.3) // the view's task runs
-        XCTAssertEqual(GuidePerf.logoLateHitsForTesting, 0, "the logo was drawn a frame late, by the view's task")
-        XCTAssertEqual(HeldLogoServer.startedCount, 0, "a logo in memory is not fetched")
+        // This logo's own fetches: an earlier suite's page can still be loading its logos in the same process (#444), so a
+        // count of every fetch, or of every logo drawn late, is not about this view.
+        XCTAssertFalse(HeldLogoServer.startedPaths.contains(logo), "a logo in memory is not fetched")
     }
 
     /// Review of 379: a logo drawn from the shared memory cache was not kept by the view, so once the cache evicted it the
@@ -281,7 +283,6 @@ final class HeldLogoServer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var stopped: [String] = []
     static var startedPaths: [String] { lock.withLock { started } }
     static var stoppedPaths: [String] { lock.withLock { stopped } }
-    static var startedCount: Int { lock.withLock { started.count } }
     static func reset() { lock.withLock { started = []; stopped = [] } }
 
     private var answered = false

@@ -225,7 +225,7 @@ final class LibrarySearchTests: XCTestCase {
 
     private final class Calls { var fetched: [String] = []; var fallbacks: [String] = [] }
 
-    private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 3) async {
+    private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 15) async {
         let end = Date().addingTimeInterval(timeout)
         while !condition() && Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
     }

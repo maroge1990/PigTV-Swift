@@ -104,6 +104,17 @@ nonisolated package enum ArtworkKey {
     }
 }
 
+/// Tests only: a callback a test sets and clears while the app's own store may be reading it in the background (#444). One
+/// lock covers all three; a reader calls its own copy, after the lock is released.
+nonisolated private final class TestHook<Callback: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var callback: Callback?
+    var value: Callback? {
+        get { lock.withLock { callback } }
+        set { lock.withLock { callback = newValue } }
+    }
+}
+
 /// A5 (build 48): the artwork folder's size, counted as files are written, so the cap holds while
 /// the app runs and not only at launch. A5-R (build 53): every change to the folder - a write, a
 /// replacement, a removal by a prune - runs alone (`change`) and is counted with what it actually
@@ -121,9 +132,17 @@ nonisolated final package class ArtworkBudget: @unchecked Sendable {
 
     /// Tests only: called when a change has to wait for another one to finish (a scheduling
     /// barrier a test can observe). Nil in the app.
-    nonisolated(unsafe) package static var waitingForFiles: (@Sendable () -> Void)?
+    package static var waitingForFiles: (@Sendable () -> Void)? {
+        get { waitingForFilesHook.value }
+        set { waitingForFilesHook.value = newValue }
+    }
+    private static let waitingForFilesHook = TestHook<@Sendable () -> Void>()
     /// Tests only: called by pruneLoop between a pass and its `finished` decision. Nil in the app.
-    nonisolated(unsafe) package static var afterPass: (@Sendable () -> Void)?
+    package static var afterPass: (@Sendable () -> Void)? {
+        get { afterPassHook.value }
+        set { afterPassHook.value = newValue }
+    }
+    private static let afterPassHook = TestHook<@Sendable () -> Void>()
 
     private func owningFiles<T>(_ body: () -> T) -> T {
         if !files.try() {
@@ -250,9 +269,17 @@ nonisolated package struct ArtworkDiskStore: Sendable {
     }
 
     /// Tests only: called by a write between reading the old file's size and replacing it. Nil in the app.
-    nonisolated(unsafe) package static var beforeReplacing: (@Sendable (String) -> Void)?
+    package static var beforeReplacing: (@Sendable (String) -> Void)? {
+        get { beforeReplacingHook.value }
+        set { beforeReplacingHook.value = newValue }
+    }
+    private static let beforeReplacingHook = TestHook<@Sendable (String) -> Void>()
     /// Tests only: called by a prune between listing a file and removing it. Nil in the app.
-    nonisolated(unsafe) package static var beforeRemoving: (@Sendable (URL) -> Void)?
+    package static var beforeRemoving: (@Sendable (URL) -> Void)? {
+        get { beforeRemovingHook.value }
+        set { beforeRemovingHook.value = newValue }
+    }
+    private static let beforeRemovingHook = TestHook<@Sendable (URL) -> Void>()
 
     /// R5-A1 (build 55): the file's size now, from the file system. A URL from a directory listing
     /// carries the size it was listed with (prefetched resource values), which a write may have

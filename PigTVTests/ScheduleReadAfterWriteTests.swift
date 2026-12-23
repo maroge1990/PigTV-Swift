@@ -34,7 +34,7 @@ final class ScheduleReadAfterWriteTests: XCTestCase {
         let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
         // A refresh is in flight, its scheduled list already asked for (before the POST).
         let refresh = Task { await browse.loadRecordings(quietly: true) }
-        for _ in 0..<100 where !firstListAsked.value { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where !firstListAsked.value { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(firstListAsked.value)
         let channel = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox Cricket", logo: nil, category: nil, programmes: [])
         let programme = GuideProgramme(title: "Australia v India", description: nil, startTime: Double(start), endTime: Double(end))
