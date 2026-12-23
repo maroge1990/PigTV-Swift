@@ -722,7 +722,9 @@ final package class RecordingsData {
     /// return to the foreground (`replayPendingRemovals`, Codex 5b round 1, high). Undo puts the item back with no
     /// call; a refused call puts it back, says why and stays in the log. The server stops a recording still being made
     /// before deleting it (C-M).
-    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter) {
+    /// `keeps` is asked when the Undo ends: true leaves the item as it is and sends nothing.
+    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter,
+                                keeps: (@MainActor () -> Bool)? = nil) {
         let key = PendingRemoval.key(kind, id)
         // Codex check of 320: a second removal of something whose removal is already in progress is not made (it would
         // commit the first one's Undo early).
@@ -743,6 +745,10 @@ final package class RecordingsData {
             guard let self else { return }
             self.openUndoKeys.remove(key)
             self.undoHosts[key] = nil
+            if keeps?() == true {
+                self.recordingStore.pendingRemovals.remove(key)
+                return
+            }
             let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0) }
             if let op, !self.isFixture { self.removalLog.add(op) }
             self.sendRemoval(kind, id: id, logged: self.isFixture ? nil : op)
@@ -1163,9 +1169,13 @@ final package class RecordingsData {
         }
     }
 
+    /// A finished recording that has started recording again by the time its Undo ends (a re-recording) is kept: its Stop
+    /// and delete was never asked, as for a delete of several. One deleted while it was recording was asked about.
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
-        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
+        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter) { [weak self] in
+            item.status != "recording" && self?.recordings.first { $0.id == item.id }?.status == "recording"
+        }
     }
 
     /// 1.17.0 (Mock 18, and a group's Delete in the hold menu): several recordings deleted at once, no question. Each is
