@@ -144,6 +144,17 @@ final class SportBindingByGameTests: XCTestCase {
         XCTAssertNil(browse.recordRequest(channel: card, programme: second).schedule)
         browse.guide = [fresh]
 
+        // Independent review (high): a Search row has no description, which says nothing against the guide's own.
+        func told(_ text: String?) -> GuideProgramme {
+            GuideProgramme(title: "Show", description: text, startTime: start + half, endTime: start + 2 * half)
+        }
+        let plain = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [told("The first.")])
+        browse.guide = [plain]
+        XCTAssertEqual(browse.activeSchedule(channel: plain, programme: told(nil))?.id, 4)
+        XCTAssertEqual(browse.activeSchedule(channel: plain, programme: told("The first."))?.id, 4)
+        XCTAssertNil(browse.activeSchedule(channel: plain, programme: told("The second.")))
+        browse.guide = [fresh]
+
         // The same check: moved before the first list was read, long after the guide was.
         browse.recordingStore.movedStarts = [:]
         browse.recordingStore.firstListed = [4: Date()]
