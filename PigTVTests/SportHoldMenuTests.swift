@@ -22,11 +22,6 @@ final class SportHoldMenuTests: XCTestCase {
                    endTime: (now.timeIntervalSince1970 + 3600) * 1000, channels: channels)
     }
 
-    func testTheTVAndIPadDrawTwoRowsTheIPhoneKeepsItsMenu() {
-        XCTAssertTrue(SportHoldMenu.twoRows(phone: false))
-        XCTAssertFalse(SportHoldMenu.twoRows(phone: true))
-    }
-
     func testAGameOnTwoFeedsOffersRecordAndChooseQuality() {
         let feeds = [feed("a", "Kayo 4K", .uhd), feed("b", "ESPN HD", .fhd)]
         let rows = SportHoldMenu.qualityRows(feeds, event: event(feeds))
@@ -94,15 +89,15 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertEqual(SportHoldMenu.keptIDs(event: shown, gameID: nil), ["e1"])
     }
 
-    /// The card's menu draws these rows on the TV and iPad with no "Record" section header.
+    /// The card's menu draws these rows on every device with no "Record" section header.
     func testTheCardMenuUsesTheTwoRows() throws {
         let card = try SourceFiles.text("SportGameCard.swift")
         let start = try XCTUnwrap(card.range(of: "struct SportCardMenu: View {")).upperBound
         let end = try XCTUnwrap(card.range(of: "private struct SportListingMenu")).lowerBound
         let menu = String(card[start..<end])
-        let two = try XCTUnwrap(menu.range(of: "if let shown, SportHoldMenu.twoRowsHere {"))
-        let phone = try XCTUnwrap(menu.range(of: "} else if let shown {"))
-        let twoRows = String(menu[two.upperBound..<phone.lowerBound])
+        let first = try XCTUnwrap(menu.range(of: "        if let shown {"))
+        let listing = try XCTUnwrap(menu.range(of: "} else if let game, hold.record {"))
+        let twoRows = String(menu[first.upperBound..<listing.lowerBound])
         XCTAssertTrue(twoRows.contains("SportHoldMenu.rows(recordItems: items, qualityRows: quality)"))
         XCTAssertTrue(twoRows.contains("flow.record(shown, game: game, team: team, card: card)"), "Record opens the pop-up")
         XCTAssertTrue(twoRows.contains("presenter?.open(watching, .quality"), "Choose quality opens the list")
