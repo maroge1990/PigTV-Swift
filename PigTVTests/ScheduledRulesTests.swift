@@ -378,7 +378,13 @@ final class ScheduledRulesTests: XCTestCase {
             XCTAssertTrue(text.contains(".stopRecordingQuestion($stopping)") || text.contains(".stopRecordingQuestion($stopping,"), file)
             XCTAssertTrue(text.contains("status == \"recording\" { stopping = "), "\(file): Stop acts without asking")
         }
-        XCTAssertTrue(try SourceFiles.text("RecordingView.swift").contains(".stopAndDeleteQuestion("))
+        for file in ["RecordingView.swift", "SportHomePage.swift"] {
+            let text = try SourceFiles.text(file)
+            XCTAssertTrue(text.contains(".stopAndDeleteQuestion("), file)
+        }
+        let sport = try SourceFiles.text("SportFrontBanners.swift")
+        XCTAssertTrue(sport.contains("case .delete where recording.status == \"recording\" && !confirmedLive: asksFirst?(recording)"),
+                      "Sport's Catch up deletes a recording in progress without asking")
     }
 
     /// Codex validation (medium): what the pop-up's press does, as the view runs it.
