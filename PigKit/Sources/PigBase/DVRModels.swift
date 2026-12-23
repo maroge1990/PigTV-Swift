@@ -240,7 +240,7 @@ nonisolated package struct ScheduledRecording: Decodable, Identifiable, Equatabl
     /// The "Record this one instead" confirmation's message. The server names only what this one waits for now, so what else
     /// the choice could make wait is said without a name (Codex round 1, high).
     package func chooseMessage(in all: [ScheduledRecording]) -> String {
-        [chooseLossText(in: all), "Other recordings at the same time may have to wait.", "A recording already running is never stopped."].compactMap { $0 }.joined(separator: " ")
+        [chooseLossText(in: all), "Other recordings at the same time may start late or be missed.", "A recording already running is never stopped."].compactMap { $0 }.joined(separator: " ")
     }
     /// The schedule's padding in minutes (the server's row; the record page's Change recording starts from them).
     package var pre_buffer_min: Lenient<Double>? = nil

@@ -206,6 +206,30 @@ nonisolated package enum RecordingTeams {
     }
 }
 
+/// What a cancel sent after its Undo (or at the next launch) asks of the server (C-M, the cancel's optional body; an older
+/// server ignores it): the booking has not started, and is still on the channel and at the time the viewer saw. The guide can
+/// move a booking earlier meanwhile, and it would be recording by then: it is kept (409), never stopped without a question.
+nonisolated package struct CancelCondition: Codable, Equatable, Sendable {
+    package struct Place: Codable, Equatable, Sendable {
+        package let sourceId: Int
+        package let channelItemId: String
+        package var stableId: String?
+        package let programStart: Double
+    }
+    package let notStarted: Bool
+    /// Nil for a row an older server gave no channel identity.
+    package var expect: Place?
+
+    /// Nil once it records: stopping it was asked about.
+    package init?(_ item: ScheduledRecording) {
+        guard item.status != "recording" else { return nil }
+        notStarted = true
+        if let source = item.source_id, let channel = item.channel_item_id, !channel.isEmpty {
+            expect = Place(sourceId: source, channelItemId: channel, stableId: item.channel_stable_id, programStart: item.program_start)
+        }
+    }
+}
+
 /// A removal committed after its Undo (Apple 124): what to send, for which server and account (`CacheScope.digest`).
 nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     package enum Kind: String, Codable, Sendable { case recording, cancelSchedule, deleteSchedule, rule }
@@ -217,6 +241,9 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     package var onlyFailed: Bool?
     /// A recording's delete that was asked about while it was being made, so it may stop it. nil: not (or an older version's).
     package var stops: Bool? = nil
+    /// A cancel of a booking that had not started: only while that is still so, and it is still where the viewer saw it
+    /// (nil: a stop that was asked about, another kind, or an earlier version's).
+    package var condition: CancelCondition? = nil
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
@@ -230,7 +257,9 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
         }
     }
 
-    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil, stops: Bool = false) {
+    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil, stops: Bool = false,
+                 condition: CancelCondition? = nil) {
+        self.condition = condition
         self.stops = stops ? true : nil
         self.kind = kind
         self.id = id
