@@ -212,6 +212,9 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     package let kind: Kind
     package let id: Int
     package let scope: String
+    /// Only while the server still lists it as failed or missed, asked again just before it is sent (nil: an operation
+    /// logged by an earlier version, or one that needs no such check).
+    package var onlyFailed: Bool?
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
@@ -225,9 +228,10 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
         }
     }
 
-    package init(kind: Kind, id: Int, scope: String) {
+    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil) {
         self.kind = kind
         self.id = id
         self.scope = scope
+        self.onlyFailed = onlyFailed
     }
 }
