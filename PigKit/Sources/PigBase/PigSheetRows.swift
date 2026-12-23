@@ -69,6 +69,30 @@ extension EnvironmentValues {
 }
 
 #if os(iOS)
+extension View {
+    /// A hold on the iPhone, for what opens more than a menu (a programme's details). `named` is VoiceOver's action.
+    package func pigOnHold(_ named: String = "Show menu", perform: @escaping () -> Void) -> some View {
+        modifier(PigHold(named: named, action: perform))
+    }
+}
+
+private struct PigHold: ViewModifier {
+    let named: String
+    let action: () -> Void
+    @State private var held = 0
+
+    func body(content: Content) -> some View {
+        content
+            // Before the card's own press, so letting go of a hold is never also a press.
+            .highPriorityGesture(LongPressGesture(minimumDuration: PigSheetRowMetrics.hold).onEnded { _ in
+                held += 1
+                action()
+            })
+            .accessibilityAction(named: named, action)
+            .sensoryFeedback(.impact, trigger: held)
+    }
+}
+
 private struct PigHoldSheet<Items: View>: ViewModifier {
     let title: String
     let offers: () -> Bool
@@ -77,10 +101,7 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Before the card's own press, so letting go of a hold is never also a press.
-            .highPriorityGesture(LongPressGesture(minimumDuration: PigSheetRowMetrics.hold).onEnded { _ in open() })
-            .accessibilityAction(named: "Show menu", open)
-            .sensoryFeedback(.impact, trigger: shown) { _, now in now }
+            .pigOnHold { if offers() { shown = true } }
             .pigPopUp(isPresented: $shown) {
                 VStack(alignment: .leading, spacing: PigSheetRowMetrics.gap) {
                     PigSheetTitle(title)
@@ -92,10 +113,6 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
                 .accessibilityIdentifier("hold.menu")
                 .pigPopUpPresentation(width: .narrow)
             }
-    }
-
-    private func open() {
-        if offers() { shown = true }
     }
 }
 
@@ -134,12 +151,25 @@ package struct PigSheetChoices: View {
     let title: String
     let choices: [Choice]
     let identifier: String
+    /// A last row that is not a choice (Edit categories…).
+    let more: More?
     let choose: (Choice) -> Void
 
-    package init(title: String, choices: [Choice], identifier: String, choose: @escaping (Choice) -> Void) {
+    package struct More {
+        let title: String
+        let action: () -> Void
+
+        package init(_ title: String, action: @escaping () -> Void) {
+            self.title = title
+            self.action = action
+        }
+    }
+
+    package init(title: String, choices: [Choice], identifier: String, more: More? = nil, choose: @escaping (Choice) -> Void) {
         self.title = title
         self.choices = choices
         self.identifier = identifier
+        self.more = more
         self.choose = choose
     }
 
@@ -159,6 +189,11 @@ package struct PigSheetChoices: View {
                 .buttonStyle(PigSheetRowStyle())
                 .accessibilityAddTraits(choice.chosen ? .isSelected : [])
                 .accessibilityIdentifier("\(identifier).\(choice.id)")
+            }
+            if let more {
+                Button(more.title, action: more.action)
+                    .buttonStyle(PigSheetRowStyle())
+                    .accessibilityIdentifier("\(identifier).more")
             }
         }
         .padding(PigSheetMetrics.padding)
