@@ -1000,7 +1000,7 @@ package struct RecordPage: View {
                 }
                 listing.answered(rule)
             case .cancel(let id):
-                guard await model.deleteRule(id: id) else { error = model.actionError ?? "It couldn't be changed. Try again."; return }
+                guard await model.deleteRule(id: id, game: listing.game.id) else { error = model.actionError ?? "It couldn't be changed. Try again."; return }
                 listing.answered(nil)
             }
             closeAfterSave()
