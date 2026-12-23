@@ -71,4 +71,37 @@ final class SportBindingByGameTests: XCTestCase {
         browse.schedules = [namedMoved]
         XCTAssertFalse(browse.stillBinds(namedMoved, named))
     }
+
+    /// Codex round 1 (high, 24 Dec 2026): the scheduled list is read before the guide that moved a booking: the slot it moved
+    /// to still shows another programme. That programme's page bound the booking, so its Cancel recording cancelled the
+    /// other programme's.
+    func testABookingAheadOfTheGuideIsNotTheOtherProgrammes() throws {
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", accountID: 1),
+                                 accountID: 1)
+        let start = ((Date().timeIntervalSince1970 + 3600) * 1000).rounded(), half = 1_800_000.0
+        let film = GuideProgramme(title: "Film", description: nil, startTime: start, endTime: start + half)
+        let news = GuideProgramme(title: "News", description: nil, startTime: start + half, endTime: start + 2 * half)
+        func booked(at time: Double) throws -> ScheduledRecording {
+            try JSONDecoder().decode(ScheduledRecording.self, from: Data(
+                #"{"id":4,"title":"Film","channel_name":"Fox","source_id":1,"channel_item_id":"fox","program_start":\#(Int64(time)),"program_end":\#(Int64(time + half)),"status":"scheduled"}"#.utf8))
+        }
+        let stale = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [film, news])
+        browse.guide = [stale]
+        let moved = try booked(at: start + half)
+        browse.schedules = [moved]
+        let request = browse.recordRequest(channel: stale, programme: news)
+        XCTAssertNil(request.schedule, "the film's booking is not the news's")
+        XCTAssertFalse(browse.stillBinds(moved, request))
+        let bare = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [])
+        XCTAssertNil(browse.activeSchedule(channel: bare, programme: news), "a channel without its programmes: the loaded guide's")
+        // The guide has caught up, or only renamed what is in the slot: the booking there is this one's, as before.
+        let later = GuideProgramme(title: "Film", description: nil, startTime: start + half, endTime: start + 2 * half)
+        let fresh = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [later])
+        browse.guide = [fresh]
+        XCTAssertEqual(browse.recordRequest(channel: fresh, programme: later).schedule?.id, 4)
+        let renamed = GuideProgramme(title: "Film: extended", description: nil, startTime: start + half, endTime: start + 2 * half)
+        let other = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [renamed])
+        browse.guide = [other]
+        XCTAssertEqual(browse.recordRequest(channel: other, programme: renamed).schedule?.id, 4)
+    }
 }

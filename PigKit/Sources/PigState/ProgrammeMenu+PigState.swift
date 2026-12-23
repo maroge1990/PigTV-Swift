@@ -23,6 +23,7 @@ extension BrowseModel {
             $0.isActive && Int64($0.program_start) == start && Self.sameChannel($0, channel)
                 && recordingStore.tombstones[PendingRemoval.key(.cancelSchedule, $0.id)] == nil
                 && !(gameId != nil && $0.game != nil && $0.game != gameId)
+                && ((gameId != nil && $0.game == gameId) || !isAheadOfTheGuide($0, channel: channel, programme: programme))
         }
         if let gameId, let named = matches.first(where: { $0.game == gameId }) { return named }
         if let identified = matches.first(where: { Self.identifiesChannel($0, channel) }) { return identified }
@@ -32,6 +33,23 @@ extension BrowseModel {
         }
         return namesake ? nil : byName
     }
+
+    /// A booking the server has moved with its programme, read before the guide that moved it (Codex round 1, high): this
+    /// slot still shows another programme, and the booking's own is still listed where it was. It is never this
+    /// programme's, or cancelling on this one's page would cancel the other.
+    private func isAheadOfTheGuide(_ schedule: ScheduledRecording, channel: GuideChannel, programme: GuideProgramme) -> Bool {
+        func plain(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
+        let title = plain(schedule.title)
+        guard title != plain(programme.title) else { return false }
+        let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
+        return listed.contains {
+            plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
+                && abs($0.startTime - programme.startTime) <= Self.followsWithin
+        }
+    }
+
+    /// How far the server lets a booking made by hand follow its programme (D-97), ms.
+    private static let followsWithin: Double = 6 * 3_600_000
 
     /// The schedule names its channel by the server's identity (stable id where both have one, else its item), not only
     /// by the display name (`sameChannel`'s last resort).
