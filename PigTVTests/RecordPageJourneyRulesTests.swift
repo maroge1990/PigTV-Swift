@@ -47,7 +47,8 @@ final class RecordPageJourneyRulesTests: XCTestCase {
             .overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) })
         self.screen = screen
         app.presenter.present(.record(request))
-        try await screen.find("record.schedule", "no record page")
+        // Something already set to record has no main button until something changes.
+        try await screen.find(kind == .scheduled ? "record.cancelRecording" : "record.schedule", "no record page")
         return (screen, browse)
     }
 

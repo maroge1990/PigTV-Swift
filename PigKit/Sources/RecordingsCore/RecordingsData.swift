@@ -1753,7 +1753,9 @@ final package class RecordingsData {
             recordingStore.rules = []
         case "no-recordings":
             // #311: nothing recorded, but the fixture's schedules stay (the Coming up strip has something to show)
+            // but for a missed or failed one, which has a card of its own (#416)
             recordings = []
+            schedules.removeAll { ["missed", "failed"].contains($0.status) }
         case "failed":
             recordings = []
             schedules = []
