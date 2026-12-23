@@ -128,83 +128,38 @@ final class TouchLayoutUITests: XCTestCase {
         attach(app, "iphone-landscape-sheet")
     }
 
-    /// #317 (Mark, 14 Nov 2026): Settings › Sport's sports and a sport's leagues always show their reorder handles and are
-    /// dragged by them: no Edit order, no Move up / Move down, no words; a tap on a sport still opens its page.
+    /// The iPhone's Settings › Sport (iPhone design spec, section 8): a followed tile held and dragged changes places with
+    /// its neighbour, a swipe that starts on a tile scrolls, and a swipe from the left edge goes back to the menu.
     @MainActor
-    func testPhoneSportsAndLeaguesAreReorderedByDraggingWithoutEditOrder() throws {
+    func testPhoneSportTilesMoveByHoldingAndTheEdgeSwipeGoesBack() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
-        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
         app.launch()
+        let menu = app.descendants(matching: .any)["settings.menu.sport"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "the menu")
         sleep(4) // the offline fixture signs in and applies its follows after the page appears
-        let menu = app.buttons["settings.menu.sport"]
-        if menu.exists { menu.tap() }
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.row.'"))
-        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 15), "two followed sports")
-        sleep(2) // the follows can be changed once loaded (dragging is off before)
-        XCTAssertFalse(app.buttons["settings.sport.order"].exists, "no Edit order")
-        XCTAssertFalse(app.staticTexts["in your order"].exists, "no words about the order (Mark, 14 Nov 2026)")
-        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
-        XCTAssertEqual(handles.count, rows.count, "every sport shows its reorder handle: \(app.buttons.allElementsBoundByIndex.map(\.label))")
-        let before = rows.allElementsBoundByIndex.map(\.identifier)
-        // Let go near the top of the first row. Its middle is where the list changes its mind when that row is the taller
-        // one (Football's words wrap beside its teams on a narrow iPhone), so the order there was down to timing.
-        let topHandle = handles.element(boundBy: 0), top = rows.element(boundBy: 0).frame.minY
-        let target = topHandle.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: topHandle.frame.width / 2, dy: top + 8 - topHandle.frame.minY))
-        handles.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
-        XCTAssertTrue(waitUntil(5) { rows.allElementsBoundByIndex.map(\.identifier) == [before[1], before[0]] + before.dropFirst(2) },
-                      "not reordered: \(rows.allElementsBoundByIndex.map(\.identifier))")
+        menu.tap()
+        let football = app.descendants(matching: .any)["settings.sport.tile.Football"].firstMatch
+        let cricket = app.descendants(matching: .any)["settings.sport.tile.Cricket"].firstMatch
+        XCTAssertTrue(football.waitForExistence(timeout: 10) && cricket.exists, "two followed sports")
+        XCTAssertLessThan(football.frame.midX, cricket.frame.midX, "Football first")
+        football.press(forDuration: 1, thenDragTo: cricket, withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertTrue(waitUntil(5) { cricket.frame.midX < football.frame.midX }, "not moved: \(football.frame) \(cricket.frame)")
         attach(app, "iphone-sport-drag")
 
-        app.buttons["settings.sport.row.Football"].tap()
-        XCTAssertTrue(app.buttons["settings.sport.stop"].waitForExistence(timeout: 5), "a tap opens the sport's page")
-        XCTAssertFalse(app.buttons["settings.sport.moveUp"].exists, "no Move up / Move down")
-        XCTAssertFalse(app.buttons["settings.sport.league.Champions League.up"].exists, "nor on a league")
-        let first = app.staticTexts["Premier League"], second = app.staticTexts["Champions League"]
-        XCTAssertTrue(first.waitForExistence(timeout: 5) && second.exists, "Football's two leagues")
-        XCTAssertLessThan(first.frame.minY, second.frame.minY)
-        let leagueHandles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
-        XCTAssertEqual(leagueHandles.count, 2, "each league shows its reorder handle: \(app.buttons.allElementsBoundByIndex.map(\.label))")
-        leagueHandles.element(boundBy: 1).press(forDuration: 0.8, thenDragTo: leagueHandles.element(boundBy: 0), withVelocity: .slow,
-                                                   thenHoldForDuration: 0.5)
-        XCTAssertTrue(waitUntil(5) { second.frame.minY < first.frame.minY },
-                      "league not reordered: \(first.frame) \(second.frame)")
-        attach(app, "iphone-sport-league-drag")
+        let top = football.frame.minY
+        football.swipeUp()
+        XCTAssertTrue(waitUntil(5) { !football.exists || football.frame.minY < top - 40 }, "a swipe from a tile did not scroll")
 
-        // In edit mode a NavigationLink does not open: every row that pushes a page still does.
-        let follow = app.buttons["settings.sport.follow"]
-        // By its place on the screen: asking whether a row is hittable while it leaves the screen fails the test.
-        let bounds = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 100)
-        func shows(_ row: XCUIElement) -> Bool { row.exists && bounds.contains(CGPoint(x: row.frame.midX, y: row.frame.midY)) }
-        for _ in 0..<6 where !shows(follow) {
-            app.swipeUp()
-            sleep(1)
-        }
-        XCTAssertTrue(follow.exists, "Follow a team… not found")
-        follow.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.search.field"].firstMatch.waitForExistence(timeout: 5),
-                      "Follow a team… did not open")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(follow.waitForExistence(timeout: 5), "back on Football")
-        app.navigationBars.buttons.firstMatch.tap()
-        let add = app.buttons["settings.sport.add"]
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "back on Settings › Sport")
-        add.tap()
-        XCTAssertTrue(app.navigationBars["Add a sport"].waitForExistence(timeout: 5), "Add a sport did not open")
-        app.navigationBars.buttons.firstMatch.tap()
-        let delay = app.buttons["settings.sport.delay"]
-        XCTAssertTrue(delay.waitForExistence(timeout: 5), "back on Settings › Sport")
-        // Round 53: Score delay sits with Hide scores at the top.
-        for _ in 0..<6 where !shows(delay) {
-            app.swipeDown()
-            sleep(1)
-        }
-        delay.tap()
-        XCTAssertTrue(app.navigationBars["Score delay"].waitForExistence(timeout: 5), "Score delay did not open")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(waitUntil(5) { menu.exists && menu.isHittable && !football.exists }, "the edge swipe did not go back")
+        // Nothing to go back to from the menu: the swipe leaves it working.
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        menu.tap()
+        XCTAssertTrue(football.waitForExistence(timeout: 5), "the menu stopped answering")
     }
 
     private func attach(_ app: XCUIApplication, _ name: String) {
