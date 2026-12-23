@@ -2,13 +2,13 @@ import Foundation
 import PigBase
 import SportCore
 
-// 1.18.0 (BRIEF-1.18.0, Mocks 20-22): Recordings › Scheduled and Recurring on the Apple TV and the iPad, as pure rules
+// 1.18.0 (BRIEF-1.18.0, Mocks 20-22): Recordings › Scheduled and Recurring as pure rules
 // (ScheduledRulesTests). Scheduled: the bookings under date headings (Today, Tomorrow, "Saturday 6 March"), each with its
 // start, what it is, its channel and what scheduled it ("Series · New episodes", "One-off", "Team · Arsenal"); a press
 // opens its one action (Skip this game, Cancel recording, Stop recording; a clash's "Record this one instead" beside it).
 // Recurring: the rules in two groups (Sports teams, TV series), each with its coverage and next recording; a press opens
 // "Stop recording Arsenal games" / "Stop recording this series". Every action acts at once with the 10 s Undo. The views
-// are ScheduledSection.swift; the iPhone keeps ScheduledPage.
+// are ScheduledSection.swift, on every device.
 
 nonisolated package enum ScheduledRules {
     /// Item 4: the empty sections, words only.
