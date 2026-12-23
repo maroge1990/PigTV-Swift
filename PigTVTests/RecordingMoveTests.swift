@@ -101,6 +101,27 @@ final class RecordingMoveTests: XCTestCase {
         }
     }
 
+    /// Codex round 2 (high): the page can also open on the old times with the booking already moved, so it is not bound to it.
+    /// The channel it is booked on is offered here, but at another time: nothing is sent.
+    func testAPageOpenedOnOldTimesNeverMovesTheBookingBack() async throws {
+        let from = start + 30 * 60_000
+        let moved = row(status: "scheduled").replacingOccurrences(of: "\(start)", with: "\(from)")
+            .replacingOccurrences(of: "\(start + 7_200_000)", with: "\(from + 7_200_000)")
+        let (browse, request, http) = try await page { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(moved)]")
+            case ("GET", "/api/recordings"): return .json("[]")
+            default: return .json(#"{"error":"unexpected"}"#, status: 500)
+            }
+        }
+        defer { http.stop() }
+        XCTAssertTrue((request.airingSchedules ?? [:]).isEmpty, "opened with nothing bound")
+        let made = await browse.record(request, airing: try airing(request, "kayo2"), before: nil, after: nil)
+        XCTAssertFalse(made)
+        XCTAssertEqual(browse.actionError, PageWords.bookingMovedText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+    }
+
     /// Codex round 1 (medium): Change recording's date line follows its booking when the guide moves it.
     func testChangeRecordingShowsTheTimeItsBookingHasNow() throws {
         let opened = try JSONDecoder().decode(ScheduledRecording.self, from: Data(row(status: "scheduled").utf8))

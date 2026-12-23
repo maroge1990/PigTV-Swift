@@ -359,17 +359,21 @@ nonisolated package enum RecordPlan {
         for live in schedules where live.isActive && live.game == gameId {
             let start = live.program_start, end = live.guideEnd // ms, as the guide's times
             let opened = bound.values.first { $0.id == live.id }
-            let moved = opened.map { abs($0.program_start - start) >= 1000 && $0.program_start < chosen.end && chosen.start < $0.guideEnd } ?? false
-            guard moved || (start < chosen.end && chosen.start < end) else { continue } // another day: a recording of its own
+            let left = opened.map { abs($0.program_start - start) >= 1000 && $0.program_start < chosen.end && chosen.start < $0.guideEnd } ?? false
+            guard left || (start < chosen.end && chosen.start < end) else { continue } // another day: a recording of its own
             // Codex 1.6.2 round 2 (medium): the row as read at the press says where it is now (another device may have
             // moved it since the page opened): on the chosen airing already, nothing is sent.
             // Codex fix check: the feed by its identity (two qualities of a channel can share a name); by name only for a row
             // the server gave no identity.
-            let sameFeed = live.channel_stable_id.map { stable in
-                live.source_id == airing.channel.sourceId && stable == airing.channel.stableId
-            } ?? (live.channel_name == airing.channel.name)
-            if sameFeed, abs(start - airing.programme.startTime) < 1000 { return nil }
-            if moved { return .changed(live) }
+            func isOn(_ channel: GuideChannel) -> Bool {
+                live.channel_stable_id.map { live.source_id == channel.sourceId && $0 == channel.stableId } ?? (live.channel_name == channel.name)
+            }
+            if isOn(airing.channel), abs(start - airing.programme.startTime) < 1000 { return nil }
+            // The page can also open on old times with the booking already moved, so not bound to it (Codex round 2, high): its
+            // own channel is offered here, but not at the time it is booked for now.
+            let own = request.airings.filter { isOn($0.channel) }
+            let elsewhere = !own.isEmpty && !own.contains { abs($0.programme.startTime - start) < 1000 }
+            if left || elsewhere { return .changed(live) }
             if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding
             return live.status == "recording" ? .recordingNow(live) : .move(live)
         }

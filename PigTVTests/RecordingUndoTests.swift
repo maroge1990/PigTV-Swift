@@ -177,6 +177,63 @@ final class RecordingUndoTests: XCTestCase {
         XCTAssertEqual(model.actionError, "That clash has changed. Look at it again, then choose.")
     }
 
+    /// Codex round 2 (high, 24 Dec 2026): the guide can move a booking earlier while its cancel's Undo is open (or before a
+    /// logged one is replayed), and it is recording by then: the cancel sent only the id, and stopped it with no question. It
+    /// goes with what the viewer saw now, and a refusal puts the booking back as it is.
+    func testACancelIsOnlyForTheBookingAsItWasSeen() async throws {
+        let bodies = Locked<[String]>([]), refuses = Locked(true)
+        let seen = #"{"id":9,"title":"News","source_id":1,"channel_item_id":"fox","channel_stable_id":"fx","program_start":5000,"program_end":9000,"status":"scheduled"}"#
+        let now = seen.replacingOccurrences(of: "5000", with: "2000").replacingOccurrences(of: "scheduled\"}", with: "recording\"}")
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/recordings/scheduled/9/cancel"):
+                bodies.value.append(String(decoding: request.body, as: UTF8.self))
+                return refuses.value ? .json(#"{"error":"That recording has moved to another channel or time.","code":"moved","status":"recording"}"#, status: 409)
+                    : .json(#"{"id":9,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#)
+            case ("GET", "/api/recordings/scheduled"): return .json("[\(now)]")
+            case ("GET", "/api/recordings"), ("GET", "/api/recordings/rules"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        func decode(_ json: String) throws -> ScheduledRecording { try JSONDecoder().decode(ScheduledRecording.self, from: Data(json.utf8)) }
+        func body(_ text: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any], text)
+        }
+        let model = try model(http), presenter = presenter(), booking = try decode(seen)
+        model.schedules = [booking]
+        model.cancelWithUndo(booking, presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.schedules.first?.status == "recording" && model.actionError != nil }
+        XCTAssertEqual(model.actionError, "That recording has moved to another channel or time.")
+        XCTAssertEqual(model.schedules.first?.program_start, 2000, "back, as it is now")
+        XCTAssertFalse(model.recordingStore.pendingRemovals.contains(PendingRemoval.key(.cancelSchedule, 9)))
+        let sent = try body(try XCTUnwrap(bodies.value.first)), place = try XCTUnwrap(sent["expect"] as? [String: Any])
+        XCTAssertEqual(sent["notStarted"] as? Bool, true)
+        XCTAssertEqual(place["sourceId"] as? Int, 1)
+        XCTAssertEqual(place["channelItemId"] as? String, "fox")
+        XCTAssertEqual(place["stableId"] as? String, "fx")
+        XCTAssertEqual(place["programStart"] as? Double, 5000)
+
+        // Logged by a process that was killed before it was sent: replayed with the same conditions.
+        let scope = try XCTUnwrap(model.removalScope)
+        model.removalLog.add(PendingRemoval(kind: .cancelSchedule, id: 9, scope: scope, condition: CancelCondition(booking)))
+        let next = try self.model(http)
+        next.replayPendingRemovals()
+        await waitUntil { bodies.value.count == 2 }
+        XCTAssertEqual(try body(try XCTUnwrap(bodies.value.last)) as NSDictionary, sent as NSDictionary)
+        await waitUntil { next.actionError != nil }
+
+        // One that was recording when it was cancelled was asked about: no conditions.
+        refuses.value = false
+        let live = try decode(now)
+        next.schedules = [live]
+        XCTAssertNil(CancelCondition(live))
+        _ = await next.cancelCommitted(live)
+        XCTAssertEqual(bodies.value.count, 3)
+        XCTAssertEqual(bodies.value.last, "")
+    }
+
     func testACommittedCancelWaitsForAChangeInFlightThenSendsIt() async throws {
         let log = Locked<[String]>([])
         let http = try server(log)
