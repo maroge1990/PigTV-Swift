@@ -16,6 +16,15 @@ final class SnapshotBaselineUITests: XCTestCase {
         "recording-resume", "signin-server", "sport-picker-qualities", "sport-picker-qualities-later", "record-qualities",
     ]
 
+    /// Tools/snapshots.sh check: only the screens a change can reach (PIGTV_SNAPSHOT_SCREENS, comma separated), only these
+    /// appearances (PIGTV_SNAPSHOT_APPEARANCES). Unset or empty: all. A name that is not one fails, never a quiet nothing.
+    private func chosen(_ variable: String, of all: [String]) -> [String] {
+        let names = (ProcessInfo.processInfo.environment[variable] ?? "").split(separator: ",").map(String.init)
+        XCTAssertTrue(Set(names).isSubset(of: all), "\(variable) names something unknown: \(names)")
+        return names.isEmpty ? all : all.filter(names.contains)
+    }
+    private var chosenScreens: [String] { chosen("PIGTV_SNAPSHOT_SCREENS", of: Self.screens) }
+
     override func setUp() { continueAfterFailure = true }
 
     private var device: String {
@@ -77,8 +86,8 @@ final class SnapshotBaselineUITests: XCTestCase {
         let device = device
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        for appearance in ["light", "dark"] {
-            for screen in Self.screens { shoot(screen, appearance: appearance, device: device, landscape: true) }
+        for appearance in chosen("PIGTV_SNAPSHOT_APPEARANCES", of: ["light", "dark"]) {
+            for screen in chosenScreens { shoot(screen, appearance: appearance, device: device, landscape: true) }
         }
     }
     #endif
@@ -88,6 +97,6 @@ final class SnapshotBaselineUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         #endif
         let device = device
-        for screen in Self.screens { shoot(screen, appearance: appearance, device: device) }
+        for screen in chosenScreens { shoot(screen, appearance: appearance, device: device) }
     }
 }

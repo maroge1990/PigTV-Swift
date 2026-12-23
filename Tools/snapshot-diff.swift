@@ -1,6 +1,7 @@
 // Restructure phase 0 [R1-M1] (PigTV docs/specs/restructure-plan.md): compares two snapshot sets (Tools/snapshots.sh).
 //   snapshot-diff <baseline> <candidate> [--noise <baseline-2>] [--channel 8] [--max-fraction 0.0005] [--dilate 6] [--max-masked 0.15]
-//                [--out <dir>]
+//                [--out <dir>] [--screens a,b]
+// --screens: only these screens were taken; the baseline's others are counted, not missed. One of these that is not there still is.
 // Each <device>-<screen>-<appearance>.png in <baseline> must be in <candidate> at the same size, and differ in no more than
 // --max-fraction of its pixels (a pixel differs when a channel moves more than --channel of 255). Pixels that differ between
 // two captures of the same build (--noise: clocks, live times, a caret) are left out, widened by --dilate points so text
@@ -110,11 +111,22 @@ let maxFraction = Double(option("--max-fraction") ?? "0.0005") ?? 0.0005
 let dilation = Int(option("--dilate") ?? "6") ?? 6
 let maxMasked = Double(option("--max-masked") ?? "0.15") ?? 0.15
 let outDir = option("--out")
+let taken = option("--screens").map { Set($0.split(separator: ",").map(String.init)) }
+
+/// <device>-<screen>-[landscape-]<appearance> -> <screen>.
+func screen(of key: String) -> String {
+    var parts = key.split(separator: "-").map(String.init).dropFirst()
+    if parts.last == "light" || parts.last == "dark" { parts.removeLast() }
+    if parts.last == "landscape" { parts.removeLast() }
+    return parts.joined(separator: "-")
+}
 guard args.count == 2 else {
     FileHandle.standardError.write(Data("usage: snapshot-diff <baseline> <candidate> [--noise <dir>] [--channel n] [--max-fraction f] [--dilate px] [--out dir]\n".utf8))
     exit(2)
 }
-let baseline = shots(in: args[0]), candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
+let everything = shots(in: args[0])
+let baseline = everything.filter { taken?.contains(screen(of: $0.key)) ?? true }
+let candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
 guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
 guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(1) }
 if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
@@ -165,6 +177,6 @@ for key in baseline.keys.sorted() {
         }
     }
 }
-for key in candidate.keys.sorted() where baseline[key] == nil { print("NEW      \(key): not in the baseline (not compared)") }
-print("snapshot-diff: \(baseline.count) compared, \(failures) differ, \(unsettled) never settled (noise mask: \(noiseDir ?? "none"))")
+for key in candidate.keys.sorted() where everything[key] == nil { print("NEW      \(key): not in the baseline (not compared)") }
+print("snapshot-diff: \(baseline.count) compared, \(failures) differ, \(everything.count - baseline.count) not taken, \(unsettled) never settled (noise mask: \(noiseDir ?? "none"))")
 exit(failures == 0 ? 0 : 1)
