@@ -157,7 +157,7 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(presenter.pendingUndo?.message, "2 recordings deleted")
         XCTAssertEqual(shownIDs(model), [42], "the capture stays")
         presenter.undoPending()
-        model.deleteSeveralWithUndo(model.recordings, presenter: presenter, confirmedLive: true)
+        model.deleteSeveralWithUndo(model.recordings, presenter: presenter, confirmedLive: [42])
         XCTAssertEqual(presenter.pendingUndo?.message, "3 recordings deleted")
     }
 
@@ -179,6 +179,42 @@ final class RecordedDeleteTests: XCTestCase {
             XCTAssertEqual(log.value.contains("DELETE /api/recordings/40"), asked, "asked \(asked)")
             if !asked { XCTAssertEqual(shownIDs(model), [40], "it is back") }
         }
+    }
+
+    /// Fails before the review's second round: an answer about one part covered every other part of the group.
+    func testAnAnswerAboutOnePartNeverStopsAnother() async throws {
+        let live = try [40, 41].map { try JSONDecoder().decode(Recording.self, from: Data(#"{"id":\#($0),"title":"Day","status":"recording"}"#.utf8)) }
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = try [live[0], recording(41), recording(42)]
+        let presenter = presenter()
+        model.deleteSeveralWithUndo(model.recordings, presenter: presenter, confirmedLive: [40])
+        model.recordings = try live + [recording(42)] // 41 records again while the Undo is open
+        presenter.commitPendingUndo()
+        await waitUntil { log.value.contains("DELETE /api/recordings/42") && model.recordingStore.pendingRemovals.isEmpty }
+        XCTAssertTrue(log.value.contains("DELETE /api/recordings/40"), "the one that was asked about")
+        XCTAssertFalse(log.value.contains("DELETE /api/recordings/41"))
+    }
+
+    /// Fails before the review's second round: the check was made as the Undo ended, not once its turn came to be sent.
+    func testOneThatRecordsAgainWhileItsDeleteWaitsIsKept() async throws {
+        let live = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Day 40","status":"recording"}"#.utf8))
+        let log = Locked<[String]>([])
+        let http = try server(log)
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = try [recording(40)]
+        let presenter = presenter()
+        model.mutationBusy = true // something else is being saved
+        model.deleteWithUndo(model.recordings[0], presenter: presenter)
+        presenter.commitPendingUndo()
+        model.recordings = [live]
+        model.mutationBusy = false
+        await waitUntil { model.recordingStore.pendingRemovals.isEmpty && !model.mutationBusy }
+        XCTAssertFalse(log.value.contains("DELETE /api/recordings/40"))
+        XCTAssertEqual(shownIDs(model), [40], "it is back")
     }
 
     func testOneRecordingGoesTheSingleDeletesWay() throws {
