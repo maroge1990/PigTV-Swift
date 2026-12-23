@@ -50,19 +50,15 @@ final class RecordPageTests: XCTestCase {
     }
 
     /// 1.12.0 (item 12, Mark 06:04Z): a game's pop-up on the Apple TV shows no plan pills and records this game alone (no
-    /// rule: the single-game schedule with its id); a show keeps its three; the iPad keeps a game's pills until 1.12.1.
-    func testAGamesPopUpOffersNoPlanChoicesOnTheTelevision() {
+    /// rule: the single-game schedule with its id); a show keeps its three. On every device.
+    func testAGamesPopUpOffersNoPlanChoices() {
         let guide = RecordRequest(title: "Four Corners", airings: [.init(channel: channel(), programme: programme())])
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: false), [], "a game: no pills")
-        XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil), gamePills: false), [])
-        XCTAssertEqual(RecordPlan.shownWhats(guide, gamePills: false), [.this, .everyNewEpisode, .everyEpisode],
+        XCTAssertEqual(RecordPlan.shownWhats(game()), [], "a game: no pills")
+        XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil)), [])
+        XCTAssertEqual(RecordPlan.shownWhats(guide), [.this, .everyNewEpisode, .everyEpisode],
                        "a show keeps This programme / Every new episode / Every episode")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: true), RecordPlan.whats(game()), "the iPhone's design")
         XCTAssertNil(RecordPlan.rule(.this, request: game(), before: nil, after: nil), "this game: no rule")
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: game()), "Record game", "one Record button")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.tv.gamePlanPills), [])
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.pad.gamePlanPills), [], "1.12.1: the iPad too")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.phone.gamePlanPills), [], "and the iPhone")
     }
 
     /// 1.12.0 (item 12, S17, Q6 A): the TV's Quality list is one row per feed, quality first, the channel's name under
