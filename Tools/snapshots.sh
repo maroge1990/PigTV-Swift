@@ -23,6 +23,7 @@
 #                                                   this commit's pictures: those, and the stored pairs of all that matched
 # Every picture that should be there is accounted for, on both sides, before anything is compared or kept (Tools/snapshot-store.py).
 # PIGTV_SNAPSHOT_ALL=1: check takes every screen. The store: PIGTV_SNAPSHOT_STORE, default ~/pigtv-build/pictures.
+# PIGTV_SNAPSHOT_APPEARANCE=light: reference, check and accept in light mode, with pictures of their own (<store>/light); a run each.
 #
 # The app runs on a fixed clock and time zone (Tools/snapshot-clock.c), so a picture is the same at any hour; a run whose
 # app did not have that clock fails. PIGTV_SNAPSHOT_CLOCK=real turns it off (capture only).
@@ -271,6 +272,12 @@ compare() {
 
 # The store: <commit>/shots and <commit>/again (a pair of captures of one build for each picture), conditions.txt.
 STORE="${PIGTV_SNAPSHOT_STORE:-$HOME/pigtv-build/pictures}"
+export PIGTV_SNAPSHOT_APPEARANCE="${PIGTV_SNAPSHOT_APPEARANCE:-dark}"
+case "$PIGTV_SNAPSHOT_APPEARANCE" in
+    dark) SUITE_TEST=testEveryFixtureScreenDark ;;
+    light) SUITE_TEST=testEveryFixtureScreenLight; STORE="$STORE/light" ;;
+    *) echo "snapshots: PIGTV_SNAPSHOT_APPEARANCE is dark or light" >&2; exit 2 ;;
+esac
 store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 # The checkout is still exactly the commit the run began with (new files count: the package builds what it finds).
 unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ]; }
@@ -282,9 +289,9 @@ standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
     HEAD="$(git rev-parse HEAD)"
     unmoved || { echo "snapshots: commit first: pictures are kept by commit" >&2; exit 2; }
-    PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/testEveryFixtureScreenDark"
+    PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/$SUITE_TEST"
     LANDSCAPE="SnapshotBaselineUITests/testEveryFixtureScreenInLandscapeOnIPad"
-    export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES=dark
+    export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES="$PIGTV_SNAPSHOT_APPEARANCE"
     WHOLE=1
 }
 

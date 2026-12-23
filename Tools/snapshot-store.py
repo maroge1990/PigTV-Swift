@@ -25,7 +25,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SUITE = "PigTVUITests/SnapshotBaselineUITests.swift"
-APPEARANCE = "dark"
+APPEARANCE = os.environ.get("PIGTV_SNAPSHOT_APPEARANCE") or "dark"
 LANDSCAPE = ("ipad13",)  # Tools/snapshots.sh runs the landscape test on these
 PNG = b"\x89PNG\r\n\x1a\n"
 
