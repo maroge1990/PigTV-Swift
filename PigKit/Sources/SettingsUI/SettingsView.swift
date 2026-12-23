@@ -173,8 +173,10 @@ package struct LibrarySettings: View {
     /// (nil: not loaded, or the server keeps none). Codex review of 478 (finding B): it follows the Sport model's own
     /// `scoreDelay`, the one the Sport page edits, so a change shows in the summary on Back.
     @State private var scoreDelay: Int?
+    #if os(iOS)
     /// The iPhone's pushed page (a fixture may push one).
     @State private var phonePath: [SettingsPhoneRoute] = []
+    #endif
     /// 1.11.0 R9 (iPad): the page beside the menu and the deeper steps opened from it, drawn in its place.
     @State private var padDetail = SettingsPadDetail()
     #if os(tvOS)
@@ -236,7 +238,9 @@ package struct LibrarySettings: View {
                 model.requestedSettingsPage = nil
                 guard pages.contains(requested) else { return }
                 opened = true
+                #if os(iOS)
                 if compact { phonePath = [.page(requested)] }
+                #endif
                 #if os(tvOS)
                 // Codex round 1 on 1.2.0: the requested row takes focus, so a row focused before cannot show its summary
                 // in place of the page.
@@ -254,7 +258,9 @@ package struct LibrarySettings: View {
         if let name = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SETTINGS_PAGE"], let named = SettingsPage(rawValue: name),
            pages.contains(named) {
             page = named
+            #if os(iOS)
             if compact { phonePath = [.page(named)] }
+            #endif
             #if os(tvOS)
             tvDetail.press(named)
             #endif

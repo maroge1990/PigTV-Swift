@@ -4,6 +4,7 @@ import PigBase
 import PigState
 import RecordingsCore
 import RecordingsUI
+import SportCore
 import SportUI
 
 #if os(iOS)

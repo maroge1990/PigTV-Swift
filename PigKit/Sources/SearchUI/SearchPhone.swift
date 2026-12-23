@@ -4,6 +4,7 @@ import GuideUI
 import PigBase
 import PigState
 import PlayerUI
+import RecordingsUI
 import SearchCore
 import SportCore
 import SportUI

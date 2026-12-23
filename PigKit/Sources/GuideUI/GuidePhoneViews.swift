@@ -1,6 +1,7 @@
 import SwiftUI
 import GuideCore
 import PigBase
+import SportCore
 
 #if os(iOS)
 /// The Category button of the iPhone's Guide: the chosen category, over the list upright and at the band's start sideways.
