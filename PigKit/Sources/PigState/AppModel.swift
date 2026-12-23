@@ -225,8 +225,8 @@ final package class AppModel: ChangeSuppressing {
     package static func restoreOutcome(_ error: Error) -> RestoreOutcome {
         if let url = error as? URLError {
             return .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
-                                          message: url.code == .timedOut ? "PigTV did not answer in time. It may be asleep or busy."
-                                              : UserMessage.unreachable))
+                                          message: url.code == .timedOut ? OfflineNotice.timedOutMessage
+                                              : OfflineNotice.unreachableMessage))
         }
         if case PigTVError.http(let status) = error, (500..<600).contains(status) { return .offline(.notReady) }
         return .signIn
@@ -1485,18 +1485,20 @@ nonisolated package struct PendingWatch: Equatable, Sendable {
     package let at: Date
 }
 
-/// What the Offline screen says (review of 205, H1): its title and one sentence. It retries by itself every 20 s.
+/// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.
 nonisolated package struct OfflineNotice: Equatable, Sendable {
     package let title: String
     package let message: String
 
     package static let unreachableTitle = "Can’t reach PigTV"
+    package static let unreachableMessage = "Check that this device is on your home network, or connected to it."
+    package static let timedOutMessage = "It didn’t answer in time, so it may be asleep or busy."
     /// The server could not be reached (the fixtures' Offline screen too).
-    package static let unreachable = OfflineNotice(title: unreachableTitle, message: UserMessage.unreachable)
+    package static let unreachable = OfflineNotice(title: unreachableTitle, message: unreachableMessage)
     /// The server answered with a server error (5xx): it is up but cannot sign this device in yet. The saved sign-in is
     /// kept and the screen keeps trying; nothing on the sign-in form would help.
     package static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
-                                        message: "It answered but couldn’t sign this device in. It may be starting up or updating. Your sign-in is kept.")
+                                        message: "It may be starting up or updating, and your sign-in is kept.")
 }
 
 /// Brand 1.8 §8 and upgrade row 2 (maroge1990/PigTV#280): the splash shows only when there is a sign-in to restore. With

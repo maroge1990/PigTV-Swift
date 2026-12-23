@@ -234,7 +234,11 @@ final class SignInRestoreTests: XCTestCase {
         XCTAssertEqual(AppModel.restoreOutcome(URLError(.cannotConnectToHost)), .offline(.unreachable))
         XCTAssertEqual(AppModel.restoreOutcome(URLError(.timedOut)),
                        .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
-                                              message: "PigTV did not answer in time. It may be asleep or busy.")))
+                                              message: OfflineNotice.timedOutMessage)))
+        // N11: the page says one line under its title.
+        for message in [OfflineNotice.unreachableMessage, OfflineNotice.timedOutMessage, OfflineNotice.notReady.message] {
+            XCTAssertEqual(message.components(separatedBy: ". ").count, 1, message)
+        }
         for status in [500, 502, 503] { XCTAssertEqual(AppModel.restoreOutcome(PigTVError.http(status)), .offline(.notReady), "\(status)") }
         for error: Error in [PigTVError.unauthorised, PigTVError.forbidden, PigTVError.http(404), PigTVError.decoding,
                              PigTVError.rateLimited(retryAfterSec: 60), PigTVError.message("too old")] {
