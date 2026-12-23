@@ -31,4 +31,17 @@ extension View {
             Text(RecordedRules.stopAndDeleteMessage(tile))
         }
     }
+
+    /// The same question on a page of several recordings: the one asked about, nil when none is.
+    package func stopAndDeleteQuestion(_ asking: Binding<Recording?>, delete: @escaping (Recording) -> Void) -> some View {
+        func tile(_ item: Recording) -> RecordedRules.Tile { .init(id: "r:\(item.id)", kind: .single, parts: [item]) }
+        return confirmationDialog(asking.wrappedValue.map { RecordedRules.stopAndDeleteTitle(tile($0)) } ?? "", isPresented: Binding(
+            get: { asking.wrappedValue != nil }, set: { if !$0 { asking.wrappedValue = nil } }
+        ), titleVisibility: .visible, presenting: asking.wrappedValue) { item in
+            Button(RecordedRules.stopAndDelete, role: .destructive) { delete(item) }
+                .accessibilityIdentifier("recording.stopAndDelete")
+        } message: { item in
+            Text(RecordedRules.stopAndDeleteMessage(tile(item)))
+        }
+    }
 }
