@@ -20,7 +20,7 @@ final class RecordingsLookTests: XCTestCase {
         let scheduled = try SourceFiles.text("ScheduledSection.swift"), record = try SourceFiles.text("RecordPage.swift")
         let downloads = try SourceFiles.text("RecordingDownloadsView.swift")
         XCTAssertTrue(scheduled.contains("action == .stop ? Color.pigDangerText : Color.pigText"))
-        XCTAssertTrue(record.contains("stopping ? Color.pigDanger : Color.pigText"))
+        XCTAssertTrue(record.contains("onAir ? Color.pigDanger : Color.pigText"))
         XCTAssertFalse(downloads.contains("ContentUnavailableView"))
     }
 
