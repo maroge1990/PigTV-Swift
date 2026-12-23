@@ -57,12 +57,15 @@ final class LiveViewingTests: XCTestCase {
 
     /// Every live player asks the one rule: for the programme it names, for Record's look and again at the press.
     func testEveryLivePlayerAsksTheOneRule() throws {
-        for (file, names) in [("CustomPlayer.swift", "playback.viewing(now)"), ("PadPlayerChrome.swift", "playback.viewing(now)"),
-                              ("PlayerExtras.swift", "LiveViewing.date(now: now, window: window)")] {
+        for (file, names) in [("CustomPlayer.swift", "playback.viewing(now)"), ("PadPlayerChrome.swift", "playback.viewing(now)")] {
             let text = try SourceFiles.text(file)
             XCTAssertTrue(text.contains(names), "\(file) names the programme on air, not the one on screen")
             XCTAssertTrue(text.contains("playback.canRecord(at: now)"), "\(file): Record's look")
             XCTAssertTrue(text.contains("guard playback.canRecord() else"), "\(file): the press")
         }
+        // The iPhone's card is the iPad's player drawn smaller: the same rule and the same Record button.
+        let phone = try SourceFiles.text("PlayerPhone.swift")
+        XCTAssertTrue(phone.contains("playback.programme(at: viewing(now))"), "names the programme on screen")
+        XCTAssertTrue(phone.contains("cardButton($0, games: games, now: now)"), "the shared buttons")
     }
 }
