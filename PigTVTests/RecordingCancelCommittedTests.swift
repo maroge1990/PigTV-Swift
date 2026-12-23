@@ -89,29 +89,33 @@ final class RecordingCancelCommittedTests: XCTestCase {
     /// Codex fix check (medium): a stop answers for itself. Fails before: the page read the shared `actionError`, so another
     /// action failing while the lists were read again made a stop that worked look refused.
     func testAStopAnswersForItselfWhateverElseFails() async throws {
-        let accepts = Locked(true), sent = Locked(0)
+        let accepts = Locked(true), reads = Locked(0), held = Locked(true)
         let http = try LocalHTTPServer { request in
             switch (request.method, request.path) {
             case ("POST", "/api/recordings/scheduled/95/cancel"):
-                sent.value += 1
                 return accepts.value ? .json(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#) : .notFound
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"):
-                Thread.sleep(forTimeInterval: 0.3)
-                return .json("[]")
+                reads.value += 1
+                var answer = LocalHTTPServer.Response.json("[]")
+                answer.held = held
+                return answer
             default:
                 return .notFound
             }
         }
-        defer { http.stop() }
+        defer { held.value = false; http.stop() }
         let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
         let live = try JSONDecoder().decode(ScheduledRecording.self,
             from: Data(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
         let stop = Task { await model.cancelCommitted(live) }
-        while sent.value == 0 { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<500 where reads.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertGreaterThan(reads.value, 0, "the lists are being read again")
+        // The stop is still waiting for the lists when another action fails.
         model.actionError = "Watched could not be saved."
+        held.value = false
         let worked = await stop.value
         XCTAssertNil(worked, "the stop worked")
+        XCTAssertEqual(model.actionError, "Watched could not be saved.", "the other failure was there when it answered")
         accepts.value = false
         let refused = await model.cancelCommitted(live)
         XCTAssertNotNil(refused, "a refused stop says so")
