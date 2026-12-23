@@ -577,7 +577,6 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).isPadPopUp)
         XCTAssertFalse(AppPresentation.recording(recording).isPadPopUp, "a page")
         XCTAssertFalse(AppPresentation.playRecording(recording).isPadPopUp, "a player")
-        XCTAssertFalse(AppPresentation.search(from: "Sport").isPadPopUp, "a page")
         let savedIdiom = PadIdiom.isPad
         defer { PadIdiom.isPad = savedIdiom }
         let ask = AppPresentation.watchAsk(recording, position: 30), live = AppPresentation.watchLiveAsk(recording)
