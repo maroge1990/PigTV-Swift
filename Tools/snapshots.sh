@@ -39,7 +39,7 @@ CLOCK="${PIGTV_SNAPSHOT_CLOCK:-fixed}"
 # library, makes every stored picture stale (conditions.txt): take a new reference.
 CLOCK_AT=1797410525
 CLOCK_ZONE="Australia/Sydney"
-CLOCK_BAR="2026-12-16T19:42:00+11:00"
+CLOCK_BAR="2026-12-16T08:42:00.000Z"
 APP_ID="au.markrogers.PigTV"
 
 sim_for() {
@@ -53,6 +53,23 @@ sim_for() {
         iphone) echo "$list" | grep -qx "iPhone 17e" && echo "iPhone 17e" || echo "$list" | grep -E '^iPhone' | head -1 ;;
         *) echo "" ;;
     esac
+}
+
+# The id of the simulator called $1, on the newest runtime that has one: a name alone is refused when Xcode's newest runtime
+# has no such device, and is ambiguous when two have.
+sim_id() {
+    xcrun simctl list devices available --json | /usr/bin/python3 -c '
+import json, re, sys
+found = [([int(n) for n in re.findall(r"\d+", runtime)], d["udid"]) for runtime, devices in json.load(sys.stdin)["devices"].items()
+         for d in devices if d["name"] == sys.argv[1]]
+print(max(found)[1] if found else "")' "$1"
+}
+
+# Why tests failed: xcodebuild says only which.
+failures() {
+    xcrun xcresulttool get test-results summary --path "$1" 2>/dev/null | /usr/bin/python3 -c '
+import json, sys
+for f in json.load(sys.stdin).get("testFailures", [])[:20]: print("   FAILED %s: %s" % (f.get("testName"), f.get("failureText", "")[:500]))' || true
 }
 
 # The built .xctestrun with the fixed clock in the app's launch environment, written beside it. $1 the simulator SDK, $2 the
@@ -118,9 +135,10 @@ capture() {
     for device in $DEVICES; do
         began="$(date +%s)"
         name="$(sim_for "$device")"
-        [ -n "$name" ] || { echo "snapshots: no simulator for $device" >&2; status=1; continue; }
+        udid="$(sim_id "$name")"
+        [ -n "$udid" ] || { echo "snapshots: no simulator for $device" >&2; status=1; continue; }
         case "$device" in tv) platform="tvOS Simulator"; sdk=appletvsimulator ;; *) platform="iOS Simulator"; sdk=iphonesimulator ;; esac
-        runtime="$(xcrun simctl list devices available | grep -B200 -F "    $name (" | grep -E '^-- ' | tail -1 || true)"
+        runtime="$(xcrun simctl list devices available | grep -B200 -F "($udid)" | grep -E '^-- ' | tail -1 || true)"
         echo "$device: $name $runtime" >> "$out/conditions.txt"
         echo "== snapshots: $device ($name)"
         set --
@@ -130,28 +148,29 @@ capture() {
         if [ "$CLOCK" = fixed ]; then
             case " $ready " in *" $sdk "*) ;; *)
                 # shellcheck disable=SC2086
-                xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=$platform,name=$name" \
+                xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=$platform,id=$udid" \
                     build-for-testing ${PIGTV_SNAPSHOT_XCARGS:-} || { echo "snapshots: the build failed for $device" >&2; status=1; continue; }
                 ready="$ready $sdk" ;;
             esac
             run="$(clocked_run "$sdk" "$proof")" || { status=1; continue; }
-            xcrun simctl bootstatus "$name" -b >/dev/null
+            xcrun simctl bootstatus "$udid" -b >/dev/null
             # A fresh app: what an earlier launch saved carries the real date.
-            xcrun simctl uninstall "$name" "$APP_ID" >/dev/null 2>&1 || true
-            [ "$device" = tv ] || xcrun simctl status_bar "$name" override --time "$CLOCK_BAR" --batteryState charged --batteryLevel 100
+            xcrun simctl uninstall "$udid" "$APP_ID" >/dev/null 2>&1 || true
+            [ "$device" = tv ] || xcrun simctl status_bar "$udid" override --time "$CLOCK_BAR" --batteryState charged --batteryLevel 100
             took="$(date +%s)"
-            xcodebuild -quiet -xctestrun "$run" -destination "platform=$platform,name=$name" -resultBundlePath "$result" \
+            xcodebuild -quiet -xctestrun "$run" -destination "platform=$platform,id=$udid" -resultBundlePath "$result" \
                 test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
-            [ "$device" = tv ] || xcrun simctl status_bar "$name" clear >/dev/null 2>&1 || true
+            [ "$device" = tv ] || xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
             clock_held "$proof" || { echo "snapshots: the app did not have the fixed clock on $device: these pictures can't be compared" >&2; status=1; }
         else
             took="$began"
             # shellcheck disable=SC2086
-            xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=$platform,name=$name" \
+            xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=$platform,id=$udid" \
                 -resultBundlePath "$result" test "$@" ${PIGTV_SNAPSHOT_XCARGS:-} || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
         fi
         ended="$(date +%s)"
-        xcrun simctl shutdown "$name" >/dev/null 2>&1 || true
+        failures "$result"
+        xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         mkdir -p "$out/$device/raw"
         xcrun xcresulttool export attachments --path "$result" --output-path "$out/$device/raw" >/dev/null || status=1
         /usr/bin/python3 - "$out/$device" <<'PY' || status=1
