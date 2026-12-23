@@ -109,6 +109,8 @@ package struct GuideView: View {
     // build 27. Its focus is `moment.focus` (#360).
     @State private var gridRequest: GuideGridRequest?
     @State private var rowsVersion = 0
+    /// Where the guide `rows` were filtered from begins: a large one is filtered a moment after it loads.
+    @State private var rowsWindow = Date.distantPast
     @State private var gridReady = false
     @State private var lastRowsInput: GuideRowsInput?
     // Bumped when the player or a details cover closes (the UIKit grid
@@ -616,7 +618,7 @@ package struct GuideView: View {
 
     private func phoneUpright(_ state: PageState) -> some View {
         // Turned upright from another day: its programmes are never listed as on now while today's load.
-        let list = GuidePhoneList.shows(window: model.window, now: Date(), stale: state.isStale)
+        let list = GuidePhoneList.shows(window: model.window, rows: rowsWindow, now: Date(), stale: state.isStale)
         return VStack(alignment: .leading, spacing: PigSpacing.s) {
             GuideClockReader(clock: clock) { PigPageHeader(title: "TV Guide", subtitle: PigHeaderDate.text($0)) }
             if state.failure == nil || state.failure == PageWords.favouritesFailed {
@@ -832,6 +834,7 @@ package struct GuideView: View {
         // Favourites match on the stable identity, and a cross-listed channel
         // is shown once in the Favourites filter (server 0097 semantics).
         let guide = model.guide
+        let window = model.window
         let categories = filterCategories
         // D-44 (Apple 110): Search is its own page now; the rows are no longer filtered by channel name.
         let search = ""
@@ -845,6 +848,7 @@ package struct GuideView: View {
         if rows.isEmpty || guide.count < GuideRowsInput.offMainThreshold {
             rows = GuideRowFilter.rows(from: guide, categories: categories, search: search,
                                        onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
+            rowsWindow = window
             rowsVersion += 1
             return
         }
@@ -856,6 +860,7 @@ package struct GuideView: View {
             guard !Task.isCancelled, lastRowsInput == input else { return }
             rowsRefresh = nil
             rows = filtered
+            rowsWindow = window
             rowsVersion += 1
         }
     }
