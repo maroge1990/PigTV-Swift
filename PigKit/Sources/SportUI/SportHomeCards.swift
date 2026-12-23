@@ -372,7 +372,7 @@ struct SportHomeCornerLine: View {
             HStack(spacing: PigSpacing.xs) {
                 if let mark { PigRecordingMark(state: mark, size: metrics.mark) }
                 Text(day).foregroundStyle(Color.pigSecondary)
-                Text(time).foregroundStyle(Color.pigText).fontWeight(.bold).pigFigures()
+                if !time.isEmpty { Text(time).foregroundStyle(Color.pigText).fontWeight(.bold).pigFigures() }
             }
         case .length(let length):
             if let length { Text(length).foregroundStyle(Color.pigText).fontWeight(.semibold).pigFigures() }
@@ -543,6 +543,8 @@ struct SportHomeGameCard: View {
     let client: APIClient?
     let metrics: SportHomeCardMetrics
     let mark: PigRecordingState?
+    /// #489: false for a later game whose time is not set yet: the day alone.
+    var timed = true
     /// 1.20.0 (L2b, UI tests only): the side rows' probe prefix.
     var probe: String? = nil
 
@@ -551,7 +553,7 @@ struct SportHomeGameCard: View {
         let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
         let scores = kind == .live ? SportHomeRules.scores(game, in: front, hidden: hidden) : nil
         let look = SportCardTint.look(game, followedSides: stars)
-        let when = SportHomeRules.when(game.start)
+        let when = SportHomeRules.when(game.start, timed: timed)
         let corner: SportHomeCorner = kind == .live
             ? .live(status: SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now), mark: mark)
             : .upcoming(day: when.day, time: when.time, mark: mark)
