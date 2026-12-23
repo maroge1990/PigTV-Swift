@@ -36,6 +36,7 @@ package enum RecordedHeaderMetrics {
 /// A pop-up's row (Mocks 14, 17): words at the left, a value at the right, a full-width target.
 package struct RecordedRowStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
+    @Environment(\.pigPopUpInSheet) private var inSheet
 
     package func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous)
@@ -51,7 +52,7 @@ package struct RecordedRowStyle: ButtonStyle {
         configuration.label
             .font(.system(size: RecordedText.row, weight: .semibold))
             .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: inSheet ? PigSheetRowMetrics.height : 44, alignment: .leading)
             .background(Color.pigFillSecondary, in: shape)
             .contentShape(shape)
             .opacity(PigPress.opacity(pressed: configuration.isPressed))

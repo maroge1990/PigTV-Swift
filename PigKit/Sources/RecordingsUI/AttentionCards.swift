@@ -5,9 +5,9 @@ import RecordingsCore
 import SportCore
 import SportUI
 
-// #416 (Mark, 22 Dec 2026: option C; app-review/attention/AttentionBoard.png): on the Apple TV and the iPad a missed or
-// failed recording is an amber card in Recorded's library, where the recording would have been. A press opens its pop-up
-// with one action, Delete, at once with Undo. The iPhone keeps its Needs attention list (`ScheduledPage`).
+// #416 (Mark, 22 Dec 2026: option C; app-review/attention/AttentionBoard.png): a missed or failed recording is an amber
+// card in Recorded's library, where the recording would have been. A press opens its pop-up with one action, Delete, at
+// once with Undo.
 
 nonisolated extension AttentionItem {
     var title: String {
@@ -123,9 +123,7 @@ struct AttentionOptionsCard: View {
                 .focused($focused)
                 .accessibilityIdentifier("attention.delete")
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
