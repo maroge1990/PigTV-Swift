@@ -41,7 +41,7 @@ final class PlayerPhoneLayoutTests: XCTestCase {
         XCTAssertEqual(layout.tracksHeight(rows: 20, sections: 2), layout.listHeight(count: 4), "many subtitles scroll too")
         for (size, safe) in phones {
             let card = layout.card(in: size, safe: safe)
-            let list = layout.list(card: card, height: layout.listHeight(count: 9))
+            let list = layout.list(card: card, height: layout.listHeight(count: 9), safe: safe)
             XCTAssertGreaterThanOrEqual(list.minY, 0, "\(size)")
             XCTAssertLessThan(list.maxY, card.minY, "\(size)")
             XCTAssertLessThan(list.maxX, card.maxX, "\(size)")
@@ -87,12 +87,14 @@ final class PlayerPhoneLayoutTests: XCTestCase {
     func testBackToIsClearOfTheOpenList() {
         let screens = [(CGSize(width: 844, height: 390), EdgeInsets(top: 0, leading: 47, bottom: 21, trailing: 47)),
                        (CGSize(width: 667, height: 375), EdgeInsets()),
+                       (CGSize(width: 500, height: 420), EdgeInsets()), // a short iPad window: Back to was off its top
                        (CGSize(width: 390, height: 844), EdgeInsets(top: 47, leading: 0, bottom: 34, trailing: 0))]
         for (size, safe) in screens {
             let card = layout.card(in: size, safe: safe)
-            let list = layout.list(card: card, height: layout.tracksHeight(rows: 4, sections: 2))
+            let list = layout.list(card: card, height: layout.tracksHeight(rows: 4, sections: 2), safe: safe, noticeAbove: true)
             let notice = layout.notice(card: card, list: list)
             XCTAssertFalse(notice.intersects(list), "\(size)")
+            XCTAssertGreaterThan(list.height, layout.trackRow * 2, "\(size): rows to choose from")
             XCTAssertFalse(notice.intersects(card), "\(size)")
             XCTAssertGreaterThan(notice.width, 280, "\(size): room for its words")
             XCTAssertGreaterThan(notice.minY, layout.pillTop(safe: safe) + 44, "\(size): under Close")

@@ -90,10 +90,17 @@ nonisolated enum PlayerPhoneLayout {
         min(CGFloat(rows) * trackRow + CGFloat(sections) * trackHeader, rowsHeight(listRows)) + listPadding * 2
     }
 
-    /// Above the card, in from its right edge.
-    static func list(card: CGRect, height: CGFloat) -> CGRect {
+    /// Above the card, in from its right edge. On a narrow card, no higher than under Close, with `noticeAbove` leaving Back
+    /// to its place there: in a short window the rest scrolls.
+    static func list(card: CGRect, height: CGFloat, safe: EdgeInsets, noticeAbove: Bool = false) -> CGRect {
         let width = min(listWidth, card.width)
         let right = card.maxX - min(inset, card.width - width)
+        var height = height
+        if tiers(cardWidth: card.width) == 2 {
+            let top = pillTop(safe: safe) + PlayerControlLook.phone().pillHeight + PigSpacing.s
+                + (noticeAbove ? PigTouch.minTarget + PigSpacing.s : 0)
+            height = min(height, max(listRow + listPadding * 2, card.minY - listGap - top))
+        }
         return CGRect(x: right - width, y: card.minY - listGap - height, width: width, height: height)
     }
 
@@ -463,9 +470,9 @@ extension PadLivePlayerChrome {
                     .transition(.opacity)
             }
             if let open = state.list {
-                phoneList(open, card: card, games: games, now: now)
+                phoneList(open, card: card, safe: screen.safe, games: games, now: now)
             } else if state.tracks {
-                placed(card: card, height: PlayerPhoneTracks.height(audio: playback.audioTracks, subtitles: playback.subtitleTracks)) {
+                placed(card: card, safe: screen.safe, height: PlayerPhoneTracks.height(audio: playback.audioTracks, subtitles: playback.subtitleTracks)) {
                     PlayerPhoneTracks(audio: playback.audioTracks, subtitles: playback.subtitleTracks) { touch(); playback.selectTrack($0) }
                 }
             }
@@ -525,11 +532,11 @@ extension PadLivePlayerChrome {
     }
 
     @ViewBuilder
-    private func phoneList(_ button: PadPlayerButton, card: CGRect, games: [PlayerGame], now: Date) -> some View {
+    private func phoneList(_ button: PadPlayerButton, card: CGRect, safe: EdgeInsets, games: [PlayerGame], now: Date) -> some View {
         switch button {
         case .liveGames:
             let rows = PadPlayerCard.liveGames(games, playing: playingGame(games))
-            placed(card: card, height: PlayerPhoneLayout.listHeight(count: rows.count)) {
+            placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: rows.count)) {
                 PlayerPhoneList(identifier: "player.pad.list.liveGames") {
                     if rows.isEmpty {
                         // The last other game ended while the list was open.
@@ -546,7 +553,7 @@ extension PadLivePlayerChrome {
             }
         case .quality:
             let feeds = qualityFeeds
-            placed(card: card, height: PlayerPhoneLayout.listHeight(count: feeds.count)) {
+            placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: feeds.count)) {
                 PlayerPhoneList(scrollTo: feeds.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.quality") {
                     ForEach(Array(feeds.enumerated()), id: \.offset) { index, _ in
                         qualityRow(feeds, index).frame(height: PlayerPhoneLayout.listRow).id(index)
@@ -555,7 +562,7 @@ extension PadLivePlayerChrome {
             }
         case .channels:
             let channels = app.playerChannels
-            placed(card: card, height: PlayerPhoneLayout.listHeight(count: channels.count)) {
+            placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: channels.count)) {
                 PlayerPhoneList(scrollTo: channels.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.channels") {
                     ForEach(0..<channels.count, id: \.self) { index in
                         zapRow(channels, index, now: now).frame(height: PlayerPhoneLayout.listRow).id(index)
@@ -567,8 +574,8 @@ extension PadLivePlayerChrome {
         }
     }
 
-    private func placed<Content: View>(card: CGRect, height: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {
-        let frame = PlayerPhoneLayout.list(card: card, height: height)
+    private func placed<Content: View>(card: CGRect, safe: EdgeInsets, height: CGFloat, @ViewBuilder _ content: () -> Content) -> some View {
+        let frame = PlayerPhoneLayout.list(card: card, height: height, safe: safe)
         return content()
             .frame(width: frame.width, height: frame.height)
             .offset(x: frame.minX, y: frame.minY)
@@ -586,7 +593,8 @@ extension PadRecordingChrome {
         let buttons = self.buttons
         let bar = layout.recordingBar(cardWidth: card.width, slots: phoneSlots(cardWidth: card.width).count)
         let tracks = state.tracks
-            ? layout.list(card: card, height: PlayerPhoneTracks.height(audio: model.audioTracks, subtitles: model.subtitleTracks)) : nil
+            ? layout.list(card: card, height: PlayerPhoneTracks.height(audio: model.audioTracks, subtitles: model.subtitleTracks),
+                          safe: screen.safe, noticeAbove: true) : nil // held, so no row moves as Back to goes
         ZStack(alignment: .topLeading) {
             HStack(spacing: PigSpacing.xs) {
                 PadGlassPill(title: "Close", icon: "xmark") { close() }
@@ -639,7 +647,9 @@ extension PadRecordingChrome {
     }
 
     private func phoneSlots(cardWidth: CGFloat) -> [PlayerButton] {
-        PlayerPhoneLayout.slots(slotKinds, inBreak: model.inBreak != nil, cardWidth: cardWidth)
+        // Held while a finger is on the bar: its length never changes under it, whatever arrives.
+        if dragFraction != nil, let dragSlots { return dragSlots }
+        return PlayerPhoneLayout.slots(slotKinds, inBreak: model.inBreak != nil, cardWidth: cardWidth)
     }
 
     @ViewBuilder
@@ -666,6 +676,7 @@ extension PadRecordingChrome {
         Group {
             if let timeline {
                 TouchScrubBar(fraction: fraction, changed: { value in
+                    if dragFraction == nil { dragSlots = phoneSlots(cardWidth: cardWidth) }
                     dragFraction = value; touch()
                 }, ended: { value in
                     model.seek(toFraction: value); dragFraction = nil; touch()

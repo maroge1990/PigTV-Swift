@@ -541,6 +541,8 @@ struct PadRecordingChrome: View {
     let close: () -> Void
     let touch: () -> Void
     @State var dragFraction: Double?
+    /// The iPhone's card: the places beside the bar as the drag began.
+    @State var dragSlots: [PlayerButton]?
     @Environment(\.pigRecordingSport) var sport
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
