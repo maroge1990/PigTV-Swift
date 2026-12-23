@@ -13,10 +13,8 @@ nonisolated package struct SportListRoute: Hashable, Sendable {
     /// M9, M10: the table's group (a league's group, the NFL's conference) the list was opened from.
     package var group: String? = nil
 
-    package init(league: String, kind: Kind, group: String? = nil, event: String? = nil) {
+    package init(league: String, group: String? = nil) {
         self.league = league
-        self.kind = kind
         self.group = group
-        self.event = event
     }
 }
