@@ -215,6 +215,8 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     /// Only while the server still lists it as failed or missed, asked again just before it is sent (nil: an operation
     /// logged by an earlier version, or one that needs no such check).
     package var onlyFailed: Bool?
+    /// A recording's delete that was asked about while it was being made, so it may stop it. nil: not (or an older version's).
+    package var stops: Bool? = nil
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
@@ -228,7 +230,8 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
         }
     }
 
-    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil) {
+    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil, stops: Bool = false) {
+        self.stops = stops ? true : nil
         self.kind = kind
         self.id = id
         self.scope = scope
