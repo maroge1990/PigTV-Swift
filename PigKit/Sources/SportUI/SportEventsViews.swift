@@ -16,12 +16,8 @@ import SportCore
 enum SportEventsMetrics {
     #if os(tvOS)
     static let matchWidth: CGFloat = 420
-    static let golfSide: CGFloat = 640
-    static let setWidth: CGFloat = 30
     #else
     static let matchWidth: CGFloat = 300
-    static let golfSide: CGFloat = 420
-    static let setWidth: CGFloat = 22
     #endif
 }
 
@@ -103,7 +99,6 @@ struct SportEventsContent: View {
                     if state.isStale {
                         PigStaleNotice(since: state.staleSince, retry: retry, identifier: "sport.events.stale")
                     }
-                    #if true
                     if let list {
                         SportEventsFullList(page: page, kind: list.kind, hidden: hidden, now: now, league: league,
                                             round: list.group, eventID: list.event)
@@ -116,18 +111,6 @@ struct SportEventsContent: View {
                                                                               recordings: { app.browse?.recordings ?? [] },
                                                                               playRecording: { SportGamePress.playFinished(gameId: $0, app: app) }))
                     }
-                    #else
-                    switch page.kind {
-                    case "race":
-                        SportRaceContent(app: app, page: page, label: label, front: front, hidden: hidden)
-                    case "fight":
-                        fight(page, now: now, hidden: hidden)
-                    case "golf":
-                        golf(page, now: now, hidden: hidden)
-                    default:
-                        tennis(page, now: now, hidden: hidden)
-                    }
-                    #endif
                 }
             }
         }
@@ -164,187 +147,9 @@ struct SportEventsContent: View {
 
     // MARK: The event's card (Watch, Record)
 
-    @ViewBuilder
-    private func eventHeader(_ event: SportEventsEvent, now: Date, hidden: Bool, detail: String? = nil) -> some View {
-        HStack(alignment: .center, spacing: PigSpacing.m) {
-            if let card = front.game(event.id) {
-                SportGameCard(game: card, front: front, hidden: hidden, now: now, client: browse.client,
-                              onSelect: { SportGamePress.select(card, app: app, presenter: presenter) }, flow: flow)
-            }
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                Text(event.name).font(SportPageMetrics.cardTitle).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Text([detail, [event.venue?.name, event.venue?.city].compactMap { $0 }.first,
-                      event.breakLabel].compactMap { $0 }.joined(separator: " · "))
-                    .font(SportPageMetrics.note).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .tvFocusSection()
-    }
-
-    /// Several events (a tennis week's tournaments): their C-R cards in one row, each with its place.
-    private func eventCards(_ events: [SportEventsEvent], now: Date, hidden: Bool) -> some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: PigSpacing.m) {
-                ForEach(events) { event in
-                    if let card = front.game(event.id) {
-                        SportGameCard(game: card, front: front, hidden: hidden, now: now, client: browse.client,
-                                      onSelect: { SportGamePress.select(card, app: app, presenter: presenter) }, flow: flow)
-                    }
-                }
-            }
-            .padding(.vertical, PigSpacing.xs)
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-        .tvFocusSection()
-    }
-
     // MARK: UFC
 
-    @ViewBuilder
-    private func fight(_ page: SportEventsPage, now: Date, hidden: Bool) -> some View {
-        if let event = SportEventsText.focus(page.events) {
-            let card = SportEventsText.card(event)
-            eventHeader(event, now: now, hidden: hidden)
-            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
-                boutList("Main card", card.main, event: event, mainEvent: card.main.last?.id, now: now, hidden: hidden)
-                boutList("Prelims", card.prelims, event: event, mainEvent: nil, now: now, hidden: hidden)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .tvFocusSection()
-            let others = page.events.filter { $0.id != event.id }
-            if !others.isEmpty { alsoThisWeek(others, now: now, hidden: hidden) }
-        } else {
-            emptyWeek
-        }
-    }
-
-    private func boutList(_ title: String, _ bouts: [FightBout], event: SportEventsEvent, mainEvent: String?, now: Date,
-                          hidden: Bool) -> some View {
-        let from = bouts.compactMap(\.start).min().map { "From \(SportFrontText.when(SportFrontText.date($0), now: now))" }
-        return SportListCard(title: title, note: from, identifier: "sport.fight.\(title == "Main card" ? "main" : "prelims")") {
-            if bouts.isEmpty {
-                Text("No bouts listed.").font(SportPageMetrics.rowDetail).foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                ForEach(bouts) { bout in
-                    let winner = SportEventsText.winner(bout, spoilerFree: hidden)
-                    let followed = bout.fighters.contains { SportEventsText.followed($0.name, in: event) }
-                    HStack(spacing: PigSpacing.s) {
-                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                            if let weight = bout.weightClass {
-                                Text(weight).font(SportPageMetrics.kicker).tracking(1.2).foregroundStyle(.secondary)
-                            }
-                            HStack(spacing: PigSpacing.xs) {
-                                ForEach(Array(bout.fighters.enumerated()), id: \.offset) { index, fighter in
-                                    if index > 0 { Text("v").font(SportPageMetrics.rowDetail).foregroundStyle(.secondary) }
-                                    SportFollowStar(followed: SportEventsText.followed(fighter.name, in: event))
-                                    Text(fighter.name).font(SportPageMetrics.rowName.weight(winner == index ? .heavy : .semibold))
-                                        .lineLimit(1)
-                                }
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        let line = SportEventsText.boutLine(bout, isMainEvent: bout.id == mainEvent, spoilerFree: hidden)
-                        Text(line).font(SportPageMetrics.rowDetail.weight(.bold))
-                            .foregroundStyle(SportEventsText.ongoing.contains(bout.status) ? Color.pigDanger : Color.secondary)
-                            .lineLimit(1)
-                            .accessibilityIdentifier("sport.bout.\(bout.id).line")
-                    }
-                    .frame(minHeight: SportPageMetrics.row + 8)
-                    .sportFollowedRow(followed)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("sport.bout.\(bout.id)")
-                }
-            }
-        }
-    }
-
     // MARK: Tennis
-
-    @ViewBuilder
-    private func tennis(_ page: SportEventsPage, now: Date, hidden: Bool) -> some View {
-        if page.events.isEmpty {
-            emptyWeek
-        } else {
-            let rails = SportEventsText.rails(page.events, now: now)
-            eventCards(page.events, now: now, hidden: hidden)
-            if !rails.yourPlayers.isEmpty {
-                matchRail("Your players", rails.yourPlayers, events: page.events, now: now, hidden: hidden, id: "yours")
-            }
-            matchRail("Live now", rails.liveNow, events: page.events, now: now, hidden: hidden, id: "live",
-                      empty: "No match in play right now.")
-            matchRail("Tonight", rails.tonight, events: page.events, now: now, hidden: hidden, id: "tonight",
-                      empty: "Nothing more today.")
-            matchRail("Results today", rails.resultsToday, events: page.events, now: now, hidden: hidden, id: "results",
-                      empty: "No results yet today.")
-            draws(page.events, now: now, hidden: hidden)
-        }
-    }
-
-    private func matchRail(_ title: String, _ matches: [TennisMatch], events: [SportEventsEvent], now: Date, hidden: Bool,
-                           id: String, empty: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Text(title).font(SportSectionMetrics.sectionTitle).accessibilityAddTraits(.isHeader)
-            if matches.isEmpty, let empty {
-                Text(empty).font(SportPageMetrics.rowDetail).foregroundStyle(.secondary)
-            } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: PigSpacing.m) {
-                        ForEach(matches) { match in
-                            matchCard(match, event: events.first { $0.matches.contains(match) }, now: now, hidden: hidden)
-                        }
-                    }
-                    .padding(.vertical, PigSpacing.xs)
-                }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-            }
-        }
-        .tvFocusSection()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.tennis.rail.\(id)")
-    }
-
-    private func matchCard(_ match: TennisMatch, event: SportEventsEvent?, now: Date, hidden: Bool) -> some View {
-        let followed = event.map { e in match.players.contains { SportEventsText.followed($0.name, in: e) } } ?? false
-        let live = SportEventsText.ongoing.contains(match.status)
-        let card = event.flatMap { front.game($0.id) }
-        return Button {
-            if let card { SportGamePress.select(card, app: app, presenter: presenter) }
-        } label: {
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                HStack {
-                    Text(SportEventsText.kicker(match)).font(SportPageMetrics.kicker).tracking(1.2).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(SportEventsText.state(match, now: now, spoilerFree: hidden)).font(SportPageMetrics.kicker)
-                        .foregroundStyle(live ? Color.pigDanger : Color.secondary)
-                }
-                ForEach(Array(match.players.enumerated()), id: \.offset) { index, player in
-                    HStack(spacing: PigSpacing.s) {
-                        SportFollowStar(followed: event.map { SportEventsText.followed(player.name, in: $0) } ?? false)
-                        Text(SportEventsText.playerName(player))
-                            .font(SportPageMetrics.rowName.weight(!hidden && player.winner == true ? .heavy : .semibold)).lineLimit(1)
-                        Spacer(minLength: 6)
-                        ForEach(Array(SportEventsText.sets(match, player: index, spoilerFree: hidden).enumerated()), id: \.offset) { _, games in
-                            Text(games).font(SportPageMetrics.score).pigFigures()
-                                .frame(width: SportEventsMetrics.setWidth, alignment: .trailing)
-                        }
-                    }
-                }
-                if let court = match.court {
-                    Text(court).font(SportPageMetrics.note).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            .padding(SportPageMetrics.padding)
-            .frame(width: SportEventsMetrics.matchWidth, alignment: .topLeading)
-            .sportFollowedCard(followed)
-        }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportPageMetrics.radius))
-        .accessibilityIdentifier("sport.tennis.match.\(match.id)")
-    }
 
     @ViewBuilder
     private func draws(_ events: [SportEventsEvent], now: Date, hidden: Bool) -> some View {
@@ -401,34 +206,6 @@ struct SportEventsContent: View {
 
     // MARK: Golf
 
-    @ViewBuilder
-    private func golf(_ page: SportEventsPage, now: Date, hidden: Bool) -> some View {
-        if let event = SportEventsText.focus(page.events) {
-            let layout = SportEventsText.golf(event, spoilerFree: hidden)
-            let others = page.events.filter { $0.id != event.id } + leagues.filter { $0 != league }
-                .compactMap { model.pages[$0] }.filter { $0.kind == "golf" }.flatMap(\.events)
-            eventHeader(event, now: now, hidden: hidden, detail: event.round.map { "Round \($0)" })
-            SportColumns.layout(narrow: narrow, spacing: SportPageMetrics.gap).callAsFunction {
-                leaderboard(layout, event: event, hidden: hidden).frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: PigSpacing.xl) {
-                    if !layout.yourPlayers.isEmpty {
-                        VStack(alignment: .leading, spacing: PigSpacing.s) {
-                            Text("Your players").font(SportPageMetrics.cardTitle).accessibilityAddTraits(.isHeader)
-                            ForEach(layout.yourPlayers, id: \.name) { player in playerCard(player, event: event, hidden: hidden) }
-                        }
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("sport.golf.yours")
-                    }
-                    alsoThisWeek(others, now: now, hidden: hidden)
-                }
-                .sportSideWidth(SportEventsMetrics.golfSide, narrow: narrow)
-            }
-            .tvFocusSection()
-        } else {
-            emptyWeek
-        }
-    }
-
     private func leaderboard(_ layout: SportEventsText.GolfLayout, event: SportEventsEvent, hidden: Bool) -> some View {
         SportListCard(title: "Leaderboard", note: hidden ? nil : "Top 11", identifier: "sport.golf.leaderboard") {
             if hidden {
@@ -469,76 +246,5 @@ struct SportEventsContent: View {
         }
     }
 
-    private func playerCard(_ player: SportEventsText.GolfCard, event: SportEventsEvent, hidden: Bool) -> some View {
-        Button {} label: {
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                HStack(spacing: PigSpacing.s) {
-                    SportFollowStar(followed: true)
-                    Text(player.name).font(SportPageMetrics.tileTitle).lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let pos = player.pos { Text(pos).font(SportPageMetrics.rowPos).foregroundStyle(.secondary) }
-                    if let toPar = player.toPar { Text(toPar).font(SportPageMetrics.score).pigFigures() }
-                }
-                if hidden {
-                    Text(["In the field", event.round.map { "round \($0) in play" }].compactMap { $0 }.joined(separator: " · "))
-                        .font(SportPageMetrics.note).foregroundStyle(.secondary)
-                } else {
-                    HStack(spacing: PigSpacing.m) {
-                        ForEach(Array(player.rounds.enumerated()), id: \.offset) { index, strokes in
-                            Text("R\(index + 1) \(strokes.map(String.init) ?? "–")").font(SportPageMetrics.note).pigFigures()
-                        }
-                        Spacer(minLength: 6)
-                        if let gap = player.gap {
-                            Text("To the lead").font(SportPageMetrics.kicker).tracking(1).foregroundStyle(.secondary)
-                            Text(gap).font(SportPageMetrics.note.weight(.bold))
-                        }
-                    }
-                }
-            }
-            .padding(SportPageMetrics.padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: SportPageMetrics.radius, style: .continuous))
-            .sportFollowedCard(true)
-        }
-        .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: SportPageMetrics.radius))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("sport.golf.player.\(player.name)")
-    }
-
     // MARK: Also this week
-
-    private func alsoThisWeek(_ events: [SportEventsEvent], now: Date, hidden: Bool) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Text("Also this week").font(SportPageMetrics.cardTitle).accessibilityAddTraits(.isHeader)
-            if events.isEmpty {
-                Text("Nothing else this week.").font(SportPageMetrics.rowDetail).foregroundStyle(.secondary)
-            }
-            ForEach(events) { event in
-                let card = front.game(event.id)
-                Button { if let card { SportGamePress.select(card, app: app, presenter: presenter) } } label: {
-                    HStack(spacing: PigSpacing.s) {
-                        Text(event.name).font(SportPageMetrics.rowName).lineLimit(1)
-                        if let league = card?.league {
-                            Text(SportLabels.label(league, in: labels)).font(SportPageMetrics.kicker).tracking(1)
-                                .foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Text(SportEventsText.alsoLine(event, now: now, spoilerFree: hidden)).font(SportPageMetrics.rowDetail.weight(.semibold))
-                            .foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    .padding(.horizontal, PigSpacing.m).frame(minHeight: max(SportPageMetrics.row + 14, PigFocus.minTarget))
-                    .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(PigSurfaceButtonStyle(drawSurface: false, cornerRadius: 14))
-                .accessibilityIdentifier("sport.also.event.\(event.id)")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sport.alsoThisWeek")
-    }
-
-    /// #280 (E1): the league's one action, Open the TV Guide (SportLeagueEmpty).
-    private var emptyWeek: some View {
-        SportLeagueEmpty(app: app, title: PageWords.emptyWeekTitle(label), text: PageWords.emptyWeekText, identifier: "sport.events.empty")
-    }
 }
