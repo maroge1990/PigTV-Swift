@@ -1,6 +1,7 @@
 import XCTest
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SportCore
 
 /// PigTV#540: a Coming up row past the near window (a season game or event with no listing yet). Its press asks to record it once
