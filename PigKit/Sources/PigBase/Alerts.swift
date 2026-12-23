@@ -88,10 +88,16 @@ extension APIClient {
         try await request("alerts", method: "PUT", body: update)
     }
 
-    /// Nil: the server answered 409, another account's app has this `installId` (`newId`) or there is no push key.
+    /// Nil: another account's app has this `installId` (409 `newId`).
     package func registerAlertDevice(_ installID: String, _ device: AlertDevice) async throws -> AlertSettings? {
-        do { return try await request("alerts/devices/\(installID)", method: "PUT", body: device) }
-        catch PigTVError.http(409) { return nil }
+        let answer = try await response("alerts/devices/\(installID)", method: "PUT", body: device)
+        if answer.status == 409 {
+            guard (try? JSONDecoder().decode(ServerErrorResponse.self, from: answer.data))?.code == "newId"
+            else { throw PigTVError.http(409) }
+            return nil
+        }
+        do { return try JSONDecoder().decode(AlertSettings.self, from: answer.data) }
+        catch { throw PigTVError.decoding }
     }
 
     package func deleteAlertDevice(_ installID: String) async throws {
@@ -107,8 +113,8 @@ extension APIClient {
     }
 }
 
-/// What a tapped alert (or one of its buttons) asks for, carried as a `pigtv://alert` link so it goes through the same
-/// gate as a Top Shelf link.
+/// What a tapped alert (or one of its buttons) asks for. It reaches the app through `LinkGate`, as a Top Shelf link
+/// does, by an entrance of its own.
 nonisolated package struct AlertTap: Equatable, Sendable {
     package enum Action: String, Sendable { case open, watch, record, play }
     package var kind: String
@@ -117,9 +123,13 @@ nonisolated package struct AlertTap: Equatable, Sendable {
     /// Several in one alert.
     package var count: Int
     package var action: Action
+    /// The registration (`installId`) the server sent it to.
+    package var recipient: String?
 
-    package init(kind: String, gameID: String? = nil, recordingID: Int? = nil, count: Int = 1, action: Action = .open) {
+    package init(kind: String, gameID: String? = nil, recordingID: Int? = nil, count: Int = 1, action: Action = .open,
+                 recipient: String? = nil) {
         self.kind = kind; self.gameID = gameID; self.recordingID = recordingID; self.count = count; self.action = action
+        self.recipient = recipient
     }
 
     /// The payload's `pigtv` object. Nil: not one of PigTV's alerts.
@@ -127,30 +137,7 @@ nonisolated package struct AlertTap: Equatable, Sendable {
         guard let pigtv = userInfo["pigtv"] as? [String: Any], let kind = pigtv["kind"] as? String, !kind.isEmpty else { return nil }
         let game = (pigtv["gameId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         self.init(kind: kind, gameID: game, recordingID: pigtv["recordingId"] as? Int,
-                  count: pigtv["count"] as? Int ?? 1, action: action)
-    }
-
-    package var url: URL {
-        var parts = URLComponents()
-        parts.scheme = "pigtv"
-        parts.host = "alert"
-        var items = [URLQueryItem(name: "kind", value: kind), URLQueryItem(name: "action", value: action.rawValue),
-                     URLQueryItem(name: "count", value: String(count))]
-        if let gameID { items.append(URLQueryItem(name: "game", value: gameID)) }
-        if let recordingID { items.append(URLQueryItem(name: "recording", value: String(recordingID))) }
-        parts.queryItems = items
-        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return parts.url!
-    }
-
-    package init?(url: URL) {
-        guard url.scheme?.lowercased() == "pigtv", url.host?.lowercased() == "alert",
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
-        func value(_ name: String) -> String? { items.first { $0.name == name }?.value.flatMap { $0.isEmpty ? nil : $0 } }
-        guard let kind = value("kind") else { return nil }
-        self.init(kind: kind, gameID: value("game").map { String($0.prefix(200)) },
-                  recordingID: value("recording").flatMap(Int.init), count: value("count").flatMap(Int.init) ?? 1,
-                  action: value("action").flatMap(Action.init) ?? .open)
+                  count: pigtv["count"] as? Int ?? 1, action: action, recipient: pigtv["to"] as? String)
     }
 
     /// Where a tap lands.

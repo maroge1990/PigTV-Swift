@@ -85,6 +85,7 @@ struct NotificationsSettingsPage: View {
                 }
             } footer: {
                 if let message = alerts.message { Text(message) }
+                else if alerts.deviceOn, !alerts.confirmed { Text("Not set up with your server yet.") }
             }
             if let settings = alerts.settings {
                 ForEach(AlertPageRows.sections(settings.kinds, downloadsOn: alerts.downloadsOn)) { section in

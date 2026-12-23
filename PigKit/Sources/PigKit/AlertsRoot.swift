@@ -11,15 +11,15 @@ struct AlertsRoot: ViewModifier {
         content
             // At each sign-in this device registers again (if its alerts are on) and reads the account's switches.
             .task(id: model.browse.map(ObjectIdentifier.init)) {
-                guard let client = model.alertsClient, let user = model.user?.username else { return }
-                await AlertCenter.shared.signedIn(client, user: user)
+                guard let client = model.alertsClient, model.loggedIn else { return }
+                await AlertCenter.shared.signedIn(client)
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await AlertCenter.shared.refresh() } }
             }
             // A tapped alert goes the way a link does (`LinkGate`).
             .onChange(of: AlertCenter.shared.pendingTap, initial: true) {
-                if let tap = AlertCenter.shared.takeTap() { links.receive(tap.url, into: model) }
+                if let tap = AlertCenter.shared.takeTap() { links.receive(tap, into: model) }
             }
     }
 }

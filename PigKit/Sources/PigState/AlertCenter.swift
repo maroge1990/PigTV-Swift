@@ -24,6 +24,8 @@ package protocol AlertSystem: AnyObject {
     /// Asks Apple for this device's address; it arrives at `AlertCenter.registered(token:)`.
     func register()
     func unregister()
+    /// Takes down this app's alerts, shown and waiting.
+    func clear()
     /// An alert of the app's own (a finished download).
     func post(id: String, title: String, body: String, kind: String)
 }
@@ -33,15 +35,19 @@ final package class AlertCenter {
     package static let shared = AlertCenter(system: DeviceAlertSystem(), defaults: .standard)
 
     package static let installKey = "pigtv.alerts.installId"
-    /// The account that switched alerts on for this device: another account signing in starts with them off.
+    /// The account (server and account number) that switched alerts on for this device: any other starts with them off.
     package static let ownerKey = "pigtv.alerts.owner"
     package static let downloadsKey = "pigtv.alerts.downloads"
+    /// Registrations the server has not yet confirmed removing: install id to account. Sent again when it signs in.
+    package static let staleKey = "pigtv.alerts.stale"
 
     /// The account's switches, from the server. Nil until read (or the server can't send any).
     private(set) package var settings: AlertSettings?
     private(set) package var permission: AlertPermission = .notAsked
     /// This device's own switch.
     private(set) package var deviceOn = false
+    /// The server has accepted this device's registration in this session.
+    private(set) package var confirmed = false
     /// "Download finished": the app's own alert, so its switch stays on this device.
     package var downloadsOn: Bool {
         didSet { defaults.set(downloadsOn, forKey: Self.downloadsKey) }
@@ -57,10 +63,16 @@ final package class AlertCenter {
     @ObservationIgnored private let system: any AlertSystem
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var client: APIClient?
-    @ObservationIgnored private var user: String?
+    @ObservationIgnored private var owner: String?
     @ObservationIgnored private var token: String?
     /// Counts sessions, so an answer that arrives after a sign-out changes nothing.
     @ObservationIgnored private var session = 0
+    /// The last of the writes to the server: each waits for the one before, so they arrive in the order made.
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+    /// The server's last word on the switches, and how many changes of them are still on their way.
+    @ObservationIgnored private var read: AlertSettings?
+    @ObservationIgnored private var unsent = 0
+    @ObservationIgnored private var changes = 0
 
     package init(system: any AlertSystem, defaults: UserDefaults) {
         self.system = system
@@ -79,27 +91,40 @@ final package class AlertCenter {
         return id
     }
 
-    // MARK: The session
-
-    /// Signed in (or back in front): reads the switches, and registers again if this device has alerts on, as the
-    /// server asks at every launch.
-    package func signedIn(_ client: APIClient, user: String) async {
-        if client !== self.client { session &+= 1; settings = nil }
-        self.client = client
-        self.user = user
-        message = nil
-        guard client.alertsEnabled else { settings = nil; deviceOn = false; return }
-        let session = session
-        deviceOn = system.supported && defaults.string(forKey: Self.ownerKey) == user
-        await refresh()
-        guard session == self.session, deviceOn, settings?.available == true else { return }
-        let allowed = await system.permission()
-        guard session == self.session else { return }
-        permission = allowed
-        if allowed == .allowed { system.register() }
+    private var stale: [String: String] {
+        get { defaults.dictionary(forKey: Self.staleKey) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.staleKey) }
     }
 
-    /// Reads the switches again. A failure keeps what was read.
+    nonisolated package static func scope(server: URL, account: Int) -> String { "\(server.absoluteString)#\(account)" }
+
+    private func queued<T: Sendable>(_ work: @escaping @MainActor () async -> T) -> Task<T, Never> {
+        let before = lastWrite
+        let task = Task { @MainActor in
+            await before?.value
+            return await work()
+        }
+        lastWrite = Task { _ = await task.value }
+        return task
+    }
+
+    // MARK: The session
+
+    /// Signed in: reads the switches, and registers again if this device has alerts on, as the server asks at every
+    /// launch.
+    package func signedIn(_ client: APIClient) async {
+        if client !== self.client { newSession() }
+        self.client = client
+        owner = client.accountID.map { Self.scope(server: client.address.url, account: $0) }
+        message = nil
+        guard client.alertsEnabled, let owner else { settings = nil; deviceOn = false; return }
+        deviceOn = system.supported && defaults.string(forKey: Self.ownerKey) == owner
+        for (id, account) in stale where account == owner { _ = queued { await self.remove(id, with: client) } }
+        await refresh()
+    }
+
+    /// Reads the switches again (at sign-in and each time the app comes to the front), and registers this device if
+    /// its alerts are on and the server has not accepted it yet. A failure keeps what was read.
     package func refresh() async {
         guard let client, client.alertsEnabled else { return }
         let session = session
@@ -107,32 +132,63 @@ final package class AlertCenter {
             let allowed = await system.permission()
             guard session == self.session else { return }
             permission = allowed
+            if allowed != .allowed { confirmed = false }
         }
-        guard let read = try? await client.alertSettings(), session == self.session else { return }
-        settings = read
+        let before = changes
+        let answer = try? await client.alertSettings()
+        guard session == self.session else { return }
+        // A read that crossed a change of the switches says nothing about it.
+        if let answer, unsent == 0, before == changes { take(answer) }
+        if deviceOn, !confirmed, permission == .allowed, settings?.available == true { system.register() }
     }
 
-    /// Signing out: the server is told to stop (without waiting), and Apple's address is dropped here in any case.
-    package func signedOut() {
+    private func take(_ answer: AlertSettings) {
+        read = answer
+        if unsent == 0 { settings = answer }
+    }
+
+    private func newSession() {
         session &+= 1
-        if let client, system.supported, defaults.string(forKey: Self.ownerKey) != nil {
-            let id = installID
-            Task { try? await client.deleteAlertDevice(id) }
-            system.unregister()
-        }
-        client = nil
-        user = nil
         settings = nil
+        read = nil
+        unsent = 0
+        confirmed = false
+    }
+
+    /// The session ends (Sign out, or the server refusing the saved sign-in): the server is told to stop, without
+    /// waiting, and in any case Apple's address is dropped, the alerts on screen are taken down and the next
+    /// registration has a new id, so nothing sent for this one does anything afterwards.
+    package func signedOut() {
+        let client = client
+        newSession()
+        if system.supported {
+            if let id = defaults.string(forKey: Self.installKey), let account = defaults.string(forKey: Self.ownerKey) {
+                stale[id] = account
+                if let client { _ = queued { await self.remove(id, with: client) } }
+                system.unregister()
+                defaults.removeObject(forKey: Self.installKey)
+            }
+            system.clear()
+        }
+        self.client = nil
+        owner = nil
         token = nil
         deviceOn = false
         message = nil
         pendingTap = nil
     }
 
+    private func remove(_ id: String, with client: APIClient) async {
+        do { try await client.deleteAlertDevice(id) }
+        catch PigTVError.http(404) {}
+        catch { return }
+        stale[id] = nil
+    }
+
     // MARK: This device
 
     package func setDevice(on: Bool) async {
-        guard system.supported, client != nil, let user else { return }
+        guard system.supported, let client, let owner else { return }
         message = nil
         let session = session
         if on {
@@ -141,21 +197,29 @@ final package class AlertCenter {
             permission = allowed ? .allowed : .denied
             guard allowed else { return }
             deviceOn = true
-            defaults.set(user, forKey: Self.ownerKey)
+            confirmed = false
+            defaults.set(owner, forKey: Self.ownerKey)
+            stale[installID] = nil
             system.register()
             return
         }
         deviceOn = false
+        confirmed = false
         defaults.removeObject(forKey: Self.ownerKey)
         let id = installID
-        do {
-            if let token { _ = try await client?.registerAlertDevice(id, device(token, on: false)) }
-            else { try await client?.deleteAlertDevice(id) }
-        } catch {
-            guard session == self.session else { return }
-            message = "Your server didn’t answer, so it may still try to send. This device no longer shows them."
-        }
-        guard session == self.session else { return }
+        let off = token.map { device($0, on: false) }
+        let told = await queued { () -> Bool in
+            do {
+                if let off { _ = try await client.registerAlertDevice(id, off) }
+                else { try await client.deleteAlertDevice(id) }
+                return true
+            } catch {
+                self.stale[id] = owner
+                return false
+            }
+        }.value
+        guard session == self.session, !deviceOn else { return }
+        if !told { message = "Your server didn’t answer, so it may still try to send. This device no longer shows them." }
         system.unregister()
     }
 
@@ -164,16 +228,27 @@ final package class AlertCenter {
         token = AlertDevice.hex(data)
         guard deviceOn, let client, client.alertsEnabled, let token else { return }
         let session = session
-        do {
-            var answer = try await client.registerAlertDevice(installID, device(token, on: true))
-            // `newId`: another account's app holds this id at another address.
-            if answer == nil, session == self.session, deviceOn {
-                answer = try await client.registerAlertDevice(newInstallID(), device(token, on: true))
-            }
-            guard session == self.session else { return }
-            if let answer { settings = answer } else { message = "Your server can’t send alerts to this device." }
-        } catch {
-            guard session == self.session else { return }
+        let device = device(token, on: true)
+        let result = await queued { () -> Result<AlertSettings?, any Error>? in
+            // Checked as it is sent: a sign-out or the switch going off meanwhile sends nothing.
+            guard session == self.session, self.deviceOn else { return nil }
+            do {
+                var answer = try await client.registerAlertDevice(self.installID, device)
+                // `newId`: another account's app holds this id at another address.
+                if answer == nil, session == self.session, self.deviceOn {
+                    answer = try await client.registerAlertDevice(self.newInstallID(), device)
+                }
+                return .success(answer)
+            } catch { return .failure(error) }
+        }.value
+        guard let result, session == self.session, deviceOn else { return }
+        switch result {
+        case .success(let answer?):
+            confirmed = true
+            take(answer)
+        case .success(nil):
+            message = "Your server can’t send alerts to this device."
+        case .failure:
             message = "This device couldn’t be set up for alerts. PigTV tries again when you next open it."
         }
     }
@@ -189,7 +264,7 @@ final package class AlertCenter {
 
     // MARK: The account's switches
 
-    /// The switches move at once; a refusal puts them back.
+    /// The switches move at once; a refusal puts them back to what the server last said.
     package func set(kinds ids: [String], on: Bool) async {
         await change(AlertSettingsUpdate(kinds: Dictionary(uniqueKeysWithValues: ids.map { ($0, on) }))) { settings in
             for index in settings.kinds.indices where ids.contains(settings.kinds[index].id) { settings.kinds[index].on = on }
@@ -205,20 +280,27 @@ final package class AlertCenter {
     }
 
     private func change(_ update: AlertSettingsUpdate, shown: (inout AlertSettings) -> Void) async {
-        guard let client, let before = settings else { return }
+        guard let client, var next = settings else { return }
         message = nil
-        var next = before
         shown(&next)
         settings = next
         let session = session
-        do {
-            let answer = try await client.updateAlertSettings(update)
-            guard session == self.session else { return }
-            settings = answer
-        } catch {
-            guard session == self.session else { return }
+        unsent += 1
+        changes += 1
+        let result = await queued { () -> Result<AlertSettings, any Error>? in
+            guard session == self.session else { return nil }
+            do { return .success(try await client.updateAlertSettings(update)) } catch { return .failure(error) }
+        }.value
+        guard let result, session == self.session else { return }
+        unsent -= 1
+        switch result {
+        case .success(let answer):
+            take(answer)
+        case .failure:
+            message = "That change didn’t reach your server. Try again."
+            guard unsent == 0 else { return }
+            settings = read
             await refresh()
-            if session == self.session { message = "That change didn’t reach your server. Try again." }
         }
     }
 
@@ -248,15 +330,30 @@ final package class AlertCenter {
     /// Remind me for a game still to come, kept by the server for the account. Best effort: the app's own "watch when it
     /// starts" works with or without it.
     package func remind(gameID: String, on: Bool) async {
-        guard let client, client.alertsEnabled, settings?.available == true else { return }
+        guard let client, client.alertsEnabled else { return }
         let session = session
-        guard let answer = try? await client.setAlertReminder(gameID: gameID, on: on), session == self.session else { return }
-        settings = answer
+        let answer = await queued { () -> AlertSettings? in
+            guard session == self.session else { return nil }
+            return try? await client.setAlertReminder(gameID: gameID, on: on)
+        }.value
+        guard let answer, session == self.session else { return }
+        take(answer)
     }
 
     // MARK: Taps and the app's own alerts
 
     package func received(_ tap: AlertTap) { pendingTap = tap }
+
+    /// What a tapped alert may do here. One sent to another registration of this device (another account's, or one
+    /// from before a sign-out) does nothing; one that names none only opens a page.
+    package func admit(_ tap: AlertTap) -> AlertTap? {
+        guard let recipient = tap.recipient else {
+            var open = tap
+            open.action = .open
+            return open
+        }
+        return recipient == defaults.string(forKey: Self.installKey) ? tap : nil
+    }
 
     package func takeTap() -> AlertTap? {
         defer { pendingTap = nil }

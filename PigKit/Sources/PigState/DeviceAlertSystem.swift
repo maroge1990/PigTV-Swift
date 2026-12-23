@@ -10,8 +10,14 @@ import UserNotifications
 final package class DeviceAlertSystem: AlertSystem {
     package init() {}
 
+    nonisolated package static func namesTestService(_ profile: String) -> Bool {
+        guard let key = profile.range(of: "<key>aps-environment</key>") else { return false }
+        return profile[key.upperBound...].drop { $0.isWhitespace }.hasPrefix("<string>development</string>")
+    }
+
     #if os(iOS)
-    package var supported: Bool { true }
+    /// Not on a copy installed from Xcode: Apple gives it a test address, which the server's sender can't use.
+    package let supported = !DeviceAlertSystem.installedByDeveloper
     package var platform: String { PadIdiom.isPad ? "iPad" : "iPhone" }
     package var deviceName: String { UIDevice.current.name }
 
@@ -39,6 +45,19 @@ final package class DeviceAlertSystem: AlertSystem {
     package func register() { UIApplication.shared.registerForRemoteNotifications() }
     package func unregister() { UIApplication.shared.unregisterForRemoteNotifications() }
 
+    package func clear() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+    }
+
+    /// A TestFlight or App Store copy carries no profile; a developer's carries one naming Apple's test service.
+    nonisolated private static var installedByDeveloper: Bool {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .isoLatin1) else { return false }
+        return namesTestService(text)
+    }
+
     package func post(id: String, title: String, body: String, kind: String) {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -55,6 +74,7 @@ final package class DeviceAlertSystem: AlertSystem {
     package func requestPermission() async -> Bool { false }
     package func register() {}
     package func unregister() {}
+    package func clear() {}
     package func post(id: String, title: String, body: String, kind: String) {}
     #endif
 }
