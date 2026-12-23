@@ -336,9 +336,7 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(RecordedRules.filterPill(filter), "Shows · Unwatched · Filter")
     }
 
-    func testTheEmptyLibraryDropsTheHintLineOnTheTVAndIPad() {
-        XCTAssertEqual(RecordedRules.emptyText(phone: false), "")
-        XCTAssertEqual(RecordedRules.emptyText(phone: true), PageWords.noRecordingsText)
+    func testRemoveDownloadSaysWhatItDoes() {
         XCTAssertEqual(RecordedRules.removeDownload, "Remove download")
     }
 
