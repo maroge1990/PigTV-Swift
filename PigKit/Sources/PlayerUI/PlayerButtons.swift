@@ -30,7 +30,8 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// Empty cells kept after the row's last button (item 30: Go to live's place, held while it is not offered).
     var trailingGap = 0
     /// 1.18.1 (#399 item 4, Q6 A): buttons drawn in their place that take no focus (the remote passes over them, Select
-    /// never runs them): the live sport card's Quality with a single feed, which shows that feed's quality only.
+    /// never runs them): the live sport card's Quality with a single feed, which shows that feed's quality only, and live
+    /// TV's Record while the picture is in an earlier programme than the one on air (`LiveViewing`).
     var inert: Set<PlayerButton> = []
 
     init(_ shown: Set<PlayerButton>) {
@@ -64,7 +65,7 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// `lastChannel`: a remembered channel other than this one; `syncMarker`: Labs › Sync marker (Apple TV: last in the row).
     /// `pause`: Pause is a row button (the Apple TV); on iPad and iPhone it is the big centre button instead.
     static func live(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
-                     pause: Bool = true) -> PlayerButtons {
+                     pause: Bool = true, canRecord: Bool = true) -> PlayerButtons {
         var shown: Set<PlayerButton> = [.favourite, .record]
         if pause { shown.insert(.playPause) }
         if startOver { shown.insert(.startOver) }
@@ -72,7 +73,9 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
         if tracks { shown.insert(.tracks) }
         if lastChannel { shown.insert(.lastChannel) }
         if syncMarker { shown.insert(.syncMarker) }
-        return PlayerButtons(shown)
+        var buttons = PlayerButtons(shown)
+        if !canRecord { buttons.inert = [.record] }
+        return buttons
     }
 
     /// 1.12.0 (item 5, T5; Q9 C): a live play from Sport on the Apple TV. Pause, Record and Quality always (Quality opens
@@ -81,16 +84,18 @@ nonisolated struct PlayerButtons: Equatable, Sendable {
     /// `qualityChoice` false (a single feed, `PlayerQualityList.isChoice`): Quality stays in its place showing the feed's
     /// quality, but is inert: no focus, no list.
     static func liveSport(startOver: Bool, goLive: Bool, tracks: Bool, lastChannel: Bool, syncMarker: Bool,
-                          qualityChoice: Bool = true) -> PlayerButtons {
+                          qualityChoice: Bool = true, canRecord: Bool = true) -> PlayerButtons {
         var shown: Set<PlayerButton> = [.playPause, .record, .quality]
         if startOver { shown.insert(.startOver) }
         if goLive { shown.insert(.goLive) }
         if tracks { shown.insert(.tracks) }
         if lastChannel { shown.insert(.lastChannel) }
         if syncMarker { shown.insert(.syncMarker) }
+        var inert: Set<PlayerButton> = []
+        if !qualityChoice { inert.insert(.quality) }
+        if !canRecord { inert.insert(.record) }
         return PlayerButtons(row: PlayerButton.liveSportOrder.filter(shown.contains),
-                             bar: PlayerButton.barOrder.filter(shown.contains),
-                             inert: qualityChoice ? [] : [.quality])
+                             bar: PlayerButton.barOrder.filter(shown.contains), inert: inert)
     }
 
     /// A recording (still being made, or finished). `inBreak`: the playhead is in a break found in it; `hasBreaks`: any

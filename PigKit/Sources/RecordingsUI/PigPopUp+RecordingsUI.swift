@@ -31,13 +31,13 @@ package struct WatchAskCard: View {
                     Button(action: resume) {
                         Text(rows[0].title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .pigPrimaryButton()
+                    .modifier(WatchAskButton())
                     .focused($resumeFocused)
                     .accessibilityIdentifier("watch.ask.fromStart")
                     Button(action: startAgain) {
                         Text(rows[1].title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .pigPrimaryButton()
+                    .modifier(WatchAskButton())
                     .accessibilityIdentifier("watch.ask.fromLive")
                 } else {
                     Button(action: resume) {
@@ -49,21 +49,21 @@ package struct WatchAskCard: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
                     }
-                    .pigPrimaryButton()
+                    .modifier(WatchAskButton())
                     .focused($resumeFocused)
                     .accessibilityLabel("Resume from \(RecordingActions.resumeClock(position))")
                     .accessibilityIdentifier("watch.ask.resume")
                     Button(action: startAgain) {
                         Text(RecordingActions.startAgain).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .pigPrimaryButton()
+                    .modifier(WatchAskButton())
                     .accessibilityIdentifier("watch.ask.startAgain")
                 }
             }
         }
-        .padding(Metrics.padding)
-        .frame(width: Metrics.width)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .pigPopUpPadding(Metrics.padding)
+        .pigPopUpWidth(Metrics.width)
+        .pigPopUpSurface()
         #if os(tvOS)
         .focusSection()
         // 1.12.0 (Codex R1 #4 follow-up): in a pop-up's cover (`pigPopUp`) Menu is the cover's: its close plays, then the
@@ -106,6 +106,20 @@ package struct WatchAskCard: View {
         self.resume = resume
         self.startAgain = startAgain
         self.close = close
+    }
+}
+
+/// The Watch card's buttons; in the iPhone's sheet the rows every sheet has.
+private struct WatchAskButton: ViewModifier {
+    @Environment(\.pigPopUpInSheet) private var inSheet
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if inSheet { content.buttonStyle(PigSheetRowStyle()) } else { content.pigPrimaryButton() }
+        #else
+        content.pigPrimaryButton()
+        #endif
     }
 }
 

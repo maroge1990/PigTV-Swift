@@ -227,6 +227,17 @@ nonisolated package enum SportUpcomingPaging {
         guard let followed = follow(team: team, games: within.compactMap(\.game), follows: follows) else { return nil }
         return SportUpcomingQuery(scope: scope, team: followed.name, league: filter.league == nil ? nil : followed.league)
     }
+
+    /// #544: All events' query when the league filter names a followed competition: the server lists its whole season
+    /// then, and 14 days without `league=`. Nil in Following (its rows reach the season's end already), with no league
+    /// chosen, or when the words fit two competitions (the filter then works on the loaded pages).
+    package static func leagueQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter,
+                                    offered: [SportScheduleRules.Competition]) -> SportUpcomingQuery? {
+        guard scope == .all, let name = filter.league else { return nil }
+        let named = offered.filter { $0.name == name && (filter.sport == nil || $0.sport == filter.sport) }
+        guard named.count == 1 else { return nil }
+        return SportUpcomingQuery(scope: scope, league: named[0].league)
+    }
 }
 
 extension SportUpcomingPaging {
@@ -302,6 +313,12 @@ final package class SportUpcomingLoader: ObservableObject {
     package init(fetch: Fetch?) {
         self.fetch = fetch
         phase = fetch == nil ? .fallback : .idle
+    }
+
+    /// #544: `query`'s first page is still to come (not asked for yet, or on its way).
+    package func awaits(_ query: SportUpcomingQuery) -> Bool {
+        guard phase != .fallback else { return false }
+        return self.query != query || phase == .idle || phase == .loading
     }
 
     /// The server's pages are what Upcoming shows.

@@ -716,7 +716,7 @@ final class BrandRulesTests: XCTestCase {
         ("ContentView.swift", "RetryCountdown.text(", 2), ("PageStateViews.swift", "Text(countdown(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
         ("GuideChrome.swift", "Text(times)", 1), ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
-        ("ScheduledPage.swift", "Text(item.start.formatted(", 4), ("DetailScreens.swift", "Text(programme.durationText)", 1),
+        ("DetailScreens.swift", "Text(programme.durationText)", 1),
         ("SignInView.swift", "Text(\"\\(number)\")", 1),
     ]
 
@@ -1025,7 +1025,6 @@ final class BrandRulesTests: XCTestCase {
         "PigRecordingMark.swift": "the recording mark's own ring shape (rule 41)",
         "ContentView.swift": "the tuning progress ring, a figure, not a control",
         "DetailComponents.swift": "pigField: a text field's edge, not a control state (§7)",
-        "RecordPage.swift": "the record sheet's option cards' hairline edge, not a state",
         "SportSkeletonViews.swift": "SportRecMark: the recording mark's own ring shapes (rule 41) at Sport's sizes",
         "SportMetrics.swift": "QualityBadge: the unmeasured quality's dashed edge (D-65), a measurement cue, not a state",
         "SportFrontLiveRow.swift": "the live tile's hairline edge in the light appearance (a surface boundary, not a state)",
