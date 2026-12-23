@@ -33,30 +33,30 @@ extension GuideGridMetrics {
 
 nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     // Same numbers as GuideView (R16): one 8 pt gap everywhere. Round 53: the television's rows are on an 84 pitch (two
-    // lines: the title, then the times and tags); touch keeps 80.
+    // lines: the title, then the times and tags).
     // 1.9.0 (SPEC-1.9.0, iPad): channel cells 96 wide and rows 56 high, 6 apart, under a 28 pt time header
-    // (GuidePadLayout). The iPhone keeps its own numbers.
+    // (GuidePadLayout). The iPhone sideways: 84, 46 and 6 (GuidePhoneLayout).
     #if os(tvOS)
     package var channelWidth: CGFloat = 176
     package var rowHeight: CGFloat = 84
     #else
-    package var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176
-    package var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80
+    package var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : CGFloat(GuidePhoneLayout.channelColumn)
+    package var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : CGFloat(GuidePhoneLayout.rowPitch)
     #endif
     /// #372: a divider channel's section heading, about half a row (GuideGridRowGeometry).
     #if os(tvOS)
     package var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
     package var gap: CGFloat = 8
     #else
-    package var headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40
-    package var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8
+    package var headingHeight: CGFloat = PadIdiom.isPad ? 32 : CGFloat(GuidePhoneLayout.headingHeight)
+    package var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : CGFloat(GuidePhoneLayout.gap)
     #endif
     // Time header above the rows (a separate view that follows the
     // horizontal offset; the rows scroll beneath it, never under it).
     #if os(tvOS)
     package var headerHeight: CGFloat = 56
     #else
-    package var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34
+    package var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : CGFloat(GuidePhoneLayout.headerHeight)
     #endif
     // Visible width of the timeline (the collection view width minus the
     // channel column); `visibleDuration` of programme time fits in it.
@@ -87,11 +87,11 @@ nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     }
     #else
     package init(
-        channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176,
-        rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80,
-        headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40,
-        gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8,
-        headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34,
+        channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : CGFloat(GuidePhoneLayout.channelColumn),
+        rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : CGFloat(GuidePhoneLayout.rowPitch),
+        headingHeight: CGFloat = PadIdiom.isPad ? 32 : CGFloat(GuidePhoneLayout.headingHeight),
+        gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : CGFloat(GuidePhoneLayout.gap),
+        headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : CGFloat(GuidePhoneLayout.headerHeight),
         timelineWidth: CGFloat = 1696,
         visibleDuration: TimeInterval = GuideNavigation.visibleDuration
     ) {
