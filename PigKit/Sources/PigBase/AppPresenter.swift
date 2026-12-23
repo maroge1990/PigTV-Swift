@@ -61,13 +61,13 @@ package enum AppPresentation: Identifiable {
         }
     }
 
-    /// Shown by the touch pop-up host (`PigPopUpHost`) on this device: every pop-up on an iPad; on the iPhone, where it
-    /// comes up from the bottom, Record and the Watch card (the programme and channel are still pages there).
+    /// Shown by the touch pop-up host (`PigPopUpHost`) on touch: every pop-up, centred on an iPad, up from the
+    /// bottom on an iPhone.
     package var hostedPopUp: Bool {
         #if os(tvOS)
         false
         #else
-        isPadPopUp && (PadIdiom.isPad || !isPadCard)
+        isPadPopUp
         #endif
     }
 
@@ -78,16 +78,6 @@ package enum AppPresentation: Identifiable {
         isPadPopUp
         #else
         hostedPopUp
-        #endif
-    }
-
-    /// 1.12.0 (item 8): a programme opens its card (a pop-up) rather than its page: on the Apple TV and the iPad. The
-    /// iPhone keeps the pages.
-    package static var programmesOpenCards: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
         #endif
     }
 
