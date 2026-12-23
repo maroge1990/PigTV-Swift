@@ -5,7 +5,8 @@
 // Each <device>-<screen>-<appearance>.png in <baseline> must be in <candidate> at the same size, and differ in no more than
 // --max-fraction of its pixels (a pixel differs when a channel moves more than --channel of 255). Pixels that differ between
 // two captures of the same build (--noise: clocks, live times, a caret) are left out, widened by --dilate points so text
-// that ticks does not count. A shot whose two baselines differ over more than --max-masked of it is not masked (the mask would
+// that ticks does not count. So are those that differ from the picture's own <folder>/moving/<name>-moving-<n>.png, in either of the two:
+// a screen that never settled has a few, since a pair can show a spinner at the same moment of its turn. A shot whose two baselines differ over more than --max-masked of it is not masked (the mask would
 // hide the screen, and pass anything): it must match either baseline, else it is REVIEW, to be looked at. A "-unsettled" suffix (the screen never stopped changing) is ignored for the match and noted.
 // Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. A baseline folder with no candidate folder is one line.
 // --results <file>: one line per picture, its verdict (ok, differs, new, gone) and name; with it, a picture only one side has is a difference.
@@ -103,6 +104,27 @@ func shots(in folder: String) -> [String: URL] {
     return out
 }
 
+/// The other pictures of the ones that never settled, by picture.
+func moving(in folder: String) -> [String: [URL]] {
+    let beside = URL(fileURLWithPath: folder).appendingPathComponent("moving")
+    var out: [String: [URL]] = [:]
+    for name in ((try? FileManager.default.contentsOfDirectory(atPath: beside.path)) ?? []).sorted() where name.hasSuffix(".png") {
+        guard let mark = name.range(of: "-moving-", options: .backwards) else { continue }
+        out[String(name[..<mark.lowerBound]), default: []].append(beside.appendingPathComponent(name))
+    }
+    return out
+}
+
+/// `moved`, and where `shot` differs from the pictures at `others`; nil when one can't be read or is another size.
+func movement(_ moved: [Bool], _ shot: Image, _ others: [URL]) -> [Bool]? {
+    var out = moved
+    for url in others {
+        guard let other = load(url), other.width == shot.width, other.height == shot.height else { return nil }
+        for (i, differs) in differing(shot, other, threshold: channel).enumerated() where differs { out[i] = true }
+    }
+    return out
+}
+
 var args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String) -> String? {
     guard let i = args.firstIndex(of: name), i + 1 < args.count else { return nil }
@@ -136,6 +158,8 @@ guard args.count == 2 else {
 let everything = shots(in: args[0])
 let baseline = everything.filter { taken?.contains(screen(of: $0.key)) ?? true }
 let candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
+// Where a build's pictures move: the baseline's own and its pair's, never the candidate's (what it moves anew is a difference).
+let turning = (isPair ? args[1] : noiseDir).map { moving(in: args[0]).merging(moving(in: $0), uniquingKeysWith: +) } ?? [:]
 guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
 guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(resultsPath == nil ? 1 : 2) }
 if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
@@ -154,7 +178,9 @@ if isPair {
         guard let a = load(baseline[key]!), let b = candidate[key].flatMap(load), a.width == b.width, a.height == b.height else {
             print("UNREADABLE \(key): not a pair"); broken += 1; continue
         }
-        let moved = differing(a, b, threshold: channel)
+        guard let moved = movement(differing(a, b, threshold: channel), a, turning[key] ?? []) else {
+            print("UNREADABLE \(key): its moving pictures"); broken += 1; continue
+        }
         let count = moved.filter { $0 }.count
         if count == 0 { still += 1; continue }
         let masked = Double(dilate(moved, width: a.width, height: a.height, radius: dilation).filter { $0 }.count) / Double(moved.count)
@@ -184,7 +210,10 @@ for key in baseline.keys.sorted() {
     }
     if let n = noise[key].flatMap(load) {
         if n.width == a.width, n.height == a.height {
-            ignore = dilate(differing(a, n, threshold: channel), width: a.width, height: a.height, radius: dilation)
+            guard let moved = movement(differing(a, n, threshold: channel), a, turning[key] ?? []) else {
+                print("UNREADABLE \(key): its moving pictures"); failures += 1; unreadable += 1; continue
+            }
+            ignore = dilate(moved, width: a.width, height: a.height, radius: dilation)
             masked = Double(ignore.filter { $0 }.count) / Double(ignore.count)
         }
         if masked > maxMasked || n.width != a.width || n.height != a.height {

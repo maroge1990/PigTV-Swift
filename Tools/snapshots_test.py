@@ -41,6 +41,8 @@ if tool == "xcodebuild":
         for s in chosen:
             with open("%s/%s-%s-%sdark.png" % (result, device, s, way), "wb") as f:
                 f.write(PNG + (open("PigKit/Sources/SettingsUI/SignInView.swift", "rb").read() if s == "onboarding" else b"same"))
+            if s == "player":
+                for n in "12": open("%s/%s-player-%sdark-moving-%s.png" % (result, device, way, n), "wb").write(PNG + n.encode())
             if s != env.get("FAKE_NO_CLOCK"):
                 with open(app["PIGTV_CLOCK_PROOF"], "a") as f: f.write("%s %s dark\n" % (app["PIGTV_CLOCK_AT"], s))
     sys.exit()
@@ -187,6 +189,16 @@ class Snapshots(unittest.TestCase):
         for path, text in old.items():
             with open(self.at + "/store/" + head + "/" + path, "rb") as f:
                 self.assertEqual(f.read().endswith(text), "ipad13" in path, path)
+
+    def test_where_a_picture_moves_is_kept_with_it_and_not_counted(self):
+        self.assertEqual(len(glob.glob(os.path.dirname(self.stored("shots/tv/moving")) + "/*.png")), 39)
+        self.edit()
+        self.assertIn("(36 shots)", self.expect(1, "check"))
+        self.expect(0, "accept")
+        head = subprocess.run(["git", "-C", self.at + "/repo", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        for side in ("shots", "again"):
+            self.assertEqual(sorted(os.listdir("%s/store/%s/%s/ipad13/moving" % (self.at, head, side))),
+                             ["ipad13-player-%sdark-moving-%d.png" % (way, n) for way in ("", "landscape-") for n in (1, 2)])
 
     def test_a_missing_stored_picture_or_device_is_no_match(self):
         self.edit()

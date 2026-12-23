@@ -106,7 +106,8 @@ pictures that differed the stored ones when every difference is as intended, tak
 fixtures take every screen. **A new screen in the suite goes in that table.** It follows a file to the areas that name what it declares, one
 step, so a change that reaches another area some other way is seen only when every screen is taken (`PIGTV_SNAPSHOT_ALL=1`).
 The app runs on a fixed clock and time zone (`Tools/snapshot-clock.c`, loaded into the simulator's app at launch, never linked), so the
-hour of the run changes nothing; a run without that clock fails, and so does a comparison across another Xcode or simulator.
+hour of the run changes nothing, and stands still, so a slow launch doesn't move the Guide or a countdown; where a spinner turns is left out
+(a few extra pictures of a screen that never settles, in `moving/`). A run without that clock fails, and so does a comparison across another Xcode or simulator.
 
 **Test plans and Xcode Cloud (#351).** The scheme has two test plans. `PigTV.xctestplan` skips nothing; `Tools/test.sh` names it (`-testPlan PigTV`), and in Xcode choose it with Product › Test Plan. `XcodeCloud.xctestplan` is the scheme's Only the cloud plan sets `PIGTV_SOURCES_MAY_BE_ABSENT=1`, so only there does a source scan skip for want of the source tree; under the full plan a missing checkout fails (Codex review of 1.18.1, #411).
 default because the release workflow's Test actions can only "Use scheme settings" (Xcode 27): Xcode Cloud builds on one

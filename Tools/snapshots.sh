@@ -6,7 +6,8 @@
 #                                                   shots go to build/snapshots/<label>/<device>/<attachment name>.png
 #   sh Tools/snapshots.sh compare <base> <cand> [<base-2>]
 #                                                   Tools/snapshot-diff.swift per device; <base-2> (a second capture of the
-#                                                   baseline's build) masks what changes by itself (a spinner).
+#                                                   baseline's build) masks what changes by itself (a caret);
+#                                                   a set's own <device>/moving/ pictures do so for a spinner.
 #                                                   Diff images go to build/snapshots/<cand>-vs-<base>/<device>/.
 #
 # A build against the last release, without taking the last release's pictures again (Mark, 23 Dec 2026):
@@ -183,6 +184,10 @@ for test in manifest:
             continue
         name = re.sub(r"_\d+_[0-9A-F-]{36}(?=\.png$)", "", a.get("suggestedHumanReadableName") or a["exportedFileName"])
         name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)
+        if re.search(r"-moving-\d+\.png$", name):  # where a screen that never settled moves: beside the pictures, not one of them
+            os.makedirs(os.path.join(folder, "moving"), exist_ok=True)
+            shutil.copyfile(src, os.path.join(folder, "moving", name))
+            continue
         dest = os.path.join(folder, name)
         k = 2
         while os.path.exists(dest):
@@ -194,7 +199,7 @@ PY
         rm -rf "${result:?}"
         echo "   $device: ready in $((took - began)) s, taken in $((ended - took)) s"
     done
-    echo "== snapshots: $out ($(find "$out" -name '*.png' | wc -l | tr -d ' ') shots)"
+    echo "== snapshots: $out ($(find "$out" -name '*.png' ! -path '*/moving/*' | wc -l | tr -d ' ') shots)"
     return $status
 }
 

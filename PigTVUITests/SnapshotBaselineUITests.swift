@@ -5,6 +5,7 @@ import XCTest
 // it is the baseline the move and each rebuilt area must match (Tools/snapshots.sh capture/compare); the comparison is
 // Tools/snapshot-diff.swift. A screenshot suite (Tools/test.sh VISUAL): it asserts only that each screen launched.
 // Attachments are named <device>-<screen>-[landscape-]<appearance>[-unsettled]; with PIGTV_SCREENSHOT_DIR also saved as PNGs there.
+// One that never settled (a spinner) also has <name without -unsettled>-moving-<n>: where it moves, for the comparison to leave out.
 final class SnapshotBaselineUITests: XCTestCase {
     /// Every fixture screen PigTVApp.root opens (keep in step with it and DesignTestScreen.screens).
     static let screens = [
@@ -37,17 +38,19 @@ final class SnapshotBaselineUITests: XCTestCase {
         #endif
     }
 
-    /// A shot once two in a row are the same (up to `timeout`); `settled` false when the screen kept changing.
-    private func settledShot(timeout: TimeInterval = 12) -> (XCUIScreenshot, Bool) {
-        var last = XCUIScreen.main.screenshot()
+    /// A shot once two in a row are the same (up to `timeout`); `moving` holds the last few before it when the screen
+    /// kept changing: one other picture can show a spinner at the same moment of its turn, and so not that it turns.
+    private func settledShot(timeout: TimeInterval = 12) -> (XCUIScreenshot, moving: [XCUIScreenshot]) {
+        var last = XCUIScreen.main.screenshot(), earlier: [XCUIScreenshot] = []
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.8)
             let next = XCUIScreen.main.screenshot()
-            if next.pngRepresentation == last.pngRepresentation { return (next, true) }
+            if next.pngRepresentation == last.pngRepresentation { return (next, []) }
+            earlier = (earlier + [last]).suffix(6)
             last = next
         }
-        return (last, false)
+        return (last, earlier)
     }
 
     /// `landscape` (iPad): the screen's picture lies on its side but is whole; `app.screenshot()` cuts off a fifth of it there.
@@ -59,17 +62,23 @@ final class SnapshotBaselineUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "\(screen) did not launch")
         Thread.sleep(forTimeInterval: 1.5)
         if landscape { XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(screen) is not in landscape") }
-        let (shot, settled) = settledShot()
-        let name = "\(device)-\(screen)-\(landscape ? "landscape-" : "")\(appearance)" + (settled ? "" : "-unsettled")
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        let (shot, moving) = settledShot()
+        let plain = "\(device)-\(screen)-\(landscape ? "landscape-" : "")\(appearance)"
+        let name = plain + (moving.isEmpty ? "" : "-unsettled")
+        attach(shot, name)
+        for (n, picture) in moving.enumerated() { attach(picture, "\(plain)-moving-\(n + 1)") }
         if let dir = ProcessInfo.processInfo.environment["PIGTV_SCREENSHOT_DIR"], !dir.isEmpty {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try? shot.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }
         app.terminate()
+    }
+
+    private func attach(_ shot: XCUIScreenshot, _ name: String) {
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     @MainActor

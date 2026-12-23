@@ -59,6 +59,20 @@ def shots(folder):
     return out
 
 
+def moving(folder, key):
+    """The extra pictures of one that never settled, which say where it moves (Tools/snapshot-diff.swift masks that)."""
+    beside = os.path.join(folder, "moving")
+    named = re.compile(re.escape(key) + r"-moving-\d+\.png$")
+    return [os.path.join(beside, n) for n in sorted(os.listdir(beside)) if named.match(n)] if os.path.isdir(beside) else []
+
+
+def keep(folder, key, files, out):
+    shutil.copy(files[0], out)
+    for path in moving(folder, key):
+        os.makedirs(os.path.join(out, "moving"), exist_ok=True)
+        shutil.copy(path, os.path.join(out, "moving"))
+
+
 def problems(folder, devices, screens, at=None):
     found = []
     for device in devices:
@@ -160,12 +174,13 @@ def cmd_merge(a):
         for device in r["devices"].split():
             out = os.path.join(a.out, side, device)
             os.makedirs(out)
-            for key, files in shots(os.path.join(a.stored, side, device)).items():
+            old, taken = os.path.join(a.stored, side, device), os.path.join(new, device)
+            for key, files in shots(old).items():
                 if screen_of(key) in names and key not in differs:
-                    shutil.copy(files[0], out)
-            for key, files in shots(os.path.join(new, device)).items():
+                    keep(old, key, files, out)
+            for key, files in shots(taken).items():
                 if key in differs:
-                    shutil.copy(files[0], out)
+                    keep(taken, key, files, out)
     found = [p for side in ("shots", "again") for p in problems(os.path.join(a.out, side), r["devices"].split(), sorted(names))]
     for line in found[:40]:
         print("   NOT WHOLE %s" % line)
