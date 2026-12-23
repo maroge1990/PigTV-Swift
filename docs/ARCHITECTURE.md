@@ -240,8 +240,12 @@ controls are not used for live play.
   alone (`PigPopUpBackdrop`, `PigPopUpMotion.backdropLook`). A video under the card shows frozen. The card fades and
   grows from 94 % (97 % for the wide card) to 100 %; Reduce Motion fades only. Closing plays first, then the cover
   leaves; a request made meanwhile waits for the native `onDismiss` (`PigPopUpMotion.CoverFlow`), so covers never
-  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1), the iPhone its backdrop. Tests
-  `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1). Tests `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  **iPhone pop-ups (`PigPopUpSheet.swift`).** The same host as the iPad's (one at a time, the page blurred under the scrim),
+  drawn as a sheet up from the bottom edge: full width, as tall as its content, never past the page's header, then it
+  scrolls. A swipe down or a tap outside closes it; Reduce Motion fades it. A card inside uses `pigPopUpWidth` and
+  `pigPopUpSurface`, so the sheet's width and surface win. A page sheet over the tabs hosts its own (`pigPopUpOverPage`,
+  in `detailCover`): the tabs' host is under it. Tests `PigPopUpSheetTests`.
 
 ## Guide grid and focus model
 

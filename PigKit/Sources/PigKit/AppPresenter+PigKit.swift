@@ -54,6 +54,7 @@ extension View {
                 if let browse, case .search(let from) = item {
                     // iOS only (`coversScreen`): Search as a full page, as the Guide's.
                     AppSearchHost(app: app, browse: browse, from: from)
+                        .pigPopUpOverPage()
                 } else if let browse, case .recordingPlayer(let recording, let noLive, let fromLive) = item {
                     RecordingPlayerScreen(recording: recording, client: browse.client, fromStart: !fromLive, fromLive: fromLive,
                                           noLive: noLive) {

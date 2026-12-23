@@ -114,6 +114,7 @@ struct ContentView: View {
             NavigationStack {
                 RecordingDownloadsPage(client: session.client, offline: true, credential: session.credential) { offlineDownloads = nil }
             }
+            .pigPopUpOverPage()
         }
         #endif
         #if os(tvOS)
