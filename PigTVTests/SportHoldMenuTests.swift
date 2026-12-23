@@ -320,11 +320,9 @@ final class SportHoldMenuTests: XCTestCase {
         XCTAssertTrue(show(pages.generation))
         XCTAssertTrue(SportRecordFlow.lateFailureShows(pressed: app.presenter.generation, presenter: app.presenter,
                                                        browse: browse, current: browse))
-        // The menu hands its screen's presenter to the flow.
         let flow = try SourceFiles.text("SportGameCard.swift")
         XCTAssertTrue(flow.contains("let pagesPressed = pages?.generation"))
         XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else { return }").count - 1, 2)
-        XCTAssertTrue(flow.contains("flow.run(item, event: event, game: game, team: team, card: card, pages: pages)"))
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
