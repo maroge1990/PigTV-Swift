@@ -878,14 +878,25 @@ final package class SportFollowSettingsModel: ObservableObject {
     /// 1.19.0 Codex R1 (medium): while its stop's Undo is open, the stopped entry comes back instead (`followingSport`);
     /// its snapshot is kept until the sport is followed again (a press that was not saved can be tried again, or Undone).
     @discardableResult
-    package func followSportNow(_ sport: String) async -> Bool {
-        guard canEdit else { message = Self.cannotChange; return false }
+    package func followSportNow(_ sport: String) async -> Bool { await followSportAdding(sport).followed }
+
+    /// `followSportNow`, and what this press added for its own Undo: nil when the save found the sport followed already (on
+    /// another device), or brought back a stopped one.
+    package func followSportAdding(_ sport: String) async -> (followed: Bool, added: SportFollows.Entry?) {
+        guard canEdit else { message = Self.cannotChange; return (false, nil) }
         let stopped = stoppedSports[sport]
-        await save { [catalog] in SettingsSportHome.followingSport($0, sport, stopped: stopped, catalog: catalog) }
+        let adds = SaveDecision<Bool>()
+        let added = SaveDecision<SportFollows.Entry>()
+        await save({ [catalog] state in
+            adds.value = stopped == nil && state.entry(sport) == nil
+            return SettingsSportHome.followingSport(state, sport, stopped: stopped, catalog: catalog)
+        }, kept: { answer in
+            if adds.value == true { added.value = answer.entry(sport) }
+        })
         let followed = entry(sport) != nil
         if followed, let stopped { forgetStopped(stopped) }
         if followed { PigHaptic.play(.follow) }
-        return followed
+        return (followed, followed ? added.value : nil)
     }
 
     /// #436 (Board D2): a followed sport's tile pressed: the sport stopped at once, no question (Q4: act, then Undo),
@@ -893,7 +904,8 @@ final package class SportFollowSettingsModel: ObservableObject {
     /// they book nothing, Q2, and they resume with the Undo). An older server (no `sportTeamIds`) books every
     /// competition for them, so there the stop waits while a team rule of the sport records (as Choose competitions'
     /// last competition did, Codex fix check #408). -> the entry and its place for Undo; nil when nothing was stopped.
-    package func stopFollowingNow(_ sport: String) async -> SettingsSportHome.RemovedSport? {
+    /// `only`: an Undo of following it stops the entry it added, never one changed since (a competition or a team chosen).
+    package func stopFollowingNow(_ sport: String, only: SportFollows.Entry? = nil) async -> SettingsSportHome.RemovedSport? {
         guard canEdit else { message = Self.cannotChange; return nil }
         let decided = SaveDecision<SettingsSportHome.RemovedSport>()
         let blocked = SaveDecision<Bool>()
@@ -922,7 +934,8 @@ final package class SportFollowSettingsModel: ObservableObject {
         // 1.19.0 Codex R2 (high): the stop's snapshot is kept the moment the server confirms it, before the tile shows
         // Off (the names and suggestions are read after that), so a press in that window restores the entry.
         let known = await save({ state in
-            guard let index = state.sports.firstIndex(where: { $0.sport == sport }) else { return nil }
+            guard let index = state.sports.firstIndex(where: { $0.sport == sport }),
+                  only == nil || state.sports[index] == only else { return nil }
             decided.value = SettingsSportHome.RemovedSport(entry: state.sports[index], index: index)
             return SportFollowLogic.removeSport(state, sport)
         }, check: check, kept: { [self] answer in

@@ -1626,6 +1626,38 @@ final class SettingsSportStopTests: XCTestCase {
         XCTAssertEqual(model.entry("Football")?.teams, [], "no favourite revived")
     }
 
+    /// Fails before the iPhone review's fix (high): Undo of a tile's follow stopped the sport whatever it had become, so one
+    /// followed on another device, or given a team since, lost everything it held.
+    func testUndoOfAFollowOnlyStopsWhatThatPressAdded() async throws {
+        let server = Server()
+        let http = try http(server)
+        defer { http.stop() }
+        let both = server.follows.value
+        server.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Cricket","leagues":["Cricket"],"teams":[]}]}"#
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: true), accountID: 1)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        _ = await model.load()
+        XCTAssertNil(model.entry("Football"))
+        server.follows.value = both // another device follows it, with Arsenal
+        let late = await model.followSportAdding("Football")
+        XCTAssertTrue(late.followed)
+        XCTAssertNil(late.added, "no Undo")
+        XCTAssertEqual(model.entry("Football")?.teams, ["Arsenal"], "as the other device left it")
+
+        let removed = await model.stopFollowingNow("Football")
+        model.forgetStopped(try XCTUnwrap(removed))
+        let fresh = await model.followSportAdding("Football")
+        let added = try XCTUnwrap(fresh.added)
+        var changed = added
+        changed.teams = ["Arsenal"]
+        let kept = await model.stopFollowingNow("Football", only: changed)
+        XCTAssertNil(kept, "changed since: left alone")
+        XCTAssertNotNil(model.entry("Football"))
+        let undone = await model.stopFollowingNow("Football", only: added)
+        XCTAssertNotNil(undone)
+        XCTAssertNil(model.entry("Football"))
+    }
+
     /// Codex fix check (#408): an older server (no `sportTeamIds`) books every competition for a team rule whose maker
     /// follows none of its sport's: there the sport is not stopped while one records, and the page says why.
     func testAnOlderServerKeepsASportWhileItsTeamsRecord() async throws {

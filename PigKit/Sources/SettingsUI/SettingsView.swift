@@ -309,7 +309,7 @@ package struct LibrarySettings: View {
                 SettingsPhonePageHeader(back: "Settings", title: item.title) { back(from: route) }
                 pageView(item)
                     .environment(\.settingsSteps, SettingsStepActions(open: { phonePath.append(.step($0)) }, close: {}))
-            case .step(let step):
+            case .step(let step, _):
                 SettingsPhonePageHeader(back: SettingsPage.sport.title, title: stepTitle(step)) { back(from: route) }
                 stepView(step).settingsPushedPage()
                     .environment(\.settingsSteps, SettingsStepActions(open: { phonePath.append(.step($0)) },

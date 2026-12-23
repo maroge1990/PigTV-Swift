@@ -39,6 +39,27 @@ final class SettingsPhoneRulesTests: XCTestCase {
 }
 
 #if os(iOS)
+/// Fails before the review's fix: a save that ended after its step was left closed the same step opened again.
+final class SettingsPhoneRouteTests: XCTestCase {
+    func testEachOpeningOfAStepIsItsOwn() {
+        XCTAssertNotEqual(SettingsPhoneRoute.step(.follow("Football")), .step(.follow("Football")))
+        XCTAssertEqual(SettingsPhoneRoute.page(.sport), .page(.sport))
+    }
+
+    /// Fails before the review's fix: the iPhone's Settings hid a category that its Guide went on listing.
+    @MainActor
+    func testACategoryHiddenInSettingsLeavesTheIPhonesGuide() {
+        let wasPad = PadIdiom.isPad
+        PadIdiom.isPad = false
+        defer { PadIdiom.isPad = wasPad }
+        let app = AppModel()
+        app.setCategories([PigBase.Category(rawID: "news", sourceId: 1, name: "News", channelCount: 3),
+                           PigBase.Category(rawID: "kids", sourceId: 1, name: "Kids", channelCount: 2, hidden: true)])
+        XCTAssertEqual(app.categories.map(\.name), ["News"])
+        XCTAssertEqual(app.hiddenCategories.map(\.name), ["Kids"])
+    }
+}
+
 /// The real page in an iPhone's window, on the offline fixture (Football and Cricket followed; Arsenal, Liverpool,
 /// Australia).
 @MainActor

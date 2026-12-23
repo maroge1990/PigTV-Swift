@@ -12,7 +12,8 @@ import SportUI
 /// A page moved to from the menu, or one further in (an older server's names for a sport).
 nonisolated enum SettingsPhoneRoute: Hashable, Sendable {
     case page(SettingsPage)
-    case step(SettingsPadStep)
+    /// `opening`: which opening of it, so a save that ends after it was left never closes the same step opened again.
+    case step(SettingsPadStep, opening: UUID = UUID())
 }
 
 nonisolated enum SettingsPhoneMetrics {

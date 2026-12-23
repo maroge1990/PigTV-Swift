@@ -249,11 +249,12 @@ enum SettingsSportUndo {
                             undone: { Task { await model.restoreSport(removed) } }, commit: { model.forgetStopped(removed) })
     }
 
-    /// The iPhone: a sport followed from its tile. Undo stops it again, and leaves no Undo of its own.
-    static func followed(_ sport: String, model: SportFollowSettingsModel, presenter: AppPresenter) {
-        presenter.offerUndo(SettingsSportHome.followed(sport), key: "followed:\(sport)", undone: {
+    /// The iPhone: a sport followed from its tile. Undo stops it again (unless it has changed since), and leaves no Undo of
+    /// its own.
+    static func followed(_ added: SportFollows.Entry, model: SportFollowSettingsModel, presenter: AppPresenter) {
+        presenter.offerUndo(SettingsSportHome.followed(added.sport), key: "followed:\(added.sport)", undone: {
             Task {
-                if let removed = await model.stopFollowingNow(sport) { model.forgetStopped(removed) }
+                if let removed = await model.stopFollowingNow(added.sport, only: added) { model.forgetStopped(removed) }
             }
         }, commit: {})
     }
@@ -776,12 +777,12 @@ package struct SettingsSportHomePage: View {
             popUp = .competitions(sport)
         case .follow(let sport, let opensCompetitions):
             Task {
-                // A stop just undone by this press comes back as it was: that is the Undo, so it offers none of its own.
-                let restores = model.stoppedSports[sport] != nil
-                guard await model.followSportNow(sport) else { return }
+                let result = await model.followSportAdding(sport)
+                guard result.followed else { return }
                 SettingsSportUndo.restoredByTile(sport, presenter: presenter)
                 if offersUndo {
-                    if !restores { SettingsSportUndo.followed(sport, model: model, presenter: presenter) }
+                    // None for a stop this press brought back (that is the Undo), nor for a sport another device had followed.
+                    if let added = result.added { SettingsSportUndo.followed(added, model: model, presenter: presenter) }
                     return
                 }
                 // Opened once the sport is followed (a pop-up whose sport is not followed closes, `closeIfGone`).
