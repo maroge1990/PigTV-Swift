@@ -30,6 +30,7 @@ nonisolated enum SearchPhoneMetrics {
     static let badge: CGFloat = 30
     /// Two sides, one over the other.
     static let sideBadge: CGFloat = 23
+    static let badgeGap: CGFloat = 3
     static let tile = CGSize(width: 34, height: 26)
     static let title: CGFloat = 16
     static let line: CGFloat = 13.5
@@ -358,8 +359,8 @@ package struct SearchPhonePage: View {
     @ViewBuilder
     private func gameMenu(_ item: SearchTabItem, _ event: SportEvent) -> some View {
         let now = Date()
-        if SearchTabList.isLive(event, now: now) { Button("Watch") { search.perform(item, .watch) } }
-        if event.end > now { Button("Record") { search.perform(item, .record) } }
+        if SearchTabList.isLive(event, now: now) { PigHoldButton("Watch") { search.perform(item, .watch) } }
+        if event.end > now { PigHoldButton("Record") { search.perform(item, .record) } }
     }
 
     private func tap(_ found: SearchTabItem) {
@@ -559,7 +560,7 @@ private struct SearchPhoneRow: View {
     private var art: some View {
         switch look.art {
         case .badges(let sides):
-            VStack(spacing: 3) {
+            VStack(spacing: SearchPhoneMetrics.badgeGap) {
                 ForEach(sides.indices, id: \.self) { index in
                     SportBadge(name: sides[index].name, logo: sides[index].logo, league: look.league, client: client,
                                size: sides.count == 1 ? M.badge : M.sideBadge, monogram: sides[index].monogram, ground: .surface)

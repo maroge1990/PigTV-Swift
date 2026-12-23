@@ -708,10 +708,10 @@ final class BrandRulesTests: XCTestCase {
         ("CustomPlayer.swift", "behind live\")", 1), ("PadPlayerViews.swift", "Text(now.formatted(", 1),
         ("PlayerPhone.swift", "Text(RecordingTimeline.clock(", 1),
         ("PlayerPhone.swift", "Text(\"−\" + RecordingTimeline.clock(", 1),
-        ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
+        ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(time(next))", 1),
         ("ContentView.swift", "RetryCountdown.text(", 2), ("PageStateViews.swift", "Text(countdown(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
-        ("GuideChrome.swift", "Text(times)", 1), ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
+        ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
         ("DetailScreens.swift", "Text(programme.durationText)", 1),
         ("SignInView.swift", "Text(\"\\(number)\")", 1),
     ]

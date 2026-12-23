@@ -78,7 +78,7 @@ final class TouchPlayerButtonsUITests: XCTestCase {
 
     @MainActor
     func testLiveTVBehindLiveHasGoToLiveAtTheBarsEnd() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("PadPlayerUITests covers the iPad's card") }
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
         let app = try launch("player")
         showControls(app, "player.playPause")
         app.buttons["player.playPause"].tap() // paused: the controls stay, and the play is behind live

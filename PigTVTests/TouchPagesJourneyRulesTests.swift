@@ -222,7 +222,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
                                                   (.scheduled, "record.cancelRecording", "Cancel recording", "2 min early, 15 min late")] {
             let screen = try await openRecord(kind)
             let width = screen.window.bounds.width
-            let sheet = try await screen.find("pop.sheet").frame, button = try await screen.find(action)
+            let sheet = try await screen.find("record.page").frame, button = try await screen.find(action)
             let quality = try await screen.find("record.row.quality").frame, extra = try await screen.find("record.row.extra")
             XCTAssertEqual(sheet.width, width, accuracy: 1, "\(kind): the full width")
             XCTAssertLessThanOrEqual(sheet.height, screen.window.bounds.height * 0.62, "\(kind): as tall as what it holds")
@@ -328,7 +328,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         browse.nflPage.setFixture(try Self.decode(Self.json("nfl-page-0379.json")))
         let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
-        try await screen.find("sport.front", "the page")
+        try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the page")
         return screen
     }
 

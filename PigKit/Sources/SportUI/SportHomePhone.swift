@@ -33,6 +33,12 @@ nonisolated package enum SportPhoneHomeMetrics {
     package static let rowBadge: Double = 23
     package static let rowName: Double = 15.5
     package static let rowDetail: Double = 12.5
+    package static let rowLive: Double = 13
+    package static let lineGap: Double = 3
+    /// A section's name and count, and the words of a card's button.
+    package static let title: Double = 19
+    package static let count: Double = 15
+    package static let button: Double = 16
     package static let rowStatus: Double = 84
 }
 
@@ -70,7 +76,7 @@ struct SportPhoneListRow: View {
 
     var body: some View {
         HStack(spacing: PigSpacing.m) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: M.lineGap) {
                 if let competition {
                     Text(competition).font(.system(size: M.rowDetail)).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
@@ -127,7 +133,7 @@ struct SportPhoneListRow: View {
             if let mark { PigRecordingMark(state: mark, size: 12) }
             switch status {
             case .live(let words):
-                Text(words).font(.system(size: M.rowDetail + 0.5, weight: .semibold)).foregroundStyle(Color.pigLiveText)
+                Text(words).font(.system(size: M.rowLive, weight: .semibold)).foregroundStyle(Color.pigLiveText)
                     .pigFigures().lineLimit(1).pigMinimumScale(0.85, size: M.rowDetail)
             case .upcoming(let day, let time):
                 VStack(alignment: .trailing, spacing: PigSpacing.xxs) {
@@ -194,7 +200,7 @@ struct SportPhoneLiveList<Tile: View>: View {
             VStack(alignment: .leading, spacing: PigSpacing.m) {
                 HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
                     Text(title).font(.system(size: PigSheetRowMetrics.title, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(count).font(.system(size: 15)).foregroundStyle(Color.pigSecondary).pigFigures()
+                    Text(count).font(.system(size: SportPhoneHomeMetrics.count)).foregroundStyle(Color.pigSecondary).pigFigures()
                 }
                 .lineLimit(1)
                 .accessibilityIdentifier("sport.list.heading")

@@ -142,7 +142,10 @@ final class SearchPhoneHostedTests: XCTestCase {
         XCTAssertFalse(screen.says("Type two letters"))
         XCTAssertFalse(screen.says("Search programmes"))
         XCTAssertTrue(again.press())
-        try await screen.until("the search runs") { screen.exists("search.empty") || screen.exists("search.list") }
+        try await screen.until("the search runs") {
+            // The list's own name is the scroll view's, which a test inside the app may not see: what it holds instead.
+            screen.exists("search.empty.action") || !screen.identifiers(startingWith: "search.row.").isEmpty
+        }
         let done = try await screen.find("search.done")
         XCTAssertTrue(done.press())
         XCTAssertTrue(closed)

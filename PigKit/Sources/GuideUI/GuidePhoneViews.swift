@@ -16,7 +16,7 @@ struct GuidePhoneCategoryButton: View {
             HStack(spacing: PigSpacing.s) {
                 Text(title).font(.system(size: size, weight: .bold)).lineLimit(1)
                 Spacer(minLength: PigSpacing.s)
-                Image(systemName: "chevron.down").font(.system(size: size - 3, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: size - GuidePhoneRowMetrics.chevronLess, weight: .semibold))
                     .foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
             }
             .foregroundStyle(Color.pigText)

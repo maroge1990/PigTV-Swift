@@ -1634,7 +1634,9 @@ final class SettingsSportStopTests: XCTestCase {
         defer { http.stop() }
         let both = server.follows.value
         server.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Cricket","leagues":["Cricket"],"teams":[]}]}"#
-        let model = try await loadedModel(http)
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: try info(teamIds: true), accountID: 1)
+        let model = SportFollowSettingsModel(client: client, defaults: defaults)
+        _ = await model.load()
         XCTAssertNil(model.entry("Football"))
         server.follows.value = both // another device follows it, with Arsenal
         let late = await model.followSportAdding("Football")

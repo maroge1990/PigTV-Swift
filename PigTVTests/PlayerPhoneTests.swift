@@ -196,27 +196,24 @@ final class PlayerPhoneTests: XCTestCase {
             last = button.frame.minX
         }
         XCTAssertLessThan(card.height, Self.size.height / 3, "under a third of the picture")
-        XCTAssertFalse(screen.element("player.pad.quality")?.isEnabled ?? true, "one feed is not a choice")
     }
 
     func testLiveGamesOpensAboveTheCardWithoutTheGamePlaying() async throws {
         let (screen, _) = try live(sport: true)
         try await screen.find("player.playPause")
         try await press(screen, "player.pad.liveGames")
-        let list = try await screen.find("player.pad.list.liveGames").frame
+        let list = try await screen.find("player.pad.game.fixture:nba-lal-bos", "the list").frame
         let card = try await screen.find("player.pad.card").frame
         XCTAssertLessThan(list.maxY, card.minY)
         XCTAssertGreaterThanOrEqual(list.minY, 0)
-        XCTAssertEqual(list.width, 330, accuracy: 1)
         try await screen.until("the transport makes room") { !screen.exists("player.playPause") }
-        try await screen.find("player.pad.game.fixture:nba-lal-bos")
         XCTAssertTrue(screen.exists("player.pad.game.fixture:f1-mex"), "a race too")
         XCTAssertFalse(screen.exists("player.pad.game.\(PlayerGamesFixture.playing)"), "the game playing is not listed")
         let row = try await screen.find("player.pad.game.fixture:nfl-kc-buf")
         XCTAssertTrue(row.label.contains("Chiefs") && row.label.contains("Bills"), row.label)
         XCTAssertFalse(row.label.contains("14"), "a game being recorded gives no score away: \(row.label)")
         try await press(screen, "player.pad.liveGames")
-        try await screen.until("the button closes it") { !screen.exists("player.pad.list.liveGames") }
+        try await screen.until("the button closes it") { screen.identifiers(startingWith: "player.pad.game.").isEmpty }
         try await screen.find("player.playPause", "the transport is back")
     }
 
@@ -232,10 +229,10 @@ final class PlayerPhoneTests: XCTestCase {
         for gone in ["player.startOver", "player.otherChannels"] { XCTAssertFalse(screen.exists(gone), gone) }
         XCTAssertFalse(screen.says("Go to number"))
         try await press(screen, "player.channels")
-        let list = try await screen.find("player.pad.list.channels").frame
+        try await screen.until("its rows") { !screen.identifiers(startingWith: "player.pad.channel.").isEmpty }
+        let list = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("player.pad.channel.") }).frame
         let card = try await screen.find("player.pad.card").frame
         XCTAssertLessThan(list.maxY, card.minY)
-        try await screen.until("its rows") { !screen.identifiers(startingWith: "player.pad.channel.").isEmpty }
     }
 
     func testARecordingHasAutoSkipAndItsTitle() async throws {

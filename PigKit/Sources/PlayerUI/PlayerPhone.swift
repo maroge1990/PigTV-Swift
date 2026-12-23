@@ -37,6 +37,8 @@ nonisolated enum PlayerPhoneLayout {
     static let score: CGFloat = 30
     static let small: CGFloat = 12.5
     static let clock: CGFloat = 13
+    /// A game's words in a list.
+    static let gameWords: CGFloat = 14
 
     static func tiers(cardWidth: CGFloat) -> Int { cardWidth < oneTierWidth ? 2 : 1 }
 
@@ -324,7 +326,7 @@ struct PlayerPhoneGameRow: View {
                         side(sides[0])
                         side(sides[1])
                     } else {
-                        Text(game.title).font(.system(size: 14, weight: .semibold))
+                        Text(game.title).font(.system(size: PlayerPhoneLayout.gameWords, weight: .semibold))
                         Text(game.league).font(.system(size: PigType.caption, weight: .medium))
                     }
                 }
@@ -354,10 +356,10 @@ struct PlayerPhoneGameRow: View {
         HStack(spacing: PigSpacing.s) {
             SportBadge(name: side.name, logo: side.logo, league: game.game.league, client: client, size: 20, monogram: side.code)
                 .frame(width: 20, height: 20)
-            Text(side.switcherName).font(.system(size: 14, weight: .semibold))
+            Text(side.switcherName).font(.system(size: PlayerPhoneLayout.gameWords, weight: .semibold))
             Spacer(minLength: PigSpacing.xs)
             if let score = side.score {
-                Text(score).font(.system(size: 14, weight: .bold)).pigFigures()
+                Text(score).font(.system(size: PlayerPhoneLayout.gameWords, weight: .bold)).pigFigures()
             }
         }
         .frame(height: 22)

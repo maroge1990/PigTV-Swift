@@ -83,6 +83,7 @@ final class PigPopUpSheetHostedTests: XCTestCase {
     @Observable final class Site {
         var shown = false
         var dismissed = 0
+        var ran = 0
     }
 
     private struct Page: View {
@@ -156,12 +157,11 @@ final class PigPopUpSheetHostedTests: XCTestCase {
     private struct Menu: View {
         @Bindable var site: Site
         let host: PigPopUpHost
-        let act: () -> Void
 
         var body: some View {
             Color.black
                 .pigPopUp(isPresented: $site.shown, onDismiss: { site.dismissed += 1 }) {
-                    Button("Record", action: act).buttonStyle(PigHoldRowStyle()).accessibilityIdentifier("menu.record")
+                    PigHoldItems { PigHoldButton("Record") { site.ran += 1 }.accessibilityIdentifier("menu.record") }
                         .pigPopUpPresentation(width: .narrow)
                 }
                 .pigPopUpHost(host)
@@ -169,10 +169,10 @@ final class PigPopUpSheetHostedTests: XCTestCase {
     }
 
     /// Codex on the iPhone's screens (medium): the menu still took a second tap while it slid down, so Record ran twice.
+    /// And pressed as VoiceOver presses it, an action ran without the sheet closing.
     func testAHoldMenuRunsOneActionThoughItIsTappedTwice() async throws {
         let site = Site(), host = PigPopUpHost()
-        var ran = 0
-        let shown = try HostedScreen(Menu(site: site, host: host) { ran += 1 }, size: phone)
+        let shown = try HostedScreen(Menu(site: site, host: host), size: phone)
         screen = shown
         site.shown = true
         try await wait { host.stage == .open && shown.element("menu.record") != nil }
@@ -180,7 +180,7 @@ final class PigPopUpSheetHostedTests: XCTestCase {
         row.press()
         row.press()
         try await wait { site.dismissed == 1 }
-        XCTAssertEqual(ran, 1)
+        XCTAssertEqual(site.ran, 1)
     }
 }
 #endif

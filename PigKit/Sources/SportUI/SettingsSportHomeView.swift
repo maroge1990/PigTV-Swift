@@ -199,12 +199,20 @@ nonisolated struct SettingsSportLook: Sendable {
     static let wide = SettingsSportLook()
 
     #if os(iOS)
+    /// The iPhone's sizes: a tile's name and line, a heading, a card's name and line.
+    private enum PhoneSize {
+        static let tileTitle: CGFloat = 16
+        static let line: CGFloat = 13
+        static let heading: CGFloat = 19
+        static let cardName: CGFloat = 15
+    }
+
     static let phone = SettingsSportLook(
         sections: SettingsSportHome.phoneSections, tileColumns: SettingsSportHome.phoneTileColumns, gridGap: 8,
-        tileHeight: 72, tilePadding: 12, tileSpacing: 3, tileTitle: .system(size: 16, weight: .bold),
-        tileLine: .system(size: 13), tileTitleLines: 1, tileChevron: false, heading: .system(size: 19, weight: .bold),
+        tileHeight: 72, tilePadding: 12, tileSpacing: 3, tileTitle: .system(size: PhoneSize.tileTitle, weight: .bold),
+        tileLine: .system(size: PhoneSize.line), tileTitleLines: 1, tileChevron: false, heading: .system(size: PhoneSize.heading, weight: .bold),
         badge: 28, cardSpacing: 10, cardPadding: 12, cardHeight: 54, cardText: 36,
-        cardName: .system(size: 15, weight: .medium), cardLine: .system(size: 13), cardNameLines: 1, cardTextSpacing: 1,
+        cardName: .system(size: PhoneSize.cardName, weight: .medium), cardLine: .system(size: PhoneSize.line), cardNameLines: 1, cardTextSpacing: 1,
         phone: true)
     #endif
 }
@@ -1014,7 +1022,9 @@ package struct SettingsSportHomePage: View {
     }
 
     private func favouriteCard(_ favourite: SettingsSportHome.Favourite) -> some View {
-        Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
+        // The iPhone's narrow card keeps the ring's place only for a favourite that has one.
+        let keepsRing = !look.phone || favourite.records
+        return Button { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) } label: {
             // #427 (Board D renders): fixed slots in a fixed height: the badge's slot (kept with no badge), then the
             // name (up to two lines) over the small grey line's space.
             HStack(alignment: .center, spacing: look.cardSpacing) {
@@ -1033,7 +1043,7 @@ package struct SettingsSportHomePage: View {
                     Text(favourite.line).font(look.cardLine).foregroundStyle(Color.pigSecondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, minHeight: look.cardText, maxHeight: look.cardText, alignment: .leading)
-                .padding(.trailing, look.cardNameLines > 1 || favourite.records ? M.ring : 0)
+                .padding(.trailing, keepsRing ? M.ring : 0)
             }
             .padding(.horizontal, look.cardPadding)
             .frame(maxWidth: .infinity)

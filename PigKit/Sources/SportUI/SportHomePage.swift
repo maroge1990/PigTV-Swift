@@ -840,16 +840,16 @@ struct SportHomePage: View {
         .focused($focus, equals: SportHomeRules.cardID(.catchUp, String(recording.id)))
         #endif
         .pigHoldMenu(card.sides.count == 2 ? "\(card.sides[0].name) v \(card.sides[1].name)" : card.title) {
-            Button("Start again", systemImage: "arrow.counterclockwise") {
+            PigHoldButton("Start again", systemImage: "arrow.counterclockwise") {
                 SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, exact: true, app: app)
             }
             .accessibilityIdentifier("menu.startAgain")
-            Button("Watched", systemImage: "checkmark.circle") {
+            PigHoldButton("Watched", systemImage: "checkmark.circle") {
                 SportGamePress.recordingAction(.toggleWatched, gameId: gameId, recordingId: recording.id, app: app,
                                                watched: true)
             }
             .accessibilityIdentifier("menu.watched")
-            Button("Delete", systemImage: "trash", role: .destructive) {
+            PigHoldButton("Delete", systemImage: "trash", role: .destructive) {
                 SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app,
                                                asksFirst: { deleting = $0 })
             }
@@ -1113,8 +1113,8 @@ struct SportPadHomeList<Tile: View>: View {
 #endif
 
 nonisolated enum SportHomeHeadingMetrics {
-    static let phoneTitle: Font = .system(size: 19, weight: .bold)
-    static let phoneCount: Font = .system(size: 15)
+    static let phoneTitle: Font = .system(size: CGFloat(SportPhoneHomeMetrics.title), weight: .bold)
+    static let phoneCount: Font = .system(size: CGFloat(SportPhoneHomeMetrics.count))
     #if os(tvOS)
     static let title: Font = .system(size: PigType.sectionTitle, weight: .heavy)
     static let count: Font = .system(size: PigType.cardTitle, weight: .semibold)
@@ -1153,7 +1153,7 @@ struct SportHomeLaneButtonStyle: ButtonStyle {
             .pigFocus(focused, in: shape, lift: .control)
         #else
         configuration.label
-            .font(.system(size: small ? 16 : PigPadType.cardTitle, weight: .semibold))
+            .font(.system(size: small ? CGFloat(SportPhoneHomeMetrics.button) : PigPadType.cardTitle, weight: .semibold))
             .padding(.horizontal, PigSpacing.l)
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(PigSecondaryButtonStyle.touchWords)

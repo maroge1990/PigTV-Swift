@@ -171,7 +171,7 @@ final class RecordingsPhoneHostedTests: XCTestCase {
         try await screen.find("recorded.filter.panel")
         XCTAssertTrue(screen.exists("pop.sheet"))
         try await press(screen, "recorded.filter.row.watch")
-        try await press(screen, "recorded.filter.option.unwatched")
+        try await press(screen, "recorded.filter.option.Unwatched")
         try await screen.find("recorded.filter.row.watch", "back on the rows")
         XCTAssertTrue(browse.recordingsNavigation.recordedFilter.isActive)
     }
@@ -220,7 +220,7 @@ final class RecordingsPhoneHostedTests: XCTestCase {
 
     func testNothingRecordedIsWordsAndOneButton() async throws {
         let (screen, _) = try await open(state: "no-recordings")
-        try await screen.find("recordings.empty")
+        try await screen.find("recordings.empty.action")
         XCTAssertFalse(screen.exists("recorded.filter"))
     }
 }

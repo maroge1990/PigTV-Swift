@@ -22,7 +22,8 @@ final class GuideNoJumpTests: XCTestCase {
     /// Every device moves through the days with its day buttons, and Search only searches.
     func testNoDeviceHasJumpTo() throws {
         for file in ["GuideView.swift", "GuideSheets.swift", "SearchPhone.swift", "SearchTabPad.swift"] {
-            XCTAssertFalse(try SourceFiles.text(file).contains("Jump to…"), file)
+            let text = try SourceFiles.text(file)
+            XCTAssertFalse(text.contains("Jump to…"), file)
         }
     }
 

@@ -537,7 +537,8 @@ final class GuideGridTimeHeader: UIView {
         let pill = nowPill ?? {
             let label = UILabel()
             label.font = Self.roundedMonospacedDigits(ofSize: CGFloat(GuidePadLayout.lineSize))
-            label.textColor = phone ? UIColor(Color.pigOnAccent) : .white
+            label.textColor = .white
+            if phone { label.textColor = UIColor(Color.pigOnAccent) }
             label.textAlignment = .center
             label.backgroundColor = UIColor(named: "AccentColor") ?? .systemPink
             label.layer.masksToBounds = true

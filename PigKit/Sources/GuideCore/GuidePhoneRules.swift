@@ -64,6 +64,8 @@ nonisolated package enum GuidePhoneRowMetrics {
     package static let progress: CGFloat = 4
     /// The Category button over the list.
     package static let category: CGFloat = 44
+    /// Its chevron, this much smaller than its words.
+    package static let chevronLess: CGFloat = 3
 }
 
 /// The chosen category's words on the iPhone's button and list.

@@ -311,8 +311,11 @@ package struct RecordPage: View {
         VStack(spacing: PigSheetRowMetrics.gap) {
             if changing {
                 if let live {
+                    let words = live.status == "recording" ? "Stop recording" : "Cancel recording"
                     Button { stopOrCancel(live) } label: {
-                        Text(live.status == "recording" ? "Stop recording" : "Cancel recording").foregroundStyle(Color.pigDanger)
+                        // A choice that takes something away, in the danger colour, not a recording mark.
+                        Text(words)
+                            .foregroundStyle(Color.pigDanger)
                     }
                     .buttonStyle(PigSheetActionStyle(main: false))
                     .disabled(busy)

@@ -135,6 +135,7 @@ nonisolated enum RecordedPhoneMetrics {
     static let switchHeight: CGFloat = 44
     static let switchWords: CGFloat = 15
     static let button: CGFloat = 44
+    static let buttonWords: CGFloat = 16
     static let rowTitle: CGFloat = 16
     static let rowDetail: CGFloat = 13
     static let rowTrailing: CGFloat = 78
@@ -162,7 +163,7 @@ struct RecordedSectionSwitch: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(chosen ? Color.pigSelection : .clear,
                                     in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
-                        .padding(4)
+                        .padding(PigSpacing.xs)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -209,7 +210,7 @@ struct RecordedPhoneButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
         configuration.label
-            .font(.system(size: 16, weight: .semibold)).pigFigures().lineLimit(1)
+            .font(.system(size: RecordedPhoneMetrics.buttonWords, weight: .semibold)).pigFigures().lineLimit(1)
             .foregroundStyle(Color.pigText)
             .frame(maxWidth: .infinity, minHeight: RecordedPhoneMetrics.button)
             .background(Color.pigFillSecondary, in: shape)
