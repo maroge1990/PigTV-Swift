@@ -189,7 +189,12 @@ final package class LibrarySearchRunner: ObservableObject {
     }
 
     /// The query changed: searches it once it has stayed for the debounce, cancelling whatever was running.
-    package func update(_ query: String) {
+    package func update(_ query: String) { start(query, keeping: false) }
+
+    /// Searches again behind the results shown, which stay if the server cannot answer.
+    package func recheck(_ query: String) { start(query, keeping: results(for: query)?.serverFailed == false) }
+
+    private func start(_ query: String, keeping: Bool) {
         task?.cancel()
         generation += 1
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,9 +214,10 @@ final package class LibrarySearchRunner: ObservableObject {
             let found = await self.search(text)
             // A newer query (or a cleared one) owns the page now: this answer is dropped.
             guard let found, !Task.isCancelled, self.generation == mine else { return }
+            self.busy = false
+            if keeping, found.serverFailed { return }
             self.results = found
             self.searched = text
-            self.busy = false
         }
     }
 
