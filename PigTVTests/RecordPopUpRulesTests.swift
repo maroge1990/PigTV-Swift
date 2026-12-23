@@ -16,20 +16,18 @@ final class RecordPopUpRulesTests: XCTestCase {
 
     /// 1.12.1 (I1, RECORD-POPUP-SPEC.md): the iPad's Record pop-up takes the Apple TV design: no game plan pills (S17), a
     /// show's choices as pills (not the segmented switch), Quality not Channel, filled rows with no border, words only on
-    /// the buttons and no Cancel (a tap outside or Escape closes it). The iPhone keeps its own design until its parity
-    /// build. Before 1.12.1 the iPad drew the iPhone's: game pills, the segmented switch, Channel, outlined rows, symbols
-    /// and Cancel.
-    func testTheIPadTakesTheAppleTVDesign() {
-        for look in [RecordPopUpLook.tv, .pad] {
-            XCTAssertTrue(look.tvDesign && look.kicker && look.pills && look.qualityRow, "\(look): the TV's design")
+    /// the buttons and no Cancel (a tap outside or Escape closes it). The iPhone's sheet makes the same choices (iPhone
+    /// design spec, section 6); before, it had game pills, the segmented switch, Channel, outlined rows, symbols and Cancel.
+    func testEveryDeviceMakesTheAppleTVsChoices() {
+        for look in [RecordPopUpLook.tv, .pad, .phone] {
+            XCTAssertTrue(look.pills && look.qualityRow, "\(look): the TV's design")
             XCTAssertFalse(look.gamePlanPills, "\(look): a game has no plan pills")
             XCTAssertFalse(look.groupBorder || look.listDividers, "\(look): filled rows, no border, no dividers")
             XCTAssertFalse(look.cancelButton, "\(look): no Cancel button")
             XCTAssertFalse(look.buttonSymbols, "\(look): words only")
         }
-        let phone = RecordPopUpLook.phone
-        XCTAssertFalse(phone.tvDesign || phone.kicker || phone.pills || phone.qualityRow, "the iPhone keeps its own design")
-        XCTAssertTrue(phone.gamePlanPills && phone.groupBorder && phone.listDividers && phone.cancelButton && phone.buttonSymbols)
+        XCTAssertTrue(RecordPopUpLook.tv.kicker && RecordPopUpLook.pad.kicker)
+        XCTAssertFalse(RecordPopUpLook.phone.kicker, "the sheet starts with the name")
     }
 
     /// 1.12.1 (I1): the page chooses its look by the device (the TV; the iPad; the iPhone), draws no form-sheet size on
