@@ -169,45 +169,6 @@ final class SportUpcomingPagedUITests: XCTestCase {
         sleep(1)
         attach(app, "sport-upcoming-paged-f1")
     }
-
-    /// The team filter asks the server for the team's own pages: every remaining game, nine weeks ahead included (only
-    /// the team's pages hold it), and nothing of another team's.
-    @MainActor
-    func testTheTeamFilterShowsEveryRemainingGameOfTheTeam() throws {
-        let app = try launch(team: "Packers")
-        openUpcoming(app)
-        let nine = row(app, UpcomingPagesFixture.nineWeeks)
-        for _ in 0..<8 where !nine.exists { XCUIRemote.shared.press(.down); usleep(400_000) }
-        XCTAssertTrue(nine.waitForExistence(timeout: 10), "the team's game nine weeks ahead")
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).exists, "and two weeks ahead")
-        XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
-        // The pill's words: the text inside it (in the heading, not a row), or, since #451 (1.21.0) made the TV pill a
-        // plain button, the button's own label.
-        let heading = app.descendants(matching: .any)["sport.upcoming.heading"]
-        let chosen = heading.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Packers'"))
-        let pill = app.descendants(matching: .any)["sport.upcoming.filter.team"]
-        XCTAssertTrue(pill.exists && (chosen.count > 0 || pill.label.contains("Packers")),
-                      "the team filter shows the team: \(heading.staticTexts.allElementsBoundByIndex.map(\.label)), \(pill.label)")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-team")
-    }
-
-    /// #437 (Codex R1, high): nothing coming up in the near window (between race weekends) but games later in the season:
-    /// Coming up stays, with its empty words and its button, and the button opens Upcoming on the season's games.
-    @MainActor
-    func testAnEmptyNearWindowStillOpensUpcoming() throws {
-        let app = try launch(nothingComingUp: true)
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.home.comingUp.empty"].firstMatch.waitForExistence(timeout: 5), "the lane's empty words")
-        let button = any["sport.home.button.comingUp"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "the All coming up button")
-        walk(app, to: button) { button.hasFocus || self.focused(app).identifier == "sport.home.button.comingUp" }
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["sport.upcoming"].firstMatch.waitForExistence(timeout: 5), "Upcoming opened")
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-empty-window")
-    }
 }
 #endif
 
@@ -269,33 +230,6 @@ final class IPadSportUpcomingPagedUITests: XCTestCase {
         XCTAssertTrue(monaco.waitForExistence(timeout: 10), "the next page's race weekend")
         sleep(1)
         attach(app, "sport-upcoming-paged-ipad-f1")
-    }
-
-    @MainActor
-    func testTheTeamFilterShowsEveryRemainingGameOfTheTeam() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = try open(team: "Packers")
-        let nine = row(app, UpcomingPagesFixture.nineWeeks)
-        scroll(app, to: nine)
-        XCTAssertTrue(nine.waitForExistence(timeout: 10), "the team's game nine weeks ahead")
-        XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-ipad-team")
-    }
-
-    /// #437 (Codex R1, high): nothing coming up in the near window but games later in the season: the empty Coming up lane
-    /// keeps its words and its button, which opens Upcoming on the season's games.
-    @MainActor
-    func testAnEmptyNearWindowStillOpensUpcoming() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = try open(nothingComingUp: true)
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-ipad-empty-window")
     }
 }
 #endif

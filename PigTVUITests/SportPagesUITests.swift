@@ -142,75 +142,9 @@ final class SportPagesUITests: XCTestCase {
         return app
     }
 
-    /// Focus onto league pill `index` (B2), then select it.
-    private func selectLeague(_ app: XCUIApplication, _ index: Int) {
-        let target = "sport.page.pill.\(index)"
-        let pill = app.descendants(matching: .any)[target]
-        XCTAssertTrue(pill.waitForExistence(timeout: 5), target)
-        for _ in 0..<14 where focused(app).identifier != target {
-            let id = focused(app).identifier
-            if id.hasPrefix("sport.page.pill."), let current = Int(id.dropFirst("sport.page.pill.".count)) {
-                XCUIRemote.shared.press(current < index ? .right : .left)
-            } else {
-                // Above the pills (the tab bar): down; below them: up.
-                XCUIRemote.shared.press(focused(app).frame.maxY < pill.frame.minY ? .down : .up)
-            }
-        }
-        XCTAssertEqual(focused(app).identifier, target)
-        XCUIRemote.shared.press(.select)
-    }
-
     /// Down from the pills until `identifier` has focus (or `presses` run out).
     private func moveDown(_ app: XCUIApplication, to identifier: String, presses: Int = 10) {
         for _ in 0..<presses where !focused(app).identifier.hasPrefix(identifier) { XCUIRemote.shared.press(.down) }
-    }
-
-    @MainActor
-    func testMotorsportShowsF1sWeekendAndNASCARsRace() throws {
-        let app = try launch(sport: "Motorsport", f1: true)
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.page.league.F1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("Formula 1"), "the catalogue's label: \(any["sport.page.pill.0"].label)")
-        XCTAssertFalse(any["sport.banner"].exists, "B2: no banner")
-        // Round 50: the sessions are the strip's chips; the result in the main area, both standings at the side.
-        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5), "the session chips")
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 5)
-        XCTAssertTrue(any["f1.results"].exists && any["f1.standings.drivers"].exists && any["f1.standings.constructors"].exists,
-                      "the result and both standings")
-        attach(app, "r50-tv-f1")
-        selectLeague(app, 1)
-        XCTAssertTrue(any["sport.page.league.NASCAR"].waitForExistence(timeout: 5), "NASCAR")
-        XCTAssertTrue(any["sport.race.entries"].waitForExistence(timeout: 5), "the entry list")
-        XCTAssertTrue(any["sport.race.last"].exists && any["sport.race.next"].exists)
-        XCTAssertFalse(any["sport.race.standings"].exists, "1.4.2 (item 11): no Standings card that only explained their absence")
-        XCTAssertFalse(any["sport.strip.chip.race"].exists)
-        attach(app, "d43-motorsport-nascar")
-    }
-
-    /// #243 (Apple 168): spoiler-free hides the result and both standings; a race on now is its chip's red "Live" (S1: no
-    /// LIVE badge).
-    @MainActor
-    func testF1SpoilerFreeAndALiveRace() throws {
-        var app = try launch(sport: "Motorsport", spoilers: true, f1: true)
-        var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5), "the session chips")
-        XCTAssertTrue(app.staticTexts["Scores hidden"].exists, "spoiler-free hides the results")
-        XCTAssertFalse(app.staticTexts["Kimi Antonelli"].exists, "no driver's name is left on screen")
-        attach(app, "r50-tv-f1-spoiler-free")
-        app.terminate()
-        app = try launch(sport: "Motorsport", f1Live: true)
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.strip.chip.race"].waitForExistence(timeout: 5))
-        let live = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.' AND label CONTAINS 'Live'"))
-        XCTAssertEqual(live.count, 1, "the session on now is Live")
-        // S1: no all-caps badge; the word "Live" only beside the dot, inside the session's own chip.
-        XCTAssertFalse(app.staticTexts["LIVE"].exists, "S1: no LIVE badge")
-        let chip = live.firstMatch.frame
-        for word in app.staticTexts.matching(NSPredicate(format: "label == %@", "Live")).allElementsBoundByIndex {
-            XCTAssertTrue(chip.contains(word.frame), "S1: \"Live\" outside the live session's chip at \(word.frame)")
-        }
-        XCTAssertTrue(app.staticTexts["Kimi Antonelli"].exists, "results and standings shown")
-        attach(app, "r50-tv-f1-live")
     }
 
     /// Focus up to the strip, then along it to chip `key`.
@@ -260,34 +194,6 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertFalse(any["sport.fixture.heading"].label.contains("finished"), any["sport.fixture.heading"].label)
     }
 
-    /// Round 50 (R52bTvNFL): the NFL's weeks in the strip; a sixteen-game week shows nine games and "All 16 games";
-    /// the side has one conference by seed and the other one row away.
-    @MainActor
-    func testTheNFLWeekShowsNineAndAllAndAConference() throws {
-        var app = try launch(sport: "American football", nfl: true, nflSixteen: true)
-        var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.grid.8"].waitForExistence(timeout: 8), "opens on week 8")
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.game.'")).count, 9, "nine games")
-        XCTAssertTrue(any["sport.fixture.all"].label.contains("All 16 games"), any["sport.fixture.all"].label)
-        XCTAssertTrue(any["sport.fixture.conference.NFC"].exists, "NFC by seed")
-        XCTAssertTrue(any["sport.fixture.group.AFC"].exists, "AFC one row away")
-        XCTAssertTrue(any["sport.strip.chip.7"].exists, "week 7 to switch to")
-        // N4: no live game: a game row (the followed team's next, else the first), never a chip.
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier.hasPrefix("sport.fixture.game.") }, "arrival on a row: \(focused(app).identifier)")
-        attach(app, "r50-tv-nfl")
-        toChip(app, "7")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["sport.fixture.grid.7"].waitForExistence(timeout: 5), "week 7")
-        XCTAssertTrue(waitUntil(5) { app.staticTexts["24"].exists }, "week 7's finals")
-        app.terminate()
-
-        app = try launch(sport: "American football", spoilers: true, nfl: true)
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.standings.hidden"].waitForExistence(timeout: 8), "standings hidden")
-        XCTAssertFalse(app.staticTexts["27"].exists, "no score with spoiler-free on")
-        attach(app, "r50-tv-nfl-spoiler-free")
-    }
-
     /// 1.12.0 (item 9, Q3 A with Mark's change; was round 50 rule 51's pushed page): "All 16 games" stays the full-size
     /// row slot, and Select opens the week as a centred card: the league kicker above "All 16 games", three columns at
     /// 1680 (16 games: it scrolls inside past 3 x 5), focus on a game in the card (the next to start: no game is live);
@@ -320,38 +226,6 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.all" }, "focus back on All: \(focused(app).identifier)")
     }
 
-    @MainActor
-    func testAFixtureLeagueShowsItsRoundAndStandings() throws {
-        let app = try launch(sport: "Australian football")
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.grid.1:21"].waitForExistence(timeout: 8), "opens on the current round")
-        XCTAssertTrue(any["sport.fixture.game.1134005"].exists, "Collingwood's live game")
-        XCTAssertTrue(any["sport.fixture.table.all"].exists, "one table")
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.fixture.game.1134005" }, "focus on the live game")
-        attach(app, "r50-tv-afl")
-        toChip(app, "1:20")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["sport.fixture.grid.1:20"].waitForExistence(timeout: 5), "the last round")
-        XCTAssertFalse(any["sport.fixture.grid.1:21"].exists)
-    }
-
-    /// Round 50 §3: a league loading draws its skeleton's blocks under the real title and pills; one that failed, the
-    /// pig and one "Try again".
-    @MainActor
-    func testALeagueLoadingAndFailedKeepTheHeader() throws {
-        var app = try launch(sport: "Football", leagueState: "loading")
-        var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.league.loading"].waitForExistence(timeout: 8), "the skeleton's blocks")
-        XCTAssertTrue(any["sport.page.title"].exists, "the title stays real")
-        attach(app, "r50-tv-loading")
-        app.terminate()
-        app = try launch(sport: "Football", leagueState: "failed")
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.error.message"].waitForExistence(timeout: 8), "the error")
-        XCTAssertTrue(app.buttons["Try again"].exists, "one Try again")
-        attach(app, "r50-tv-error")
-    }
-
     /// Codex round 2 M5: a 24-team group does not fit the side: the group switch stays on screen (above the table) and
     /// the table scrolls in its bounds, the remote reaching its last row on screen.
     @MainActor
@@ -375,117 +249,5 @@ final class SportPagesUITests: XCTestCase {
         XCTAssertLessThanOrEqual(focused(app).frame.maxY, window.maxY, "on screen")
         attach(app, "r50-tv-24-teams-last")
     }
-
-    /// Codex round 2 M6: a league or F1 page whose refresh failed after a populated (live) answer keeps it with its age
-    /// and Try again, never silently stale.
-    @MainActor
-    func testAFailedRefreshShowsItsAgeAndTryAgain() throws {
-        var app = try launch(sport: "Football", leagueState: "stale")
-        var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.stale"].waitForExistence(timeout: 8), "the stale notice")
-        XCTAssertTrue(any["sport.strip"].exists, "the page stays")
-        attach(app, "r50-tv-league-stale")
-        app.terminate()
-        // Validation: a failed refresh after an empty answer keeps the off-season with its notice and Try again.
-        app = try launch(sport: "Football", leagueState: "emptyStale")
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fixture.stale"].waitForExistence(timeout: 8), "the empty page's stale notice")
-        XCTAssertTrue(any["sport.fixture.empty"].exists, "the off-season stays")
-        XCTAssertTrue(app.buttons["Try again"].exists)
-        attach(app, "r50-tv-league-empty-stale")
-        app.terminate()
-        app = try launch(sport: "Motorsport", f1Live: true, leagueState: "stale")
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["f1.stale"].waitForExistence(timeout: 8), "the F1 weekend's stale notice")
-        attach(app, "r50-tv-f1-stale")
-    }
-
-    @MainActor
-    func testCricketsTwoLeaguesShowTheirOwnMatches() throws {
-        let app = try launch(sport: "Cricket")
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.page.league.Cricket"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.page.pill.0"].label.hasPrefix("International (men)"), any["sport.page.pill.0"].label)
-        XCTAssertTrue(any["cricket.lead.1525661"].waitForExistence(timeout: 5), "the Test leads the internationals")
-        attach(app, "d43-cricket-international")
-        selectLeague(app, 1)
-        XCTAssertTrue(any["sport.page.league.WBBL"].waitForExistence(timeout: 5), "WBBL")
-        XCTAssertFalse(any["cricket.lead.1525661"].exists, "the Test is not the WBBL's lead")
-        XCTAssertTrue(any["cricket.other.1543947"].waitForExistence(timeout: 5), "the WBBL's matches")
-        attach(app, "d43-cricket-wbbl")
-    }
-
-    @MainActor
-    func testUFCShowsTheMainCardAndThePrelims() throws {
-        let app = try launch(sport: "Combat")
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fight.main"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.fight.prelims"].exists)
-        // Round 50: a bout row's status column has the round and clock; the live bout has focus.
-        XCTAssertTrue(any["sport.bout.401914101"].label.contains("R3 3:20"), any["sport.bout.401914101"].label)
-        XCTAssertTrue(any["sport.fight.facts"].exists, "the event's facts at the side")
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).count, 2, "the week's two events")
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier == "sport.bout.401914105" }, "focus on the live bout")
-        // Round 2 M7: a bout row only shows the bout: focusable, not a button with nothing to do.
-        XCTAssertFalse(app.buttons["sport.bout.401914101"].exists, "a display-only row is not a button")
-        attach(app, "r50-tv-ufc")
-    }
-
-    @MainActor
-    func testUFCHidesResultsWhenSpoilerFree() throws {
-        let app = try launch(sport: "Combat", spoilers: true)
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.fight.main"].waitForExistence(timeout: 5))
-        XCTAssertFalse(any["sport.bout.401914101"].label.contains("R3"), any["sport.bout.401914101"].label)
-        XCTAssertTrue(any["sport.bout.401914101"].label.contains("–"), any["sport.bout.401914101"].label)
-        attach(app, "r50-tv-ufc-spoiler-free")
-    }
-
-    /// Round 50 (R50TvTennis): the event's rounds as chips (short labels), the selected round and the one before it, the
-    /// draw at the side.
-    @MainActor
-    func testTennisRoundsAndTheDraw() throws {
-        var app = try launch(sport: "Tennis")
-        var any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.tennis.heading"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.tennis.round.current"].exists, "the selected round")
-        XCTAssertTrue(any["sport.tennis.draw"].exists, "the draw")
-        let chips = any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.'")).allElementsBoundByIndex
-        XCTAssertGreaterThanOrEqual(chips.count, 2)
-        for chip in chips { XCTAssertFalse(chip.label.contains("…"), "a chip label is never cut: \(chip.label)") }
-        attach(app, "r50-tv-tennis")
-        app.terminate()
-        app = try launch(sport: "Tennis", spoilers: true)
-        any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.tennis.draw"].waitForExistence(timeout: 5))
-        XCTAssertTrue(any["sport.tennis.draw.hidden"].exists, "spoiler-free hides the draw")
-        attach(app, "r50-tv-tennis-spoiler-free")
-    }
-
-    /// Round 50 (R50TvGolf): R1–R4, one wide board of nine and "All 78 players", This week at the side; the All row
-    /// opens the whole field (it scrolls there), Menu goes back.
-    @MainActor
-    func testGolfLeaderboardNineAndAllPlayers() throws {
-        let app = try launch(sport: "Golf", golfField: 78)
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.golf.leaderboard"].waitForExistence(timeout: 5))
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.strip.chip.r'")).count, 4, "R1–R4")
-        XCTAssertTrue(any["sport.golf.player.Min Woo Lee"].exists, "the followed player is in the nine")
-        XCTAssertEqual(any.matching(NSPredicate(format: "identifier BEGINSWITH 'sport.golf.player.'")).count, 9)
-        XCTAssertTrue(any["sport.golf.all"].label.contains("All 78 players"), any["sport.golf.all"].label)
-        XCTAssertTrue(any["sport.alsoThisWeek"].exists)
-        attach(app, "r50-tv-golf")
-        XCTAssertTrue(waitUntil(5) { self.focused(app).identifier.hasPrefix("sport.") })
-        reach(app, "sport.golf.all")
-        XCTAssertEqual(focused(app).identifier, "sport.golf.all")
-        XCUIRemote.shared.press(.select)
-        let heading = any["sport.list.heading"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the whole field")
-        XCTAssertFalse(heading.label.contains("all 78 players"), "1.4.2 (item 11): no full-list note: \(heading.label)")
-        attach(app, "r50-tv-golf-all")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(any["sport.golf.all"].waitForExistence(timeout: 5), "back on the page")
-    }
-
 }
 #endif

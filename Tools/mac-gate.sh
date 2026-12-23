@@ -1,12 +1,21 @@
 #!/bin/sh
 # Push gate for the Apple client (D-77), run on the MacBook from here: Tools/test.sh <tier> there, then clean up.
 #
-#   sh Tools/mac-gate.sh [tier]              tier = fast | push (default) | changed | visual | all | perf | profile | ios | cloud | record;
+#   sh Tools/mac-gate.sh [tier]              tier = fast | push (default) | changed | light | release | visual | all | perf | profile | ios | cloud | record;
 #                                            tests the commit (HEAD, via git archive)
 #   sh Tools/mac-gate.sh changed [--worktree]  the changed-area gate before every push (Mark, 19 Dec 2026): the selection
 #                                    comes from Tools/test-impact.py here (printed into the log), the Mac runs Tools/test.sh
 #                                    changed. A commit run leaves build/impact-state.json; the next changed run on a
 #                                    descendant reruns its failures and what changed since, and reuses what passed.
+#   sh Tools/mac-gate.sh release      the one full run before a TestFlight (Mark, 23 Dec 2026): Tools/test.sh release on the
+#                                    commit. The Mac first checks that the files it received are the commit's (git's
+#                                    fingerprint, Tools/tree-id.sh), checks again after the tests, and only then writes
+#                                    ~/pigtv-build/release-passed (commit, fingerprint, Xcode, time), which Tools/testflight.sh needs.
+#   sh Tools/mac-gate.sh light        before a 0.0.1 TestFlight (Mark, 23 Dec 2026): Tools/test.sh light on the commit, with the UI
+#                                    suites of every area changed since the last full run that passed (test-impact.py select
+#                                    --areas --light). It refuses a change that needs everything, a version that is not a
+#                                    fix on top of that run's (x.y.z, z above 0, the same x.y), and a last full run that did
+#                                    not pass. It leaves ~/pigtv-build/light-passed, made and withdrawn as release-passed is.
 #   sh Tools/mac-gate.sh record       record the test impact map at HEAD (hours; every UI suite alone with coverage on the
 #                                    Apple TV, the iPhone and the iPad) into Tools/test-impact-map.json, to commit.
 #   sh Tools/mac-gate.sh [tier] --worktree   test the working tree (tracked + untracked) for a pre-commit run
@@ -28,11 +37,15 @@ while [ $# -gt 0 ]; do
         --only) ONLY="${2:-}"; shift ;;
         --shots) SHOTS="${2:-}"; shift; [ -n "$SHOTS" ] || { echo "mac-gate: --shots needs a folder" >&2; exit 2; } ;;
         --dest) DEST="${2:-}"; shift ;;
-        fast|push|changed|visual|all|perf|profile|ios|cloud|record) TIER="$1" ;;
-        *) echo "usage: sh Tools/mac-gate.sh [fast|push|changed|visual|all|perf|profile|ios|cloud|record] [--worktree] [--only \"Target/Suite ...\"] [--shots <dir>] [--dest \"<destination>\"]" >&2; exit 2 ;;
+        fast|push|changed|light|release|visual|all|perf|profile|ios|cloud|record) TIER="$1" ;;
+        *) echo "usage: sh Tools/mac-gate.sh [fast|push|changed|light|release|visual|all|perf|profile|ios|cloud|record] [--worktree] [--only \"Target/Suite ...\"] [--shots <dir>] [--dest \"<destination>\"]" >&2; exit 2 ;;
     esac
     shift
 done
+STRICT=0; case "$TIER" in release|light) STRICT=1 ;; esac
+if [ $STRICT = 1 ] && [ "$MODE$ONLY$DEST" != commit ]; then
+    echo "mac-gate: $TIER tests a whole commit on its three devices: no --worktree, --only or --dest" >&2; exit 2
+fi
 HOST="${PIGTV_MAC_HOST:-mac}"
 SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=10 ${PIGTV_MAC_SSH_OPTS:-}"
 # shellcheck disable=SC2086
@@ -43,6 +56,7 @@ if ! mac true 2>/dev/null; then echo "mac-gate: cannot reach the Mac (host '$HOS
 # Codex round 1 (high): one commit for the whole run. The selection, the export, the recorded map and the resume state all
 # name SHA, read once here, so a commit made while the Mac tests cannot take this run's results.
 SHA="$(git rev-parse HEAD)"
+TREE=""; [ $STRICT = 1 ] && TREE="$(git rev-parse "$SHA^{tree}")"
 if [ "$MODE" = worktree ]; then WHAT="worktree (dirty)"; else WHAT="$(git rev-parse --short "$SHA")"; fi
 [ "$TIER" = record ] && [ "$MODE" = worktree ] && { echo "mac-gate: record maps a commit: commit first (no --worktree)" >&2; exit 2; }
 # changed: the selection, made here where the git history is; the state of the last commit run lets this one resume.
@@ -77,6 +91,32 @@ if [ "$TIER" = changed ] && [ -z "$ONLY" ]; then
     [ $SEL_OK = 1 ] && [ -s "$SELDIR/select.env" ] && SEL_ENV="$(tr '\n' ' ' < "$SELDIR/select.env")"
     printf '%s\n' "$SEL_TEXT"
 fi
+if [ "$TIER" = light ]; then
+    no() { echo "mac-gate: no light run: $1. Run: sh Tools/mac-gate.sh release" >&2; exit 2; }
+    # Every configuration's version. Only the one way Xcode writes the line is read, so a line with the setting's name written
+    # any other way (split, quoted, with a condition) is refused below.
+    versions() { git show "$1:PigTV.xcodeproj/project.pbxproj" | sed -n 's/^[[:space:]]*MARKETING_VERSION = \([0-9.]*\);$/\1/p'; }
+    named() { git show "$1:PigTV.xcodeproj/project.pbxproj" | grep -o MARKETING_VERSION | grep -c .; }
+    version() { versions "$1" | sort -u; }
+    FULLRUN="$(mac "cat ~/pigtv-build/last-full 2>/dev/null")"; BASE="${FULLRUN%% *}"
+    [ -n "$BASE" ] || no "the last full run did not pass, or there was none"
+    git merge-base --is-ancestor "$BASE" "$SHA" 2>/dev/null || no "the last full run's commit ($BASE) is not before this one"
+    NOW="$(version "$SHA")"; WAS="$(version "$BASE")"
+    printf '%s\n' "$NOW" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.[1-9][0-9]*' && [ "$(printf '%s\n' "$NOW" | grep -c .)" = 1 ] \
+        || no "version $(echo $NOW) is not a fix-only version"
+    [ "$(versions "$SHA" | grep -c .)" = "$(named "$SHA")" ] || no "a configuration's version is written in a way it cannot read"
+    [ "$(versions "$SHA" | grep -c .)" = "$(versions "$BASE" | grep -c .)" ] || no "a configuration has lost or gained its version"
+    [ "${NOW%.*}" = "${WAS%.*}" ] || no "version $NOW is not a fix on top of $WAS, the last fully tested one"
+    SELDIR="$(mktemp -d "${TMPDIR:-/tmp}/pigtv-select.XXXXXX")" || { echo "mac-gate: no temporary folder" >&2; exit 1; }
+    trap 'rm -rf "$SELDIR"' EXIT
+    git show "$SHA:Tools/test-impact.py" > "$SELDIR/impact-select.py" || no "the commit has no selector"
+    SEL_TEXT="$(PIGTV_REPO_ROOT="$(pwd)" python3 "$SELDIR/impact-select.py" select --areas --light --base "$BASE" --head "$SHA" \
+        --format text --env-out "$SELDIR/select.env" 2>&1)" || no "the selection failed ($SEL_TEXT)"
+    printf 'since the last full run, %s:\n%s\n' "$BASE" "$SEL_TEXT"
+    grep -q "='\*'" "$SELDIR/select.env" && no "this change needs every suite"
+    [ "$(grep -c '^PIGTV_SEL_' "$SELDIR/select.env")" = 3 ] || no "the selection is not complete"
+    SEL_ENV="$(tr '\n' ' ' < "$SELDIR/select.env")"
+fi
 [ -n "$ONLY" ] && TIER="$TIER+only"
 mkdir -p .gate-logs
 LOG=".gate-logs/$(date -u +%Y%m%dT%H%M%SZ)-$REPO-${TIER%%+*}.log"
@@ -91,6 +131,16 @@ if ! mac "mkdir -p $B && mkdir $B/gate.lock 2>/dev/null && echo \"$REPO \$(date 
         echo "mac-gate: another gate run is in progress on the Mac (owner: $OWNER)" >&2
     fi
     exit 4
+fi
+# An earlier pass is withdrawn before anything else: a run that stops anywhere leaves none. A full run also takes back the
+# word that the last one passed, so after one that failed there is no light run until a full one passes.
+GONE="$B/release-passed $B/light-passed"; [ "$TIER" = release ] && GONE="$GONE $B/last-full"
+if [ $STRICT = 1 ] && ! mac "rm -f $GONE && ! ls $GONE >/dev/null 2>&1"; then
+    mac "rm -rf $B/gate.lock"; echo "mac-gate: the last release pass could not be withdrawn: nothing tested" >&2; exit 1
+fi
+# The selection was made before the lock was ours: a full run in between may have taken its base back.
+if [ "$TIER" = light ] && [ "$(mac "cat $B/last-full 2>/dev/null")" != "$FULLRUN" ]; then
+    mac "rm -rf $B/gate.lock"; echo "mac-gate: no light run: the last full run changed meanwhile: nothing tested. Try again" >&2; exit 2
 fi
 KEEP_BUILD=0
 cleanup() {
@@ -127,6 +177,34 @@ cd "$REPO_G/src" || exit 1
 if [ -n "$SHOTS_G" ]; then rm -rf "$SHOTS_G"; mkdir -p "$SHOTS_G"; export TEST_RUNNER_PIGTV_SCREENSHOT_DIR="$SHOTS_G"; fi
 [ -n "$DEST_G" ] && export PIGTV_TEST_DESTINATION="$DEST_G"
 RC=0
+# release and light: the files here must be the commit's before the tests and after them, and none may have been added where Xcode
+# builds what it finds (a run leaves only build output behind: checked on the Mac, 23 Dec).
+RECORD="$HOME/pigtv-build/$T-passed"
+STRICT=0; case "$T" in release|light) STRICT=1 ;; esac
+list_files() {
+    find . \( -path ./build -o -path ./DerivedData \) -prune \
+        -o \( -type f -o -type l \) -print0
+}
+same_files() { [ "$(sh Tools/tree-id.sh < "$REPO_G/files.list")" = "$TREE" ]; }
+if [ $STRICT = 1 ]; then
+    list_files > "$REPO_G/files.list" || TREE=""
+    if [ -z "$TREE" ] || ! same_files; then
+        echo "== $T: the files on the Mac are not the commit's: nothing tested"; echo "GATE-RESULT FAIL"; exit 1
+    fi
+    echo "== $T: the files on the Mac are the commit's ($TREE)"
+    # An edit put back before the end, or a file added and removed, leaves the same fingerprint; the file's or folder's
+    # change time still tells. (Only the top folder itself is out: build/ is made in it.)
+    # Xcode makes these two empty folders in a fresh copy (seen on the Mac, 23 Dec): made first, they are no change during the run.
+    mkdir -p PigKit/.swiftpm/xcode PigTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration
+    sleep 1; touch "$REPO_G/tests-began"
+    xcode() { xcodebuild -version | tr ' \n' '__'; }
+    XCODE="$(xcode)"
+    # What light leaves out was last tested by the full run, so that must have been with this Xcode.
+    if [ "$T" = light ] && [ "$(cut -d' ' -f2 "$HOME/pigtv-build/last-full")" != "$XCODE" ]; then
+        echo "== light: the last full run had another Xcode than $XCODE: nothing tested. Run: sh Tools/mac-gate.sh release"; echo "GATE-RESULT FAIL"; exit 1
+    fi
+    export PYTHONDONTWRITEBYTECODE=1
+fi
 if [ -n "$ONLY" ]; then
     # same destination and plan as Tools/test.sh, only the named tests
     ARGS=""; for t in $ONLY; do ARGS="$ARGS -only-testing:$t"; done
@@ -150,11 +228,26 @@ for node in json.load(sys.stdin).get("testNodes", []): walk(node, None)
 else
     sh Tools/test.sh "$T" || RC=1
 fi
+if [ $STRICT = 1 ] && [ $RC = 0 ]; then
+    # The second list is made afresh, so an added file changes the fingerprint as an edited one does.
+    TOUCHED="$(find . \( -path ./build -o -path ./DerivedData \) -prune \
+        -o -newercm "$REPO_G/tests-began" ! -path . -print)" || TOUCHED="(the files could not be read)"
+    if [ -z "$XCODE" ] || [ "$(xcode)" != "$XCODE" ]; then
+        echo "== $T: Xcode changed during the run ($XCODE, now $(xcode)): no pass"; RC=1
+    elif [ -n "$TOUCHED" ]; then
+        echo "== $T: files were changed during the run: no pass"; echo "$TOUCHED" | head -20; RC=1
+    elif list_files > "$REPO_G/files.list" && same_files; then
+        echo "$PIGTV_COMMIT $TREE $XCODE $(date -u +%FT%TZ)" > "$RECORD.new" && mv "$RECORD.new" "$RECORD" || RC=1
+        if [ "$T" = release ] && [ $RC = 0 ]; then echo "$PIGTV_COMMIT $XCODE" > "$HOME/pigtv-build/last-full"; fi
+    else
+        echo "== $T: a file changed during the run: no pass"; RC=1
+    fi
+fi
 [ $RC = 0 ] && echo "GATE-RESULT PASS" || echo "GATE-RESULT FAIL"
 exit $RC
 REMOTE
     SHOTS_G=""; [ -n "$SHOTS" ] && SHOTS_G="$G/shots"
-    mac "$BUDGETS $SEL_ENV PIGTV_COMMIT=$SHA REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
+    mac "$BUDGETS $SEL_ENV PIGTV_COMMIT=$SHA TREE=$TREE REPO_G=$G ONLY='$ONLY' T='${TIER%%+*}' SHOTS_G=$SHOTS_G DEST_G='$DEST' sh $G/gate-run.sh </dev/null" </dev/null
 } >"$LOG" 2>&1
 RC=$?
 SECS=$(( $(date +%s) - START ))
@@ -223,9 +316,14 @@ fi
 # #444: a failed changed run's result bundles (the timed steps, the screenshots at the failure) outlive the cleanup, on the
 # Mac: ~/pigtv-build/failed-results/<log's name>/. The two newest runs are kept. Before, a random failure left no evidence.
 FAILED_NOTE=""
-if [ "${TIER%%+*}" = changed ] && [ -z "$ONLY" ] && [ "$RC" != 0 ]; then
-    for P in tvos iphone ipad; do
-        grep -Eq "^IMPACT-RESULT $P (fail|unverified|unknown)" "$LOG" || continue
+if { [ "${TIER%%+*}" = changed ] || [ $STRICT = 1 ]; } && [ -z "$ONLY" ] && [ "$RC" != 0 ]; then
+    PARTS="tvos iphone ipad"
+    if [ $STRICT = 1 ]; then  # any part may be the one that is not proven, so all five are kept
+        PARTS="$PARTS unit visual"
+        mac "cd $G/src/build && for R in unit visual; do test -d \$R.xcresult && mv \$R.xcresult changed-\$R.xcresult; done" 2>/dev/null
+    fi
+    for P in $PARTS; do
+        [ $STRICT = 1 ] || grep -Eq "^IMPACT-RESULT $P (fail|unverified|unknown)" "$LOG" || continue
         KEPT="$B/failed-results/$(basename "${LOG%.log}")"
         mac "test -d $G/src/build/changed-$P.xcresult && mkdir -p $KEPT && mv $G/src/build/changed-$P.xcresult $KEPT/" 2>/dev/null \
             && FAILED_NOTE="result bundles: $HOST:$(echo "$KEPT" | sed 's|^\$HOME|~|')"

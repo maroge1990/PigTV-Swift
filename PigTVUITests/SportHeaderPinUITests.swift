@@ -7,7 +7,7 @@ import XCTest
 // over it: its frame is unchanged and the screen's pixels across the header's row are the same before and after.
 // #264's strip (the iPhone banner shrunk under the header) went with the redesign (D-84): no page shows it.
 // Runs on iPad and iPhone (portrait) on the offline fixtures. Build 2 (D2): the Apple TV Sport home has no header row;
-// 1.14.0: its banners went with the three-column home, whose no-scroll check is SportFrontUITests'.
+// 1.14.0: its banners went with the three-column home, whose no-scroll check is SportHomeJourneyRulesTests'.
 final class SportHeaderPinUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -62,7 +62,7 @@ final class SportHeaderPinUITests: XCTestCase {
     @MainActor
     func testTheHeaderStaysPutAndUncoveredWhileThePageScrolls() throws {
         #if os(tvOS)
-        // 1.14.0: the one-screen, no-scroll Sport home is SportFrontUITests.testTheAppOpensOnTheSportHomeAndItsThreeColumns'.
+        // 1.14.0: the one-screen, no-scroll Sport home is SportHomeJourneyRulesTests'.
         throw XCTSkip("build 2 (D2): the television's Sport home has no header row")
         #else
         // 1.8.0 (A3): the iPad Sport home has no header row and does not scroll (IPadParityUITests.testSportHomeIsOneScreen).

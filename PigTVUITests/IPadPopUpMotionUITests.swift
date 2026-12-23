@@ -176,66 +176,7 @@ final class IPadPopUpMotionUITests: XCTestCase {
         #endif
     }
 
-    // MARK: The booking options (pigPopUpPresentation, narrow; 1.18.0 Mock 21, was 1.17.0's wide Scheduled card)
-
-    @MainActor
-    func testTheBookingOptionsPopUpGrowsFrom94Percent() throws {
-        #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        defer { XCUIDevice.shared.orientation = .portrait }
-        for (orientation, name) in orientations {
-            XCUIDevice.shared.orientation = orientation
-            let app = launch("tab-recordings")
-            let any = app.descendants(matching: .any)
-            let link = app.buttons["recordings.section.scheduled"]
-            XCTAssertTrue(link.waitForExistence(timeout: 15), "\(name): the Scheduled pill")
-            link.tap()
-            let row = app.buttons["scheduled.row.90"]
-            XCTAssertTrue(row.waitForExistence(timeout: 5), "\(name): the booking")
-            row.tap()
-            XCTAssertTrue(any["scheduled.options"].waitForExistence(timeout: 5), "\(name): the booking's pop-up")
-            assertOpen(app, start: 0.94, name)
-            attach(app, "1180-popup-booking-\(device)-\(name)-open")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
-            XCTAssertTrue(any["scheduled.options"].waitForNonExistence(timeout: 5), "\(name): a tap outside closes it")
-            XCTAssertTrue(row.exists, "\(name): closing acts on nothing")
-            app.terminate()
-        }
-        #else
-        throw XCTSkip("iPad layout only")
-        #endif
-    }
-
     // MARK: The play choice and the hold menu (pigPopUpPresentation, narrow)
-
-    /// 1.17.0 (Mock 14): a tap on a partly watched card opens the play choice (Resume / Start again) as a narrow pop-up
-    /// in the host; Command-. closes it. Before 1.17.0 the card's Watch opened the Watch card, replacing the recording
-    /// card; the page now asks straight from the card, so there is no card to replace.
-    @MainActor
-    func testThePlayChoiceOnAPartWatchedCardIsANarrowPopUp() throws {
-        #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        defer { XCUIDevice.shared.orientation = .portrait }
-        for (orientation, name) in orientations {
-            XCUIDevice.shared.orientation = orientation
-            let app = launch("tab-recordings")
-            let any = app.descendants(matching: .any)
-            let card = app.buttons["recorded.card.c:r:30"]
-            XCTAssertTrue(card.waitForExistence(timeout: 15), "\(name): a Continue watching card (part watched)")
-            card.tap()
-            XCTAssertTrue(any["recorded.choice"].waitForExistence(timeout: 5), "\(name): Resume or Start again")
-            assertOpen(app, start: 0.94, name)
-            XCTAssertEqual(any.matching(identifier: "recorded.choice").count, 1, "\(name): one pop-up")
-            attach(app, "1170-popup-recorded-choice-\(device)-\(name)-open")
-            app.typeKey(".", modifierFlags: .command)
-            XCTAssertTrue(any["recorded.choice"].waitForNonExistence(timeout: 5), "\(name): Command-. closes it")
-            XCTAssertTrue(waitUntil(5) { self.probe(app).isEmpty }, "\(name): nothing left in the host")
-            app.terminate()
-        }
-        #else
-        throw XCTSkip("iPad layout only")
-        #endif
-    }
 
     /// 1.17.0 (Mock 17): a hold on a card opens its menu as a narrow pop-up in the host; a tap outside closes it.
     @MainActor
@@ -300,39 +241,6 @@ final class IPadPopUpMotionUITests: XCTestCase {
                     activity.add(XCTAttachment(string: "Escape is checked on a device"))
                 }
             }
-            app.terminate()
-        }
-        #else
-        throw XCTSkip("iPad layout only")
-        #endif
-    }
-
-    // MARK: Reduce Motion
-
-    /// Held 100 ms in under Reduce Motion: no scale at all, part way through its fade, the blur and dim still coming.
-    @MainActor
-    func testReduceMotionIsAFadeOnly() throws {
-        #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        defer { XCUIDevice.shared.orientation = .portrait }
-        for (orientation, name) in orientations {
-            XCUIDevice.shared.orientation = orientation
-            let app = launch("tab-recordings", hold: 100, reduceMotion: true)
-            let any = app.descendants(matching: .any)
-            let row = app.buttons["recorded.card.l:r:31"] // 1.17.0: the card of a recording with nothing to play yet
-            XCTAssertTrue(row.waitForExistence(timeout: 15), "\(name): the card that opens the recording card")
-            row.tap()
-            XCTAssertTrue(waitUntil(5) { self.probe(app)["stage"] == "held" }, "\(name): held")
-            XCTAssertEqual(probe(app)["reduceMotion"], "1")
-            XCTAssertEqual(number(app, "start"), 1, accuracy: 0.0001, "\(name): no grow")
-            XCTAssertEqual(number(app, "scale"), 1, accuracy: 0.0001, "\(name): no scale mid-open")
-            XCTAssertGreaterThan(number(app, "opacity"), 0, "\(name): fading in")
-            XCTAssertLessThan(number(app, "opacity"), 1, "\(name): a 200 ms fade, part way")
-            XCTAssertGreaterThan(number(app, "dim"), 0, "\(name): the dim stays")
-            Thread.sleep(forTimeInterval: 0.5)
-            attach(app, "1111-popup-recording-\(device)-\(name)-reduce-motion-mid-open")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
-            XCTAssertTrue(any["recording.card"].waitForNonExistence(timeout: 5), "\(name): closes")
             app.terminate()
         }
         #else

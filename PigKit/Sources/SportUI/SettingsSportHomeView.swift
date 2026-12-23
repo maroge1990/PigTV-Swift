@@ -535,6 +535,7 @@ package struct SettingsSportHomePage: View {
         .accessibilityValue(value ?? "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("settings.sport.delay")
+        .accessibilityAction { route = .scoreDelay }
     }
     #endif
 
@@ -656,6 +657,7 @@ package struct SettingsSportHomePage: View {
             // Back while lifted puts the tile back and stays on the page.
             .onExitCommand(perform: lifted ? { putBack() } : nil)
             .modifier(read)
+            .accessibilityAction { pressTile(tile.sport) } // `children: .ignore` drops the Button's own
             // Codex (rebase round 1, as 706 did for the competition rows): outside the tile's one accessibility element,
             // so VoiceOver and the UI tests read a waiting tile (or any, read-only) as dimmed, not as actionable.
             .disabled(!model.canEdit || waiting)
@@ -992,6 +994,7 @@ package struct SettingsSportHomePage: View {
         .accessibilityValue(favourite.records ? "Records every game" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(favourite.identifier)
+        .accessibilityAction { popUp = .team(sport: favourite.sport, name: favourite.name, team: favourite.teamID) }
     }
 
     /// #448 item 3: a favourite's badge chain: its league (its ESPN id's, else the front page's follow of the name), that
@@ -1131,6 +1134,7 @@ struct SettingsSwitchRow: View {
         .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
         .pigSwitchAccessibility(title, on: on, hint: hint)
         .accessibilityIdentifier(id)
+        .accessibilityAction { if enabled { action() } }
         // 1.19.0 (Mac gate): outside the row's one accessibility element, so VoiceOver and the UI tests read a locked row
         // (the sport's last competition, #436) as dimmed; inside it, only the button was.
         .disabled(!enabled)

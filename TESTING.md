@@ -64,8 +64,13 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   decoding; `SportModelTests`: the model against the fake server, `live`/`soon`; `SportsGameTests`: the game labels the front page draws), `TopShelfTests` and `TopShelfCardTests`
   (snapshot storage, App Group paths, the extension's entry point, card layout and file names, diagnostics).
 
-**UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideGridNavigationUITests`,
-`RecordingsUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
+- `*JourneyRulesTests` (Dec 2026): what a page shows and what a press does, on the real page in a window inside the
+  unit-test host (`Support/HostedScreen.swift` reads its accessibility tree: the same names and words a UI test reads, in
+  under a second instead of a launch). They replace UI tests that checked content and presses. Focus, holds, drags, Menu and
+  anything the system draws cannot be checked there and stay UI tests. **A new check starts here; it is a UI test only if it needs the remote's focus or a gesture.**
+
+**UI tests (`PigTVUITests`, tvOS).** Two tiers in `Tools/test.sh`: **push** (regression: `GuideJourneysUITests`,
+`RecordingsJourneysUITests`, `TabSwitchUITests`, and any new suite) and **visual** (screenshots and
 appearance: `BrandDepthUITests`, `TabFlashUITests`, `BrandSplashUITests`, `TopShelfCardsUITests`, `PigTVUITests`,
 `PigTVUITestsLaunchTests`, `SportLiveGridShotsUITests`: All live games on the Apple TV and the 13- and 11-inch iPad, its
 tiles' parts as frames in points with `PIGTV_UI_TEST_FRAME_PROBE=1`). `BrandDepthUITests`' two player checks need `Tools/generate-brand-review-media.sh` (ffmpeg); the
@@ -89,9 +94,9 @@ runs them, Mark 21 Dec); the unit tests run once, on the Apple TV (the cloud tie
 tag); with no iOS suite selected, one iPhone build for testing still proves the iOS build. A selected suite that leaves no pass (skipped only, unless the map saw it skip on that device, or
 no result) fails the gate; resume reuses a pass only when no app source changed since it. The selector fails open (no map, a map over 60 commits old, the project file beyond build numbers and file entries, test
 plans, gate scripts, assets, plists, Shared/Top Shelf, the UI tests' helpers: the whole set) and is tested by
-`Tools/test_impact_test.py`. TestFlight builds come only
-from Xcode Cloud `tf/` tags (D-64); `Tools/testflight.sh` is retired and the `.ui-full-passed` marker a clean `all` still writes
-is only a record. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
+`Tools/test_impact_test.py`. A TestFlight from the
+Mac (`Tools/testflight.sh`) needs one `sh Tools/mac-gate.sh release` pass on its commit (Mark, 23 Dec 2026): every suite on the three
+devices, then the screenshot suites; `Tools/test_release_gate_test.sh` tries what must be refused. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
 
 **Test plans and Xcode Cloud (#351).** The scheme has two test plans. `PigTV.xctestplan` skips nothing; `Tools/test.sh` names it (`-testPlan PigTV`), and in Xcode choose it with Product › Test Plan. `XcodeCloud.xctestplan` is the scheme's Only the cloud plan sets `PIGTV_SOURCES_MAY_BE_ABSENT=1`, so only there does a source scan skip for want of the source tree; under the full plan a missing checkout fails (Codex review of 1.18.1, #411).
 default because the release workflow's Test actions can only "Use scheme settings" (Xcode 27): Xcode Cloud builds on one
@@ -105,9 +110,12 @@ Home (Release excludes it), and the PigTVTests "Golden answers" build phase copi
 To check a change against the cloud runner: build for testing, copy `Build/Products` elsewhere, move the source tree away, and run
 `xcodebuild test-without-building -xctestrun Products/PigTV_XcodeCloud_<platform>.xctestrun`.
 - `PigTVUITests`: Settings › Appearance switching. `PigTVUITestsLaunchTests`: launch screenshot.
-- `GuideGridNavigationUITests`: the UIKit guide's remote navigation, Now/Earlier/Later, long-press menu, focus after details;
+- `GuideJourneysUITests`: the UIKit guide's remote navigation, Now/Earlier/Later, long-press menu, focus after details;
   build 33: moving right past 24 h reaches real next-day programmes instead of stalling (`GuideFixtures.forwardHorizon`, 26 h
   of offline fixture data, no server needed).
+- `GuideJourneysUITests`, `RecordingsJourneysUITests`, `SportJourneysUITests` (Dec 2026, shared steps in `TVJourney.swift`):
+  the Apple TV remote's focus and holds, several steps to one launch. A class here must say `: XCTestCase` itself, or
+  `Tools/test-impact.py` never sees it.
 - `RecordPageUITests` (Apple 114, push tier): the record page on the `record`, `record-sport` and `record-change`
   fixtures (#358: What, the Channel page best first, Extra time's left/right steppers, Set to record's Done and Cancel
   recording with Undo); `TouchLayoutUITests` draws each page on iPhone and iPad. `RecordPageTests` and `RecordSheetTests`
@@ -116,7 +124,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   Cancelling… and the lost-cancel reconciliation against a local server, binding by channel identity, a name-only row only
   once the guide has loaded), `CardSlotsCancellingTests` (`slots`, `recordingCancelling`, `guideEnd`, the bound airing),
   `ScheduleReadAfterWriteTests` and `ScheduleTicketsTests` (the scheduled list's reads after a write and their order).
-- `RecordingsUITests` (push tier; D-44 batch 5, Apple 119–122): the Recordings tab's featured recording, cards and Coming
+- `RecordingsJourneysUITests` (push tier) and `RecordingsJourneyRulesTests` (unit), before Dec 2026 `RecordingsUITests` (D-44 batch 5, Apple 119–122): the Recordings tab's featured recording, cards and Coming
   up, whose All › opens Scheduled; Scheduled's rules and Needs attention beside Coming up and the clash choice (#12); a
   card opening View recording on the tab's stack; Remove acting at once with the Undo toast (focus on Undo, Select puts
   it back). `RecordingsHomeTests` (unit) covers what the tab, Scheduled and View recording list and say, and the team
@@ -190,7 +198,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `TabFlashUITests`: switches tabs in dark and light, failing if a screenshot is over half the wrong colour (the build 32 flash).
 - `BrandRulesTests` (unit): no typed-in colours, system red/yellow, greys, sub-82 % playback panels or literal radii in the app's code
   (allowlist: files of a build under review, each with its reason), and the kit's lockups in the catalog (#190).
-- `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuidePagesUITests` checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
+- `BrandSplashUITests`: the 1.7 splash (launch pig, then the stacked lockup) draws in light and dark and stays up through a breathing half-cycle (`PIGTV_UI_TEST_SCREEN=splash`, `PIGTV_UI_TEST_APPEARANCE`). The Apple TV Guide has no Jump to since 1.12.0: `GuideDayStripTests` (unit) checks the day strip has no Jump to or Search chip, and `GuideNoJumpTests` (unit) that the tvOS build has no Jump to while touch keeps it.
 - `SportSettingsUITests` (#200; 1.16.0 Mock 8; 1.19.0 #436 Board D2; 1.20.0 #438 D1): Settings › Sport shows Hide
   scores, My sports as tiles (one per catalogue sport, four to a row: the followed in the account's order, then the rest
   in the catalogue's; followed ones On with their competitions), My favourites and + Add favourite; pressing a followed
@@ -225,7 +233,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   and `SettingsSportRecordOnTests` (a taken-over rule answered off is switched on first, by the answered id, even when the
   list read after it fails, in the same change before the list is read again; a dormant answer is not saved).
   Unit: `SportReorderTests` (the move state: Menu restores, Select saves, the ends clamp, the hold's release is not the drop).
-- `GuideCategoriesUITests` (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
+- `GuideJourneysUITests`' category list and Edit categories (1.2.0, C-AB): the Guide band leads with the Category button over the day chips; its list card
   opens on the chosen row, Select chooses and closes onto the button, Menu closes with no change; Edit categories… opens
   Settings › TV Guide, where Select hides a category (it leaves the card) and hold, Down, Select moves one. Unit:
   `GuideCategoriesTests` (order, show/hide, the save body, the filter fallback, All without hidden ones, the panel words).
@@ -242,7 +250,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   `SportFrontPhoneTests` (the page's layout by size, the card's progress words and boxes, the sports and More sports).
   It also opens a sport's page (B2: the league's round and table inline, no carousel) and, on the iPad Pro 13-inch simulator, checks that portrait stacks the AFL standings inside the page
   (`testAnIPadInPortraitStacksTheStandingsInsideThePage`).
-- `SportBannerUITests` (D-43, build 97; B2 8 Dec 2026; `front` on `sport-front-0427.json`, times moved to the clock): a
+- `SportPagesJourneyRulesTests` (unit; was `SportBannerUITests`; D-43, build 97; B2 8 Dec 2026; `front` on `sport-front-0427.json`, times moved to the clock): a
   sport chip opens a sport page with its title and league pills (no banner), a pill flips the content, Menu restores
   focus, a one-league sport has no pills, a quiet sport shows its games and a sport with nothing on the off-season
   words with See all sports.

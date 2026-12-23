@@ -38,7 +38,7 @@ final class SearchTabUITests: XCTestCase {
         for _ in 0..<4 where !(focused(app).exists && focused(app).frame.maxY <= bar.frame.maxY + 1) {
             XCUIRemote.shared.press(.up)
         }
-        // A tvOS tab item does not always report isSelected (as SportFrontUITests): focus on it counts too.
+        // A tvOS tab item does not always report isSelected: focus on it counts too.
         for _ in 0..<6 where !(search.isSelected || search.hasFocus) {
             XCUIRemote.shared.press(.right)
             _ = waitUntil(1) { search.isSelected || search.hasFocus }

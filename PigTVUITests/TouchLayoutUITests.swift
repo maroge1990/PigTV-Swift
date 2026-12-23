@@ -5,21 +5,6 @@ import XCTest
 final class TouchLayoutUITests: XCTestCase {
     private static let media = "/private/tmp/pig-deep-media/review.mp4"
 
-    /// Bug: on an upright iPhone the Guide fitted its regular header, so Search kept its text and wrapped onto a second
-    /// line. It is an icon now: about as wide as it is tall.
-    @MainActor
-    func testPhoneGuideSearchIsIconOnly() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
-        XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
-        app.launch()
-        let search = app.buttons["Search"].firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 15), "Guide Search button not shown")
-        let frame = search.frame
-        XCTAssertLessThan(frame.width, frame.height * 1.6, "Search is \(frame.width) x \(frame.height): it still carries its text")
-    }
-
     /// D-65 (#266): on an iPhone, touch and hold opens a channel row in place (its quality chips and Record…) on the
     /// live picker as on the later one. Bug: on the live picker the hold did nothing (the row stayed closed).
     @MainActor
@@ -91,75 +76,6 @@ final class TouchLayoutUITests: XCTestCase {
         }
     }
 
-    /// #358 (T3): each page of the record sheet on iPhone and iPad (Mark's designs): the main page, Channel, Extra time,
-    /// Set to record, and Extra time once it records (Start early "Started"). On Extra time, + and − step one minute.
-    @MainActor
-    func testTouchRecordSheetPages() throws {
-        XCUIDevice.shared.orientation = .portrait
-        let device = UIDevice.current.userInterfaceIdiom == .phone ? "iphone" : "ipad"
-        let pages: [(name: String, screen: String, page: String?, flip: String?)] = [
-            ("sheet", "record-sport", nil, nil), ("channel", "record-sport", "channel", nil), ("extra", "record-sport", "extra", nil),
-            ("set", "record-change", nil, nil), ("extrarec", "record-change", "extra", "recording"), ("programme", "record", nil, nil),
-        ]
-        for item in pages {
-            let app = XCUIApplication()
-            app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = item.screen
-            if let page = item.page { app.launchEnvironment["PIGTV_UI_TEST_RECORD_PAGE"] = page }
-            if let flip = item.flip { app.launchEnvironment["PIGTV_UI_TEST_RECORD_FLIP"] = flip }
-            app.launch()
-            let any = app.descendants(matching: .any)
-            XCTAssertTrue(any["record.page"].waitForExistence(timeout: 15), "\(item.name): no record page")
-            switch item.name {
-            case "channel":
-                // 1.12.1 (I1, S17): the iPad's is the TV's Quality ✓ list (one row per feed); the iPhone keeps Channel.
-                let row = device == "ipad" ? "record.feed" : "record.on"
-                XCTAssertTrue(app.buttons["\(row).2"].waitForExistence(timeout: 5), "three feeds")
-                XCTAssertTrue(app.buttons["\(row).0"].isSelected)
-                XCTAssertTrue(app.buttons["record.back"].exists)
-                if device == "ipad" { XCTAssertFalse(app.buttons["record.on.0"].exists, "Quality, not Channel") }
-            case "sheet" where device == "ipad":
-                // 1.12.1 (I1): a game's card on the iPad: no plan pills, Quality, one Record button and no Cancel.
-                XCTAssertTrue(app.buttons["record.row.extra"].waitForExistence(timeout: 5))
-                XCTAssertTrue(app.buttons["record.row.quality"].exists, "Quality, not Channel")
-                XCTAssertFalse(app.buttons["record.what.this"].exists, "a game has no plan pills")
-                XCTAssertFalse(app.buttons["record.close"].exists, "no Cancel: a tap outside closes it")
-                XCTAssertEqual(app.buttons["record.schedule"].label, "Record game")
-            case "extra":
-                let value = any["record.after.value"]
-                XCTAssertTrue(value.waitForExistence(timeout: 5))
-                XCTAssertEqual(value.label, "0 min", "a game ESPN follows: Finish late 0")
-                XCTAssertFalse(app.buttons["record.after.less"].isEnabled, "no − under 0")
-                app.buttons["record.after.more"].tap()
-                app.buttons["record.after.more"].tap()
-                XCTAssertTrue(waitUntil { value.label == "2 min" }, value.label)
-            case "extrarec":
-                XCTAssertTrue(waitUntil(12) { any["record.before.value"].label == "Started" }, "Start early once it records")
-                XCTAssertFalse(app.buttons["record.before.more"].exists, "no + once it records")
-                XCTAssertTrue(app.buttons["record.after.more"].exists, "Finish late still changes")
-            case "set":
-                XCTAssertTrue(any["record.state"].waitForExistence(timeout: 5))
-                XCTAssertEqual(app.buttons["record.schedule"].label, "Done")
-            default:
-                XCTAssertTrue(app.buttons["record.row.extra"].waitForExistence(timeout: 5))
-            }
-            let shot = XCTAttachment(screenshot: app.screenshot())
-            shot.name = "\(device)-record-\(item.name)"
-            shot.lifetime = .keepAlways
-            add(shot)
-            if item.name == "extra" {
-                app.buttons["record.back"].tap()
-                let row = app.buttons["record.row.extra"]
-                XCTAssertTrue(row.waitForExistence(timeout: 5))
-                XCTAssertTrue(row.label.hasSuffix("1 min early, 2 min late"), row.label)
-                let back = XCTAttachment(screenshot: app.screenshot())
-                back.name = "\(device)-record-extra-chosen"
-                back.lifetime = .keepAlways
-                add(back)
-            }
-            app.terminate()
-        }
-    }
-
     /// #255: in iPhone landscape a programme's or channel's menu ran off the bottom of the screen (its last rows could not
     /// be reached). It is capped at the screen and its rows scroll.
     @MainActor
@@ -188,33 +104,6 @@ final class TouchLayoutUITests: XCTestCase {
         shot.name = "iphone-landscape-menu"
         shot.lifetime = .keepAlways
         add(shot)
-    }
-
-    /// #258: on iPad, Settings' header and pig sat level with every tab's on first opening, then 64 pt higher (at the top
-    /// of the screen) every later time: the system split view dropped the tab bar's inset.
-    @MainActor
-    func testPadSettingsHeaderStaysPutOnASecondVisit() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
-        app.launch()
-        let settings = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 15))
-        // 1.11.1 (R1): the iPad's Settings has no header of its own (the corner pig is shared by every tab): its first menu
-        // row is what must not move.
-        let title = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'settings.menu.'")).firstMatch
-        settings.tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        sleep(1)
-        let first = title.frame
-        app.buttons["TV Guide"].firstMatch.tap()
-        sleep(1)
-        settings.tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        sleep(1)
-        XCTAssertEqual(title.frame.minY, first.minY, accuracy: 1, "the header moved: \(first) then \(title.frame)")
     }
 
     /// #317 (Mark, 14 Nov 2026): Settings › Sport's sports and a sport's leagues always show their reorder handles and are

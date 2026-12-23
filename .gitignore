@@ -5,7 +5,7 @@ xcuserdata/
 DerivedData/
 build/
 CLAUDE.local.md
-# Written by Tools/test.sh all; Tools/testflight.sh reads it
+# Left by versions before 1.24 (the upload now reads ~/pigtv-build/release-passed)
 .ui-full-passed
 
 # Written by Tools/mac-gate.sh

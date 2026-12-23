@@ -78,13 +78,5 @@ final class SignInUITests: XCTestCase {
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil(5) { address.hasFocus }, "after Change: \(focused(app).identifier)")
     }
-
-    @MainActor
-    func testADifferentServerStartsAtTheServer() throws {
-        let app = launch("signin-server")
-        XCTAssertTrue(app.textFields["signin.address"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["signin.continue"].exists)
-        XCTAssertFalse(app.buttons["signin.pair"].exists)
-    }
 }
 #endif
