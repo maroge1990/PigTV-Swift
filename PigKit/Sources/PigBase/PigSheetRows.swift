@@ -62,16 +62,19 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
     }
 }
 
-/// An action's row: the sheet closes, then the action runs (what it opens waits for the sheet to have gone).
-private struct PigHoldRowStyle: PrimitiveButtonStyle {
+/// An action's row: the sheet closes, then the action runs (what it opens waits for the sheet to have gone). One action a
+/// menu: a second tap while it closes does nothing.
+struct PigHoldRowStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration) }
 
     private struct Row: View {
         let configuration: Configuration
         @Environment(\.pigPopUpDismiss) private var dismiss
+        @Environment(\.pigPopUpHost) private var host
 
         var body: some View {
             Button {
+                guard host?.stage != .after else { return }
                 dismiss?()
                 configuration.trigger()
             } label: {
