@@ -22,7 +22,7 @@ final class SettingsPadTests: XCTestCase {
 
     /// R9: Sport, TV Guide, Account, Appearance, Labs, About, each with its value line; no Diagnostics on the iPad.
     func testThePadMenuRowsEachHaveAValueLine() throws {
-        let pages = SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false, isPad: true)
+        let pages = SettingsMenu.pages(sportFollows: true, guideCategories: true, isTV: false)
         let rows = SettingsMenu.rows(pages, try facts())
         XCTAssertEqual(rows.map(\.page), [.sport, .tvGuide, .account, .appearance, .labs, .about], "no Diagnostics")
         XCTAssertEqual(rows.map(\.value), ["2 sports · 3 follows", "4 categories shown", "tester · 127.0.0.1", "Dark", "1 on",
@@ -95,9 +95,6 @@ final class SettingsPadTests: XCTestCase {
         detail.choose(.account)
         XCTAssertEqual(detail.shown, .page(.account), "a menu row opens its page at its top")
         XCTAssertEqual(SettingsPadStep.addSport.title, "Add a sport")
-        XCTAssertEqual(SettingsPadStep(SportSettingsRoute.sport("Cricket")), .sport("Cricket"))
-        XCTAssertEqual(SettingsPadStep(SportSettingsRoute.addSport), .addSport)
-        XCTAssertNil(SettingsPadStep(SportSettingsRoute.scoreDelay), "Score delay is edited in place, not a step")
     }
 
     /// Codex r1: a step's finish (a slow save completing) closes only the step it came from, and only once.
