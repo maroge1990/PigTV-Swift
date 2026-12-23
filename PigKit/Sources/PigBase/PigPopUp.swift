@@ -177,7 +177,7 @@ extension View {
 }
 #else
 /// What a pop-up sits on: the page it came from, blurred and dimmed (the presentation's background, so the page stays
-/// under it). 1.11.1 (item 14): the iPhone's; on the iPad the pop-up host's S16 backdrop replaces it (the real page
+/// under it). 1.11.1 (item 14): only where there is no host; on the iPad and the iPhone the pop-up host's S16 backdrop replaces it (the real page
 /// blurred 6 pt under a 15 % scrim, `PigPopUpHost`; under Reduce Transparency no blur and a solid scrim). The Apple TV
 /// draws S16 from a capture of the page (1.12.0, item 1, above).
 package struct PigPopUpBackdrop: View {
@@ -214,7 +214,7 @@ extension View {
     }
 
     /// 1.11.1 (item 14): the one background a pop-up's presentation sets, `PigPopUpBackdrop`, where it is a cover (the
-    /// Apple TV; the iPhone, "iPhone later"). Hosted on the iPad it sets none: the host's backdrop is the only one.
+    /// Apple TV). Hosted on the iPad and the iPhone it sets none: the host's backdrop is the only one.
     package func pigPopUpBackground() -> some View {
         modifier(PigPopUpBackground())
     }
@@ -222,8 +222,23 @@ extension View {
 
 private struct PigPopUpPresentation: ViewModifier {
     let width: PadCardWidth?
+    @Environment(\.pigPopUpDismiss) private var dismissHosted
+    @Environment(\.dismiss) private var dismiss
 
     func body(content: Content) -> some View {
+        #if os(iOS)
+        // The iPhone's sheet, up from the bottom edge (nil: the content draws its own, a `PadCard`).
+        if PigPopUpShape.device == .sheet, width != nil {
+            PigPopUpSheet(close: { if let dismissHosted { dismissHosted() } else { dismiss() } }) { content }
+        } else {
+            centred(content)
+        }
+        #else
+        centred(content)
+        #endif
+    }
+
+    private func centred(_ content: Content) -> some View {
         grown(content)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .pigPopUpBackground()
