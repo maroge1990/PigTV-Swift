@@ -125,16 +125,9 @@ package struct SearchTabPad: View {
     package let app: AppModel
     package let browse: BrowseModel
 
-    @State private var query = ""
+    @State private var search: SearchTouchModel
     @State private var filter: SearchTabFilter = .all
     @StateObject private var runner: LibrarySearchRunner
-    @State private var recent: [String] = []
-    @State private var followBusy: Set<String> = []
-    /// What the account follows (Settings › Sport's model, kept in step with it), as the TV tab.
-    @State private var follows: SportFollows?
-    @State private var catalog = SportCatalog()
-    @StateObject private var questions = SportQuestionPresenter()
-    @State private var followNotes = SearchFollowNotes()
     @FocusState private var fieldFocused: Bool
     /// The keyboard's end frame in the screen's coordinates (nil when hidden), and the window this page is in, so the
     /// page measures how far the keyboard covers that window (a Stage Manager window need not reach the screen's foot).
@@ -144,7 +137,9 @@ package struct SearchTabPad: View {
     package init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
-        _runner = StateObject(wrappedValue: GuideSearchPage.runner(for: browse))
+        let search = SearchTouchModel(app: app, browse: browse)
+        _search = State(initialValue: search)
+        _runner = StateObject(wrappedValue: search.runner)
     }
 
     package var body: some View {
@@ -163,31 +158,18 @@ package struct SearchTabPad: View {
         .ignoresSafeArea(.keyboard)
         .overlay(alignment: .topLeading) { SportPadPig() }
         .onAppear {
-            recent = RecentSearches().all
-            runner.resume(query)
             // Keyboard below: the field is ready to type into when the tab opens.
             fieldFocused = true
         }
-        .task {
-            guard browse.sportFollowsEnabled else { return }
-            if browse.sportFollows.follows == nil || !browse.sportFollows.canEdit { await browse.sportFollows.load() }
-            follows = browse.sportFollows.follows
-            catalog = browse.sportFollows.catalog
-        }
-        .onReceive(browse.sportFollows.$follows) { if browse.sportFollowsEnabled { follows = $0 } }
-        .onReceive(browse.sportFollows.$catalog) { if browse.sportFollowsEnabled { catalog = $0 } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             keyboardFrame = frame
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardFrame = nil }
-        .sportQuestions(questions)
-        .onChange(of: query) {
-            if trimmed.count < LibrarySearchRunner.minimumLength { filter = .all }
-            runner.update(query)
+        .searchTouch(search)
+        .onChange(of: search.query) {
+            if search.trimmed.count < LibrarySearchRunner.minimumLength { filter = .all }
         }
-        .onChange(of: browse.guideState.showsContent) { _, ready in if ready && runner.usesGuide { runner.refresh(query) } }
-        .onDisappear { runner.cancel() }
     }
 
     /// How far the keyboard covers this page's window from its foot: the window's frame in the screen's coordinates (the
@@ -201,9 +183,6 @@ package struct SearchTabPad: View {
         let frame = host.convert(host.bounds, to: screen.coordinateSpace)
         return SearchPadLayout.keyboardOverlap(window: frame, keyboard: keyboardFrame)
     }
-
-    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var actions: SearchActions { .app(app, browse: browse) }
 
     // MARK: Page
 
@@ -227,17 +206,17 @@ package struct SearchTabPad: View {
     private var field: some View {
         HStack(spacing: PigSpacing.s) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.pigSecondary).accessibilityHidden(true)
-            TextField(runner.usesGuide ? "Channel or programme" : "Team, game, programme, channel or recording", text: $query)
+            TextField(runner.usesGuide ? "Channel or programme" : "Team, game, programme, channel or recording", text: $search.query)
                 .font(.system(size: CGFloat(SearchPadLayout.fieldSize)))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
                 .focused($fieldFocused)
-                .onSubmit { remember() }
+                .onSubmit { search.remember() }
                 .accessibilityIdentifier("search.field")
-            if !query.isEmpty {
-                Button { query = "" } label: {
+            if !search.query.isEmpty {
+                Button { search.query = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.pigSecondary)
                         .frame(width: CGFloat(PadMetrics.minTarget), height: CGFloat(PadMetrics.minTarget))
                         .contentShape(Rectangle())
@@ -257,10 +236,10 @@ package struct SearchTabPad: View {
     /// Under the field: the recent searches before typing, else the search's state, else the pills and the list.
     @ViewBuilder
     private func below(_ layout: SearchPadLayout) -> some View {
-        let results = runner.results(for: query)
-        let state = PageState.search(query: query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
+        let results = runner.results(for: search.query)
+        let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
                                      guide: runner.usesGuide ? browse.guideState : .content)
-        if trimmed.count < LibrarySearchRunner.minimumLength {
+        if search.trimmed.count < LibrarySearchRunner.minimumLength {
             recentSearches
         } else if state == .loading {
             SearchResultsPlaceholder()
@@ -269,14 +248,14 @@ package struct SearchTabPad: View {
                           schedule: browse.guideStore.schedule)
         } else if state == .empty {
             // The title says it; no explanatory sentence.
-            PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? trimmed), text: "",
-                          action: PigStateAction(label: PageWords.clearSearch, prominent: false) { query = "" },
+            PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? search.trimmed), text: "",
+                          action: PigStateAction(label: PageWords.clearSearch, prominent: false) { search.query = "" },
                           identifier: "search.empty")
         } else if let results {
             let shown = SearchTabList.effective(filter, in: results)
             VStack(alignment: .leading, spacing: CGFloat(SearchPadLayout.listGap)) {
                 pills(results, shown: shown)
-                ForEach(followNotes.lines, id: \.self) { line in
+                ForEach(search.followNotes.lines, id: \.self) { line in
                     Text(line).font(.system(size: CGFloat(SearchPadLayout.lineSize))).foregroundStyle(Color.pigSecondary)
                         .accessibilityIdentifier("search.followFailure")
                 }
@@ -337,7 +316,7 @@ package struct SearchTabPad: View {
     /// Before typing (D-66): this device's last searches, newest first; nothing when there are none (no hint).
     @ViewBuilder
     private var recentSearches: some View {
-        if !recent.isEmpty {
+        if !search.recent.isEmpty {
             VStack(alignment: .leading, spacing: CGFloat(PadMetrics.gap)) {
                 HStack(spacing: PigSpacing.m) {
                     Text("Recent searches").font(.system(size: CGFloat(SearchPadLayout.lineSize), weight: .bold))
@@ -346,15 +325,15 @@ package struct SearchTabPad: View {
                     Spacer(minLength: 0)
                     Button("Clear") {
                         RecentSearches().clear()
-                        recent = []
+                        search.recent = []
                     }
                     .buttonStyle(SearchPadActionStyle())
                     .accessibilityIdentifier("search.recent.clear")
                 }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: CGFloat(PadMetrics.gap)) {
-                        ForEach(recent, id: \.self) { text in
-                            Button { query = text } label: {
+                        ForEach(search.recent, id: \.self) { text in
+                            Button { search.query = text } label: {
                                 HStack(spacing: PigSpacing.m) {
                                     Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.pigSecondary)
                                         .accessibilityHidden(true)
@@ -377,84 +356,15 @@ package struct SearchTabPad: View {
         }
     }
 
-    private func remember() {
-        let text = runner.searched ?? trimmed
-        guard text.count >= LibrarySearchRunner.minimumLength else { return }
-        recent = RecentSearches().add(text)
-    }
-
     // MARK: Rows (as the TV tab's)
-
-    private func isFollowed(_ item: SearchTabItem) -> Bool {
-        guard case .team(let team) = item else { return false }
-        return LibrarySearchFollow.isFollowed(name: team.name, league: team.league, in: follows, catalog: catalog)
-            ?? team.followed
-    }
-
-    private func followToggle(_ item: SearchTabItem) -> LibrarySearchFollow.FollowChange? {
-        guard case .team(let team) = item else { return nil }
-        return LibrarySearchFollow.toggle(name: team.name, league: team.league, followed: isFollowed(item), follows: follows,
-                                          catalog: catalog)
-    }
-
-    private func canToggle(_ item: SearchTabItem) -> Bool {
-        guard case .team(let team) = item else { return false }
-        return followToggle(item) != nil || (browse.sportFollowsEnabled && follows == nil && !team.league.isEmpty)
-    }
-
-    private func isScheduled(_ item: SearchTabItem) -> Bool {
-        guard case .programme(let hit) = item else { return false }
-        return browse.activeSchedule(channel: hit.channel, programme: hit.programme) != nil
-    }
-
-    private func rowAction(_ item: SearchTabItem, now: Date) -> SearchTabAction? {
-        SearchPadList.action(for: item, now: now, followed: isFollowed(item), canFollow: canToggle(item),
-                             scheduled: isScheduled(item))
-    }
-
-    /// Whether the row's thing is on now (the red dot: red means live).
-    private func isLive(_ item: SearchTabItem, now: Date) -> Bool {
-        switch item {
-        case .game(let event): SearchTabList.isLive(event, now: now)
-        case .programme(let hit): hit.programme.isLive(at: now)
-        default: false
-        }
-    }
-
-    /// The grey line: kind, time, league, channel (the TV's).
-    private func detail(_ item: SearchTabItem, now: Date) -> String {
-        let parts: [String?]
-        switch item {
-        case .team(let team):
-            parts = ["Team", team.league]
-        case .game(let event):
-            let when = SearchTabList.isLive(event, now: now)
-                ? "Live now"
-                : "\(DetailText.day(event.start, now: now)) \(event.start.formatted(date: .omitted, time: .shortened))"
-            parts = [when, event.league, event.best?.name]
-        case .recording(let recording):
-            parts = ["Recording", recording.started.map { DetailText.day($0, now: now) }, recording.channel_name,
-                     recording.status == "recording" ? "Recording now" : nil]
-        case .channel(let channel):
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
-            let current = OnNowRow.make(programmes: programmes, now: now).current
-            parts = ["Channel", current.map { "On now: \($0.title)" }]
-        case .programme(let hit):
-            let when = hit.programme.isLive(at: now)
-                ? "On now"
-                : "\(DetailText.day(hit.programme.start, now: now)) \(hit.programme.start.formatted(date: .omitted, time: .shortened))"
-            parts = ["Programme", when, hit.channel.name]
-        }
-        return parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
 
     /// One row: the name (★ and the follow tint for a followed team, a red dot when live) and its grey line, which opens
     /// the row's card where it has one; then its one action at the trailing edge, the same width on every row.
     private func row(_ item: SearchTabItem, now: Date) -> some View {
-        let followed = isFollowed(item)
-        let action = rowAction(item, now: now)
-        let line = detail(item, now: now)
-        let live = isLive(item, now: now)
+        let followed = search.isFollowed(item)
+        let action = search.rowAction(item, now: now)
+        let line = search.detail(item, now: now)
+        let live = search.isLive(item, now: now)
         let text = HStack(spacing: PigSpacing.m) {
             if live {
                 Circle().fill(Color.pigDanger).frame(width: 8, height: 8).accessibilityHidden(true)
@@ -480,16 +390,16 @@ package struct SearchTabPad: View {
             .filter { !$0.isEmpty }.joined(separator: ", ")
         return HStack(spacing: PigSpacing.s) {
             if SearchPadList.open(item) != nil {
-                Button { open(item) } label: { text }
+                Button { search.open(item) } label: { text }
                     .buttonStyle(.plain)
                     .accessibilityLabel(label)
             } else {
                 text.accessibilityElement(children: .ignore).accessibilityLabel(label)
             }
             if let action {
-                Button(action.padWord) { perform(item, action) }
+                Button(action.padWord) { search.perform(item, action) }
                     .buttonStyle(SearchPadActionStyle(selected: action == .following))
-                    .disabled(followBusy.contains(item.ownID))
+                    .disabled(search.followBusy.contains(item.ownID))
                     .accessibilityLabel("\(action.padWord) \(item.name)")
                     .accessibilityIdentifier("search.action.\(item.id)")
             } else {
@@ -513,9 +423,9 @@ package struct SearchTabPad: View {
     /// come: the Record pop-up), a long press offers the other choice.
     private func gameRow(_ item: SearchTabItem, _ event: SportEvent, now: Date) -> some View {
         let row = SportSearchGameRow.row(event, browse: browse, now: now)
-        let action = rowAction(item, now: now)
+        let action = search.rowAction(item, now: now)
         return Button {
-            if let action { perform(item, action) }
+            if let action { search.perform(item, action) }
         } label: {
             SportScheduleRowView(row: row, style: .stacked, subtitle: SportScheduleRules.searchLine(row), client: browse.client)
                 .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
@@ -523,87 +433,16 @@ package struct SearchTabPad: View {
         .buttonStyle(.plain)
         .contextMenu {
             if SearchTabList.isLive(event, now: now) {
-                Button("Watch") { perform(item, .watch) }
+                Button("Watch") { search.perform(item, .watch) }
             }
             if event.end > now {
-                Button("Record") { perform(item, .record) }
+                Button("Record") { search.perform(item, .record) }
             }
         }
         .accessibilityLabel(SportScheduleRules.speech(row, search: true))
         .accessibilityIdentifier("search.row.\(item.id)")
     }
 
-    /// A tap on the row: its card (a recording, a team and a game have only their action).
-    private func open(_ item: SearchTabItem) {
-        remember()
-        switch item {
-        case .programme(let hit):
-            app.presenter.present(.programmeCard(hit.channel, hit.programme, origin: "Search"))
-        case .channel(let channel):
-            app.presenter.present(.channelCard(channel, origin: "Search"))
-        case .recording, .team, .game:
-            break
-        }
-    }
-
-    /// A finished recording in its player; one being made from its start in the in-progress player (as Recordings' and
-    /// the details page's Watch from start); nothing while it cannot be watched yet.
-    private func play(_ recording: Recording) {
-        switch SearchPadList.play(recording) {
-        case .play: actions.playRecording(recording)
-        case .playFromStart: app.presenter.present(.recordingPlayer(recording))
-        default: break
-        }
-    }
-
-    /// The action, as the TV tab's Select (checked again at the press).
-    private func perform(_ item: SearchTabItem, _ action: SearchTabAction) {
-        switch (item, action) {
-        case (.team(let team), .follow), (.team(let team), .following):
-            toggleFollow(team)
-        case (.game(let event), .watch):
-            guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
-            remember()
-            actions.watchGame(onAir)
-        case (.game(let event), .record):
-            remember()
-            actions.recordGame(event)
-        case (.programme(let hit), .watch):
-            guard hit.programme.isLive(at: Date()) else { return }
-            remember()
-            actions.watchChannel(hit.channel)
-        case (.programme(let hit), .record):
-            remember()
-            actions.recordProgramme(hit.channel, hit.programme)
-        case (.channel(let channel), _):
-            remember()
-            actions.watchChannel(channel)
-        case (.recording(let recording), _):
-            guard SearchPadList.play(recording) != nil else { return }
-            remember()
-            play(recording)
-        default:
-            break
-        }
-    }
-
-    private func toggleFollow(_ team: LibrarySearchTeam) {
-        let item = SearchTabItem.team(team)
-        let key = item.ownID
-        guard !followBusy.contains(key), canToggle(item) else { return }
-        let wanted = !isFollowed(item)
-        remember()
-        followBusy.insert(key)
-        followNotes.set(nil, for: key)
-        let model = browse.sportFollows
-        Task {
-            let line = await model.setFollowed(wanted, team: team.name, league: team.league, ask: questions.ask)
-            follows = model.follows
-            catalog = model.catalog
-            followNotes.set(line, for: key)
-            followBusy.remove(key)
-        }
-    }
 }
 
 /// The window the Search page is in (not observed: read when the page lays out).
