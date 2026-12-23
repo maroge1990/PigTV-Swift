@@ -67,7 +67,7 @@ final class TouchLayoutUITests: XCTestCase {
             add(shot)
             if screen == "record-change" {
                 XCTAssertFalse(save.exists, "nothing to save yet")
-                for (step, saves) in [("record.after.more", true), ("record.after.less", false)] {
+                for (step, saves) in [("record.after.more", true), ("record.after.less", false), ("record.after.more", true)] {
                     extra.tap()
                     XCTAssertTrue(app.buttons[step].waitForExistence(timeout: 5), "no Extra time page")
                     app.buttons[step].tap()
