@@ -97,7 +97,8 @@ final class SportHomePhoneHostedTests: XCTestCase {
             XCTAssertEqual(card.frame.width, 358, accuracy: 1, card.identifier)
         }
         for button in ["liveNow", "comingUp", "catchUp"] {
-            XCTAssertGreaterThanOrEqual(try await screen.find("sport.home.button.\(button)").frame.height, 44, button)
+            let height = try await screen.find("sport.home.button.\(button)").frame.height
+            XCTAssertGreaterThanOrEqual(height, 44, button)
         }
         XCTAssertTrue(screen.identifiers(startingWith: "sport.chip.").isEmpty, "no sport chips")
         XCTAssertFalse(screen.exists("sport.front.banners"))
