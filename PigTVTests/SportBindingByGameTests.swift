@@ -31,4 +31,44 @@ final class SportBindingByGameTests: XCTestCase {
         browse.schedules = [try row(1, game: "espn:afl:A"), try row(2, game: "espn:afl:B")]
         XCTAssertEqual(browse.recordRequest(event: event, card: "espn:afl:B")?.schedule?.id, 2, "this game's, not the first")
     }
+
+    /// Mark, 24 Dec 2026: a booking made by hand follows its programme when the guide moves it. With Change recording open
+    /// on it, Save changes and Cancel recording still reach it, by its id. Fails before: matched by its start, both were refused.
+    func testABookingThatMovedWithTheGuideIsStillThePagesOwn() throws {
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", accountID: 1),
+                                 accountID: 1)
+        let start = Int64((Date().timeIntervalSince1970 + 3600) * 1000), end = start + 7_200_000
+        func row(_ id: Int, at minutes: Int64, item: String? = "fox", status: String = "scheduled") throws -> ScheduledRecording {
+            let identity = item.map { #","source_id":1,"channel_item_id":"\#($0)""# } ?? ""
+            return try JSONDecoder().decode(ScheduledRecording.self, from: Data(
+                #"{"id":\#(id),"title":"News","channel_name":"Fox"\#(identity),"program_start":\#(start + minutes * 60_000),"program_end":\#(end + minutes * 60_000),"status":"\#(status)"}"#.utf8))
+        }
+        let fox = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [])
+        let news = GuideProgramme(title: "News", description: nil, startTime: Double(start), endTime: Double(end))
+        browse.guide = [fox]
+        browse.schedules = [try row(4, at: 0)]
+        let request = browse.recordRequest(channel: fox, programme: news)
+        XCTAssertEqual(request.schedule?.id, 4)
+        for minutes: Int64 in [15, -30] {
+            let moved = try row(4, at: minutes)
+            browse.schedules = [moved]
+            XCTAssertTrue(browse.stillBinds(moved, request), "moved by \(minutes) minutes")
+        }
+        let elsewhere = try row(4, at: 15, item: "kayo")
+        browse.schedules = [elsewhere]
+        XCTAssertFalse(browse.stillBinds(elsewhere, request), "another channel's now")
+        let other = try row(5, at: 15)
+        browse.schedules = [other]
+        XCTAssertFalse(browse.stillBinds(other, request), "another booking")
+        let ended = try row(4, at: 15, status: "cancelled")
+        browse.schedules = [ended]
+        XCTAssertFalse(browse.stillBinds(ended, request), "no longer active")
+        // A row an older server gave no identity is matched by its start only, as before.
+        browse.schedules = [try row(6, at: 0, item: nil)]
+        let named = browse.recordRequest(channel: fox, programme: news)
+        XCTAssertEqual(named.schedule?.id, 6)
+        let namedMoved = try row(6, at: 15, item: nil)
+        browse.schedules = [namedMoved]
+        XCTAssertFalse(browse.stillBinds(namedMoved, named))
+    }
 }

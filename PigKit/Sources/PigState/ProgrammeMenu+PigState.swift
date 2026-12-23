@@ -50,8 +50,21 @@ extension BrowseModel {
 
     /// A record page's bound schedule is still the one its airings bind to now (Codex sign-off of #347, high): checked
     /// again before Save changes or Cancel recording, so a binding made on a partial or since-changed guide is never acted on.
+    /// A booking made by hand can move with the guide while the page is open (Mark, 24 Dec 2026): it is then no longer at
+    /// its airing's start, and is still the one the page opened with by its id (`movedHere`).
     package func stillBinds(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
         request.airings.contains { activeSchedule(channel: $0.channel, programme: $0.programme, gameId: request.gameId)?.id == schedule.id }
+            || movedHere(schedule, request)
+    }
+
+    /// The page's own booking, whose start alone has changed since it opened: the same id, on the channel it was bound to by
+    /// the server's identity (never by a name), for no other game, and not one whose cancellation is confirmed.
+    private func movedHere(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
+        guard let opened = request.schedule, opened.id == schedule.id, opened.program_start != schedule.program_start,
+              schedules.contains(where: { $0.id == schedule.id && $0.isActive }),
+              recordingStore.tombstones[PendingRemoval.key(.cancelSchedule, schedule.id)] == nil,
+              !(request.gameId != nil && schedule.game != nil && schedule.game != request.gameId) else { return false }
+        return request.airings.contains { Self.identifiesChannel(opened, $0.channel) && Self.identifiesChannel(schedule, $0.channel) }
     }
 
     /// The active schedule a sport record request binds to (Change recording): never one whose cancellation is in
