@@ -351,13 +351,12 @@ enum RecordingsPadCard: Hashable, Identifiable {
     var id: Self { self }
 }
 
-/// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action.
+/// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action. No hint line
+/// (1.17.0, item 9).
 struct RecordingsEmpty: View {
     let openGuide: () -> Void
-    /// 1.17.0 (item 9): the iPhone keeps the hint line; the Apple TV and the iPad drop it.
-    var phone = false
     var body: some View {
-        PigEmptyState(title: PageWords.noRecordingsTitle, text: RecordedRules.emptyText(phone: phone),
+        PigEmptyState(title: PageWords.noRecordingsTitle, text: "",
                       action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
                       showsMark: Self.showsMark,
                       verticalPadding: PigSpacing.empty)
@@ -414,142 +413,3 @@ nonisolated enum RecordingLabel {
         return parts.joined(separator: ", ")
     }
 }
-
-// MARK: Featured
-
-// MARK: Cards
-
-// MARK: Coming up
-
-#if os(iOS)
-/// The iPhone's Coming up: a fixed card at the bottom; a tap opens Scheduled.
-private struct ComingUpCard: View {
-    let items: [ScheduledRecording]
-    let now: Date
-    var empty = "Nothing scheduled"
-    let open: () -> Void
-
-    private var clashes: Int { items.filter(RecordingsHome.clashes).count }
-
-    var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: PigSpacing.s) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(items.isEmpty ? "Coming up" : "Coming up · \(items.count)").font(.headline.weight(.heavy))
-                    Spacer()
-                    if clashes > 0 {
-                        Text(clashes == 1 ? "1 clash" : "\(clashes) clashes").font(.footnote.weight(.bold))
-                            .foregroundStyle(Color.pigWarningText)
-                    }
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                if let next = items.first {
-                    HStack(spacing: PigSpacing.m) {
-                        Text(RecordingsHome.when(next.start, now: now)).font(.subheadline).pigFigures()
-                            .foregroundStyle(.secondary)
-                        Text(next.title).font(.subheadline.weight(.bold)).lineLimit(1)
-                    }
-                    if next.isWaitingForChannel {
-                        Text(PendingGames.words).font(.footnote).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text(empty).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .foregroundStyle(Color.pigText)
-            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-            .shadow(color: Color.pigShadow.opacity(0.3), radius: 14, y: -6)
-        }
-        .pigPressable()
-        .padding(.horizontal, RecordingsMetrics.phoneEdge).padding(.bottom, PigSpacing.s)
-        .accessibilityLabel(items.first.map {
-            "Coming up, \(PendingGames.counts(items)). Next: \($0.title), \(RecordingsHome.when($0.start, now: now))"
-                + ($0.isWaitingForChannel ? ", \(PendingGames.words)" : "")
-        } ?? "Coming up, \(empty.lowercased())")
-        .accessibilityHint("Opens Scheduled")
-        .accessibilityIdentifier("recordings.comingUp.card")
-    }
-}
-
-/// One card of the iPhone's stack: the art with Continue, the resume bar, the kicker and title, and Play/Resume and
-/// a More menu.
-private struct RecordingStackCard: View {
-    let item: Recording
-    let progress: RecordingProgress
-    let teams: [RecordTeam]?
-    let client: APIClient
-    let canWatchFromStart: Bool
-    let play: (_ fromStart: Bool) -> Void
-    let details: () -> Void
-
-    private var kicker: String {
-        var parts: [String] = []
-        if let started = item.started { parts.append(started.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) }
-        if let channel = item.channel_name { parts.append(channel) }
-        return parts.joined(separator: " · ")
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Button(action: details) {
-                RecordingArt(item: item, teams: teams, client: client, badge: 110)
-                    .overlay(alignment: .topLeading) {
-                        if item.status == "recording" {
-                            RecNowBadge().padding(PigSpacing.l)
-                        } else if let fraction = progress.fraction, let duration = item.duration_sec {
-                            Text("Continue · \(DetailText.duration(duration * (1 - fraction))) left")
-                                .font(.caption.weight(.bold)).foregroundStyle(Color.pigAccentText)
-                                .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
-                                .background(Color.pigAccent.opacity(0.18), in: Capsule())
-                                .padding(PigSpacing.l)
-                        }
-                    }
-            }
-            .pigPressable()
-            .accessibilityLabel(RecordingLabel.text(item, progress: progress))
-            .accessibilityHint("Opens the recording")
-            PigProgressBar(fraction: progress.fraction ?? 0, height: 4).opacity(progress.fraction == nil ? 0 : 1)
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                Text(kicker).font(.caption2.weight(.bold)).foregroundStyle(.secondary).lineLimit(1)
-                Text(item.title).font(.title3.weight(.heavy)).lineLimit(2)
-                HStack(spacing: PigSpacing.s) {
-                    if item.playLabel != nil {
-                        Button { play(false) } label: {
-                            Text(progress.fraction == nil ? "Play" : "Resume").frame(maxWidth: .infinity)
-                        }
-                        .pigPrimaryButton()
-                    } else if canWatchFromStart {
-                        Button { play(true) } label: {
-                            Text("Watch from start").frame(maxWidth: .infinity)
-                        }
-                        .pigPrimaryButton()
-                    } else if item.isPreparingForPlayback {
-                        Text("Preparing for playback…")
-                            .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    // Mark, 9 Dec 2026: Download on the Recordings screen, not only in the recording's details.
-                    RecordingDownloadButton(recording: item, client: client, iconOnly: true)
-                        .frame(minWidth: 30, minHeight: 30)
-                        .pigSecondaryButton()
-                    Button(action: details) {
-                        Image(systemName: "ellipsis").frame(width: 30, height: 30)
-                    }
-                    .pigSecondaryButton()
-                    .accessibilityLabel("Details of \(item.title)")
-                }
-                .padding(.top, PigSpacing.s)
-            }
-            .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.pigSurface)
-        }
-        .background(Color.pigRaised)
-        .clipShape(RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
-        .shadow(color: Color.pigShadow.opacity(0.4), radius: 20, y: 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recordings.stack.card")
-    }
-}
-#endif
