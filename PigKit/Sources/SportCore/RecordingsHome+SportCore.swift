@@ -220,6 +220,10 @@ nonisolated package struct CancelCondition: Codable, Equatable, Sendable {
     /// Nil for a row an older server gave no channel identity.
     package var expect: Place?
 
+    /// For one logged by an earlier version, which kept no more than the id.
+    package static let notStartedYet = CancelCondition()
+    private init() { notStarted = true }
+
     /// Nil once it records: stopping it was asked about.
     package init?(_ item: ScheduledRecording) {
         guard item.status != "recording" else { return nil }
@@ -239,11 +243,17 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     /// Only while the server still lists it as failed or missed, asked again just before it is sent (nil: an operation
     /// logged by an earlier version, or one that needs no such check).
     package var onlyFailed: Bool?
-    /// A recording's delete that was asked about while it was being made, so it may stop it. nil: not (or an older version's).
+    /// A delete or cancel that was asked about while it was being recorded, so it may stop it. nil: not (or an older version's).
     package var stops: Bool? = nil
     /// A cancel of a booking that had not started: only while that is still so, and it is still where the viewer saw it
-    /// (nil: a stop that was asked about, another kind, or an earlier version's).
+    /// (nil: a stop that was asked about, `stops`, another kind, or an earlier version's).
     package var condition: CancelCondition? = nil
+
+    /// What it is sent with when it is replayed: an earlier version's cancel says neither what was seen nor that it may stop a
+    /// recording, so it never stops one (Codex, round 2's check, high): the booking is back, and stopping it is asked again.
+    package var replayCondition: CancelCondition? {
+        kind == .cancelSchedule && condition == nil && stops != true ? .notStartedYet : condition
+    }
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
