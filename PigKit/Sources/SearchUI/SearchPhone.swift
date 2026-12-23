@@ -171,9 +171,22 @@ package struct SearchPhonePage: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
         .accessibilityIdentifier("search.phone")
-        .onAppear { typing = true }
+        .onAppear {
+            typing = true
+            search.questions.closed = false
+        }
+        // An Unfollow still checking for a "Record every game" finishes without its question, and the recording stays.
+        .onDisappear { search.questions.closed = true }
         .searchTouch(search)
         .onChange(of: search.query) { expanded = [] }
+        // The same search again when what it found may have changed: the rows stay until the new ones are here.
+        .onChange(of: browse.guideProgrammesVersion) { runner.refresh(search.query) }
+        .onChange(of: browse.recordings.map { "\($0.id) \($0.status)" }) { runner.refresh(search.query) }
+        #if DEBUG
+        .task {
+            if let prefill = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SEARCH"], search.query.isEmpty { search.query = prefill }
+        }
+        #endif
         .pigPopUp(item: $team) { found in
             SearchPhoneTeamSheet(search: search, team: found.team).pigPopUpPresentation(width: .narrow)
         }
@@ -318,7 +331,8 @@ package struct SearchPhonePage: View {
     }
 
     @ViewBuilder
-    private func row(_ item: SearchTabItem, now: Date) -> some View {
+    private func row(_ found: SearchTabItem, now: Date) -> some View {
+        let item = search.current(found)
         let look = SearchPhoneLook(item, search: search, now: now)
         let button = Button { tap(item) } label: { SearchPhoneRow(look: look, client: browse.client) }
             .buttonStyle(PigPressStyle())
@@ -349,7 +363,8 @@ package struct SearchPhonePage: View {
         if event.end > now { PigHoldButton("Record") { search.perform(item, .record) } }
     }
 
-    private func tap(_ item: SearchTabItem) {
+    private func tap(_ found: SearchTabItem) {
+        let item = search.current(found)
         let now = Date()
         typing = false
         switch SearchPhoneRules.tap(item, action: search.rowAction(item, now: now), now: now) {
@@ -359,7 +374,8 @@ package struct SearchPhonePage: View {
         }
     }
 
-    private func open(_ item: SearchTabItem) {
+    private func open(_ found: SearchTabItem) {
+        let item = search.current(found)
         typing = false
         if case .team(let found) = item {
             if search.canToggle(item) { team = SearchPhoneTeam(team: found) }
