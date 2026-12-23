@@ -145,7 +145,8 @@ final package class BrowseModel: ObservableObject {
     package func cancel(_ item: ScheduledRecording) async { await recordingsData.cancel(item) }
     package static var cannotChangeText: String { RecordingsData.cannotChangeText }
     package func changeSchedule(_ item: ScheduledRecording, _ change: ScheduleChangeBody) async -> Bool { await recordingsData.changeSchedule(item, change) }
-    package func cancelCommitted(_ item: ScheduledRecording) async { await recordingsData.cancelCommitted(item) }
+    @discardableResult
+    package func cancelCommitted(_ item: ScheduledRecording) async -> String? { await recordingsData.cancelCommitted(item) }
     package var removalLog: PendingRemovalLog { get { recordingsData.removalLog } set { recordingsData.removalLog = newValue } }
     package var presenter: AppPresenter? { get { recordingsData.presenter } set { recordingsData.presenter = newValue } }
     package var removalScope: String? { recordingsData.removalScope }
