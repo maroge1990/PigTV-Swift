@@ -484,6 +484,12 @@ final package class RecordingsData {
                 actionError = PageWords.bookingMovedText
                 return false
             }
+            // Nothing says the page's times are the game's now (`.unlisted`): the cancel is the viewer's and stands, and no other
+            // booking is made for those times until it has gone and Record is pressed again (Codex, high).
+            if case .unlisted(let live)? = sameGame, live.id == held.id {
+                actionError = PageWords.cancellingEarlierText
+                return false
+            }
             if moves, !keepsBooking, case .move(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
                 return await moveSchedule(live, to: airing)
