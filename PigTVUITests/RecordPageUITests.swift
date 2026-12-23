@@ -133,5 +133,21 @@ final class RecordPageUITests: XCTestCase {
         XCTAssertTrue(extraRow.label.hasSuffix("1 min early, 1 min late"), extraRow.label)
         attach(app, "record-game-extra-chosen")
     }
+
+    /// Audit B2 (Mark, 21 Dec): Stop on a recording in progress asks first; Menu keeps it recording and the page stays.
+    @MainActor
+    func testStoppingARecordingInProgressAsksFirst() throws {
+        let app = launch("record-change", flip: "recording")
+        let stop = app.buttons["record.cancelRecording"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil(10) { stop.label.hasPrefix("Stop recording") }, stop.label)
+        focus(app, "record.cancelRecording")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.staticTexts["What it has recorded so far is kept."].waitForExistence(timeout: 5), "Stop did not ask first")
+        attach(app, "record-change-stop-question")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil { stop.isHittable }, "the page closed")
+        XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "nothing was stopped")
+    }
 }
 #endif
