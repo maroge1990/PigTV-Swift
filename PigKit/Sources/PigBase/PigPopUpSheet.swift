@@ -114,6 +114,18 @@ extension View {
     }
 }
 
+extension View {
+    /// A pop-up card's own padding; in the iPhone's sheet the sheet's, which clears the grab bar.
+    package func pigPopUpPadding(_ own: EdgeInsets) -> some View { modifier(PigPopUpOwnPadding(own: own)) }
+}
+
+private struct PigPopUpOwnPadding: ViewModifier {
+    let own: EdgeInsets
+    @Environment(\.pigPopUpInSheet) private var inSheet
+
+    func body(content: Content) -> some View { content.padding(inSheet ? PigSheetMetrics.padding : own) }
+}
+
 private struct PigPopUpOwnWidth: ViewModifier {
     let width: CGFloat
     let alignment: Alignment
@@ -135,10 +147,19 @@ private struct PigPopUpOwnSurface: ViewModifier {
 }
 
 #if os(iOS)
-/// A pop-up on the iPhone: its content on the sheet (above). `scrolls`: the sheet is as tall as the content, which
-/// scrolls once it is taller than the room; false: the content takes all the room and scrolls its own lists.
+/// How tall a sheet is and who scrolls a long one.
+nonisolated package enum PigSheetFit: Equatable, Sendable {
+    /// As tall as its content; one taller than the room scrolls, all of it.
+    case scrolls
+    /// As tall as its content, which holds its own scroll view (a heading that stays above a list).
+    case ownScroll
+    /// All the room, whatever it holds (a list that loads as it goes).
+    case tall
+}
+
+/// A pop-up on the iPhone: its content on the sheet (above).
 package struct PigPopUpSheet<Content: View>: View {
-    package let scrolls: Bool
+    package let fit: PigSheetFit
     package let close: () -> Void
     @ViewBuilder package let content: () -> Content
     @Environment(\.pigPopUpCard) private var card
@@ -171,14 +192,17 @@ package struct PigPopUpSheet<Content: View>: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: PigSheetMetrics.corner, topTrailingRadius: PigSheetMetrics.corner,
                                            style: .continuous)
         return Group {
-            if scrolls {
+            switch fit {
+            case .scrolls:
                 PigSheetHug(most: room) {
                     ScrollView(.vertical) { content().frame(maxWidth: .infinity) }
                         .scrollBounceBehavior(.basedOnSize)
                         .scrollIndicators(.hidden)
                         .pigSheetPullsToClose(close: requestClose)
                 }
-            } else {
+            case .ownScroll:
+                PigSheetHug(most: room) { content().frame(maxWidth: .infinity) }
+            case .tall:
                 content().frame(maxWidth: .infinity).frame(height: room, alignment: .top)
             }
         }
@@ -228,14 +252,14 @@ package struct PigPopUpSheet<Content: View>: View {
             }
     }
 
-    package init(scrolls: Bool = true, close: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
-        self.scrolls = scrolls
+    package init(fit: PigSheetFit = .scrolls, close: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+        self.fit = fit
         self.close = close
         self.content = content
     }
 }
 
-/// As tall as the scroll view's content, never more than `most` (it scrolls from there).
+/// As tall as its content would be, never more than `most` (its scroll view scrolls from there).
 private struct PigSheetHug: Layout {
     let most: CGFloat
 
