@@ -24,6 +24,8 @@ struct GuidePhoneProgrammeSheet: View {
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the sheet opened with.
     private var programmes: [GuideProgramme] { model.guideChannel(id: channel.id)?.programmes ?? channel.programmes }
+    /// The programme as that guide has it now: a new time shows, and is what Record asks for.
+    private var airing: GuideProgramme { GuideAiring.current(programme, in: programmes) }
 
     var body: some View {
         PigPopUpSheet(close: { presenter.dismiss() }) {
@@ -36,6 +38,7 @@ struct GuidePhoneProgrammeSheet: View {
     }
 
     private func card(now: Date) -> some View {
+        let programme = airing
         let live = programme.isLive(at: now)
         let mark = model.activeSchedule(channel: channel, programme: programme)?.markState
         let content = GuidePanelContent.make(channel: channel.name, number: model.number(for: channel), programme: programme, mark: mark)
@@ -70,7 +73,7 @@ struct GuidePhoneProgrammeSheet: View {
             if let error = model.actionError {
                 Text(error).font(.system(size: SportSheetHeadingMetrics.detail)).foregroundStyle(Color.pigSecondary)
             }
-            actions(now: now, live: live).padding(.top, PigSpacing.xs)
+            actions(programme, now: now, live: live).padding(.top, PigSpacing.xs)
         }
     }
 
@@ -86,7 +89,7 @@ struct GuidePhoneProgrammeSheet: View {
         .buttonStyle(PigSheetRowStyle())
     }
 
-    private func actions(now: Date, live: Bool) -> some View {
+    private func actions(_ programme: GuideProgramme, now: Date, live: Bool) -> some View {
         VStack(spacing: PigSheetRowMetrics.gap) {
             if live {
                 Button(ProgrammeActions.watchLive) { watch(channel) }
@@ -118,7 +121,7 @@ struct GuidePhoneProgrammeSheet: View {
 
     /// The Record sheet replaces this one (the presenter closes it first).
     private func record() {
-        presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
+        presenter.present(.record(model.recordRequest(channel: channel, programme: airing)))
     }
 }
 

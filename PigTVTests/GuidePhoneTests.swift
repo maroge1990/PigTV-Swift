@@ -30,6 +30,27 @@ final class GuidePhoneTests: XCTestCase {
         XCTAssertGreaterThan(layout.daysWidth / 4, 88, "a day's name fits its button")
     }
 
+    /// Fails before the review's fix: the sheet kept the time it opened with, and Record asked for it.
+    func testTheSheetFollowsAProgrammesNewTimeButNeverAnotherProgramme() {
+        func show(_ title: String, _ from: Double, _ to: Double) -> GuideProgramme {
+            GuideProgramme(title: title, description: nil, startTime: from * 60_000, endTime: to * 60_000)
+        }
+        let opened = show("News", 60, 90)
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 0, 70), show("News", 70, 100)]).startTime, 70 * 60_000)
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("News", 60, 120)]).endTime, 120 * 60_000)
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 60, 90), show("News", 90, 120)]), opened, "a repeat is not it")
+        XCTAssertEqual(GuideAiring.current(opened, in: []), opened)
+    }
+
+    /// Fails before the review's fix: turned upright from tomorrow, tomorrow's programmes were listed as on now.
+    func testUprightNeverListsAnotherDayAsOnNow() {
+        let now = Date()
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), now: now, stale: false), .channels)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), now: now, stale: true), .channels, "with its notice")
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), now: now, stale: false), .loading)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), now: now, stale: true), .failed)
+    }
+
     func testAllReadsAllChannels() {
         XCTAssertEqual(GuidePhoneWords.category(id: "all", title: "All"), "All channels")
         XCTAssertEqual(GuidePhoneWords.category(id: "news", title: "News"), "News")
