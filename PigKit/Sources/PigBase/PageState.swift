@@ -157,7 +157,7 @@ nonisolated package struct RefreshSchedule: Equatable, Sendable {
     }
 }
 
-/// Why a page has nothing to show, in plain words: what happened, what still works. The action is always "Try again".
+/// Why a page has nothing to show, in plain words: what happened. The action is always "Try again".
 nonisolated package struct PageFailure: Equatable, Sendable {
     package enum Reason: Equatable, Sendable {
         /// The server did not answer, or answered with an error.
@@ -169,10 +169,8 @@ nonisolated package struct PageFailure: Equatable, Sendable {
 
     package let reason: Reason
     package let title: String
-    /// What happened.
+    /// What happened: the page's one line (N11: a title, one line, one button).
     package let message: String
-    /// What still works.
-    package let stillWorks: String
 }
 
 /// The words of the page states (#280): sentence case, no exclamation marks, no codes. One name per thing: the retry
@@ -194,25 +192,21 @@ nonisolated package enum PageWords {
 
     // MARK: Sport
 
-    package static let sportStillWorks = "The TV Guide and your recordings still work."
-    package static let leagueStillWorks = "Your other sports, the TV Guide and your recordings still work."
 
     /// The Sport front page and the sport pages (they share one answer).
     package static let sportFailed = PageFailure(reason: .couldNotLoad, title: "Sport didn’t load",
-                                         message: "PigTV couldn’t get today’s games from your server.",
-                                         stillWorks: sportStillWorks)
+                                         message: "PigTV couldn’t get today’s games from your server.")
 
     /// A league's own page (`label`: "Formula 1", "Premier League") that did not load.
     package static func leagueFailed(_ label: String) -> PageFailure {
         PageFailure(reason: .couldNotLoad, title: "\(label) didn’t load",
-                    message: "PigTV couldn’t get \(label) from your server.", stillWorks: leagueStillWorks)
+                    message: "PigTV couldn’t get \(label) from your server.")
     }
 
     /// A league's own page whose server answered `available: false`.
     package static func leagueNotAvailable(_ label: String) -> PageFailure {
         PageFailure(reason: .notAvailable, title: "\(label) isn’t available right now",
-                    message: "Your server hasn’t had \(label) from the scores feed yet, or can’t reach it at the moment.",
-                    stillWorks: leagueStillWorks)
+                    message: "Your server hasn’t had \(label) from the scores feed yet, or can’t reach it at the moment.")
     }
 
     /// The front page with nothing followed. With per-account follows (C-U) the button opens Settings › Sport; an older
@@ -250,12 +244,10 @@ nonisolated package enum PageWords {
     // MARK: TV Guide and Search
 
     package static let guideFailed = PageFailure(reason: .couldNotLoad, title: "The TV Guide didn’t load",
-                                         message: "PigTV couldn’t get the programme times from your server.",
-                                         stillWorks: "Sport and your recordings still work.")
+                                         message: "PigTV couldn’t get the programme times from your server.")
     /// #355: the Favourites chip when the favourites' request failed (Try again asks again).
     package static let favouritesFailed = PageFailure(reason: .couldNotLoad, title: "Your favourites didn’t load",
-                                              message: "PigTV couldn’t get your favourite channels from your server.",
-                                              stillWorks: "Show all channels still works.")
+                                              message: "PigTV couldn’t get your favourite channels from your server.")
     /// The guide's answer had no channels at all: nothing in the app adds one, so there is no button.
     package static let noChannelsTitle = "No channels yet"
     package static let noChannelsText = "Channels appear once a provider has been added in PigTV on the web."
@@ -290,13 +282,10 @@ nonisolated package enum PageWords {
 
     // MARK: Recordings and Scheduled
 
-    package static let recordingsStillWork = "Nothing has been deleted, and anything set to record will still record."
     package static let recordingsFailed = PageFailure(reason: .couldNotLoad, title: "Your recordings didn’t load",
-                                              message: "PigTV couldn’t get the list from your server.",
-                                              stillWorks: recordingsStillWork)
+                                              message: "PigTV couldn’t get the list from your server.")
     package static let scheduledFailed = PageFailure(reason: .couldNotLoad, title: "Your scheduled recordings didn’t load",
-                                             message: "PigTV couldn’t get them from your server.",
-                                             stillWorks: recordingsStillWork)
+                                             message: "PigTV couldn’t get them from your server.")
     package static let noRecordingsTitle = "No recordings yet"
     /// Scheduled's rules column when they did not load (the schedules themselves may have).
     package static let rulesFailed = "Your recording rules didn’t load. Anything they set to record will still record."
@@ -304,12 +293,10 @@ nonisolated package enum PageWords {
     // MARK: Settings › Sport
 
     package static let sportSettingsFailed = PageFailure(reason: .couldNotLoad, title: "Your sport didn’t load",
-                                                 message: "PigTV couldn’t get the sports you follow from your server.",
-                                                 stillWorks: "Your other settings, the TV Guide and your recordings still work.")
+                                                 message: "PigTV couldn’t get the sports you follow from your server.")
     /// TV Guide categories (C-AB): Settings › TV Guide › Categories could not read the account's list.
     package static let guideCategoriesFailed = PageFailure(reason: .couldNotLoad, title: "Your categories didn’t load",
-                                                   message: "PigTV couldn’t get your TV Guide categories from your server.",
-                                                   stillWorks: "The TV Guide and your other settings still work.")
+                                                   message: "PigTV couldn’t get your TV Guide categories from your server.")
     package static let noSportsTitle = "No sports followed yet"
     package static let noSportsText = "Add a sport to fill the Sport tab with its games."
     package static let addSport = "Add a sport"

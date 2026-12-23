@@ -28,7 +28,7 @@ enum PopUpSportFixture {
         guard let json = try JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any] else {
             throw NSError(domain: "PopUpSportFixture", code: 1, userInfo: [NSLocalizedDescriptionKey: "not an object"])
         }
-        let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
+        let delta = UIFixture.now.timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
         guard var pages = shifted(json, by: delta) as? [String: Any], var front = pages["front"] as? [String: Any],
               var games = front["games"] as? [[String: Any]] else {
             throw NSError(domain: "PopUpSportFixture", code: 2, userInfo: [NSLocalizedDescriptionKey: "no front games"])

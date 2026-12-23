@@ -164,12 +164,12 @@ package struct ChannelLogoTile: View {
     }
 }
 
-/// Small uppercase label above a title ("ON NOW", "TOMORROW").
+/// Small label above a title ("On now", "Tomorrow"), in the words' own case (N2: no capitals, no letter-spacing).
 package struct Eyebrow: View {
     package let text: String
     package var colour: Color = .pigAccentText
     package var body: some View {
-        Text(text.uppercased()).font(DetailType.eyebrow).tracking(2.5).foregroundStyle(colour)
+        Text(text).font(DetailType.eyebrow).foregroundStyle(colour)
     }
 
     package init(text: String, colour: Color = .pigAccentText) {

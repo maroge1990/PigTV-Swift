@@ -144,6 +144,9 @@ package struct SportHomeCardSurface: View {
     package var art: String? = nil
     /// #421: `.league` is the league gradient above; `.sides` the team tints.
     package var fill: SportCardTint.Fill = .league
+    /// #416: a missed or failed recording's amber tint.
+    package var warning = false
+    package static let warningTint: Double = 0.2
     @Environment(\.colorScheme) private var scheme
 
     package var body: some View {
@@ -172,12 +175,14 @@ package struct SportHomeCardSurface: View {
                 }
                 if followed { shape.fill(Color.pigSelection) }
             }
+            if warning { shape.fill(Color.pigWarning.opacity(Self.warningTint)) }
             if let art { SportLineArt(sport: art).clipShape(shape) }
         }
         .accessibilityHidden(true)
     }
 
-    package init(league: String?, followed: Bool = false, art: String? = nil, fill: SportCardTint.Fill = .league) {
+    package init(league: String?, followed: Bool = false, art: String? = nil, fill: SportCardTint.Fill = .league, warning: Bool = false) {
+        self.warning = warning
         self.league = league
         self.followed = followed
         self.art = art
@@ -376,6 +381,8 @@ struct SportHomeCornerLine: View {
             }
         case .length(let length):
             if let length { Text(length).foregroundStyle(Color.pigText).fontWeight(.semibold).pigFigures() }
+        case .problem(let word):
+            Text(word).foregroundStyle(Color.pigWarningText).fontWeight(.semibold)
         }
     }
 }
@@ -458,7 +465,7 @@ package struct SportHomeCard: View {
                             trailing: metrics.sidePadding))
         .frame(width: metrics.width, height: metrics.height, alignment: .topLeading)
         .coordinateSpace(name: SportHomeCardSpace.name)
-        .background { SportHomeCardSurface(league: league, followed: rose, art: art, fill: fill) }
+        .background { SportHomeCardSurface(league: warns ? nil : league, followed: rose, art: art, fill: fill, warning: warns) }
         .overlay(alignment: .bottom) {
             if let progress { bar(progress) }
         }
@@ -467,6 +474,8 @@ package struct SportHomeCard: View {
         // banners' team-coloured tops are.
         .environment(\.colorScheme, fill == .league ? scheme : .dark)
     }
+
+    private var warns: Bool { if case .problem = corner { true } else { false } }
 
     /// A spread card's flexible gap (the three share the room equally), else the set's fixed gap.
     @ViewBuilder

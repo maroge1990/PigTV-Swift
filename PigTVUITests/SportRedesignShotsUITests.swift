@@ -37,7 +37,7 @@ final class SportRedesignShotsUITests: XCTestCase {
         let read = { (name: String) throws -> [String: Any] in
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: UIFixture.url(name))) as? [String: Any])
         }
-        let clock = Date().timeIntervalSince1970 * 1000
+        let clock = UIFixture.now.timeIntervalSince1970 * 1000
         let front = try read("sport-front-0427.json")
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"

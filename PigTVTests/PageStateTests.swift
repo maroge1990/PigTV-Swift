@@ -425,7 +425,7 @@ final class PageStateTests: XCTestCase {
         var texts: [String] = []
         for failure in [front.state.failure].compactMap({ $0 }) + ["Formula 1", "Premier League", "NFL", "Cricket", "UFC"]
             .flatMap({ [PageWords.leagueFailed($0), PageWords.leagueNotAvailable($0)] }) {
-            texts += [failure.title, failure.message, failure.stillWorks]
+            texts += [failure.title, failure.message]
         }
         texts += [PageWords.stale(since: Date(timeIntervalSince1970: 1_800_000_000)), PageWords.stale(since: nil),
                   PageWords.followTitle, PageWords.nothingOnTitle, PageWords.followText(settings: true), PageWords.followText(settings: false),
