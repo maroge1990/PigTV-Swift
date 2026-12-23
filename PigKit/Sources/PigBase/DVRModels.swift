@@ -226,20 +226,21 @@ nonisolated package struct ScheduledRecording: Decodable, Identifiable, Equatabl
     }
 
     /// What "Record this one instead" can cost (Mark, 24 Dec 2026: the button says so; the web's words): each booking that
-    /// beats this one and is not recording now, since a running one is never stopped. Nil when there is none.
+    /// beats this one and is still to record. Not one recording now (never stopped), nor one the list no longer has: the
+    /// server can still name a winner that has finished (Codex round 1, high). Nil when there is none.
     package func chooseLossText(in all: [ScheduledRecording]) -> String? {
         let atRisk = (beatenBy ?? []).compactMap { id -> String? in
-            guard let winner = all.first(where: { $0.id == id }) else { return "another recording" }
-            guard winner.status != "recording" else { return nil }
+            guard let winner = all.first(where: { $0.id == id }), ["scheduled", "waiting"].contains(winner.status) else { return nil }
             return winner.channel_name.map { "\(winner.title) (\($0))" } ?? winner.title
         }
         guard !atRisk.isEmpty else { return nil }
         return "If you record this one instead, you may lose \(atRisk.joined(separator: ", "))."
     }
 
-    /// The "Record this one instead" confirmation's message.
+    /// The "Record this one instead" confirmation's message. The server names only what this one waits for now, so what else
+    /// the choice could make wait is said without a name (Codex round 1, high).
     package func chooseMessage(in all: [ScheduledRecording]) -> String {
-        [chooseLossText(in: all), "A recording already running is never stopped."].compactMap { $0 }.joined(separator: " ")
+        [chooseLossText(in: all), "Other recordings at the same time may have to wait.", "A recording already running is never stopped."].compactMap { $0 }.joined(separator: " ")
     }
     /// The schedule's padding in minutes (the server's row; the record page's Change recording starts from them).
     package var pre_buffer_min: Lenient<Double>? = nil

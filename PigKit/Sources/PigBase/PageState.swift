@@ -320,6 +320,8 @@ nonisolated package enum PageWords {
     package static let slotTakenText = "Another game’s recording is set for this channel and time, so this one wasn’t recorded. Refresh, then try again."
     /// Codex sign-off of #347: a record page's recording can no longer be told apart from another channel's (the guide
     /// changed, or is still loading): nothing is changed or cancelled.
+    /// The guide moved the booking while its page was open: the page's times are no longer the programme's.
+    package static let bookingMovedText = "This recording’s time has changed. Close this and open it again to see the new time."
     package static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
     package static let cancellingLabel = "Cancelling the earlier recording"
     package static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."

@@ -24,7 +24,7 @@ final class RecordingClashWinnerTests: XCTestCase {
         XCTAssertEqual(cricket.clashText(in: [footy, cricket]), cricket.beatenText(in: [footy, cricket]))
         XCTAssertEqual(cricket.beatenText(in: [cricket]), "Clashes with \u{201C}another recording\u{201D}, which was scheduled first.")
         XCTAssertEqual(cricket.chooseMessage(in: [footy, cricket]),
-                       "If you record this one instead, you may lose Footy (Fox Footy). A recording already running is never stopped.")
+                       "If you record this one instead, you may lose Footy (Fox Footy). Other recordings at the same time may have to wait. A recording already running is never stopped.")
         // The server's own reason wins over the client's.
         let told = try decode(#"{"id":9,"title":"Cricket","program_start":1,"program_end":2,"status":"waiting","beatenBy":[5],"error":"Clashes with “Footy”, which is recording."}"#)
         XCTAssertEqual(told.beatenText(in: [footy]), "Clashes with “Footy”, which is recording.")
@@ -43,11 +43,14 @@ final class RecordingClashWinnerTests: XCTestCase {
         XCTAssertEqual(cricket.chooseLossText(in: [footy, cricket]), "If you record this one instead, you may lose Footy (Fox Footy).")
         let running = try decode(#"{"id":5,"title":"Footy","channel_name":"Fox Footy","program_start":1,"program_end":2,"status":"recording"}"#)
         XCTAssertNil(cricket.chooseLossText(in: [running, cricket]), "a running recording is never stopped")
-        XCTAssertEqual(cricket.chooseMessage(in: [running, cricket]), "A recording already running is never stopped.")
+        XCTAssertEqual(cricket.chooseMessage(in: [running, cricket]),
+                       "Other recordings at the same time may have to wait. A recording already running is never stopped.")
         let two = try decode(#"{"id":9,"title":"Cricket","program_start":1,"program_end":2,"status":"waiting","beatenBy":[5,6,7]}"#)
         let film = try decode(#"{"id":6,"title":"Late Movie","program_start":1,"program_end":2,"status":"scheduled"}"#)
-        XCTAssertEqual(two.chooseLossText(in: [running, film, two]), "If you record this one instead, you may lose Late Movie, another recording.",
-                       "no channel name, and one this app has not listed")
+        XCTAssertEqual(two.chooseLossText(in: [running, film, two]), "If you record this one instead, you may lose Late Movie.",
+                       "no channel name; 7 is no longer listed: it has finished")
+        let done = try decode(#"{"id":5,"title":"Footy","channel_name":"Fox Footy","program_start":1,"program_end":2,"status":"completed"}"#)
+        XCTAssertNil(cricket.chooseLossText(in: [done, cricket]), "a finished recording is not lost")
         XCTAssertNil(footy.chooseLossText(in: [footy, cricket]), "nothing beats it (or an older server says nothing)")
     }
 
