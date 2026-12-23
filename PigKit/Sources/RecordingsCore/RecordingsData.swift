@@ -599,8 +599,11 @@ final package class RecordingsData {
     package static let cancelNeedsUpdate = "Update PigTV on the server to cancel recordings from here."
     package static let chooseNeedsUpdate = "Update PigTV on the server to choose between clashing recordings from here."
 
-    package func cancel(_ item: ScheduledRecording) async {
-        guard !mutationBusy else { return }
+    /// Nil once the server has cancelled or stopped it, else why not: this call's own answer, which `actionError` may not
+    /// be (another action can fail while the lists are read again).
+    @discardableResult
+    package func cancel(_ item: ScheduledRecording) async -> String? {
+        guard !mutationBusy else { return PageWords.cancelFailed }
         mutationBusy = true
         actionError = nil
         actionMessage = nil
@@ -612,7 +615,12 @@ final package class RecordingsData {
             }
             actionMessage = "Schedule cancelled or recording stopped."
             if isFixture { schedules.removeAll { $0.id == item.id } } else { await loadRecordings(startedAfter: Date()) }
-        } catch { actionError = Self.actionText(PageWords.cancelFailed, error) }
+            return nil
+        } catch {
+            let failure = Self.actionText(PageWords.cancelFailed, error)
+            actionError = failure
+            return failure ?? PageWords.cancelFailed
+        }
     }
 
     package static let cannotChangeText = "This server can't change recordings yet."
@@ -681,9 +689,10 @@ final package class RecordingsData {
 
     /// An Undo whose time ran out (Codex, batch 4 high): `cancel` returns at once while another change is in flight,
     /// so the committed cancel waits for that change to finish instead of being dropped.
-    package func cancelCommitted(_ item: ScheduledRecording) async {
+    @discardableResult
+    package func cancelCommitted(_ item: ScheduledRecording) async -> String? {
         await waitForMutation()
-        await cancel(item)
+        return await cancel(item)
     }
 
     /// Until no other change is in flight (each mutation returns at once while one is).
