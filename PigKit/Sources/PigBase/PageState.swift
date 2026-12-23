@@ -234,12 +234,6 @@ nonisolated package enum PageWords {
     }
     package static let seeAllSports = "See all sports"
 
-    /// A fixture league with no rounds.
-    package static func noRoundsTitle(_ label: String) -> String { "No \(label) games listed" }
-    package static func noRoundsText(_ label: String) -> String { "The scores feed has no rounds for \(label) at the moment." }
-    /// An events league with nothing this week.
-    package static func emptyWeekTitle(_ label: String) -> String { "Nothing in \(label) this week" }
-    package static let emptyWeekText = "Its next events show here once the scores feed lists them."
     /// Formula 1 with no weekend.
     package static let noRaceTitle = "No race scheduled"
     package static let noRaceText = "The next race weekend shows here once the scores feed lists it."
