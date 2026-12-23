@@ -250,6 +250,9 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertTrue(rows(.all).allSatisfy { $0.game != nil }, "each row is a fixture's card")
         XCTAssertTrue(SportScheduleRules.rows(.all, cards: [], context: context, mark: { _ in nil }).isEmpty,
                       "no fixture: no row")
+        let guide = Self.game("guide:ci-9", start: start + Self.hour, extra: ["dataSource": "guide"])
+        XCTAssertEqual(SportScheduleRules.rows(.all, cards: cards + [guide], context: context, mark: { _ in nil }).map(\.id), ["g1", "g2"],
+                       "a card made from the guide alone is no fixture")
     }
 
     /// #423 (1.19.0, pack §5.1): Following is the followed teams', drivers' and players' games only; All events drops
