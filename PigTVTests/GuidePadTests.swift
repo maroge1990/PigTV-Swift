@@ -235,8 +235,9 @@ final class GuidePadTests: XCTestCase {
         XCTAssertEqual(pad.headerHeight, 28, "the time header from y 160 to the grid at 188")
         PadIdiom.isPad = false
         let phone = GuideGridMetrics()
-        XCTAssertEqual(phone.channelWidth, 176, "the iPhone keeps its grid")
-        XCTAssertEqual(phone.rowHeight, 80)
+        XCTAssertEqual(phone.channelWidth, 90, "the iPhone's own: 84 pt cells and a 6 pt gap")
+        XCTAssertEqual(phone.rowHeight, 52, "46 pt rows and a 6 pt gap")
+        XCTAssertEqual(phone.headerHeight, 28)
     }
 
     /// #449 (1.20.1): a category's lift in Settings › TV Guide is the whole row (from its ≡ at the leading edge, the row's
