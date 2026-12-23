@@ -615,15 +615,25 @@ package struct GuideView: View {
     private var phoneCategoryTitle: String { phoneCategories.first { $0.chosen }?.title ?? GuidePhoneWords.all }
 
     private func phoneUpright(_ state: PageState) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
+        // Turned upright from another day: its programmes are never listed as on now while today's load.
+        let list = GuidePhoneList.shows(window: model.window, now: Date(), stale: state.isStale)
+        return VStack(alignment: .leading, spacing: PigSpacing.s) {
             GuideClockReader(clock: clock) { PigPageHeader(title: "TV Guide", subtitle: PigHeaderDate.text($0)) }
             if state.failure == nil || state.failure == PageWords.favouritesFailed {
-                if state.failure == nil { staleNotice(state) }
+                if state.failure == nil, list != .failed { staleNotice(state) }
                 GuidePhoneCategoryButton(title: phoneCategoryTitle, size: GuidePhoneRowMetrics.title,
                                          height: GuidePhoneRowMetrics.category) { categoryListOpen = true }
                     .padding(.horizontal, GuidePhoneRowMetrics.margin)
             }
-            if let failure = state.failure { errorPage(failure) } else { onNowList(state) }
+            if let failure = state.failure {
+                errorPage(failure)
+            } else {
+                switch list {
+                case .channels: onNowList(state)
+                case .loading: OnNowPlaceholder()
+                case .failed: errorPage(PageWords.guideFailed)
+                }
+            }
         }
         .pigTabRootTop("guide")
     }
