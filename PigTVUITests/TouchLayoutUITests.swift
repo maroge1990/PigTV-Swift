@@ -41,37 +41,44 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertFalse(app.buttons["player.guide"].exists, "the player still has a TV Guide button")
     }
 
-    /// Apple 118 (Mark's check of 5a), remade for #358 (Mark's iPhone design): on an upright iPhone the record page is a
-    /// half-height sheet: the primary full width, the second action a line under it; the Extra time row says its value
-    /// on one line inside the sheet.
+    /// Apple 118, remade for the iPhone's new design: Record comes up from the bottom, its one action full width under the
+    /// rows; set to record, Save comes only once Extra time has changed, and a tap outside leaves the recording as it was.
     @MainActor
     func testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         XCUIDevice.shared.orientation = .portrait
-        for screen in ["record-change", "record"] {
+        for (screen, action, words) in [("record-change", "record.cancelRecording", "2 min early, 15 min late"),
+                                        ("record", "record.schedule", "Usual")] {
             let app = XCUIApplication()
             app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
             app.launch()
-            let primary = app.buttons["record.schedule"]
-            XCTAssertTrue(primary.waitForExistence(timeout: 15), "\(screen): no record page")
+            let button = app.buttons[action], extra = app.buttons["record.row.extra"], save = app.buttons["record.schedule"]
+            XCTAssertTrue(button.waitForExistence(timeout: 15), "\(screen): no record page")
             let width = app.windows.firstMatch.frame.width
-            XCTAssertGreaterThan(primary.frame.width, width * 0.7, "\(screen): the primary is \(primary.frame.width) wide of \(width)")
-            let second = app.buttons[screen == "record-change" ? "record.cancelRecording" : "record.close"]
-            XCTAssertTrue(second.exists, "\(screen): no second action")
-            XCTAssertGreaterThan(second.frame.minY, primary.frame.maxY - 1, "\(screen): the actions are not stacked")
-            XCTAssertLessThan(second.frame.height, primary.frame.height * 1.5, "\(screen): the second action wraps")
-            let extra = app.buttons["record.row.extra"]
+            XCTAssertGreaterThan(button.frame.width, width * 0.7, "\(screen): the action is \(button.frame.width) wide of \(width)")
             XCTAssertTrue(extra.exists, "\(screen): no Extra time row")
             XCTAssertLessThanOrEqual(extra.frame.maxX, width + 1, "\(screen): Extra time runs off the sheet: \(extra.frame)")
-            if screen == "record-change" {
-                XCTAssertTrue(extra.label.hasSuffix("2 min early, 15 min late"), extra.label)
-            } else {
-                XCTAssertTrue(extra.label.hasSuffix("Usual"), extra.label)
-            }
+            XCTAssertGreaterThan(button.frame.minY, extra.frame.maxY - 1, "\(screen): the action is under the rows")
+            XCTAssertTrue(extra.label.hasSuffix(words), extra.label)
+            XCTAssertFalse(app.buttons["record.close"].exists, "\(screen): a tap outside closes it")
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "iphone-\(screen)"
             shot.lifetime = .keepAlways
             add(shot)
+            if screen == "record-change" {
+                XCTAssertFalse(save.exists, "nothing to save yet")
+                for (step, saves) in [("record.after.more", true), ("record.after.less", false)] {
+                    extra.tap()
+                    XCTAssertTrue(app.buttons[step].waitForExistence(timeout: 5), "no Extra time page")
+                    app.buttons[step].tap()
+                    app.buttons["record.back"].tap()
+                    XCTAssertTrue(extra.waitForExistence(timeout: 5), "back to the rows")
+                    XCTAssertEqual(save.waitForExistence(timeout: 2), saves, "Save after \(step)")
+                }
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                XCTAssertTrue(button.waitForNonExistence(timeout: 5), "a tap outside closes it")
+                XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "and changes nothing")
+            }
             app.terminate()
         }
     }
