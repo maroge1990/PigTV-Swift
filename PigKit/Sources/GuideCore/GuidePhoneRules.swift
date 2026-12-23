@@ -1,4 +1,5 @@
 import Foundation
+import PigBase
 
 // The iPhone's TV Guide (iPhone design spec, sections 3 and 4; Mark, 22 Dec 2026): upright, a card for each channel with
 // what is on now and next; sideways, the iPad's grid and day buttons at the phone's sizes. The day buttons' rules are the
@@ -74,4 +75,26 @@ nonisolated package enum GuidePhoneWords {
     package static let editCategories = "Edit categories\u{2026}"
 
     package static func category(id: String, title: String) -> String { id == "all" ? all : title }
+}
+
+/// The programme an open sheet is about, as the loaded guide has it now. Pure.
+nonisolated package enum GuideAiring {
+    /// The same title in the same slot, or moved to overlap it (the nearest start); else the one the sheet opened with, so it
+    /// never turns into another programme.
+    package static func current(_ opened: GuideProgramme, in programmes: [GuideProgramme]) -> GuideProgramme {
+        programmes.filter { $0.title == opened.title && $0.startTime < opened.endTime && opened.startTime < $0.endTime }
+            .min { abs($0.startTime - opened.startTime) < abs($1.startTime - opened.startTime) } ?? opened
+    }
+}
+
+/// What the iPhone's upright Guide lists: always what is on now. Pure.
+nonisolated package enum GuidePhoneList: Equatable, Sendable {
+    case channels, loading, failed
+
+    /// `window`: where the loaded guide begins. Later than now it is another day's, left from the sideways grid: today's is
+    /// on its way, or did not come (`stale`).
+    package static func shows(window: Date, now: Date, stale: Bool) -> GuidePhoneList {
+        guard window > now else { return .channels }
+        return stale ? .failed : .loading
+    }
 }
