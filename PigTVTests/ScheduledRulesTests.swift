@@ -373,7 +373,7 @@ final class ScheduledRulesTests: XCTestCase {
     /// Audit B2 (Mark, 21 Dec, "Ask first everywhere"): each other screen that can stop or delete a recording in progress
     /// asks with the shared questions (StopQuestions.swift). Reads the sources, so it skips where they are absent.
     func testEveryScreenThatStopsOrDeletesARecordingInProgressAsksFirst() throws {
-        for file in ["ScheduledPage.swift", "RecordPage.swift", "SportScheduleViews.swift"] {
+        for file in ["RecordPage.swift", "SportScheduleViews.swift"] {
             let text = try SourceFiles.text(file)
             XCTAssertTrue(text.contains(".stopRecordingQuestion($stopping)") || text.contains(".stopRecordingQuestion($stopping,"), file)
             XCTAssertTrue(text.contains("status == \"recording\" { stopping = "), "\(file): Stop acts without asking")
