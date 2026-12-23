@@ -17,6 +17,9 @@ import UIKit
 // stays up under the pop-up another site opens from it (Record, Choose quality, the game card), one level, under its
 // own scrim; once that one has gone the list is up again as it was (`PigPopUpFlow.parent`). The page stays blurred
 // under both. On the Apple TV the list's cover presents those over itself (`appPopUpsOver`, `sportPagesOver`).
+// The iPhone has the host too: the same one pop-up over the blurred page, as a sheet up from the bottom edge
+// (`PigPopUpSheet`, `PigPopUpShape`). A page of its own over the tabs (a sheet, Search) has a host of its own
+// (`pigPopUpOverPage`), so what it opens is over it and not under.
 
 /// One pop-up the host shows, or will once what is up has gone. Its content is the presenting site's, kept fresh by the
 /// site (`PigPopUpRelay`) and drawn in the site's environment, as a cover's would be.
@@ -429,7 +432,7 @@ nonisolated package struct PigPopUpCardState: Equatable, Sendable {
 }
 
 extension EnvironmentValues {
-    /// The iPad's pop-up host, under the root that installs it (`pigPopUpHost`); nil elsewhere (the Apple TV, the iPhone).
+    /// The pop-up host (the iPad, the iPhone), under the root that installs it (`pigPopUpHost`); nil elsewhere (the Apple TV).
     package var pigPopUpHost: PigPopUpHost? {
         get { self[PigPopUpHostKey.self] }
         set { self[PigPopUpHostKey.self] = newValue }
@@ -458,11 +461,26 @@ extension EnvironmentValues {
 // MARK: The root and its overlay
 
 extension View {
-    /// Installs `host` over this view on the iPad: the view (the tabs) blurs under the backdrop and the pop-up, and is
-    /// hidden from VoiceOver while one is up. Elsewhere nothing changes.
+    /// Installs `host` over this view on the iPad and the iPhone: the view (the tabs) blurs under the backdrop and the
+    /// pop-up, and is hidden from VoiceOver while one is up. Nothing changes on the Apple TV.
     @ViewBuilder
     package func pigPopUpHost(_ host: PigPopUpHost) -> some View {
-        if PadIdiom.isPad { modifier(PigPopUpRoot(host: host)) } else { self }
+        #if os(tvOS)
+        self
+        #else
+        modifier(PigPopUpRoot(host: host))
+        #endif
+    }
+
+    /// A page that covers the tabs on the iPhone (a page sheet, Search) hosts its own pop-ups: the tabs' host is under it.
+    /// Nothing changes on the iPad and the Apple TV.
+    @ViewBuilder
+    package func pigPopUpOverPage() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        if PadIdiom.isPad { self } else { modifier(PigPopUpPageHost()) }
+        #endif
     }
 
     /// A tab's page: hidden from VoiceOver while a hosted pop-up covers it. The root's own `accessibilityHidden` does not
@@ -484,6 +502,15 @@ private struct PigPopUpCoveredPage: ViewModifier {
             #endif
     }
 }
+
+#if os(iOS)
+/// `pigPopUpOverPage`: the page's own host.
+private struct PigPopUpPageHost: ViewModifier {
+    @State private var host = PigPopUpHost.forLaunch()
+
+    func body(content: Content) -> some View { content.pigPopUpHost(host) }
+}
+#endif
 
 private struct PigPopUpRoot: ViewModifier {
     let host: PigPopUpHost
@@ -574,7 +601,7 @@ private struct PigPopUpLayer: View {
                 // #453 (1.20.1): in the host's appearance now, not the one in the site's copy of its environment.
                 .environment(\.self, PigPopUpHost.drawnEnvironment(entry.environment, colorScheme: colorScheme))
                 .animation(PigMotion.popUp(PigPopUpMotion.fadeCurve(into: drawn, reduceMotion: reduceMotion))) {
-                    $0.opacity(PigPopUpMotion.cardOpacity(drawn, reduceMotion: reduceMotion))
+                    $0.opacity(PigPopUpMotion.opacity(drawn, shape: .device, reduceMotion: reduceMotion))
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
@@ -701,7 +728,8 @@ final package class PigPopUpTabBar {
 
     /// The host's `coversTabBar` changed.
     package func cover(_ covers: Bool) {
-        wanted = covers
+        // The iPhone's sheet comes up over its tab bar, which stays (hiding it would move the page under the sheet).
+        wanted = covers && PigPopUpShape.device == .card
         check?.cancel()
         check = nil
         apply(attempt: 0)
@@ -939,7 +967,7 @@ private struct PigPopUpDismissDisabled: ViewModifier {
 // MARK: The sites
 
 extension View {
-    /// A pop-up for `item`: on the iPad, in the root's host over the blurred page; elsewhere `fullScreenCover(item:)`
+    /// A pop-up for `item`: on the iPad and the iPhone, in the host over the blurred page; elsewhere `fullScreenCover(item:)`
     /// with the same arguments. `onDismiss` runs once it has gone (or was dropped before it showed).
     /// `afterClose` (Codex round 2) runs only for a request that was shown, once its close has finished: a viewer's
     /// action kept for after the card (play, open a menu) belongs to the card it was chosen on, never to one dropped
