@@ -7,6 +7,7 @@ import XCTest
 @testable import SearchCore
 @testable import SearchUI
 @testable import SportCore
+@testable import SportUI
 
 /// The iPhone's Search: grouped by kind, no buttons on the rows (iPhone design spec, section 7).
 final class SearchPhoneTests: XCTestCase {
