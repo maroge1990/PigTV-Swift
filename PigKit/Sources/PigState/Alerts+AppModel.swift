@@ -39,6 +39,8 @@ extension AppModel {
             recording = browse.recordings.first { $0.id == id }
             if recording == nil, tap.action == .play { return }
         }
+        // A button that names nothing (several in one alert) leaves it up too.
+        if case .tab = tap.destination, tap.action != .open, currentPlayback != nil { return }
         // So is a game to be watched or recorded: a player that is up stays for one that is over or can't be found.
         if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, currentPlayback != nil {
             await browse.sportFront.load()

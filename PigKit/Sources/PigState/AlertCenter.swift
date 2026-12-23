@@ -40,6 +40,8 @@ final package class AlertCenter {
     package static let downloadsKey = "pigtv.alerts.downloads"
     /// Registrations the server has not yet confirmed removing: install id to account. Sent again when it signs in.
     package static let staleKey = "pigtv.alerts.stale"
+    /// The account whose registration the server has accepted and not since been told to drop.
+    package static let registeredKey = "pigtv.alerts.registered"
     /// The number of the last write of this device's registration; the server refuses an older one than it has seen.
     package static let numberKey = "pigtv.alerts.number"
 
@@ -116,6 +118,7 @@ final package class AlertCenter {
         guard let id = defaults.string(forKey: Self.installKey) else { return nil }
         if let account = defaults.string(forKey: Self.ownerKey) ?? owner { stale[id] = account }
         defaults.removeObject(forKey: Self.installKey)
+        defaults.removeObject(forKey: Self.registeredKey)
         return id
     }
 
@@ -271,15 +274,17 @@ final package class AlertCenter {
         switch result {
         case .success(let answer?):
             confirmed = true
+            defaults.set(owner, forKey: Self.registeredKey)
             take(answer)
         case .success(nil):
             confirmed = false
             message = "Your server can’t send alerts to this device."
         case .failure:
             confirmed = false
-            // The server may still hold this address for an account that has left the phone: it is not reachable
-            // until a registration of this account's has arrived (the next time the app comes to the front).
-            system.unregister()
+            // Until a registration of this account's has arrived, the server may still hold this address for one that
+            // has left the phone: the device is not reachable meanwhile. One that has arrived replaced that, so a
+            // later failure (a server restarting) leaves its alerts coming.
+            if defaults.string(forKey: Self.registeredKey) != owner { system.unregister() }
             message = "This device couldn’t be set up for alerts. PigTV tries again when you next open it."
         }
     }

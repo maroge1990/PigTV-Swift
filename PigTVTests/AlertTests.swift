@@ -117,6 +117,26 @@ final class AlertTests: XCTestCase {
         XCTAssertFalse(center.confirmed)
     }
 
+    func testAFailureAfterAnAcceptedRegistrationKeepsItsAlerts() async throws {
+        let puts = Locked<[Int]>([200, 500])
+        let server = try LocalHTTPServer { request in
+            guard request.method == "PUT" else { return .json(Self.settings) }
+            var waiting = puts.value
+            let status = waiting.isEmpty ? 200 : waiting.removeFirst()
+            puts.value = waiting
+            return .json(Self.settings, status: status)
+        }
+        defer { server.stop() }
+        let system = FakeSystem()
+        let center = AlertCenter(system: system, defaults: defaults())
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        await center.registered(token: Data([1]))
+        await center.registered(token: Data([1]))
+        XCTAssertFalse(center.confirmed)
+        XCTAssertEqual(system.unregistrations, 0)
+    }
+
     func testSigningOutWhileSwitchingOffStillUnregisters() async throws {
         let server = try server()
         defer { server.stop() }
