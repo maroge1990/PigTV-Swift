@@ -2,8 +2,8 @@
 // screenshot run launches it (DYLD_INSERT_LIBRARIES in the run's own .xctestrun): never linked, never in the project, so
 // it cannot be in the app that ships. Every launch starts at PIGTV_CLOCK_AT (seconds since 1970) and runs on from there at
 // the normal speed. Only the time of day is changed: the monotonic clocks (animations, waits, playback) are not touched.
-// It appends one line to PIGTV_CLOCK_PROOF per launch, the time CoreFoundation then reads, so the run can check that the
-// app really had this clock.
+// It appends one line to PIGTV_CLOCK_PROOF per launch, the time CoreFoundation then reads and the screen, so the run can check
+// that the app really had this clock.
 #include <CoreFoundation/CoreFoundation.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -69,9 +69,12 @@ __attribute__((constructor)) static void begin(void) {
     const char *proof = getenv("PIGTV_CLOCK_PROOF");
     int file = proof && *proof ? open(proof, O_WRONLY | O_CREAT | O_APPEND, 0644) : -1;
     if (file < 0) return;
-    // Through CoreFoundation, as the app reads the time: this library's own calls would not show that it works.
-    char line[128];
-    int length = snprintf(line, sizeof line, "%s %.0f\n", getprogname(), CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970);
-    if (length > 0) (void)write(file, line, (size_t)length);
+    // Through CoreFoundation, as the app reads the time: this library's own calls would not show that it works. With the
+    // screen, so that every picture's own launch is accounted for (Tools/snapshot-store.py).
+    const char *screen = getenv("PIGTV_UI_TEST_SCREEN"), *appearance = getenv("PIGTV_UI_TEST_APPEARANCE");
+    char line[256];
+    int length = snprintf(line, sizeof line, "%.0f %s %s\n", CFAbsoluteTimeGetCurrent() + kCFAbsoluteTimeIntervalSince1970,
+                          screen && *screen ? screen : "-", appearance && *appearance ? appearance : "-");
+    if (length > 0 && length < (int)sizeof line) (void)!write(file, line, (size_t)length);
     close(file);
 }

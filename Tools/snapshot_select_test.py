@@ -37,13 +37,13 @@ class Choice(unittest.TestCase):
     def test_shared_code_assets_fixtures_and_the_suite_itself_take_everything(self):
         for path in ("PigKit/Sources/PigBase/X.swift", "PigKit/Sources/PigShared/X.swift", "PigKit/Sources/New/X.swift", "PigKit/Package.swift",
                      "PigTV/Assets.xcassets/a/Contents.json", "PigTVTests/Fixtures/sport-front-0381.json", "AppConfiguration.plist",
-                     "Tools/snapshot-clock.c", "Something/else.txt"):
+                     "Tools/snapshot-clock.c", "PigTV.xctestplan", "PigTV.xcodeproj/xcshareddata/xcschemes/PigTV.xcscheme", "Something/else.txt"):
             self.assertEqual(choose(["PigKit/Sources/GuideUI/X.swift", path]), "*", path)
         self.assertEqual(choose([select.SUITE_FILE]), "front,guide,settings")
 
     def test_what_no_picture_shows_takes_nothing(self):
         self.assertEqual(choose(["docs/a.md", "PigTVTests/ATests.swift", "PigTVUITests/SportHomeUITests.swift", "Tools/mac-gate.sh",
-                                 "PigTV.xctestplan", "PigTV.xcodeproj/project.pbxproj"]), "-")
+                                 "XcodeCloud.xctestplan", "PigTV.xcodeproj/project.pbxproj"]), "-")
         self.assertEqual(choose([]), "-")
 
     def test_what_cannot_be_judged_takes_everything(self):

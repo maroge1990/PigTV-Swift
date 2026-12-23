@@ -7,7 +7,9 @@
 // two captures of the same build (--noise: clocks, live times, a caret) are left out, widened by --dilate points so text
 // that ticks does not count. A shot whose two baselines differ over more than --max-masked of it is not masked (the mask would
 // hide the screen, and pass anything): it must match either baseline, else it is REVIEW, to be looked at. A "-unsettled" suffix (the screen never stopped changing) is ignored for the match and noted.
-// Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. A baseline folder with no candidate folder is one line. Exit 0: all match; 1: any differs.
+// Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. A baseline folder with no candidate folder is one line.
+// --results <file>: one line per picture, its verdict (ok, differs, new, gone) and name; with it, a picture only one side has is a difference.
+// Exit 0: all match; 1: any differs; 2: not compared (nothing to compare, or a picture that can't be read).
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -111,6 +113,7 @@ let maxFraction = Double(option("--max-fraction") ?? "0.0005") ?? 0.0005
 let dilation = Int(option("--dilate") ?? "6") ?? 6
 let maxMasked = Double(option("--max-masked") ?? "0.15") ?? 0.15
 let outDir = option("--out")
+let resultsPath = option("--results")
 let taken = option("--screens").map { Set($0.split(separator: ",").map(String.init)) }
 
 /// <device>-<screen>-[landscape-]<appearance> -> <screen>.
@@ -128,21 +131,25 @@ let everything = shots(in: args[0])
 let baseline = everything.filter { taken?.contains(screen(of: $0.key)) ?? true }
 let candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
 guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
-guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(1) }
+guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(resultsPath == nil ? 1 : 2) }
 if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
 
-var failures = 0, unsettled = 0
+var failures = 0, unsettled = 0, unreadable = 0
+var results: [String] = []
 for key in baseline.keys.sorted() {
     let base = baseline[key]!
-    guard let cand = candidate[key] else { print("MISSING  \(key): not in the candidate"); failures += 1; continue }
+    guard let cand = candidate[key] else { print("MISSING  \(key): not in the candidate"); failures += 1; results.append("gone\t\(key)"); continue }
     if base.lastPathComponent.contains("-unsettled") || cand.lastPathComponent.contains("-unsettled") { unsettled += 1 }
-    guard let a = load(base), let b = load(cand) else { print("UNREADABLE \(key)"); failures += 1; continue }
+    guard let a = load(base), let b = load(cand) else { print("UNREADABLE \(key)"); failures += 1; unreadable += 1; continue }
     guard a.width == b.width, a.height == b.height else {
-        print("SIZE     \(key): \(a.width)x\(a.height) -> \(b.width)x\(b.height)"); failures += 1; continue
+        print("SIZE     \(key): \(a.width)x\(a.height) -> \(b.width)x\(b.height)"); failures += 1; results.append("differs\t\(key)"); continue
     }
     var ignore = [Bool](repeating: false, count: a.width * a.height)
     var changed = differing(a, b, threshold: channel)
     var masked = 0.0, unstable = false
+    if noiseDir != nil, resultsPath != nil, noise[key].flatMap(load) == nil {
+        print("UNREADABLE \(key): its second capture"); failures += 1; unreadable += 1; continue
+    }
     if let n = noise[key].flatMap(load) {
         if n.width == a.width, n.height == a.height {
             ignore = dilate(differing(a, n, threshold: channel), width: a.width, height: a.height, radius: dilation)
@@ -164,6 +171,7 @@ for key in baseline.keys.sorted() {
     let line = "\(verdict) \(key): " + String(format: "%.4f%% changed (%d px), ", fraction * 100, count)
         + (unstable ? "against the nearer of two baselines that differ from each other" : String(format: "%.2f%% masked as noise", masked * 100))
     print(line)
+    results.append("\(fraction <= maxFraction ? "ok" : "differs")\t\(key)")
     if fraction > maxFraction {
         failures += 1
         if let outDir {
@@ -177,6 +185,14 @@ for key in baseline.keys.sorted() {
         }
     }
 }
-for key in candidate.keys.sorted() where everything[key] == nil { print("NEW      \(key): not in the baseline (not compared)") }
+for key in candidate.keys.sorted() where everything[key] == nil {
+    print("NEW      \(key): not in the baseline (not compared)")
+    results.append("new\t\(key)")
+    if resultsPath != nil { failures += 1 }
+}
 print("snapshot-diff: \(baseline.count) compared, \(failures) differ, \(everything.count - baseline.count) not taken, \(unsettled) never settled (noise mask: \(noiseDir ?? "none"))")
-exit(failures == 0 ? 0 : 1)
+if let resultsPath {
+    do { try results.map { $0 + "\n" }.joined().write(toFile: resultsPath, atomically: true, encoding: .utf8) }
+    catch { print("snapshot-diff: could not write \(resultsPath)"); exit(2) }
+}
+exit(unreadable > 0 ? 2 : failures == 0 ? 0 : 1)

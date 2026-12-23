@@ -15,10 +15,12 @@
 #                                                   this commit's pictures
 #   sh Tools/snapshots.sh check [<commit>]         takes the screens the change since <commit> (default: the newest ancestor
 #                                                   in the store) can reach (Tools/snapshot-select.py) and compares them with
-#                                                   the store's. Exit 0: all match. 1: some differ, look at them. 2: nothing
-#                                                   was compared
-#   sh Tools/snapshots.sh accept                   after a check, once every difference is as intended: this commit's
-#                                                   pictures = the stored ones with those just taken in their place
+#                                                   the store's. Exit 0: all match. 1: some differ, look at them. 2: it could
+#                                                   not compare. 3: nothing to take, no picture shows what changed
+#   sh Tools/snapshots.sh accept                   after a check, once every difference is as intended: takes the screens that
+#                                                   differed a second time (each picture's mask is a pair of one build) and keeps
+#                                                   this commit's pictures: those, and the stored pairs of all that matched
+# Every picture that should be there is accounted for, on both sides, before anything is compared or kept (Tools/snapshot-store.py).
 # PIGTV_SNAPSHOT_ALL=1: check takes every screen. The store: PIGTV_SNAPSHOT_STORE, default ~/pigtv-build/pictures.
 #
 # The app runs on a fixed clock and time zone (Tools/snapshot-clock.c), so a picture is the same at any hour; a run whose
@@ -72,13 +74,15 @@ import json, sys
 for f in json.load(sys.stdin).get("testFailures", [])[:20]: print("   FAILED %s: %s" % (f.get("testName"), f.get("failureText", "")[:500]))' || true
 }
 
-# The built .xctestrun with the fixed clock in the app's launch environment, written beside it. $1 the simulator SDK, $2 the
+# This checkout's own products, so a picture can only be of the app just built.
+DERIVED="$(pwd)/$ROOT/derived"
+
+# The .xctestrun just built, with the fixed clock in the app's launch environment, written beside it. $1 the simulator SDK, $2 the
 # file each launch writes the time it read to.
 clocked_run() {
-    products="$(xcodebuild -project PigTV.xcodeproj -scheme PigTV -showBuildSettings -json 2>/dev/null \
-        | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["buildSettings"]["BUILD_DIR"])')"
-    built="$(ls -t "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v /pictures- | head -1)"
-    [ -n "$built" ] || { echo "snapshots: no .xctestrun for $1 in $products" >&2; return 1; }
+    products="$DERIVED/Build/Products"
+    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v /pictures-)"
+    [ "$(echo "$built" | grep -c .)" = 1 ] || { echo "snapshots: not one .xctestrun for $1 in $products: $built" >&2; return 1; }
     lib="$(pwd)/$ROOT/clock-$1.dylib"
     case "$1" in appletvsimulator) os=tvos ;; *) os=ios ;; esac
     xcrun --sdk "$1" clang -dynamiclib -O2 -Wall -Werror -target "$(uname -m)-apple-${os}26.5-simulator" \
@@ -107,17 +111,6 @@ print(dest)
 PY
 }
 
-# At least one launch wrote the time it read, and none read a time away from the fixed moment.
-clock_held() {
-    /usr/bin/python3 - "$1" "$CLOCK_AT" <<'PY'
-import os, sys
-lines = open(sys.argv[1]).read().splitlines() if os.path.exists(sys.argv[1]) else []
-off = [l for l in lines if abs(float(l.rsplit(" ", 1)[1]) - float(sys.argv[2])) > 5]
-print("   fixed clock: %d launches, %d off" % (len(lines), len(off)))
-sys.exit(0 if lines and not off else 1)
-PY
-}
-
 capture() {
     label="$1"
     [ -n "$label" ] || { echo "usage: snapshots.sh capture <label>" >&2; exit 2; }
@@ -129,6 +122,7 @@ capture() {
     echo "commit $(git rev-parse HEAD)$(git diff --quiet HEAD || echo ' (+ uncommitted changes)')" > "$out/commit.txt"
     {
         xcodebuild -version | tr '\n' ' '; echo
+        echo "build arguments: ${PIGTV_SNAPSHOT_XCARGS:-none}"
         if [ "$CLOCK" = fixed ]; then echo "clock $CLOCK_AT $CLOCK_ZONE $(shasum Tools/snapshot-clock.c | cut -c1-12)"; else echo "clock real"; fi
     } > "$out/conditions.txt"
     status=0; ready=""
@@ -147,9 +141,10 @@ capture() {
         result="$out/$device.xcresult"; proof="$(pwd)/$out/$device.clock"
         if [ "$CLOCK" = fixed ]; then
             case " $ready " in *" $sdk "*) ;; *)
+                rm -f build/snapshots/derived/Build/Products/*"$sdk"*.xctestrun
                 # shellcheck disable=SC2086
                 xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "platform=$platform,id=$udid" \
-                    build-for-testing ${PIGTV_SNAPSHOT_XCARGS:-} || { echo "snapshots: the build failed for $device" >&2; status=1; continue; }
+                    -derivedDataPath "$DERIVED" build-for-testing ${PIGTV_SNAPSHOT_XCARGS:-} || { echo "snapshots: the build failed for $device" >&2; status=1; continue; }
                 ready="$ready $sdk" ;;
             esac
             run="$(clocked_run "$sdk" "$proof")" || { status=1; continue; }
@@ -161,7 +156,7 @@ capture() {
             xcodebuild -quiet -xctestrun "$run" -destination "platform=$platform,id=$udid" -resultBundlePath "$result" \
                 test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
             [ "$device" = tv ] || xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
-            clock_held "$proof" || { echo "snapshots: the app did not have the fixed clock on $device: these pictures can't be compared" >&2; status=1; }
+            [ -s "$proof" ] || { echo "snapshots: the app did not have the fixed clock on $device" >&2; status=1; }
         else
             took="$began"
             # shellcheck disable=SC2086
@@ -202,27 +197,34 @@ PY
     return $status
 }
 
-compare() {
-    base="$1"; cand="$2"; base2="${3:-}"
-    [ -n "$base" ] && [ -n "$cand" ] || { echo "usage: snapshots.sh compare <base> <cand> [<base-2>]" >&2; exit 2; }
-    bin="$(mktemp -d)"
-    trap 'rm -rf "${bin:?}"' EXIT
-    xcrun swiftc -O Tools/snapshot-diff.swift -o "$bin/snapshot-diff"
-    status=0
-    for dir in "$ROOT/$base"/*/; do
-        device="$(basename "$dir")"
-        case " $DEVICES " in *" $device "*) ;; *) echo "== $device: not taken"; continue ;; esac
+# $1 <base>, $2 <cand>, $3 <base-2> (folders); $4 a folder for each device's verdicts (check). 0 all match, 1 some differ, 2 not compared.
+# Called where a failure is caught, so `set -e` does not stop it: every step says so itself.
+compare_sets() {
+    bin="$(mktemp -d)" || return 2
+    xcrun swiftc -O Tools/snapshot-diff.swift -o "$bin/snapshot-diff" || { rm -rf "${bin:?}"; echo "snapshots: the comparison did not build" >&2; return 2; }
+    worst=0
+    for device in $DEVICES; do
         echo "== $device"
-        set -- "$ROOT/$base/$device" "$ROOT/$cand/$device" --out "$ROOT/$cand-vs-$base/$device"
-        [ -z "$base2" ] || set -- "$@" --noise "$ROOT/$base2/$device"
-        [ -z "${PIGTV_SNAPSHOT_SCREENS:-}" ] || set -- "$@" --screens "$PIGTV_SNAPSHOT_SCREENS"
-        "$bin/snapshot-diff" "$@" || status=1
+        [ -d "$1/$device" ] || [ -n "$4" ] || { echo "   not in the baseline"; continue; }
+        rc=0
+        "$bin/snapshot-diff" "$1/$device" "$2/$device" --out "$2-vs-$(basename "$1")/$device" ${3:+--noise "$3/$device"} \
+            ${4:+--results "$4/$device.tsv"} ${ONLY:+--screens "$ONLY"} || rc=$?
+        [ "$rc" -le 1 ] || rc=2
+        [ -z "$4" ] || [ -s "$4/$device.tsv" ] || rc=2
+        [ "$rc" -le "$worst" ] || worst=$rc
     done
-    return $status
+    rm -rf "${bin:?}"
+    return $worst
 }
 
-# The store: <commit>/shots (the pictures), <commit>/again (a second capture, the mask), conditions.txt.
+compare() {
+    [ -n "$1" ] && [ -n "$2" ] || { echo "usage: snapshots.sh compare <base> <cand> [<base-2>]" >&2; exit 2; }
+    compare_sets "$ROOT/$1" "$ROOT/$2" "${3:+$ROOT/$3}" ""
+}
+
+# The store: <commit>/shots and <commit>/again (a pair of captures of one build for each picture), conditions.txt.
 STORE="${PIGTV_SNAPSHOT_STORE:-$HOME/pigtv-build/pictures}"
+store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
     git diff --quiet HEAD || { echo "snapshots: commit first: pictures are kept by commit" >&2; exit 2; }
@@ -232,23 +234,30 @@ standard() {
     export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES=dark
 }
 
-# $1 the commit, $2 its pictures, $3 the second capture. Copied beside, then moved, so a stopped copy is never a reference.
+# A capture of the screens $2 (empty: all) that is whole, as <root>/$1; else the script ends here.
+capture_whole() {
+    export TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS="$2"
+    capture "$1" || { echo "snapshots: the capture '$1' was not whole" >&2; exit 2; }
+    store whole "$ROOT/$1" --devices "$DEVICES" ${2:+--screens "$2"} --at "$CLOCK_AT" || exit 2
+}
+
+# $1 the commit, $2 its pictures, $3 their second capture, $4 the conditions. Copied beside, then moved, so a stopped copy is never a
+# reference.
 keep() {
     commit="$1"
-    mkdir -p "$STORE"
-    part="$(mktemp -d "$STORE/part.XXXXXX")"
-    cp -R "$2" "$part/shots"; cp -R "$3" "$part/again"; cp "$2/conditions.txt" "$part/"
+    mkdir -p "$STORE" && part="$(mktemp -d "$STORE/part.XXXXXX")" || exit 2
+    cp -R "$2" "$part/shots" && cp -R "$3" "$part/again" && cp "$4" "$part/conditions.txt" || exit 2
     rm -rf "${STORE:?}/${commit:?}"
-    mv "$part" "$STORE/$commit"
+    mv "$part" "$STORE/$commit" || exit 2
     echo "== snapshots: kept as $STORE/$commit"
 }
 
 reference() {
     standard
-    capture reference || { echo "snapshots: not kept, the capture was not whole" >&2; exit 2; }
-    capture reference-again || { echo "snapshots: not kept, the second capture was not whole" >&2; exit 2; }
+    capture_whole reference ""
+    capture_whole reference-again ""
     cmp "$ROOT/reference/conditions.txt" "$ROOT/reference-again/conditions.txt" || exit 2
-    keep "$HEAD" "$ROOT/reference" "$ROOT/reference-again"
+    keep "$HEAD" "$ROOT/reference" "$ROOT/reference-again" "$ROOT/reference/conditions.txt"
 }
 
 check() {
@@ -262,45 +271,49 @@ check() {
         done
     fi
     [ -n "$from" ] && [ -d "$STORE/$from" ] || { echo "snapshots: no pictures of an earlier commit in $STORE: take them there with 'reference'" >&2; exit 2; }
-    mkdir -p "$ROOT"; rm -f "$ROOT/checked.txt"
+    mkdir -p "$ROOT"; rm -f "$ROOT/checked.json"
+    theirs="$(git show "$from:PigTVUITests/SnapshotBaselineUITests.swift" | store screens)" || exit 2
+    for side in shots again; do
+        store whole "$STORE/$from/$side" --devices "$DEVICES" --screens "$theirs" --any-screens || {
+            echo "snapshots: the stored pictures of $from are not whole: take a new reference there" >&2; exit 2; }
+    done
     screens="*"
     [ "${PIGTV_SNAPSHOT_ALL:-}" = 1 ] || screens="$(/usr/bin/python3 Tools/snapshot-select.py --base "$from")"
     [ -n "$screens" ] || screens="*"
     echo "== snapshots: against $from: $screens"
-    if [ "$screens" = "-" ]; then
-        echo "$from $HEAD none" > "$ROOT/checked.txt"
-        echo "== snapshots: nothing to take"
-        return 0
-    fi
-    PIGTV_SNAPSHOT_SCREENS="$screens"; [ "$screens" != "*" ] || PIGTV_SNAPSHOT_SCREENS=""
-    export TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS="$PIGTV_SNAPSHOT_SCREENS"
-    capture check || { echo "snapshots: not compared, the capture was not whole" >&2; exit 2; }
+    ONLY="$screens"
+    case "$screens" in
+        -) echo "== snapshots: nothing to take: no picture shows what changed. $from stays the reference"; exit 3 ;;
+        '*') ONLY="" ;;
+    esac
+    capture_whole check "$ONLY"
     cmp "$STORE/$from/conditions.txt" "$ROOT/check/conditions.txt" || {
         echo "snapshots: not compared: another Xcode, simulator or clock than the stored pictures. Take a new reference at $from" >&2; exit 2; }
-    rm -rf build/snapshots/stored build/snapshots/stored-again build/snapshots/check-vs-stored
-    cp -R "$STORE/$from/shots" "$ROOT/stored"; cp -R "$STORE/$from/again" "$ROOT/stored-again"
+    rm -rf build/snapshots/check-vs-shots build/snapshots/verdicts
+    mkdir -p "$ROOT/verdicts"
     differs=0
-    compare stored check stored-again || differs=1
-    echo "$from $HEAD taken" > "$ROOT/checked.txt"
-    return $differs
+    compare_sets "$STORE/$from/shots" "$ROOT/check" "$STORE/$from/again" "$ROOT/verdicts" || differs=$?
+    [ "$differs" -le 1 ] || { echo "snapshots: NOT compared" >&2; exit 2; }
+    cat "$ROOT/verdicts"/*.tsv > "$ROOT/verdicts.tsv" || exit 2
+    store record "$STORE/$from" "$ROOT/check" "$ROOT/verdicts.tsv" "$ROOT/checked.json" --from "$from" --head "$HEAD" --devices "$DEVICES" || exit 2
+    exit "$differs"
 }
 
 accept() {
     standard
-    [ -f "$ROOT/checked.txt" ] || { echo "snapshots: run check first" >&2; exit 2; }
-    read -r from checked what < "$ROOT/checked.txt"
-    [ "$checked" = "$HEAD" ] || { echo "snapshots: the last check was of $checked, not of this commit" >&2; exit 2; }
-    rm -rf build/snapshots/merged
-    cp -R "$STORE/$from/shots" "$ROOT/merged"
-    if [ "$what" = taken ]; then
-        # The screen's old picture goes first: its name also says whether the screen had settled.
-        (cd "$ROOT/check" && find . -name '*.png') | while read -r shot; do
-            bare="${shot%.png}"; bare="${bare%-unsettled}"
-            rm -f "$ROOT/merged/$bare.png" "$ROOT/merged/$bare-unsettled.png"
-            cp "$ROOT/check/$shot" "$ROOT/merged/$shot"
-        done
+    [ -f "$ROOT/checked.json" ] || { echo "snapshots: run check first" >&2; exit 2; }
+    from="$(store from "$ROOT/checked.json")" || exit 2
+    differed="$(store differ "$ROOT/checked.json" "$STORE/$from" "$ROOT/check" --head "$HEAD")" || exit 2
+    again="$ROOT/check"
+    if [ "$differed" != "-" ]; then
+        echo "== snapshots: the second capture of what differed: $differed"
+        capture_whole check-again "$differed"
+        cmp "$ROOT/check/conditions.txt" "$ROOT/check-again/conditions.txt" || exit 2
+        again="$ROOT/check-again"
     fi
-    keep "$HEAD" "$ROOT/merged" "$STORE/$from/again"
+    rm -rf build/snapshots/merged
+    store merge "$STORE/$from" "$ROOT/check" "$again" "$ROOT/checked.json" "$ROOT/merged" || exit 2
+    keep "$HEAD" "$ROOT/merged/shots" "$ROOT/merged/again" "$ROOT/check/conditions.txt"
 }
 
 case "$CMD" in

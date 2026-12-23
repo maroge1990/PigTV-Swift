@@ -19,10 +19,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE_FILE = "PigTVUITests/SnapshotBaselineUITests.swift"
-# Files the test choice runs everything for, but no picture depends on: the gate's own tools, the test plans, and the other UI tests' helpers
-# (SnapshotBaselineUITests uses none).
-NO_PICTURE = [r"^Tools/(?!(snapshots\.sh|snapshot-clock\.c|snapshot-areas\.json|snapshot-select\.py)$)", r"^[^/]*\.xctestplan$",
-              r"^PigTVUITests/(?!SnapshotBaselineUITests\.swift$)", r"^PigTV\.xcodeproj/xcshareddata/"]
+# Files the test choice runs everything for, but no picture depends on: the gate's own tools, Xcode Cloud's plan, and the other UI
+# tests' helpers (SnapshotBaselineUITests uses none). The scheme and the PigTV plan do count: the pictures are taken with them.
+NO_PICTURE = [r"^Tools/(?!(snapshots\.sh|snapshot-clock\.c|snapshot-areas\.json|snapshot-select\.py)$)", r"^XcodeCloud\.xctestplan$",
+              r"^PigTVUITests/(?!SnapshotBaselineUITests\.swift$)"]
 
 
 def load_impact():
