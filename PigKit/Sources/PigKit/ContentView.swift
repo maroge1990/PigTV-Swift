@@ -231,7 +231,7 @@ private extension View {
 }
 
 /// Offline (D-44 batch 6, R5-Offline-*): the pig inside a ring that empties over the 20 seconds to the next automatic
-/// retry, the server's address, Try now (the rose primary) and Use a different server.
+/// retry (the ring alone shows the wait, N11), the server's address, Try again (the rose primary) and Use a different server.
 /// The Downloads page opened from the Offline screen (iPad and iPhone).
 struct OfflineDownloadsSession: Identifiable {
     let id = UUID()
@@ -258,19 +258,14 @@ struct UnreachableView: View {
                 PigPageBackground()
                 VStack(spacing: OfflineMetrics.spacing) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        VStack(spacing: OfflineMetrics.spacing) {
-                            RetryRing(fraction: model.authBusy ? 1 : RetryCountdown.fraction(from: started, now: context.date))
-                            Text(notice.title).font(OfflineType.title).multilineTextAlignment(.center)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(model.authBusy ? "Trying again…" : RetryCountdown.text(RetryCountdown.remaining(from: started, now: context.date)))
-                                .font(OfflineType.countdown).pigFigures()
-                                .foregroundStyle(Color.pigSecondary)
-                                .accessibilityIdentifier("offline.countdown")
-                        }
+                        RetryRing(fraction: model.authBusy ? 1 : RetryCountdown.fraction(from: started, now: context.date))
                     }
+                    Text(notice.title).font(OfflineType.title).multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
                     Text(notice.message).font(OfflineType.message).multilineTextAlignment(.center).foregroundStyle(Color.pigSecondary)
                         .frame(maxWidth: OfflineMetrics.messageWidth)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("offline.message")
                     Text(model.serverText).font(OfflineType.address).fontDesign(.monospaced).foregroundStyle(Color.pigSecondary)
                         .lineLimit(1)
                         .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
@@ -289,7 +284,8 @@ struct UnreachableView: View {
 
     @ViewBuilder
     private var actions: some View {
-        let tryNow = Button(PageWords.tryAgain) { Task { await attempt() } }
+        // The ring is hidden from VoiceOver, so the button says a try is under way (as `PigErrorState`).
+        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
@@ -338,12 +334,10 @@ struct UnreachableView: View {
 nonisolated enum OfflineType {
     #if os(tvOS)
     static let title: Font = .system(size: PigType.hero, weight: .heavy)
-    static let countdown: Font = .system(size: PigType.cardTitle, weight: .semibold)
     static let message: Font = .system(size: PigType.body)
     static let address: Font = .system(size: PigType.secondary)
     #else
     static let title: Font = .title.weight(.heavy)
-    static let countdown: Font = .headline
     static let message: Font = .subheadline
     static let address: Font = .footnote
     #endif

@@ -7,18 +7,10 @@ nonisolated package enum RetryCountdown {
     /// The ring advances once a second (its clock, not a transition).
     package static let tick: TimeInterval = 1
 
-    /// Whole seconds until the next attempt (20 … 0).
-    package static func remaining(from start: Date, now: Date) -> Int {
-        let left = period - now.timeIntervalSince(start)
-        return max(0, Int(left.rounded(.up)))
-    }
-
     /// How much of the ring is still drawn: 1 at the attempt, 0 when the next one is due.
     package static func fraction(from start: Date, now: Date) -> Double {
         min(1, max(0, (period - now.timeIntervalSince(start)) / period))
     }
-
-    package static func text(_ seconds: Int) -> String { "Trying again in \(seconds) second\(seconds == 1 ? "" : "s")" }
 }
 
 /// The pig mark inside the retry ring: the pink arc is the time left before the next attempt. The Offline screen draws it

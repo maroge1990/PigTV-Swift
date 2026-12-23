@@ -64,21 +64,17 @@ final class ShellJourneyRulesTests: XCTestCase {
         XCTAssertFalse(screen.exists("signin.pair"))
     }
 
-    /// OfflineUITests.testTheRingCountsDownAndADifferentServerOpensSignInAtTheServer, without the focus.
-    func testOfflineCountsDownAndADifferentServerOpensSignInAtTheServer() async throws {
+    /// OfflineUITests.testADifferentServerOpensSignInAtTheServer, without the focus.
+    func testOfflineSaysOneLineAndADifferentServerOpensSignInAtTheServer() async throws {
         let app = AppModel()
         app.injectHomeFixture()
         app.serverText = "http://pigtv.local:3000"
         let screen = try HostedScreen(UnreachableView(model: app, notice: .unreachable, offlineDownloads: .constant(nil))
             .buttonStyle(PigSecondaryButtonStyle()))
         self.screen = screen
-        func seconds() -> Int? {
-            screen.element("offline.countdown")?.label.split(separator: " ").compactMap { Int($0) }.first
-        }
-        let countdown = try await screen.find("offline.countdown")
-        XCTAssertTrue(countdown.label.hasPrefix("Trying again in "), countdown.label)
-        let first = try XCTUnwrap(seconds())
-        try await screen.until("the countdown never moved") { (seconds() ?? first) < first }
+        let message = try await screen.find("offline.message")
+        XCTAssertEqual(message.label, OfflineNotice.unreachableMessage)
+        XCTAssertFalse(screen.exists("offline.countdown"), "N11: the ring alone shows the wait")
         XCTAssertTrue(screen.exists("offline.tryNow"))
         try await press(screen, "offline.otherServer")
         try await screen.find(field: "signin.address", "Server address", "Sign in should open at the server")
