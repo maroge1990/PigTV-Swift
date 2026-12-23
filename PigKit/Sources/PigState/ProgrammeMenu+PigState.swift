@@ -43,14 +43,25 @@ extension BrowseModel {
         // Another episode under the same title (Codex round 2, high): only when this guide can be older than the booking's
         // time, or a show that is on every hour could never be changed from the Guide.
         if title == plain(programme.title) {
-            let read = recordingStore.movedStarts[schedule.id]
-            guard fromCache || read.map({ $0 > guideLoadedAt ?? .distantPast }) == true else { return false }
+            // A card opened before the guide was read again shows the episode that was here (Codex, round 2's check, high).
+            if let now = guide.first(where: { $0.id == channel.id })?.programmes
+                .first(where: { Int64($0.startTime) == Int64(programme.startTime) }), !Self.sameEpisode(now, programme) { return true }
+            // The first list has nothing to compare with: read well after the guide, any of its bookings may have moved since.
+            // At a launch the two come together, and that guide is as new as the list.
+            guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > guideLoadedAt ?? .distantPast }) == true
+                    || guideLoadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
         }
         let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
         return listed.contains {
             plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
                 && abs($0.startTime - programme.startTime) <= Self.followsWithin
         }
+    }
+
+    /// Two listings of one start and title are the same episode: by what the guide names it with, else its description.
+    private static func sameEpisode(_ a: GuideProgramme, _ b: GuideProgramme) -> Bool {
+        guard a.episode == b.episode, a.subtitle == b.subtitle else { return false }
+        return a.episode != nil || a.subtitle != nil || a.description == b.description
     }
 
     /// How far the server lets a booking made by hand follow its programme (D-97), ms.

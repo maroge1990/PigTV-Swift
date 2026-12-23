@@ -129,5 +129,21 @@ final class SportBindingByGameTests: XCTestCase {
         browse.recordingStore.movedStarts[4] = .distantPast // the guide has been read since
         browse.guideStore.guideLoadedAt = Date()
         XCTAssertEqual(browse.recordRequest(channel: fox, programme: second).schedule?.id, 4)
+
+        // Codex, round 2's check (high): the second episode's card stays open while the guide is read again.
+        let third = GuideProgramme(title: "Show", description: nil, startTime: start + 2 * half, endTime: start + 3 * half, episode: "S1 E2")
+        let moved = GuideProgramme(title: "Show", description: nil, startTime: start + half, endTime: start + 2 * half, episode: "S1 E1")
+        let fresh = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [moved, third])
+        browse.guide = [fresh]
+        XCTAssertNil(browse.recordRequest(channel: fox, programme: second).schedule, "the open card is the other episode's")
+        XCTAssertEqual(browse.recordRequest(channel: fresh, programme: moved).schedule?.id, 4)
+
+        // The same check: moved before the first list was read, long after the guide was.
+        browse.recordingStore.movedStarts = [:]
+        browse.recordingStore.firstListed = [4: Date()]
+        browse.guideStore.guideLoadedAt = Date().addingTimeInterval(-600)
+        XCTAssertNil(browse.recordRequest(channel: fresh, programme: moved).schedule)
+        browse.guideStore.guideLoadedAt = Date().addingTimeInterval(-5) // read together, at a launch
+        XCTAssertEqual(browse.recordRequest(channel: fresh, programme: moved).schedule?.id, 4)
     }
 }
