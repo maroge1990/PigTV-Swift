@@ -501,6 +501,10 @@ struct RecordedPage<Other: View>: View {
                 .refreshable { await model.loadRecordings(); await model.reloadRules() }
                 #endif
             } else {
+                #if os(iOS)
+                // With nothing on the server a download is still on this iPhone (the iPad's link is in its header).
+                if phone && showsDownloads { downloadsLink }
+                #endif
                 ScrollView(.vertical) { other() }
             }
         }
@@ -577,7 +581,8 @@ struct RecordedPage<Other: View>: View {
 
     private func libraryColumn(_ library: [RecordedRules.Tile], filter: RecordedRules.Filter, layout: RecordedLayout,
                                facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
-        let entries = RecordedPhoneEntry.entries(library, attention: attention, filtered: filter != .none || selecting)
+        let entries = RecordedPhoneEntry.entries(library, attention: attention, sort: filter.sort,
+                                                 filtered: filter.isActive || selecting)
         return VStack(alignment: .leading, spacing: layout.rowGap) {
             HStack(spacing: PigSpacing.m) {
                 RecordedPhoneHeading(title: "Library")
