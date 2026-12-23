@@ -268,6 +268,9 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         XCTAssertTrue(label(screen, "scheduled.row.92").contains("this one records; Late Movie waits"), label(screen, "scheduled.row.92"))
         XCTAssertTrue(loser.press())
         try await screen.find("scheduled.option.cancel", "the pop-up's own action")
+        try await screen.until("what the choice can cost is said beside it") {
+            screen.says("If you record this one instead, you may lose Evening Match (Fox Footy 504).")
+        }
         try await press(screen, "scheduled.option.chooseInstead")
         try await screen.until("the choice is confirmed first") { screen.says("Record Late Movie instead?") }
         XCTAssertNotNil(screen.button("Record this one"))

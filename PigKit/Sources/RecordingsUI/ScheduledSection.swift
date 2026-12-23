@@ -100,6 +100,8 @@ struct BookingRequest: Identifiable {
     let titles: [ScheduledRules.Action: String]
     let look: RecordedLook
     let meta: String
+    /// What "Record this one instead" can cost, under its button (Mark, 24 Dec 2026); nil when it is not offered.
+    var loss: String?
     /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first: the card turns into the question.
     var confirming = false
 }
@@ -290,7 +292,8 @@ struct RecordingsScheduledSection: View {
         let header = look.header(title: item.title)
         let meta = [RecordingsHome.when(item.start, now: Date()), item.isWaitingForChannel ? nil : item.channel_name,
                     ScheduledRules.scheduledBy(item, rules: rules)].compactMap { $0 }.joined(separator: " · ")
-        return BookingRequest(item: item, actions: actions, titles: titles, look: header, meta: meta)
+        return BookingRequest(item: item, actions: actions, titles: titles, look: header, meta: meta,
+                              loss: actions.contains(.chooseInstead) ? item.chooseLossText(in: model.schedules) : nil)
     }
 
     private func press(_ item: ScheduledRecording, look: BookingLook) {
@@ -303,7 +306,8 @@ struct RecordingsScheduledSection: View {
             request = nil
             return
         }
-        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions else {
+        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions,
+              ScheduledRules.isAsShown(asked.item, loss: asked.loss, now: current, in: model.schedules) else {
             request = makeRequest(for: current, look: bookingLook(current))
             return
         }
@@ -406,7 +410,8 @@ struct BookingArt: View {
     }
 }
 
-/// The booking's pop-up (Mock 21): its header, then its one action (focused), and a clash's "Record this one instead".
+/// The booking's pop-up (Mock 21): its header, then its one action (focused), and a clash's "Record this one instead"
+/// with what it can cost.
 /// No confirmation and no explanation line; Back or a tap outside closes it.
 struct BookingOptionsCard: View {
     let request: BookingRequest
@@ -473,7 +478,14 @@ struct BookingOptionsCard: View {
                     }
                     .buttonStyle(RecordedRowStyle())
                     .focused($focused, equals: action)
+                    .accessibilityHint(action == .chooseInstead ? request.loss ?? "" : "")
                     .accessibilityIdentifier("scheduled.option.\(action.rawValue)")
+                }
+                if let loss = request.loss {
+                    Text(loss).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("scheduled.option.loss")
                 }
             }
     }

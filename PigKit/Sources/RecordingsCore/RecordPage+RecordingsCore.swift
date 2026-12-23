@@ -63,7 +63,12 @@ nonisolated package enum RecordPlan {
 
     /// The header's one date line (#358: shown once, never under the rows): the chosen airing's day and times, or a game
     /// the guide does not list yet's day and start.
-    package static func when(_ request: RecordRequest, airing: RecordRequest.Airing?, now: Date) -> String? {
+    /// `live`: Change recording's booking as it is now; one that has moved since the page opened shows its new times.
+    package static func when(_ request: RecordRequest, airing: RecordRequest.Airing?, live: ScheduledRecording? = nil, now: Date) -> String? {
+        if let live, let opened = request.schedule, opened.id == live.id, opened.program_start != live.program_start {
+            let slot = GuideProgramme(title: live.title, description: nil, startTime: live.program_start, endTime: live.guideEnd)
+            return "\(DetailText.day(slot.start, now: now)) · \(slot.timeRange)"
+        }
         if let airing {
             return "\(DetailText.day(airing.programme.start, now: now)) · \(airing.programme.timeRange)"
         }
@@ -329,13 +334,19 @@ nonisolated package enum RecordPlan {
     package enum Move: Equatable, Sendable {
         case move(ScheduledRecording)
         case recordingNow(ScheduledRecording)
+        /// The booking the page opened with has another start now (the guide moved it): the page's times are old, so
+        /// nothing is sent for them (Codex round 1, high: the booking went back to the slot the game had left).
+        case changed(ScheduledRecording)
+        /// Set to record on a channel the game's card doesn't have, so nothing says whether the page's times are still the
+        /// game's: it is kept, and the viewer can cancel it first (Codex, third check of round 2, high).
+        case unlisted(ScheduledRecording)
     }
 
     /// 1.15.0 (Codex R2 high): what a create-only press says when it finds the game already booked (`move` found it).
     package static func keptText(_ found: Move) -> String {
         let live: ScheduledRecording
         switch found {
-        case .move(let row), .recordingNow(let row): live = row
+        case .move(let row), .recordingNow(let row), .changed(let row), .unlisted(let row): live = row
         }
         guard let name = live.channel_name, !name.isEmpty else { return "Already set to record." }
         return live.status == "recording" ? "Already recording on \(name)." : "Already set to record on \(name)."
@@ -350,17 +361,26 @@ nonisolated package enum RecordPlan {
         let chosen = airing.guideBounds
         for live in schedules where live.isActive && live.game == gameId {
             let start = live.program_start, end = live.guideEnd // ms, as the guide's times
-            guard start < chosen.end, chosen.start < end else { continue } // another day: a recording of its own
+            let opened = bound.values.first { $0.id == live.id }
+            let left = opened.map { abs($0.program_start - start) >= 1000 && $0.program_start < chosen.end && chosen.start < $0.guideEnd } ?? false
+            guard left || (start < chosen.end && chosen.start < end) else { continue } // another day: a recording of its own
             // Codex 1.6.2 round 2 (medium): the row as read at the press says where it is now (another device may have
             // moved it since the page opened): on the chosen airing already, nothing is sent.
             // Codex fix check: the feed by its identity (two qualities of a channel can share a name); by name only for a row
             // the server gave no identity.
-            let sameFeed = live.channel_stable_id.map { stable in
-                live.source_id == airing.channel.sourceId && stable == airing.channel.stableId
-            } ?? (live.channel_name == airing.channel.name)
-            if sameFeed, abs(start - airing.programme.startTime) < 1000 { return nil }
+            func isOn(_ channel: GuideChannel) -> Bool {
+                live.channel_stable_id.map { live.source_id == channel.sourceId && $0 == channel.stableId } ?? (live.channel_name == channel.name)
+            }
+            if isOn(airing.channel), abs(start - airing.programme.startTime) < 1000 { return nil }
+            // The page can also open on old times with the booking already moved, so not bound to it (Codex round 2, high): its
+            // own channel is on the game's card, but not at the time it is booked for now. Also where the page doesn't offer
+            // it, as its airing is over by those old times (Codex, round 2's check, high).
+            let own = (request.listedAirings ?? request.airings).filter { isOn($0.channel) }
+            let elsewhere = !own.isEmpty && !own.contains { abs($0.programme.startTime - start) < 1000 }
+            if left || elsewhere { return .changed(live) }
             if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding
-            return live.status == "recording" ? .recordingNow(live) : .move(live)
+            if live.status == "recording" { return .recordingNow(live) }
+            return own.isEmpty && boundAiring[live.id] == nil ? .unlisted(live) : .move(live)
         }
         return nil
     }
