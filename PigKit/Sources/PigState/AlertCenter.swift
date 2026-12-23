@@ -40,6 +40,8 @@ final package class AlertCenter {
     package static let downloadsKey = "pigtv.alerts.downloads"
     /// Registrations the server has not yet confirmed removing: install id to account. Sent again when it signs in.
     package static let staleKey = "pigtv.alerts.stale"
+    /// The number of the last write of this device's registration; the server refuses an older one than it has seen.
+    package static let numberKey = "pigtv.alerts.number"
 
     /// The account's switches, from the server. Nil until read (or the server can't send any).
     private(set) package var settings: AlertSettings?
@@ -98,6 +100,23 @@ final package class AlertCenter {
 
     nonisolated package static func scope(server: URL, account: Int) -> String { "\(server.absoluteString)#\(account)" }
 
+    /// Each write's number: the time in milliseconds, and always above the last.
+    private func nextNumber() -> Int {
+        let number = max(defaults.integer(forKey: Self.numberKey) + 1, Int(Date().timeIntervalSince1970 * 1000))
+        defaults.set(number, forKey: Self.numberKey)
+        return number
+    }
+
+    /// This registration's id is used no more: written down as one for the server to remove before anything is sent,
+    /// so closing the app part way loses nothing. The next registration has a new id.
+    @discardableResult
+    private func retire() -> String? {
+        guard let id = defaults.string(forKey: Self.installKey) else { return nil }
+        if let account = defaults.string(forKey: Self.ownerKey) ?? owner { stale[id] = account }
+        defaults.removeObject(forKey: Self.installKey)
+        return id
+    }
+
     private func queued<T: Sendable>(_ work: @escaping @MainActor () async -> T) -> Task<T, Never> {
         let before = lastWrite
         let task = Task { @MainActor in
@@ -117,6 +136,11 @@ final package class AlertCenter {
         self.client = client
         owner = client.accountID.map { Self.scope(server: client.address.url, account: $0) }
         message = nil
+        // Another account or server than the one that switched alerts on: that registration ends here.
+        if system.supported, let held = defaults.string(forKey: Self.ownerKey), held != owner, retire() != nil {
+            system.unregister()
+            system.clear()
+        }
         guard client.alertsEnabled, let owner else { settings = nil; deviceOn = false; return }
         deviceOn = system.supported && defaults.string(forKey: Self.ownerKey) == owner
         for (id, account) in stale where account == owner { _ = queued { await self.remove(id, with: client) } }
@@ -135,10 +159,11 @@ final package class AlertCenter {
             if allowed != .allowed { confirmed = false }
         }
         let before = changes
+        let quiet = unsent == 0
         let answer = try? await client.alertSettings()
         guard session == self.session else { return }
         // A read that crossed a change of the switches says nothing about it.
-        if let answer, unsent == 0, before == changes { take(answer) }
+        if let answer, quiet, unsent == 0, before == changes { take(answer) }
         if deviceOn, !confirmed, permission == .allowed, settings?.available == true { system.register() }
     }
 
@@ -162,11 +187,9 @@ final package class AlertCenter {
         let client = client
         newSession()
         if system.supported {
-            if let id = defaults.string(forKey: Self.installKey), let account = defaults.string(forKey: Self.ownerKey) {
-                stale[id] = account
-                if let client { _ = queued { await self.remove(id, with: client) } }
+            if let id = retire() {
+                if let client, stale[id] == owner { _ = queued { await self.remove(id, with: client) } }
                 system.unregister()
-                defaults.removeObject(forKey: Self.installKey)
             }
             system.clear()
         }
@@ -179,7 +202,7 @@ final package class AlertCenter {
     }
 
     private func remove(_ id: String, with client: APIClient) async {
-        do { try await client.deleteAlertDevice(id) }
+        do { try await client.deleteAlertDevice(id, number: nextNumber()) }
         catch PigTVError.http(404) {}
         catch { return }
         stale[id] = nil
@@ -199,25 +222,21 @@ final package class AlertCenter {
             deviceOn = true
             confirmed = false
             defaults.set(owner, forKey: Self.ownerKey)
-            stale[installID] = nil
+            _ = installID // made now, so a sign-out before Apple answers still retires it
             system.register()
             return
         }
         deviceOn = false
         confirmed = false
+        let id = retire()
         defaults.removeObject(forKey: Self.ownerKey)
-        let id = installID
-        let off = token.map { device($0, on: false) }
-        let told = await queued { () -> Bool in
-            do {
-                if let off { _ = try await client.registerAlertDevice(id, off) }
-                else { try await client.deleteAlertDevice(id) }
-                return true
-            } catch {
-                self.stale[id] = owner
-                return false
-            }
-        }.value
+        var told = true
+        if let id {
+            told = await queued { () -> Bool in
+                await self.remove(id, with: client)
+                return self.stale[id] == nil
+            }.value
+        }
         guard session == self.session, !deviceOn else { return }
         if !told { message = "Your server didn’t answer, so it may still try to send. This device no longer shows them." }
         system.unregister()
@@ -228,14 +247,17 @@ final package class AlertCenter {
         token = AlertDevice.hex(data)
         guard deviceOn, let client, client.alertsEnabled, let token else { return }
         let session = session
-        let device = device(token, on: true)
+        let plain = device(token, on: true)
         let result = await queued { () -> Result<AlertSettings?, any Error>? in
             // Checked as it is sent: a sign-out or the switch going off meanwhile sends nothing.
             guard session == self.session, self.deviceOn else { return nil }
+            var device = plain
             do {
+                device.number = self.nextNumber()
                 var answer = try await client.registerAlertDevice(self.installID, device)
                 // `newId`: another account's app holds this id at another address.
                 if answer == nil, session == self.session, self.deviceOn {
+                    device.number = self.nextNumber()
                     answer = try await client.registerAlertDevice(self.newInstallID(), device)
                 }
                 return .success(answer)
@@ -247,14 +269,17 @@ final package class AlertCenter {
             confirmed = true
             take(answer)
         case .success(nil):
+            confirmed = false
             message = "Your server can’t send alerts to this device."
         case .failure:
+            confirmed = false
             message = "This device couldn’t be set up for alerts. PigTV tries again when you next open it."
         }
     }
 
     package func registrationFailed() {
         guard deviceOn else { return }
+        confirmed = false
         message = "Apple didn’t set this device up for alerts. PigTV tries again when you next open it."
     }
 
@@ -311,7 +336,7 @@ final package class AlertCenter {
         let result = try? await client.testAlertDevice(installID)
         guard session == self.session else { return }
         message = Self.testMessage(result)
-        if result?.reason == "registerAgain" { system.register() }
+        if result?.reason == "registerAgain" { confirmed = false; system.register() }
     }
 
     nonisolated package static func testMessage(_ result: AlertTestResult?) -> String {
@@ -327,32 +352,41 @@ final package class AlertCenter {
 
     // MARK: Remind me
 
-    /// Remind me for a game still to come, kept by the server for the account. Best effort: the app's own "watch when it
-    /// starts" works with or without it.
-    package func remind(gameID: String, on: Bool) async {
-        guard let client, client.alertsEnabled else { return }
+    /// The server sends this account alerts (the Apple TV reads this too, for Remind me on the account's phones).
+    package var serverSends: Bool { settings?.available == true }
+
+    /// Remind me for a game still to come, kept by the server for the account. False: the server sends alerts and did
+    /// not save this one. The app's own "watch when it starts" works with or without it.
+    @discardableResult
+    package func remind(gameID: String, on: Bool) async -> Bool {
+        guard let client, client.alertsEnabled else { return true }
         let session = session
-        let answer = await queued { () -> AlertSettings? in
+        let result = await queued { () -> Result<AlertSettings, any Error>? in
             guard session == self.session else { return nil }
-            return try? await client.setAlertReminder(gameID: gameID, on: on)
+            do { return .success(try await client.setAlertReminder(gameID: gameID, on: on)) } catch { return .failure(error) }
         }.value
-        guard let answer, session == self.session else { return }
-        take(answer)
+        guard let result, session == self.session else { return true }
+        switch result {
+        case .success(let answer): take(answer); return true
+        case .failure: return !serverSends
+        }
     }
 
     // MARK: Taps and the app's own alerts
 
     package func received(_ tap: AlertTap) { pendingTap = tap }
 
-    /// What a tapped alert may do here. One sent to another registration of this device (another account's, or one
-    /// from before a sign-out) does nothing; one that names none only opens a page.
-    package func admit(_ tap: AlertTap) -> AlertTap? {
+    /// What a tapped alert may do for the account now signed in (`account`, `scope`). One sent to another registration
+    /// of this device, or for another account or server than switched alerts on, does nothing; one that names no
+    /// registration only opens a page.
+    package func admit(_ tap: AlertTap, account: String) -> AlertTap? {
         guard let recipient = tap.recipient else {
             var open = tap
             open.action = .open
             return open
         }
-        return recipient == defaults.string(forKey: Self.installKey) ? tap : nil
+        return recipient == defaults.string(forKey: Self.installKey)
+            && account == defaults.string(forKey: Self.ownerKey) ? tap : nil
     }
 
     package func takeTap() -> AlertTap? {
@@ -362,7 +396,8 @@ final package class AlertCenter {
 
     /// A download finished. Nothing of the recording is named: a title can give a result away on a locked screen.
     package func downloadFinished(_ key: String, inFront: Bool) {
-        guard system.supported, !inFront, downloadsOn, defaults.string(forKey: Self.ownerKey) != nil else { return }
+        guard system.supported, !inFront, downloadsOn, let held = defaults.string(forKey: Self.ownerKey),
+              owner == nil || owner == held else { return }
         system.post(id: "download:\(key)", title: "Download finished", body: "It’s ready to watch offline.",
                     kind: "downloadFinished")
     }

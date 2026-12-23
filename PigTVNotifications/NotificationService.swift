@@ -22,11 +22,15 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         }
         let addresses = Self.badges(request.content.userInfo)
         guard addresses.count == 2 else { return finish(nil) }
-        let work = Task { [weak self] in
-            let picture = await Self.picture(addresses)
-            self?.finish(picture)
+        lock.withLock {
+            task = Task { [weak self] in
+                let picture = await Self.picture(addresses)
+                // Made before the lock is taken, so the expiry never waits on it.
+                let badges = picture.flatMap { try? UNNotificationAttachment(identifier: "badges", url: $0) }
+                if badges == nil, let picture { try? FileManager.default.removeItem(at: picture) }
+                self?.finish(badges)
+            }
         }
-        lock.withLock { task = work }
     }
 
     override func serviceExtensionTimeWillExpire() {
@@ -34,24 +38,14 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         finish(nil)
     }
 
-    /// Delivers once, with the picture when there is one. All under the lock, so the expiry and the picture can't
-    /// cross: whichever comes first delivers, complete.
-    private func finish(_ picture: URL?) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let deliver = handler, let content else {
-            if let picture { try? FileManager.default.removeItem(at: picture) }
-            return
+    /// Delivers once: whichever of the expiry and the picture comes first.
+    private func finish(_ badges: UNNotificationAttachment?) {
+        let (deliver, content) = lock.withLock {
+            defer { handler = nil; self.content = nil }
+            return (handler, self.content)
         }
-        handler = nil
-        self.content = nil
-        if let picture {
-            if let attachment = try? UNNotificationAttachment(identifier: "badges", url: picture) {
-                content.attachments = [attachment]
-            } else {
-                try? FileManager.default.removeItem(at: picture)
-            }
-        }
+        guard let deliver, let content else { return }
+        if let badges { content.attachments = [badges] }
         deliver(content)
     }
 

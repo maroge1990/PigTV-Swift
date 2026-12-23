@@ -60,9 +60,13 @@ nonisolated package struct AlertDevice: Encodable, Equatable, Sendable {
     package var platform: String
     package var name: String
     package var on: Bool
-    package init(token: String, platform: String, name: String, on: Bool) {
-        self.token = token; self.platform = platform; self.name = name; self.on = on
+    /// This write's number (`seq`): a later write's is higher.
+    package var number: Int?
+    package init(token: String, platform: String, name: String, on: Bool, number: Int? = nil) {
+        self.token = token; self.platform = platform; self.name = name; self.on = on; self.number = number
     }
+
+    private enum CodingKeys: String, CodingKey { case token, platform, name, on, number = "seq" }
 
     /// Apple's address as the server reads it.
     package static func hex(_ token: Data) -> String { token.map { String(format: "%02x", $0) }.joined() }
@@ -100,8 +104,9 @@ extension APIClient {
         catch { throw PigTVError.decoding }
     }
 
-    package func deleteAlertDevice(_ installID: String) async throws {
-        _ = try await response("alerts/devices/\(installID)", method: "DELETE")
+    package func deleteAlertDevice(_ installID: String, number: Int) async throws {
+        _ = try await response("alerts/devices/\(installID)", method: "DELETE",
+                               query: [URLQueryItem(name: "seq", value: String(number))])
     }
 
     package func testAlertDevice(_ installID: String) async throws -> AlertTestResult {

@@ -9,7 +9,9 @@ extension AppModel {
     /// Reached through `open(_:)`, so it waits for the sign-in and for the app to be in front, as a Top Shelf link does.
     /// It is a hand-off like a play's: anything newer, the background or the session's end cancels it (`cancelHandoff`).
     func follow(_ tap: AlertTap) {
-        guard let browse, !sessionEnding, let tap = AlertCenter.shared.admit(tap), tap.destination != .nowhere else { return }
+        guard let browse, !sessionEnding, let client = alertsClient, let account = client.accountID,
+              let tap = AlertCenter.shared.admit(tap, account: AlertCenter.scope(server: client.address.url, account: account)),
+              tap.destination != .nowhere else { return }
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
@@ -28,6 +30,12 @@ extension AppModel {
             guard arrivalStands(generation, browse) else { return }
             recording = browse.recordings.first { $0.id == id }
             if recording == nil, tap.action == .play { return }
+        }
+        // So is a game to be watched or recorded: a player that is up stays for one that can't be found.
+        if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, currentPlayback != nil {
+            if browse.sportFront.front?.game(id) == nil { await browse.sportFront.load() }
+            guard arrivalStands(generation, browse),
+                  browse.sportFront.front?.game(id).flatMap(SportFrontText.event) != nil else { return }
         }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
@@ -56,17 +64,22 @@ extension AppModel {
         }
     }
 
-    /// The server keeps Remind me by the front page's game, so an event that page does not have is kept by the app alone.
-    package func tellServer(reminder event: SportEvent, on: Bool) {
-        guard let game = browse?.sportFront.front?.games.first(where: { SportFrontText.event($0)?.id == event.id })
-        else { return }
-        let id = game.id
-        Task { await AlertCenter.shared.remind(gameID: id, on: on) }
+    /// Remind me, kept by the server by the front card's id (`card`, else found by the event). Says so when the server
+    /// sends alerts and did not keep it.
+    package func tellServer(reminder event: SportEvent, on: Bool, card: String? = nil) {
+        let found = browse?.sportFront.front?.games.first { SportFrontText.event($0)?.id == event.id }
+        let id = card ?? found?.id
+        Task { [weak self] in
+            if let id, await AlertCenter.shared.remind(gameID: id, on: on) { return }
+            guard id != nil || AlertCenter.shared.serverSends else { return }
+            self?.error = on ? "Your server didn’t save this reminder, so no alert will be sent for it."
+                : "Your server didn’t take this reminder back, so an alert may still come."
+        }
     }
 
     /// The viewer took Remind me back.
-    package func forgetReminder(_ event: SportEvent) {
+    package func forgetReminder(_ event: SportEvent, card: String? = nil) {
         cancelPendingWatch()
-        tellServer(reminder: event, on: false)
+        tellServer(reminder: event, on: false, card: card)
     }
 }

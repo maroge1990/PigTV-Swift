@@ -64,12 +64,43 @@ final class AlertTests: XCTestCase {
         XCTAssertNil(AlertTap(userInfo: ["aps": [:]]))
     }
 
-    func testOnlyThisRegistrationsAlertsAct() {
+    func testOnlyThisRegistrationsAndAccountsAlertsAct() async throws {
+        let server = try server()
+        defer { server.stop() }
         let center = AlertCenter(system: FakeSystem(), defaults: defaults())
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
         let mine = center.installID
-        XCTAssertEqual(center.admit(AlertTap(kind: "recordingReady", recordingID: 1, action: .play, recipient: mine))?.action, .play)
-        XCTAssertNil(center.admit(AlertTap(kind: "recordingReady", recordingID: 1, action: .play, recipient: "another")))
-        XCTAssertEqual(center.admit(AlertTap(kind: "recordingReady", recordingID: 1, action: .play))?.action, .open)
+        let account = AlertCenter.scope(server: try ServerAddress(server.baseURL).url, account: 1)
+        let other = AlertCenter.scope(server: try ServerAddress(server.baseURL).url, account: 2)
+        let tap = AlertTap(kind: "recordingReady", recordingID: 1, action: .play, recipient: mine)
+        XCTAssertEqual(center.admit(tap, account: account)?.action, .play)
+        XCTAssertNil(center.admit(tap, account: other))
+        XCTAssertNil(center.admit(AlertTap(kind: "recordingReady", recordingID: 1, action: .play, recipient: "another"), account: account))
+        XCTAssertEqual(center.admit(AlertTap(kind: "recordingReady", recordingID: 1, action: .play), account: account)?.action, .open)
+        await center.setDevice(on: false)
+        XCTAssertNil(center.admit(tap, account: account))
+    }
+
+    func testSwitchingOffOrChangingAccountRetiresTheId() async throws {
+        let server = try server()
+        defer { server.stop() }
+        let store = defaults()
+        let system = FakeSystem()
+        let center = AlertCenter(system: system, defaults: store)
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        let first = center.installID
+        await center.setDevice(on: false)
+        XCTAssertNotEqual(center.installID, first)
+        XCTAssertTrue(server.requests.contains { $0.method == "DELETE" })
+
+        await center.setDevice(on: true)
+        let second = center.installID
+        await center.signedIn(try client(server, account: 2))
+        XCTAssertNotEqual(center.installID, second)
+        XCTAssertEqual(store.dictionary(forKey: AlertCenter.staleKey)?[second] as? String,
+                       AlertCenter.scope(server: try ServerAddress(server.baseURL).url, account: 1))
     }
 
     func testAHeldAlertWaitsForTheAppAndItsSession() {

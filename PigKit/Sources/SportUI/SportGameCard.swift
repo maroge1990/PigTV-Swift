@@ -73,8 +73,8 @@ final package class SportRecordFlow: ObservableObject {
     }
 
     /// #345: the hold menu's Remind me: watch the preferred channel when it starts.
-    package func remind(_ event: SportEvent) {
-        app?.tellServer(reminder: event, on: true) // C-AD: asked for by name, so the server keeps it too
+    package func remind(_ event: SportEvent, card: String? = nil) {
+        app?.tellServer(reminder: event, on: true, card: card) // C-AD: asked for by name, so the server keeps it too
         app?.watchWhenStarts(event, now: Date())
     }
 
@@ -348,7 +348,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                Button("Remind me", systemImage: "bell") { flow.remind(shown) }
+                Button("Remind me", systemImage: "bell") { flow.remind(shown, card: game?.id ?? card) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let shown {
@@ -362,7 +362,7 @@ struct SportCardMenu: View {
             }
             if hold.record { SportRecordMenu(flow: flow, event: shown, game: game, team: team, card: card) }
             if hold.remind {
-                Button("Remind me", systemImage: "bell") { flow.remind(shown) }
+                Button("Remind me", systemImage: "bell") { flow.remind(shown, card: game?.id ?? card) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
