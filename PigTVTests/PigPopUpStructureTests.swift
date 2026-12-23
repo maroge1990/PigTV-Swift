@@ -32,8 +32,7 @@ final class PigPopUpStructureTests: XCTestCase {
         "PigPopUpHost.swift": [.cover: (2, "pigPopUp's cover where there is no host: the Apple TV, and a page over the tabs without one")],
         "DetailComponents.swift": [.background: (1, "DetailPage: a full page in a sheet (none when hosted: the sport event card)"),
                                    .sheet: (3, "detailCover: the iPhone's pages, and pages on the iPad (Settings), not pop-ups")],
-        "AppSearchHost.swift": [.background: (1, "the iPhone's Search page, full screen (the iPad has the Search tab)")],
-        "AppPresenter.swift": [.cover: (1, "the recording players, and the iPhone's Search page")],
+        "AppPresenter.swift": [.cover: (1, "the recording players")],
         "ContentView.swift": [.cover: (2, "the offline downloads page and the player")],
         "PigTVApp.swift": [.cover: (2, "the player, over the UI tests' fixture screens")],
         "RecordingDownloadsView.swift": [.cover: (1, "the recording player")],
@@ -143,7 +142,6 @@ final class PigPopUpStructureTests: XCTestCase {
     static let televisionBackgrounds: [String: (count: Int, reason: String)] = [
         "PigPopUp.swift": (1, "pigPopUpBackground: the one pop-up backdrop (S16)"),
         "DetailComponents.swift": (1, "DetailPage: a full page's own page background, a page, not a pop-up"),
-        "AppSearchHost.swift": (1, "the Search page's own page background, a page, not a pop-up"),
     ]
 
     /// The tvOS code of `text`, without `//` comments.

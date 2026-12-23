@@ -397,7 +397,7 @@ final class PlaybackLifecycleTests: XCTestCase {
     func testADeferredWatchIsTimedFromThePressNotThePageClosing() async throws {
         let app = AppModel()
         app.configureClientForTesting(try client(SyntheticServer { _, _, _ in .init(status: 200, json: "{}") }))
-        app.presenter.present(.search(from: "tv"))
+        app.presenter.present(.channelSchedule(GuideChannel(rawID: "b", sourceId: 1, name: "B", logo: nil, category: nil, programmes: [])))
         let pressed = ZapClock.now()
         app.playAfterClosingPages { app.beginPlayback(Channel(rawID: "a", sourceId: 1, name: "A", logo: nil, category: nil, now: nil, next: nil)) }
         XCTAssertNil(app.playback, "the play waits for the page")
