@@ -28,5 +28,5 @@ jobs:
         if: always()
         with:
           name: pictures
-          path: out
+          path: build/out
           retention-days: 3

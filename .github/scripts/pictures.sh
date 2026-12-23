@@ -5,12 +5,12 @@ set -uo pipefail
 export PIGTV_SNAPSHOT_DEVICES="${1:-tv iphone}" PIGTV_SNAPSHOT_STORE="$PWD/build/store"
 export PIGTV_SNAPSHOT_XCARGS="CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
 git config user.name proof; git config user.email proof@example.invalid
-mkdir -p out
+mkdir -p build/out
 S=build/snapshots
 xcrun simctl list devices available | grep -E "Apple TV|iPhone 17|iPad" | head -20
 step() { echo "=== $1 $(date -u +%H:%M:%S)"; }
 FAILED=0
-save() { mkdir -p "out/$1"; cp -R "$2"/. "out/$1"/ 2>/dev/null; true; }
+save() { mkdir -p "build/out/$1"; cp -R "$2"/. "build/out/$1"/ 2>/dev/null; true; }
 
 step "reference"
 sh Tools/snapshots.sh reference 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
