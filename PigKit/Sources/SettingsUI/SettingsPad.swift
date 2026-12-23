@@ -9,7 +9,7 @@ import SportUI
 // 1.11.0 R9 (iPad): Settings' right side is the live page, edited in place. A deeper step (a sport's page, Add a sport,
 // a sport's Follow search) replaces the right side, with "‹ <where it goes back to>" above it (rose, 14 pt semibold,
 // as 1.8.0 A5's "‹ Sport"); the tab bar stays on every step (nothing is pushed). The menu rows each carry a value line.
-// The Apple TV and the iPhone keep their own Settings.
+// The Apple TV has its own Settings; the iPhone's menu is `SettingsPhone`.
 
 /// What the menu's value lines are made from (pure, `SettingsPadTests`).
 nonisolated struct SettingsMenuFacts {
@@ -23,8 +23,6 @@ nonisolated struct SettingsMenuFacts {
     var labsOn: Set<String> = []
     var appBuild = ""
     var serverInfo: ServerInfo?
-    /// The iPhone's menu (its About row says what is under the menu instead of the versions).
-    var compact = false
 }
 
 /// One row of the menu: the page's name and the value line under it (nil: not read yet; the line keeps its place).
@@ -43,24 +41,13 @@ nonisolated extension SettingsMenu {
         case .appearance: appearanceSummary(facts.appearance)
         case .labs: labsSummary(Labs.toggles) { facts.labsOn.contains($0) }
         case .diagnostics: "Top Shelf"
-        case .about: facts.compact ? "App and server versions" : aboutSummary(appBuild: facts.appBuild, server: facts.serverInfo)
+        case .about: aboutSummary(appBuild: facts.appBuild, server: facts.serverInfo)
         }
     }
 
     /// R9: the menu's rows with their value lines, in the menu's order.
     static func rows(_ pages: [SettingsPage], _ facts: SettingsMenuFacts) -> [SettingsMenuRow] {
         pages.map { SettingsMenuRow(page: $0, value: value($0, facts)) }
-    }
-}
-
-extension SettingsPadStep {
-    /// Settings › Sport's row as a step (Score delay has none: the iPad edits it in place).
-    @MainActor init?(_ route: SportSettingsRoute) {
-        switch route {
-        case .sport(let sport): self = .sport(sport)
-        case .addSport: self = .addSport
-        case .scoreDelay: return nil
-        }
     }
 }
 
@@ -131,6 +118,8 @@ nonisolated struct SettingsPadDetail: Equatable, Sendable {
 /// R9: "‹ Sport" above a step: rose, 14 pt semibold (A5), on a 20 pt line, its touch target 44 pt (A6).
 struct SettingsBackLink: View {
     let title: String
+    /// The iPad's by default.
+    var size: CGFloat = CGFloat(PadMetrics.backSize)
     let action: () -> Void
 
     static let line: CGFloat = 20
@@ -138,7 +127,7 @@ struct SettingsBackLink: View {
     var body: some View {
         let outset = (CGFloat(PadMetrics.minTarget) - Self.line) / 2
         Button(action: action) {
-            Text("‹ \(title)").font(.system(size: CGFloat(PadMetrics.backSize), weight: .semibold))
+            Text("‹ \(title)").font(.system(size: size, weight: .semibold))
                 .foregroundStyle(Color.pigAccentText).lineLimit(1)
                 .frame(minWidth: CGFloat(PadMetrics.minTarget), minHeight: Self.line, maxHeight: Self.line, alignment: .leading)
                 .padding(.vertical, outset)
