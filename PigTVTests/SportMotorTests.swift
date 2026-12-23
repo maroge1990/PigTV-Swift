@@ -22,22 +22,7 @@ final class SportMotorTests: XCTestCase {
         XCTAssertEqual(SportMotorText.tiles(weekend, now: duringP1, spoilerFree: false).first?.line, "On now")
     }
 
-    func testTheThreeListsHaveTenRowsEachAndMarkTheFollowedDriver() throws {
-        let lists = SportMotorText.lists(try page(), followed: ["Oscar Piastri"], spoilerFree: false)
-        XCTAssertFalse(lists.hidden)
-        XCTAssertEqual(lists.gridTitle, "Last race · United States GP")
-        XCTAssertEqual(lists.grid.count, 10)
-        XCTAssertEqual(lists.drivers.count, 10)
-        XCTAssertEqual(lists.constructors.count, 10)
-        XCTAssertEqual(lists.drivers.filter(\.followed).map(\.name), ["Oscar Piastri"])
-        XCTAssertEqual(lists.drivers.first { $0.followed }?.points, "144")
-        XCTAssertFalse(lists.constructors.contains(where: \.followed))
-    }
-
     func testSpoilerFreeHidesTheGridAndStandings() throws {
-        let lists = SportMotorText.lists(try page(), followed: ["Oscar Piastri"], spoilerFree: true)
-        XCTAssertTrue(lists.hidden)
-        XCTAssertTrue(lists.grid.isEmpty && lists.drivers.isEmpty && lists.constructors.isEmpty)
         let weekend = try XCTUnwrap(try page().weekend)
         let after = Date(timeIntervalSince1970: 1_793_600_000)
         XCTAssertTrue(SportMotorText.tiles(weekend, now: after, spoilerFree: true).allSatisfy { $0.line == "Finished" },

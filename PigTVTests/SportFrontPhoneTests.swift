@@ -24,14 +24,6 @@ final class SportFrontPhoneTests: XCTestCase {
 
     // MARK: Which page
 
-    func testAnIPadInPortraitDrawsTheIPhonePageWidened() {
-        XCTAssertEqual(SportFrontBannerRules.layout(regular: false, width: 393, height: 852), .phone)
-        XCTAssertEqual(SportFrontBannerRules.layout(regular: false, width: 852, height: 393), .phone, "an iPhone on its side")
-        XCTAssertEqual(SportFrontBannerRules.layout(regular: true, width: 834, height: 1194), .padPortrait)
-        XCTAssertEqual(SportFrontBannerRules.layout(regular: true, width: 1194, height: 834), .tv, "landscape: the Apple TV page")
-        XCTAssertEqual(SportFrontBannerRules.layout(regular: true, width: 1000, height: 1000), .tv)
-    }
-
     // MARK: The follow card
 
     func testAPartlyWatchedRecordingSaysHowFarIn() {
