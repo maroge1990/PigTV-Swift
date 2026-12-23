@@ -646,7 +646,7 @@ controls are not used for live play.
   tiles: Pair with browser (recommended, the one rose primary, focused) and
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
-  (`RetryCountdown`, pure; restarted after each attempt), "Trying again in N seconds", the reason, the address, Try now
+  (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
   (the rose primary) and Use a different server.
 
 ### Settings › Sport (C-U, #200)
