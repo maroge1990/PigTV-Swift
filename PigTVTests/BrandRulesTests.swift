@@ -38,7 +38,7 @@ final class BrandRulesTests: XCTestCase {
         "CustomPlayer.swift", "PlayerControls.swift", "PlayerExtras.swift", "PlayerShared.swift",
         "RecordingPlayer.swift", "RecordingTouchChrome.swift", "PlayerTVViews.swift",
         // 1.10.0: the iPad players.
-        "PadPlayerViews.swift", "PadPlayerChrome.swift",
+        "PadPlayerViews.swift", "PadPlayerChrome.swift", "PlayerPhone.swift",
     ]
 
     private struct Line { let file: String; let number: Int; let text: String }
