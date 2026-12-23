@@ -7,7 +7,7 @@ Used by every area, so a change here is tested everywhere. First ask whether it 
 | Start, tabs, links | `PigTVApp`, `ContentView`, `LibraryView`, `LinkGate`, `AppFreshness` |
 | The signed-in app; the pages' data | `AppModel`; `BrowseModel` (hands on to `GuideData`, `RecordingsData`, `SportData`), `BrowseStores` |
 | Server calls and shapes | `APIClient`, `AccountSession`, `Models`, `DVRModels`; generated client: `Tools/generate-pigapi.sh` |
-| What is presented over the tabs | `AppPresenter`; pop-ups `PigPopUp`, `PigPopUpHost`, `PigPopUpMotion`, `PigPopUpFlow` |
+| What is presented over the tabs | `AppPresenter`; pop-ups `PigPopUp`, `PigPopUpHost`, `PigPopUpMotion`, `PigPopUpFlow`; the iPhone's sheet `PigPopUpSheet` |
 | Loading, empty, error, offline | `PageState`, `PageStateViews`, `PagePlaceholders` |
 | Looks: roles, cards, buttons, focus | `PigBrandRoles`, `CardStyles`, `TVActionStyle`, `PigFocus`, `PigChoice`, `PigSwitch`, `PigMotion`, `BrandLayout` |
 | Headers, tab bar, splash | `PigRootHeader`, `PigCornerMark`, `TabBarStyle`, `TabPush`, `BrandSplash` |

@@ -169,7 +169,7 @@ struct LibraryView: View {
         // #49 groundwork: the app-level presentation layer's page, above every tab.
         .appPresentations(model.presenter, app: model, browse: model.browse)
         #if os(iOS)
-        // 1.11.1 (items 13-14): every centred pop-up on the iPad, in one overlay over the blurred tabs (the iPad only).
+        // 1.11.1 (items 13-14): every pop-up on the iPad and the iPhone, in one overlay over the blurred tabs.
         .pigPopUpHost(popUps)
         #endif
         #if DEBUG
