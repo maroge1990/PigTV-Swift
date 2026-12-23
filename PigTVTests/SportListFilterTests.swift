@@ -21,6 +21,15 @@ final class SportListFilterTests: XCTestCase {
         XCTAssertEqual(Set(cricket.map(\.id)).count, cricket.count, "the rows' ids are unique")
     }
 
+    /// Fails before the iPhone review's fix: a sport whose last game ended as the pop-up closed was still chosen, and the
+    /// list was empty.
+    func testAChoiceThatWentWhileThePopUpClosedFallsBackToAll() {
+        let golf = SportListFilter.Option(title: "Golf", value: "Golf", chosen: false)
+        XCTAssertEqual(SportListFilter.applied(golf, choices: ["Football", "Golf"]), "Golf")
+        XCTAssertNil(SportListFilter.applied(golf, choices: ["Football"]))
+        XCTAssertNil(SportListFilter.applied(.init(title: "All sports", value: nil, chosen: false), choices: ["Football"]))
+    }
+
     func testAFilterWithoutAllHasOnlyItsChoices() {
         let order = SportListFilter.options(all: nil, choices: SportHomeRules.Order.allCases.map(\.title),
                                             value: SportHomeRules.Order.startTime.title)

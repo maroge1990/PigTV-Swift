@@ -73,6 +73,9 @@ nonisolated enum SportListFilter {
         return out
     }
 
+    /// A choice made in the pop-up, applied after it has gone: nil (its "All …") when a refresh meanwhile took it away.
+    static func applied(_ picked: Option, choices: [String]) -> String? { picked.value.flatMap { choices.contains($0) ? $0 : nil } }
+
     /// The pill's words, the same on the TV and the iPad: the chosen value, else the filter's name (#451, 1.21.0: before,
     /// its "All …").
     static func label(_ kind: Kind, value: String?) -> String { value ?? kind.name }
@@ -168,7 +171,7 @@ struct SportListFilterPill: View {
     private func applyPicked() {
         guard let option = picked else { return }
         picked = nil
-        set(option.value)
+        set(SportListFilter.applied(option, choices: choices))
     }
 }
 
