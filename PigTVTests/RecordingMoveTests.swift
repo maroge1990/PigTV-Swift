@@ -160,6 +160,17 @@ final class RecordingMoveTests: XCTestCase {
         XCTAssertFalse(kept)
         XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy. Cancel that recording first to record it here.")
         XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+
+        // Its cancel still inside its Undo (Codex, high): not sent early to book the page's times instead.
+        let presenter = AppPresenter()
+        presenter.sleep = { _ in try await Task.sleep(for: .seconds(3600)) }
+        browse.presenter = presenter
+        browse.cancelWithUndo(try XCTUnwrap(browse.schedules.first), presenter: presenter)
+        let early = await browse.record(unlisted, airing: unlisted.airings[0], before: nil, after: nil)
+        XCTAssertFalse(early)
+        XCTAssertEqual(browse.actionError, PageWords.cancellingEarlierText)
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
+        presenter.undoPending()
     }
 
     /// Codex round 1 (medium): Change recording's date line follows its booking when the guide moves it.
