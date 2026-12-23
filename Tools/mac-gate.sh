@@ -187,16 +187,17 @@ list_files() {
 }
 same_files() { [ "$(sh Tools/tree-id.sh < "$REPO_G/files.list")" = "$TREE" ]; }
 if [ $STRICT = 1 ]; then
+    # An edit put back before the end, or a file added and removed, leaves the same fingerprint; the file's or folder's change
+    # time still tells. (Only the top folder itself is out: build/ is made in it.) The mark is made before the first fingerprint
+    # and read after the last, so no moment lies between them.
+    # Xcode makes these two empty folders in a fresh copy (seen on the Mac, 23 Dec): made first, they are no change during the run.
+    mkdir -p PigKit/.swiftpm/xcode PigTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration
+    touch "$REPO_G/tests-began" && sleep 1 || TREE=""
     list_files > "$REPO_G/files.list" || TREE=""
     if [ -z "$TREE" ] || ! same_files; then
         echo "== $T: the files on the Mac are not the commit's: nothing tested"; echo "GATE-RESULT FAIL"; exit 1
     fi
     echo "== $T: the files on the Mac are the commit's ($TREE)"
-    # An edit put back before the end, or a file added and removed, leaves the same fingerprint; the file's or folder's
-    # change time still tells. (Only the top folder itself is out: build/ is made in it.)
-    # Xcode makes these two empty folders in a fresh copy (seen on the Mac, 23 Dec): made first, they are no change during the run.
-    mkdir -p PigKit/.swiftpm/xcode PigTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration
-    sleep 1; touch "$REPO_G/tests-began"
     xcode() { xcodebuild -version | tr ' \n' '__'; }
     XCODE="$(xcode)"
     # What light leaves out was last tested by the full run, so that must have been with this Xcode.
@@ -230,13 +231,14 @@ else
 fi
 if [ $STRICT = 1 ] && [ $RC = 0 ]; then
     # The second list is made afresh, so an added file changes the fingerprint as an edited one does.
+    SAME=0; list_files > "$REPO_G/files.list" && same_files && SAME=1
     TOUCHED="$(find . \( -path ./build -o -path ./DerivedData \) -prune \
         -o -newercm "$REPO_G/tests-began" ! -path . -print)" || TOUCHED="(the files could not be read)"
     if [ -z "$XCODE" ] || [ "$(xcode)" != "$XCODE" ]; then
         echo "== $T: Xcode changed during the run ($XCODE, now $(xcode)): no pass"; RC=1
     elif [ -n "$TOUCHED" ]; then
         echo "== $T: files were changed during the run: no pass"; echo "$TOUCHED" | head -20; RC=1
-    elif list_files > "$REPO_G/files.list" && same_files; then
+    elif [ $SAME = 1 ]; then
         echo "$PIGTV_COMMIT $TREE $XCODE $(date -u +%FT%TZ)" > "$RECORD.new" && mv "$RECORD.new" "$RECORD" || RC=1
         if [ "$T" = release ] && [ $RC = 0 ]; then echo "$PIGTV_COMMIT $XCODE" > "$HOME/pigtv-build/last-full"; fi
     else
