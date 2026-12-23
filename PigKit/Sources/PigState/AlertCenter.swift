@@ -189,10 +189,8 @@ final package class AlertCenter {
         let client = client
         newSession()
         if system.supported {
-            if let id = retire() {
-                if let client, stale[id] == owner { _ = queued { await self.remove(id, with: client) } }
-                system.unregister()
-            }
+            if let id = retire(), let client, stale[id] == owner { _ = queued { await self.remove(id, with: client) } }
+            system.unregister() // whether or not there was an id left to retire
             system.clear()
         }
         self.client = nil
@@ -279,6 +277,9 @@ final package class AlertCenter {
             message = "Your server can’t send alerts to this device."
         case .failure:
             confirmed = false
+            // The server may still hold this address for an account that has left the phone: it is not reachable
+            // until a registration of this account's has arrived (the next time the app comes to the front).
+            system.unregister()
             message = "This device couldn’t be set up for alerts. PigTV tries again when you next open it."
         }
     }
@@ -339,8 +340,9 @@ final package class AlertCenter {
         guard let client else { return }
         message = nil
         let session = session
+        let switched = switching
         let result = try? await client.testAlertDevice(installID)
-        guard session == self.session else { return }
+        guard session == self.session, switched == switching else { return }
         message = Self.testMessage(result)
         if result?.reason == "registerAgain" { confirmed = false; system.register() }
     }

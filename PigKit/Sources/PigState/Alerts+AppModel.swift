@@ -18,6 +18,14 @@ extension AppModel {
         pendingHandoff = Task { [weak self] in await self?.arrive(tap, in: browse, generation) }
     }
 
+    /// The game's event while there is still something to watch or record: not over or called off, and some
+    /// channel's airing of it not ended.
+    private static func eventToActOn(_ game: SportsGame, at now: Date) -> SportEvent? {
+        guard !game.terminal, let event = SportFrontText.event(game),
+              event.channels.contains(where: { SportRows.channelAction(event, on: $0, now: now) != .ended }) else { return nil }
+        return event
+    }
+
     private func arrivalStands(_ generation: Int, _ browse: BrowseModel) -> Bool {
         handoffGeneration == generation && !Task.isCancelled && !sessionEnding && self.browse === browse
     }
@@ -31,12 +39,16 @@ extension AppModel {
             recording = browse.recordings.first { $0.id == id }
             if recording == nil, tap.action == .play { return }
         }
-        // So is a game to be watched or recorded: a player that is up stays for one that can't be found.
+        // So is a game to be watched or recorded: a player that is up stays for one that is over or can't be found.
         if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, currentPlayback != nil {
-            if browse.sportFront.front?.game(id) == nil { await browse.sportFront.load() }
-            guard arrivalStands(generation, browse),
-                  let event = browse.sportFront.front?.game(id).flatMap(SportFrontText.event), let best = event.best,
-                  SportRows.channelAction(event, on: best, now: Date()) != .ended else { return }
+            await browse.sportFront.load()
+            guard arrivalStands(generation, browse), let game = browse.sportFront.front?.game(id),
+                  let event = Self.eventToActOn(game, at: Date()) else { return }
+            // One not on yet: what is playing stays until it starts, as "Watch when it starts" does.
+            if tap.action == .watch, SportFrontText.playable(game, at: Date()) == nil {
+                watchWhenStarts(event)
+                return
+            }
         }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
@@ -50,7 +62,7 @@ extension AppModel {
             guard tap.action == .watch || tap.action == .record else { break }
             if browse.sportFront.front?.game(id) == nil { await browse.sportFront.load() }
             guard arrivalStands(generation, browse), currentPlayback == nil,
-                  let game = browse.sportFront.front?.game(id), let event = SportFrontText.event(game) else { return }
+                  let game = browse.sportFront.front?.game(id), let event = Self.eventToActOn(game, at: Date()) else { return }
             if tap.action == .record { record(event, game: game) }
             else if let onAir = SportFrontText.playable(game, at: Date()) { playSportEvent(onAir) }
             else { watchWhenStarts(event) }

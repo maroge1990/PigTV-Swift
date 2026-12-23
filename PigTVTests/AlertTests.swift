@@ -103,6 +103,34 @@ final class AlertTests: XCTestCase {
                        AlertCenter.scope(server: try ServerAddress(server.baseURL).url, account: 1))
     }
 
+    func testAFailedRegistrationLeavesTheDeviceUnreachable() async throws {
+        let server = try LocalHTTPServer { request in
+            request.method == "PUT" ? .json(#"{"error":"no"}"#, status: 500) : .json(Self.settings)
+        }
+        defer { server.stop() }
+        let system = FakeSystem()
+        let center = AlertCenter(system: system, defaults: defaults())
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        await center.registered(token: Data([1]))
+        XCTAssertEqual(system.unregistrations, 1)
+        XCTAssertFalse(center.confirmed)
+    }
+
+    func testSigningOutWhileSwitchingOffStillUnregisters() async throws {
+        let server = try server()
+        defer { server.stop() }
+        let system = FakeSystem()
+        let center = AlertCenter(system: system, defaults: defaults())
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        let off = Task { await center.setDevice(on: false) }
+        await Task.yield()
+        center.signedOut()
+        XCTAssertGreaterThanOrEqual(system.unregistrations, 1)
+        await off.value
+    }
+
     func testAHeldAlertWaitsForTheAppAndItsSession() {
         var gate = LinkGate()
         let tap = AlertTap(kind: "diskLow")
