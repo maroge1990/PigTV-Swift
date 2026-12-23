@@ -3,7 +3,7 @@ import Combine
 import PigBase
 
 // Settings › Sport (D-44 batch 6, R5-SetSport-*): Score delay and the logos beside your sports. The rest of the page
-// (Hide scores, your sports in order, suggestions, Add a sport) is `SportSettingsSection` over `SportFollowSettingsModel`.
+// is `SettingsSportHomePage` over `SportFollowSettingsModel`.
 
 /// Score delay's steps: 0–300 seconds in tens (C-O `scoreDelaySeconds`). Pure (`SettingsSportTests`).
 nonisolated package enum ScoreDelay {
