@@ -519,13 +519,17 @@ final package class RecordingsData {
             actionError = PageWords.bookingMovedText
             return false
         }
+        if case .unlisted(let live)? = found, moves {
+            actionError = RecordPlan.keptText(.unlisted(live)) + " Cancel that recording first to record it here."
+            return false
+        }
         switch moves ? found : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false
         case .move(let live)?:
             return await moveSchedule(live, to: airing, ownsSlot: holdsSlot)
-        case .changed?, nil:
+        case .changed?, .unlisted?, nil:
             break
         }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,

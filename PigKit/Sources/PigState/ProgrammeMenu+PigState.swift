@@ -44,7 +44,9 @@ extension BrowseModel {
         // time, or a show that is on every hour could never be changed from the Guide.
         if title == plain(programme.title) {
             // A card opened before the guide was read again shows the episode that was here (Codex, round 2's check, high).
-            if let now = guide.first(where: { $0.id == channel.id })?.programmes
+            // By the channel's own identity: a playlist put in another order gives it another id.
+            let current = guide.first { $0.identityKey == channel.identityKey } ?? guide.first { $0.id == channel.id }
+            if let now = current?.programmes
                 .first(where: { Int64($0.startTime) == Int64(programme.startTime) }), !Self.sameEpisode(now, programme) { return true }
             // The first list has nothing to compare with: read well after the guide, any of its bookings may have moved since.
             // At a launch the two come together, and that guide is as new as the list.

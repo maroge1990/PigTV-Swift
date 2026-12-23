@@ -138,6 +138,12 @@ final class SportBindingByGameTests: XCTestCase {
         XCTAssertNil(browse.recordRequest(channel: fox, programme: second).schedule, "the open card is the other episode's")
         XCTAssertEqual(browse.recordRequest(channel: fresh, programme: moved).schedule?.id, 4)
 
+        // The playlist was put in another order meanwhile, so the channel has another id: found by its own identity.
+        let card = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [first, second], stableId: "fx")
+        browse.guide = [GuideChannel(rawID: "9", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [moved, third], stableId: "fx")]
+        XCTAssertNil(browse.recordRequest(channel: card, programme: second).schedule)
+        browse.guide = [fresh]
+
         // The same check: moved before the first list was read, long after the guide was.
         browse.recordingStore.movedStarts = [:]
         browse.recordingStore.firstListed = [4: Date()]
