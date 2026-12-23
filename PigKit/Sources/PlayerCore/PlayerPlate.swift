@@ -5,9 +5,12 @@ import Foundation
 /// picture was a harsh test pattern: tune these on real footage.
 nonisolated package enum PlayerPlate {
     /// The info card, the lists and the switcher's open row.
-    package static let panel = 0.72
+    package static let panel = trial("PIGTV_TRIAL_PANEL", 0.72)
     /// A small pill over the picture.
-    package static let pill = 0.6
+    package static let pill = trial("PIGTV_TRIAL_PILL", 0.6)
+    private static func trial(_ name: String, _ usual: Double) -> Double {
+        ProcessInfo.processInfo.environment[name].flatMap(Double.init) ?? usual
+    }
     /// A row darker than the plate by `dimming` of what is left (the switcher's peeks, the Quality list).
     package static func panel(dimming: Double) -> Double { panel + (1 - panel) * min(1, max(0, dimming)) }
 }
