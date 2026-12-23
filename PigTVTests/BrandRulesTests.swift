@@ -11,11 +11,7 @@ final class BrandRulesTests: XCTestCase {
 
     /// Files that could not be changed with the rest of #190, each with its reason. Only literal radii are allowed here.
     private static let radiusAllowlist: [String: String] = [
-        "CricketPageView.swift": "build 99 (D-43 sport pages) is under Codex review; its radii move with the review's fixes",
         "SportFrontView.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportEventsViews.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportMotorViews.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportPageParts.swift": "build 99 (D-43 sport pages) is under Codex review",
         "PigTVApp.swift": "build 99 (D-43 sport pages) is under Codex review",
     ]
 
@@ -220,7 +216,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
+        "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
         "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
@@ -237,7 +233,6 @@ final class BrandRulesTests: XCTestCase {
     private static let focusFillExempt: [String: String] = [
         "SportListFilterPillStyle": "#451 S5 (Board G3, Mark 20 Dec 2026): translucent white at rest and rose when focused, as the primary action",
         "PigPrimaryButtonStyle": "S5: the primary action's own fill, translucent white at rest and rose when focused",
-        "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
         "SportHomeLaneButtonStyle": "#432 A2-btnfocus (Mark 19 Dec 2026): the primary action's colours, translucent white at rest and rose when focused",
         "SportGameTileStyle": "build 2 D13 (M3 A, Mark 11 Dec): a game tile lifts in place on its own card fill (scale and shadow)",
         "PigChoiceHalfStyle": "#405 (Mark 19 Dec 2026): a focused half not chosen takes white 16 %, the chosen half keeps its solid fill; never rose",
@@ -516,14 +511,6 @@ final class BrandRulesTests: XCTestCase {
             found += Self.offsets(of: #"\.controlSize\(\.(small|mini)\)"#, in: touch.code).map { touch.line($0) }
                 .filter { !$0.text.contains("ProgressView") }
         }
-        // The follow card sizes by its content, and the sport page's back control carries the touch minimum.
-        for name in ["SportPhonePage.swift", "SportFrontPhonePage.swift"] {
-            let file = try XCTUnwrap(files.first { $0.file == name })
-            found += Self.offsets(of: #"height:\s*SportPhoneMetrics\.card"#, in: file.code).map { file.line($0) }
-        }
-        let page = try XCTUnwrap(files.first { $0.file == "SportPhonePage.swift" })
-        let header = try XCTUnwrap(Self.block(after: #"struct\s+SportPhonePageHeader\b"#, in: page.code))
-        if !header.body.contains(".pigTouchTarget(") { found.append(page.line(header.offset)) }
         report(found, "touch text under 11 pt or a target under 44 pt (use PigType's roles, .pigTouchTarget(), a regular or large control)")
     }
 
@@ -724,7 +711,6 @@ final class BrandRulesTests: XCTestCase {
         ("CustomPlayer.swift", "behind live\")", 1), ("PlayerExtras.swift", "Text(now.formatted(", 2),
         ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
-        ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
         ("SportSkeletonViews.swift", "Text(score).font(SportSkeletonType.score)", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
         ("ContentView.swift", "RetryCountdown.text(", 2), ("PageStateViews.swift", "Text(countdown(", 2),
@@ -1041,7 +1027,6 @@ final class BrandRulesTests: XCTestCase {
         "DetailComponents.swift": "pigField: a text field's edge, not a control state (§7)",
         "RecordPage.swift": "the record sheet's option cards' hairline edge, not a state",
         "SportSkeletonViews.swift": "SportRecMark: the recording mark's own ring shapes (rule 41) at Sport's sizes",
-        "SportGameCard.swift": "SportCardMarkIcon: the recording mark's ring and the waiting dashed ring (rule 41)",
         "SportMetrics.swift": "QualityBadge: the unmeasured quality's dashed edge (D-65), a measurement cue, not a state",
         "SportFrontLiveRow.swift": "the live tile's hairline edge in the light appearance (a surface boundary, not a state)",
         "PigSwitch.swift": "#405 (Mark, 19 Dec 2026): the off switch's track edge, drawn inside it (the control's boundary)",

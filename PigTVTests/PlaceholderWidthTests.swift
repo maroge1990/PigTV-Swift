@@ -37,9 +37,7 @@ final class PlaceholderWidthTests: XCTestCase {
     #if os(iOS)
     /// The iPhone's own layouts (and an iPad's in a narrow split view), portrait and landscape.
     private var phoneCases: [Case] {
-        var cases = [
-            Case(name: "sport page", view: AnyView(SportPagePlaceholder())),
-            Case(name: "phone sport front", view: AnyView(SportFrontPhonePlaceholder())),
+        [
             Case(name: "on now", view: AnyView(OnNowPlaceholder())),
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
             Case(name: "search", view: AnyView(SearchResultsPlaceholder())),
@@ -48,10 +46,6 @@ final class PlaceholderWidthTests: XCTestCase {
             Case(name: "scheduled rows compact", view: AnyView(ScheduledRowsPlaceholder(compact: true))),
             Case(name: "settings sport", view: AnyView(SettingsSportPlaceholder())),
         ]
-        for kind in [SportLeaguePlaceholder.Kind.games, .fixture, .events, .motorsport, .cricket] {
-            cases.append(Case(name: "phone league \(kind)", view: AnyView(SportLeaguePlaceholder(kind: kind))))
-        }
-        return cases
     }
     #endif
 
