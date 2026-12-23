@@ -722,7 +722,9 @@ final package class RecordingsData {
     /// return to the foreground (`replayPendingRemovals`, Codex 5b round 1, high). Undo puts the item back with no
     /// call; a refused call puts it back, says why and stays in the log. The server stops a recording still being made
     /// before deleting it (C-M).
-    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter) {
+    /// `stops` false: a recording being made by the time the Undo ends is left as it is, and nothing is sent.
+    private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter,
+                                stops: Bool = false) {
         let key = PendingRemoval.key(kind, id)
         // Codex check of 320: a second removal of something whose removal is already in progress is not made (it would
         // commit the first one's Undo early).
@@ -743,9 +745,13 @@ final package class RecordingsData {
             guard let self else { return }
             self.openUndoKeys.remove(key)
             self.undoHosts[key] = nil
-            let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0) }
+            if kind == .recording, !stops, self.isRecordingNow(id) {
+                self.recordingStore.pendingRemovals.remove(key)
+                return
+            }
+            let op = self.removalScope.map { PendingRemoval(kind: kind, id: id, scope: $0, stops: stops) }
             if let op, !self.isFixture { self.removalLog.add(op) }
-            self.sendRemoval(kind, id: id, logged: self.isFixture ? nil : op)
+            self.sendRemoval(kind, id: id, logged: self.isFixture ? nil : op, stops: stops)
         }
     }
 
@@ -1022,7 +1028,9 @@ final package class RecordingsData {
     private var scheduleTickets = ScheduleTickets()
 
     /// Sends one removal (a committed Undo, or one replayed from the log) and settles the log and the lists.
-    private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, logged op: PendingRemoval?,
+    /// `stops`: whether a recording being made may be stopped by it (it was asked about). `replayed`: from the log, when
+    /// the recordings here may be old, or not read yet.
+    private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, logged op: PendingRemoval?, stops: Bool, replayed: Bool = false,
                              reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
         let key = PendingRemoval.key(kind, id)
         // 1.12.0 (Codex R1 #3): a held cancel committed by `record`, which holds the slot for it (`slotHeldFor`).
@@ -1040,6 +1048,33 @@ final package class RecordingsData {
             // Done meanwhile by another send of the same operation: nothing to do.
             // (A delete of several counts it as done: another send of it is under way.)
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
+            // It has started recording again while this waited its turn (or since the app was last open): kept.
+            var live = self.isRecordingNow(id)
+            if replayed, kind == .recording, !stops, !live {
+                // Asked last, with the slot held, so the delete follows the answer at once (PigTV #572 closes the rest).
+                if !insideRecord { self.mutationBusy = true }
+                let answer = await self.isRecordingOnServer(id)
+                if !insideRecord { self.mutationBusy = false }
+                guard let answer else {
+                    // No answer: nothing was sent. As a delete that failed, it is back with the reason, and nothing of it
+                    // runs later without a new decision (but for one Sign out cut short, sent at the next sign-in).
+                    kept = self.signingOut && op != nil
+                    if let op, !kept { self.removalLog.remove(op) }
+                    self.actionError = PageWords.removeFailed
+                    self.recordingStore.pendingRemovals.remove(key)
+                    self.answerRemovalWaiters(key, .failed(PageWords.removeFailed))
+                    reported?(.failed(PageWords.removeFailed))
+                    return
+                }
+                live = answer
+            }
+            if kind == .recording, !stops, live {
+                if let op { self.removalLog.remove(op) }
+                self.recordingStore.pendingRemovals.remove(key)
+                self.answerRemovalWaiters(key, nil)
+                reported?(.done)
+                return
+            }
             let outcome = await self.performRemoval(kind, id: id, takesSlot: !insideRecord)
             switch outcome {
             case .done:
@@ -1097,7 +1132,7 @@ final package class RecordingsData {
         for op in removalLog.pending(scope: scope)
         where !removalLog.inFlight.contains(op.flightKey) && !openUndoKeys.contains(op.key) {
             recordingStore.pendingRemovals.insert(op.key)
-            sendRemoval(op.kind, id: op.id, logged: op)
+            sendRemoval(op.kind, id: op.id, logged: op, stops: op.stops == true, replayed: true)
         }
     }
 
@@ -1163,9 +1198,20 @@ final package class RecordingsData {
         }
     }
 
+    /// A finished recording that has started recording again by the time its Undo ends (a re-recording) is kept: its Stop
+    /// and delete was never asked, as for a delete of several. One deleted while it was recording was asked about.
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) {
         deletesBegun[item.id, default: 0] += 1
-        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter)
+        removeWithUndo(.recording, id: item.id, message: "\(item.title) deleted with its file", presenter: presenter,
+                       stops: item.status == "recording")
+    }
+
+    private func isRecordingNow(_ id: Int) -> Bool { recordings.first { $0.id == id }?.status == "recording" }
+
+    /// The same, asked of the server. nil: no answer.
+    private func isRecordingOnServer(_ id: Int) async -> Bool? {
+        let list: [Recording]? = try? await client.decodedOffMain("recordings")
+        return list.map { $0.contains { $0.id == id && $0.status == "recording" } }
     }
 
     /// 1.17.0 (Mock 18, and a group's Delete in the hold menu): several recordings deleted at once, no question. Each is
@@ -1173,15 +1219,15 @@ final package class RecordingsData {
     /// background) each goes through the same logged removal as one Delete (`sendRemoval`), and Undo puts every one back.
     /// One already being removed (its own Undo open, or sent with no answer) is left to that removal. A single one is an
     /// ordinary Delete.
-    /// `confirmedLive` (Codex R1 high): a recording still in progress is deleted only once its Stop and delete was
+    /// `confirmedLive` (Codex R1 high): the ones the question named; any other recording still in progress is deleted only once its Stop and delete was
     /// asked and answered; otherwise it is left out, and one that has started recording meanwhile is kept at the commit.
-    package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Bool = false) {
+    package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Set<Int> = []) {
         var seen = Set<Int>()
         let fresh = items.filter { item in
             let key = PendingRemoval.key(.recording, item.id)
             let current = recordings.first { $0.id == item.id } ?? item
             return seen.insert(item.id).inserted && !recordingStore.pendingRemovals.contains(key)
-                && recordingStore.uncertainRemovals[key] == nil && (confirmedLive || current.status != "recording")
+                && recordingStore.uncertainRemovals[key] == nil && (confirmedLive.contains(item.id) || current.status != "recording")
         }
         guard !fresh.isEmpty else { return }
         if fresh.count == 1 {
@@ -1212,7 +1258,7 @@ final package class RecordingsData {
                 let key = PendingRemoval.key(.recording, id)
                 self.openUndoKeys.remove(key)
                 // Started recording meanwhile (a re-recording): kept, it was never asked about.
-                if !confirmedLive, self.recordings.first(where: { $0.id == id })?.status == "recording" {
+                if !confirmedLive.contains(id), self.isRecordingNow(id) {
                     self.recordingStore.pendingRemovals.remove(key)
                     continue
                 }
@@ -1227,9 +1273,9 @@ final package class RecordingsData {
                 self.actionError = words
             }
             for id in sent {
-                let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0) }
+                let op = self.removalScope.map { PendingRemoval(kind: .recording, id: id, scope: $0, stops: confirmedLive.contains(id)) }
                 if let op, !self.isFixture { self.removalLog.add(op) }
-                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op) { outcome in batch.report(id, outcome) }
+                self.sendRemoval(.recording, id: id, logged: self.isFixture ? nil : op, stops: confirmedLive.contains(id)) { outcome in batch.report(id, outcome) }
             }
         }
     }
