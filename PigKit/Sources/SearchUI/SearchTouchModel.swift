@@ -35,6 +35,19 @@ final class SearchTouchModel {
     var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var actions: SearchActions { .app(app, browse: browse) }
 
+    /// The result as the guide and the recordings have it now: a search's answer keeps the times and states it came with.
+    func current(_ item: SearchTabItem) -> SearchTabItem {
+        switch item {
+        case .programme(let hit):
+            guard let channel = browse.guideChannel(id: hit.channel.id) else { return item }
+            return .programme(GuideSearchHit(channel: channel, programme: GuideAiring.current(hit.programme, in: channel.programmes)))
+        case .recording(let recording):
+            return browse.recordings.first { $0.id == recording.id }.map { .recording($0) } ?? item
+        case .team, .game, .channel:
+            return item
+        }
+    }
+
     func remember() {
         let text = runner.searched ?? trimmed
         guard text.count >= LibrarySearchRunner.minimumLength else { return }
