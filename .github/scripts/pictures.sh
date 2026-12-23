@@ -18,6 +18,10 @@ step() { echo "=== $1 $(date -u +%H:%M:%S)"; }
 FAILED=0
 save() { mkdir -p "build/out/$1"; cp -R "$2"/. "build/out/$1"/ 2>/dev/null; true; }
 
+only_sign_in() { # the planted change is on these screens and no other
+  local got; got=$(grep -v "^ok" $S/verdicts.tsv | cut -f2 | sort | tr '\n' ' ')
+  [ "$got" = "$1-onboarding-dark $1-pairing-dark " ] || { echo "PROOF FAILED: differing: $got"; FAILED=1; }
+}
 step "reference"
 sh Tools/snapshots.sh reference 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
 [ -d $S/reference ] && save reference $S/reference
@@ -42,6 +46,7 @@ open(p, "w").write(t.replace(a, 'Text("SERVER").font(SignInType.eyebrow).trackin
 P
 git commit -qam planted
 sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
+only_sign_in "$1"
 save planted $S/check-vs-shots
 thumbs $S/check-vs-shots "$1-planted"
 [ "$RC" = 1 ] || { echo "PROOF FAILED: the planted change gave $RC"; FAILED=1; }
@@ -53,6 +58,7 @@ sh Tools/snapshots.sh accept 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
 step "the change undone: it must be found again, the rest must match"
 git revert --no-edit HEAD >/dev/null
 sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
+only_sign_in "$1"
 [ "$RC" = 1 ] || { echo "PROOF FAILED: the undone change gave $RC"; FAILED=1; }
 step "end"
 exit $FAILED
