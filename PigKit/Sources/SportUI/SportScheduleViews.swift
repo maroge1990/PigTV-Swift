@@ -200,6 +200,8 @@ struct SportUpcomingCard: View {
     @State private var panel: String?
     /// Sessions whose Record has been sent and not yet answered (a repeat press waits).
     @State private var busy: Set<String> = []
+    /// B2: the recording in progress whose Stop is being confirmed.
+    @State private var stopping: ScheduledRecording?
     /// #429: the rows' press as their style saw it (a hold never also presses a row).
     @State private var rowPress = SportListPress()
     /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
@@ -324,6 +326,7 @@ struct SportUpcomingCard: View {
             } message: { Text($0.words) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sport.upcoming")
+            .stopRecordingQuestion($stopping) { item in Task { await browse.cancelCommitted(item) } }
     }
 
     @ViewBuilder
@@ -749,6 +752,7 @@ struct SportUpcomingCard: View {
         }
         if let schedule = found.schedule {
             guard !schedule.isCancelling else { return }
+            if schedule.status == "recording" { stopping = schedule; return } // B2: it asks first
             // Codex 1.15.0 R1 (high): the Undo toast lives on the page under the pop-up, so the pop-up closes first and
             // the cancel (with its 10 s Undo) starts once it has gone: the Undo is always on screen while it can act.
             closeThen { browse.cancelWithUndo(schedule, presenter: app.presenter) }
