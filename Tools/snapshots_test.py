@@ -83,7 +83,7 @@ if tool == "snapshot-diff":
 class Snapshots(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.mkdtemp()
+        cls.folder = tempfile.mkdtemp(prefix="pictures-")  # a folder above may be called like the file the run adds
         cls.first = os.path.join(cls.folder, "first")
         repo, fakes = os.path.join(cls.first, "repo"), os.path.join(cls.folder, "bin")
         os.makedirs(fakes)

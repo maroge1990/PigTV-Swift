@@ -83,7 +83,7 @@ DERIVED="$(pwd)/$ROOT/derived"
 # file each launch writes the time it read to.
 clocked_run() {
     products="$DERIVED/Build/Products"
-    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v /pictures-)"
+    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v '/pictures-[^/]*$' || true)"
     [ "$(echo "$built" | grep -c .)" = 1 ] || { echo "snapshots: not one .xctestrun for $1 in $products: $built" >&2; return 1; }
     lib="$(pwd)/$ROOT/clock-$1.dylib"
     case "$1" in appletvsimulator) os=tvos ;; *) os=ios ;; esac
