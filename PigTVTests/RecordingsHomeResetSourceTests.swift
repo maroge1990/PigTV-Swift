@@ -14,7 +14,7 @@ final class RecordingsHomeResetSourceTests: XCTestCase {
         XCTAssertTrue(view.contains("onChange(of: navigation.homeRequests"), "RecordingsView observes the request counter")
         let block = try XCTUnwrap(view.range(of: "onChange(of: navigation.homeRequests")).upperBound
         let body = String(view[block...].prefix(500))
-        for reset in ["path = []", "page = nil", "asking = nil"] {
+        for reset in ["path = []", "asking = nil", "navigation.section = .recorded"] {
             XCTAssertTrue(body.contains(reset), "the home request must set \(reset)")
         }
     }
