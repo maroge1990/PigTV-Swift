@@ -57,9 +57,11 @@ struct LibraryView: View {
             let app = model
             return { app.requestedTab = "search" }
         }
-        let presenter = model.presenter
-        let from = Self.title(of: selection)
-        return { presenter.present(.search(from: from)) }
+        #if os(iOS)
+        return { showSearch(true) }
+        #else
+        return nil
+        #endif
     }
 
     /// 1.12.0 (fix 4): a selection of the Recordings tab (again while on it, or coming back from another tab) takes its page
@@ -73,6 +75,14 @@ struct LibraryView: View {
     @State private var tabBarState = PigTabBarState()
     #endif
     #if os(iOS)
+    /// The iPhone's Search page is over the tabs (the iPad's is a tab).
+    @State private var searching = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func showSearch(_ shown: Bool) {
+        withAnimation(PigMotion.animation(moves: false, reduceMotion: reduceMotion)) { searching = shown }
+    }
+
     /// 1.11.1 (items 13-14): the iPad's one pop-up host (PigPopUpHost), over every tab.
     @State private var popUps = PigPopUpHost.forLaunch()
     #endif
@@ -120,8 +130,6 @@ struct LibraryView: View {
                 }
                 // #216 (D-44): no Home ("TV") tab; Favourites on now is the TV Guide's Favourites filter.
                 GuideView(app: model, model: browse)
-                    // D-66: the Guide's Search is in its own tools and header (on its own tools row).
-                    .environment(\.pigOpenSearch, nil)
                     .pigPopUpCoveredPage()
                     .tabItem { Label("TV Guide", systemImage: "calendar") }
                     .tag("guide")
@@ -165,6 +173,16 @@ struct LibraryView: View {
         .overlay { PigCornerMark(title: Self.title(of: selection), state: tabBarState) }
         .pigTabBarProbe(tabBarState)
         #endif
+        #if os(iOS)
+        // Under the pop-ups and the players, so closing what a result opened comes back to the results.
+        .overlay {
+            if searching, let browse = model.browse {
+                SearchPhonePage(app: model, browse: browse) { showSearch(false) }
+                    .id(ObjectIdentifier(browse))
+                    .transition(.opacity)
+            }
+        }
+        #endif
         // #49 groundwork: the app-level presentation layer's page, above every tab.
         .appPresentations(model.presenter, app: model, browse: model.browse)
         #if os(iOS)
@@ -190,6 +208,9 @@ struct LibraryView: View {
         // D-39: the opening tab is written when the session's browse model and its sport availability are known, and again
         // only if that availability changes before the viewer has chosen a tab: a chosen tab is never overridden.
         .onChange(of: openingKey, initial: true) {
+            #if os(iOS)
+            searching = false
+            #endif
             guard !chosen, let browse = model.browse else { return }
             tab = initialTab ?? Self.openingTab(sportEnabled: browse.sportEnabled)
         }
@@ -198,6 +219,9 @@ struct LibraryView: View {
             model.requestedTab = nil
             // Before sign-in there is only Settings; the opening tab follows sign-in anyway.
             guard let browse = model.browse else { return }
+            #if os(iOS)
+            searching = false
+            #endif
             chosen = true
             tab = Self.tab(for: requested, sportEnabled: browse.sportEnabled)
             Self.tabSelected(tab ?? "", recordings: browse.recordingsNavigation)
