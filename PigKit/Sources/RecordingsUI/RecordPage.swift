@@ -84,16 +84,15 @@ package struct RecordPage: View {
     /// Start early cannot change once it records, nor anything once the schedule has gone.
     private var startLocked: Bool { changing && (live.map { !RecordPlan.canChangeStartEarly($0) } ?? true) }
     private var started: Bool { changing && live?.status == "recording" }
-    /// The iPhone's layout (Mark's iPhone design). By the device, not the size class: inside the iPad's card the width
-    /// can be compact too, and the iPad takes the Apple TV's design (1.12.1, I1).
+    /// The iPhone's layout. By the device, not the size class: inside the iPad's card the width can be compact too.
     private var compact: Bool {
         #if os(tvOS)
         false
         #else
-        UIDevice.current.userInterfaceIdiom == .phone
+        PigPopUpShape.device == .sheet
         #endif
     }
-    /// 1.12.1 (I1): the design drawn: the Apple TV's, its iPad translation, or the iPhone's own.
+    /// 1.12.1 (I1): the design drawn: the Apple TV's, its iPad translation, or the iPhone's sheet.
     private var look: RecordPopUpLook {
         #if os(tvOS)
         .tv
@@ -169,11 +168,13 @@ package struct RecordPage: View {
         Task { @MainActor in focus = target }
     }
 
-    /// The sheet's page (the iPhone; the television's cover), or on the iPad the pop-up host's card.
+    /// The television's cover, the iPad's card or the iPhone's sheet (both in the pop-up host).
     @ViewBuilder
     private func page(now: Date) -> some View {
         #if os(iOS)
-        if hosted != nil {
+        if PigPopUpShape.device == .sheet {
+            PigPopUpSheet(close: { if !busy { close() } }) { card(now: now) }
+        } else if hosted != nil {
             // 1.11.1 (items 13-14): a card over the blurred page, as every iPad pop-up, not a form sheet with a page
             // background of its own: the medium card's width, hugging its page up to the screen's room. A tap outside
             // closes it unless it is saving.
@@ -217,7 +218,7 @@ package struct RecordPage: View {
     }
 
     private func card(now: Date) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.gap) {
+        VStack(alignment: .leading, spacing: look == .phone ? PigSpacing.m : Metrics.gap) {
             switch screen {
             case .main: mainPage(now: now)
             case .channel:
@@ -226,7 +227,7 @@ package struct RecordPage: View {
             case .extra: extraPage
             }
         }
-        .padding(Metrics.padding)
+        .pigPopUpPadding(Metrics.padding)
         // #340: flat, as the rest of the app: no drop shadow. On iPhone and iPad the sheet itself is the surface (Mark's
         // designs); the television's cover draws the card.
         .background(Metrics.cardFill, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
@@ -238,7 +239,11 @@ package struct RecordPage: View {
 
     @ViewBuilder
     private func mainPage(now: Date) -> some View {
+        #if os(iOS)
+        if look == .phone { sheetHeading(now: now) } else { header(now: now) }
+        #else
         header(now: now)
+        #endif
         if changing {
             stateLine
         } else {
@@ -247,14 +252,128 @@ package struct RecordPage: View {
             let whats = RecordPlan.shownWhats(request, gamePills: look.gamePlanPills)
             if whats.count > 1 { whatSwitch(whats) }
         }
+        #if os(iOS)
+        if look == .phone { sheetRows } else { rows }
+        #else
         rows
+        #endif
         if let note = cardNote(now: now) {
             Text(note).font(Metrics.note).foregroundStyle(Color.pigSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         errorText
+        #if os(iOS)
+        if look == .phone { sheetButtons } else { buttons }
+        #else
         buttons
+        #endif
     }
+
+    #if os(iOS)
+    // MARK: The iPhone's sheet (iPhone design spec, section 6; `7-popups/B1`)
+
+    /// The game's or the programme's name, when it is, and its badges or its channel's logo.
+    private func sheetHeading(now: Date) -> some View {
+        SportSheetHeading(title: request.title, detail: metaLine(now: now) ?? "", league: request.league, fill: sheetFill) {
+            if request.teams.count == 2 {
+                ForEach(Array(request.teams.enumerated()), id: \.offset) { _, team in
+                    SportBadge(name: team.name, logo: team.logo, league: request.league ?? "", client: model.client,
+                               size: SportSheetHeadingMetrics.badge)
+                }
+            } else if let airing {
+                ChannelLogoTile(logo: model.logo(for: airing.channel), client: model.client, name: airing.channel.name,
+                                size: Metrics.logo)
+            }
+        }
+    }
+
+    /// The two teams' colours, from the game's card on Sport; the competition's when it has none.
+    private var sheetFill: SportCardTint.Fill {
+        guard request.teams.count == 2, let game = request.listing?.game ?? model.sportFront.front?.game(request.gameId) else {
+            return .league
+        }
+        return SportCardTint.look(game, followedSides: []).fill
+    }
+
+    /// Quality and Extra time, a row each.
+    @ViewBuilder
+    private var sheetRows: some View {
+        let showsQuality = what == .this && airing != nil
+        if showsQuality || !stopsWaiting {
+            VStack(spacing: PigSheetRowMetrics.gap) {
+                if showsQuality, let shown = airing {
+                    let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
+                    sheetRow("Quality", value: text.title, id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing),
+                             label: "Quality, \(text.title), \(text.detail)") { show(.channel) }
+                }
+                if !stopsWaiting {
+                    let words = RecordPlan.extraWords(before: shownBefore, after: shownAfter, usual: usual)
+                    sheetRow("Extra time", value: words, id: "extra", opens: !gone, label: "Extra time, \(words)") { show(.extra) }
+                }
+            }
+        }
+    }
+
+    /// Its name, its value at the right, and › when it opens a page; otherwise plain words.
+    @ViewBuilder
+    private func sheetRow(_ name: String, value: String, id: String, opens: Bool, label: String,
+                          action: @escaping () -> Void) -> some View {
+        let words = HStack(spacing: PigSpacing.s) {
+            Text(name)
+            Spacer(minLength: PigSpacing.m)
+            Text(value).fontWeight(.regular).foregroundStyle(Color.pigSecondary).pigFigures()
+            if opens {
+                Image(systemName: "chevron.right").font(Metrics.chevron).foregroundStyle(Color.pigSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        Button(action: action) { words }
+            .buttonStyle(PigSheetRowStyle())
+            .allowsHitTesting(opens)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(opens ? .isButton : .isStaticText)
+            .accessibilityRemoveTraits(opens ? .isStaticText : .isButton)
+            .accessibilityAction { if opens { action() } }
+            .accessibilityIdentifier("record.row.\(id)")
+    }
+
+    /// The action at the foot. A new one: Record. Set to record: Cancel recording (Stop recording), and Save under it once
+    /// something has changed. There is no Done or Cancel: a swipe down or a tap outside closes it.
+    @ViewBuilder
+    private var sheetButtons: some View {
+        VStack(spacing: PigSheetRowMetrics.gap) {
+            if changing {
+                if let live {
+                    Button { stopOrCancel(live) } label: {
+                        Text(live.status == "recording" ? "Stop recording" : "Cancel recording").foregroundStyle(Color.pigDanger)
+                    }
+                    .buttonStyle(PigSheetActionStyle(main: false))
+                    .disabled(busy)
+                    .accessibilityIdentifier("record.cancelRecording")
+                    if draft.change(live) != nil { sheetMain(RecordPlan.saveTitle) }
+                }
+            } else if cancelling {
+                Button {} label: { Text(PageWords.cancelling) }
+                    .buttonStyle(PigSheetActionStyle(main: false))
+                    .disabled(true)
+                    .accessibilityLabel(PageWords.cancellingLabel)
+                    .accessibilityIdentifier("record.cancelling")
+            } else {
+                sheetMain(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel))
+            }
+        }
+        .padding(.top, PigSpacing.xs)
+    }
+
+    private func sheetMain(_ words: String) -> some View {
+        Button { Task { await primary() } } label: { Text(words).pigMinimumScale(0.8, size: PigSheetRowMetrics.words) }
+            .buttonStyle(PigSheetActionStyle())
+            .disabled(primaryOff)
+            .overlay { if busy { ProgressView() } }
+            .accessibilityIdentifier("record.schedule")
+    }
+    #endif
 
     /// The one note under the rows, if any (#341).
     private func cardNote(now: Date) -> String? {
@@ -945,9 +1064,7 @@ package struct RecordPage: View {
     private func secondaryButton(stretched: Bool) -> some View {
         if changing {
             let button = Button {
-                guard let live else { return }
-                guard model.stillBinds(live, request) else { error = PageWords.bindingChangedText; return }
-                if live.status == "recording" { stopping = live } else { cancel(live) }
+                if let live { stopOrCancel(live) }
             } label: {
                 Text(live?.status == "recording" ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)
@@ -974,6 +1091,12 @@ package struct RecordPage: View {
             .accessibilityIdentifier("record.close")
             .buttonStyle(PigPressStyle()).foregroundStyle(Color.pigAccentText).pigTouchTarget()
         }
+    }
+
+    /// Set to record's second action: Stop asks first, Cancel goes at once with Undo.
+    private func stopOrCancel(_ live: ScheduledRecording) {
+        guard model.stillBinds(live, request) else { error = PageWords.bindingChangedText; return }
+        if live.status == "recording" { stopping = live } else { cancel(live) }
     }
 
     private func primary() async {
