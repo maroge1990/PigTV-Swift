@@ -212,6 +212,31 @@ nonisolated enum PadPlayerLayout {
     static let pillTopGap: CGFloat = 16
 }
 
+// MARK: The controls' sizes
+
+/// The sizes and the plate of the parts the iPad's and the iPhone's players share (`PadCardButton`, `PadGlassPill`,
+/// `PadTransport`, `PadBarPill`): the iPad's glass at its P4 and P5 sizes, or the iPhone's slim card's (PlayerPhone.swift).
+nonisolated struct PlayerControlLook: Equatable, Sendable {
+    var buttonCell = PadPlayerLayout.buttonCell
+    var buttonCircle = PadPlayerLayout.buttonCircle
+    var buttonLabel = PadPlayerLayout.buttonLabel
+    var buttonLabelGap = PadPlayerLayout.buttonLabelGap
+    /// The symbol, or up to two characters, in a button's circle; and three or more characters.
+    var circleType = PigType.cardTitle
+    var circleTypeLong = PigType.secondary
+    var skipCircle = PadPlayerLayout.skipCircle
+    var pauseCircle = PadPlayerLayout.pauseCircle
+    var skipOffset = PadPlayerLayout.skipOffset
+    var pillHeight = PadPlayerLayout.pillHeight
+    var pillText = PadPlayerLayout.pillText
+    var barPillHeight: CGFloat = 36
+    var barPillText = PigType.secondary
+    /// The iPhone: words alone in the pills, and dark plates in place of glass (they read over a bright pitch).
+    var plain = false
+
+    static let pad = PlayerControlLook()
+}
+
 // MARK: Lists (P6)
 
 /// The lists the card's buttons open (Live games, Quality, Channels): above their button, attached by a caret, over a light
