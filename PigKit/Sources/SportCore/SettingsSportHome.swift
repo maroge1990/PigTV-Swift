@@ -9,8 +9,8 @@ import PigBase
 // one not followed; was My competitions with rows and "+ Add sport") and My favourites (a 3-column grid
 // of the followed teams and people across sports, the rose ring on one whose Record all games is on, "+ Add favourite" with
 // the server's `sportTeamIds`). What the page and its pop-ups say and do is decided here (pure, `SettingsSportHomeTests`);
-// the views are `SettingsSportHomeView.swift`. The iPhone keeps its Settings › Sport (`SportSettingsSection`). #447
-// (1.20.1): the sections run My sports, My favourites, then Scores (`sections`).
+// the views are `SettingsSportHomeView.swift`. The iPhone draws the same page two across (`phoneTileColumns`). #447
+// (1.20.1): the sections run My sports, My favourites, then Scores (`sections`; the iPhone's `phoneSections`).
 
 nonisolated package enum SettingsSportHome {
     // MARK: The page
@@ -24,6 +24,10 @@ nonisolated package enum SettingsSportHome {
     /// 1.20.0. The Apple TV's focus arrives on the first sport tile.
     package static let sections: [PageSection] = [.mySports, .myFavourites, .scores]
 
+    /// The iPhone's: Scores first (iPhone design spec, section 8). Its sport tiles are two across, so all of them above
+    /// Scores would push it off the screen.
+    package static let phoneSections: [PageSection] = [.scores, .mySports, .myFavourites]
+
     // MARK: My sports
 
     /// #435 (1.19.0, Mark): the followed sports' heading, everywhere the user sees it (was "My competitions").
@@ -34,6 +38,8 @@ nonisolated package enum SettingsSportHome {
     /// competitions); a press on one not followed follows it; holding a followed tile lifts it to move; holding one not
     /// followed does nothing.
     package static let tileColumns = 4
+    /// The iPhone's sport tiles, and its favourites' cards, are two across.
+    package static let phoneTileColumns = 2
 
     /// #447 (1.20.1): how far (pt) the finger moves on a lifted iPad tile before its drag begins. Never zero: a
     /// zero-distance drag in the tile's hold-then-drag claimed every touch that began on a tile, so a swipe from a tile
@@ -656,6 +662,7 @@ nonisolated package enum SettingsSportHome {
     package static func unfollowed(_ name: String) -> String { "Unfollowed \(name)" }
     package static func stoppedRecording(_ name: String) -> String { "Stopped recording \(name) games" }
     package static func stoppedFollowing(_ sport: String) -> String { "Stopped following \(sport)" }
+    package static func followed(_ sport: String) -> String { "Following \(sport)" }
 
     // MARK: Add favourite (identity: espnId + league, or name + league without an id)
 

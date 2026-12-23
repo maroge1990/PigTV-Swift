@@ -90,6 +90,8 @@ nonisolated package enum SettingsPadButtons {
     package static let rowAction: CGFloat = 104
     /// A pair of actions (Stay signed in / Sign out, Add / No thanks).
     package static let pair: CGFloat = 180
+    /// The same pair in an iPhone's row.
+    package static let phonePair: CGFloat = 144
 }
 
 /// R9: a text-only button of the iPad's Settings pages: the text colour on the neutral fill, `width` wide (nil: its words'

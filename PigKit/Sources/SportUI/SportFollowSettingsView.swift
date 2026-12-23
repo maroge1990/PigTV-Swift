@@ -501,6 +501,8 @@ package struct SportSettingsSection: View {
 /// Score delay: −10, the delay, +10 (C-O; only where the server keeps it). #280: one level down from Settings › Sport.
 struct SportScoreDelayRow: View {
     @ObservedObject var delay: ScoreDelaySetting
+    /// The iPhone's: the row's own words, no fill behind the two presses (`iphone-design/9-settings/A2`).
+    var plain = false
 
     var body: some View {
         let seconds = delay.preferences?.scoreDelaySeconds
@@ -509,7 +511,7 @@ struct SportScoreDelayRow: View {
                 #if os(tvOS)
                 .padding(.horizontal, PigSpacing.m)
                 #else
-                .frame(minWidth: PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
+                .frame(minWidth: plain ? 52 : PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
                 #endif
         }
         .disabled(seconds == nil || seconds == ScoreDelay.range.lowerBound || delay.saving)
@@ -520,7 +522,7 @@ struct SportScoreDelayRow: View {
                 #if os(tvOS)
                 .padding(.horizontal, PigSpacing.m)
                 #else
-                .frame(minWidth: PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
+                .frame(minWidth: plain ? 52 : PigTouch.minTarget, minHeight: PigTouch.minTarget).contentShape(Rectangle())
                 #endif
         }
         .disabled(seconds == nil || seconds == ScoreDelay.range.upperBound || delay.saving)
@@ -557,7 +559,7 @@ struct SportScoreDelayRow: View {
                 more
             }
             .buttonStyle(.borderless)
-            .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
+            .background(plain ? Color.clear : Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
         }
         .listRowBackground(Color.pigRaised)
         #endif
