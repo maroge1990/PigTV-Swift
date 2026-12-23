@@ -65,22 +65,6 @@ nonisolated package enum SportMotorText {
         return name
     }
 
-    /// A session's start on two lines, so a narrow tile never cuts it: "Thu 10 Dec" and "2:40 pm".
-    package static func whenLines(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> (day: String, time: String) {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
-        let day = formatter.string(from: date).replacingOccurrences(of: ",", with: "")
-        let time = DateFormatter()
-        time.locale = locale
-        time.calendar = calendar
-        time.timeZone = calendar.timeZone
-        time.setLocalizedDateFormatFromTemplate("jmm")
-        return (day, time.string(from: date))
-    }
-
     /// The weekend's sessions as tiles, in order (five on a weekend; six on a sprint weekend's older shape).
     package static func tiles(_ weekend: F1Weekend, now: Date, spoilerFree: Bool) -> [Tile] {
         weekend.sessions.map { session in
