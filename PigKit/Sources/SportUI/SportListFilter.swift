@@ -43,13 +43,14 @@ nonisolated enum SportListFilter {
     }
 
     /// #451 (1.21.0): how a platform presents the filter: the TV a button and the app's choice pop-up (tvOS draws a
-    /// Menu's label in its own grey whatever its style), the iPad the system Menu.
+    /// Menu's label in its own grey whatever its style), the iPhone the same (every list of choices is a sheet there), the
+    /// iPad the system Menu.
     enum Presentation: Equatable, Sendable {
         case menu
         case buttonAndPopUp
     }
 
-    static func presentation(tv: Bool) -> Presentation { tv ? .buttonAndPopUp : .menu }
+    static func presentation(tv: Bool, phone: Bool = false) -> Presentation { tv || phone ? .buttonAndPopUp : .menu }
 
     struct Option: Identifiable, Equatable, Sendable {
         let title: String
@@ -77,21 +78,19 @@ nonisolated enum SportListFilter {
     static func label(_ kind: Kind, value: String?) -> String { value ?? kind.name }
 }
 
-/// One filter: the pill and its choices (`SportListFilter`): on the iPad the system Menu, on the Apple TV a button that
-/// opens the choice pop-up (`SportListFilterChoiceCard`, #451).
+/// One filter: the pill and its choices (`SportListFilter`): on the iPad the system Menu, on the Apple TV (#451,
+/// `SportListFilterChoiceCard`) and the iPhone (`PigSheetChoices`) a button that opens the choices.
 struct SportListFilterPill: View {
     let kind: SportListFilter.Kind
     let choices: [String]
     let value: String?
     let identifier: String
     let set: (String?) -> Void
-    #if os(tvOS)
     /// The choice pop-up is up.
     @State private var choosing = false
     /// The row chosen in it, applied once it has gone: new words could swap the header's layout (`ViewThatFits`) and take
     /// the pill, and the cover it presents, away while it is up.
     @State private var picked: SportListFilter.Option?
-    #endif
 
     private var options: [SportListFilter.Option] {
         SportListFilter.options(all: kind.all, choices: choices, value: value)
@@ -120,6 +119,28 @@ struct SportListFilterPill: View {
                 .pigPopUpPresentation(width: .narrow)
             }
         #else
+        if SportListFilter.presentation(tv: false, phone: !PadIdiom.isPad) == .buttonAndPopUp {
+            Button { choosing = true } label: { capsule }
+                .pigPressable()
+                .accessibilityIdentifier(identifier)
+                .pigPopUp(isPresented: $choosing, afterClose: { applyPicked() }) {
+                    let options = options
+                    PigSheetChoices(title: kind.name,
+                                    choices: options.map { PigSheetChoices.Choice(id: $0.id, title: $0.title, chosen: $0.chosen) },
+                                    identifier: "sport.filter.option") { choice in
+                        picked = options.first { $0.id == choice.id }
+                        choosing = false
+                    }
+                    .pigPopUpPresentation(width: .narrow)
+                }
+        } else {
+            menu
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private var menu: some View {
         Menu {
             ForEach(options) { option in
                 Button { set(option.value) } label: {
@@ -127,26 +148,28 @@ struct SportListFilterPill: View {
                 }
             }
         } label: {
-            words
-                .foregroundStyle(Color.pigText)
-                .padding(.horizontal, SportUpcomingMetrics.pillInset)
-                // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
-                .frame(height: SportUpcomingMetrics.pillHeight)
-                .background(Color.pigRaised, in: Capsule())
-                // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
-                .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
+            capsule
         }
         .accessibilityIdentifier(identifier)
-        #endif
     }
 
-    #if os(tvOS)
+    private var capsule: some View {
+        words
+            .foregroundStyle(Color.pigText)
+            .padding(.horizontal, SportUpcomingMetrics.pillInset)
+            // #451 (1.20.1, G3): the two-way choice's height exactly, so the header's controls line up.
+            .frame(height: SportUpcomingMetrics.pillHeight)
+            .background(Color.pigRaised, in: Capsule())
+            // #451 (1.20.1): the 40 pt pill answers a touch over 44 pt (`PigVerticalHitArea`, nothing drawn).
+            .contentShape(PigVerticalHitArea(minHeight: PigTouch.minTarget))
+    }
+    #endif
+
     private func applyPicked() {
         guard let option = picked else { return }
         picked = nil
         set(option.value)
     }
-    #endif
 }
 
 #if os(tvOS)
