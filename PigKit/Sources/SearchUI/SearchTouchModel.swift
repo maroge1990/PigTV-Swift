@@ -40,12 +40,21 @@ final class SearchTouchModel {
         switch item {
         case .programme(let hit):
             guard let channel = browse.guideChannel(id: hit.channel.id) else { return item }
-            return .programme(GuideSearchHit(channel: channel, programme: GuideAiring.current(hit.programme, in: channel.programmes)))
+            return .programme(GuideSearchHit(channel: channel, programme: GuideAiring.current(hit.programme, in: channel.programmes) ?? hit.programme))
         case .recording(let recording):
+            // The search may be the newer of the two: what it says has finished stays so.
+            guard SearchPadList.play(recording) != .play else { return item }
             return browse.recordings.first { $0.id == recording.id }.map { .recording($0) } ?? item
         case .team, .game, .channel:
             return item
         }
+    }
+
+    /// A programme the loaded guide no longer has where the search put it: something else may be on. Its channel's list tells.
+    func moved(_ item: SearchTabItem) -> GuideChannel? {
+        guard case .programme(let hit) = item, let channel = browse.guideChannel(id: hit.channel.id),
+              GuideAiring.current(hit.programme, in: channel.programmes) == nil else { return nil }
+        return channel
     }
 
     func remember() {
