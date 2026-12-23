@@ -322,10 +322,11 @@ nonisolated package enum SportScheduleRules {
     /// sessions is. All events: every card to come (followed ones starred). Soonest first.
     /// #423 (1.19.0): Following kept every card, so it listed every game in the followed competitions.
     /// #458: every row is an official fixture's card (the server matches its channels from the guide). All events also
-    /// listed the guide's own events that no card covered, so replays, repeats and shows came in as games to come.
+    /// listed the guide's own events that no card covered, so replays, repeats and shows came in as games to come. A card
+    /// the server made from the guide alone (`dataSource` "guide") is no fixture either (Codex, medium).
     package static func rows(_ scope: Scope, cards: [SportsGame], context: Context,
                      mark: (SportsGame) -> PigRecordingState?) -> [Row] {
-        let kept = groups(cards).filter { scope == .all || followed($0) }
+        let kept = groups(cards.filter { $0.dataSource != "guide" }).filter { scope == .all || followed($0) }
         return kept.compactMap { row($0, context: context, mark: mark) }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
