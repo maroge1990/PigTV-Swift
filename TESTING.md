@@ -141,7 +141,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   card opening View recording on the tab's stack; Remove acting at once with the Undo toast (focus on Undo, Select puts
   it back). `RecordingsHomeTests` (unit) covers what the tab, Scheduled and View recording list and say, and the team
   match (the server's `teams` first, 1.3.1); `RecordingUndoTests` the held server call (hidden at once, nothing sent on Undo, waits for a change in flight,
-  a refused call comes back with its error). `PhoneGuideFilterUITests.testAFailedOnNowMenuActionSaysWhy` (iOS, #219).
+  a refused call comes back with its error). 
 - `GuideHeadingsUITests` (push tier, #372): on the headings fixture (`PIGTV_UI_TEST_GUIDE_SHAPE=headings`: a heading first, one
   beside the channel with no programmes, two in a row, one last) Up and Down pass over every heading and Left/Right stay in the
   row. `GuideHeadingRuleTests` (unit) covers the rule (near-misses, other scripts), the row geometry and the store;
@@ -193,7 +193,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   not in it) and `mainBusyMs` (the main run loop's busy time, frame commits included), `presses` (sent), `focusMoves` (focus events that
   landed), `landedPresses` (presses whose move landed, at most one each, each counted from just before its press),
   `layoutPrepareRuns`/`layoutQueries`/`layoutMs` (the grid layout's `prepare()` and `layoutAttributesForElements(in:)` calls
-  and the main-thread ms in both), `dayChanges` (the header's day changed: one body evaluation each), `focusRow` (the focused row's index; the held
+  and the main-thread ms in both), `dayChanges` (the lit day button changed: one body evaluation each), `focusRow` (the focused row's index; the held
   scroll adds `rowsMoved`, its change), `rowsStart`/`rowsEnd`,
   `firstScreenMs` (the Guide's first appearance since launch → the frame after its first rows were configured, timed the same
   way; none if it leaves the screen or has no rows within 30 s), `firstPageBytes` (the first guide page put on screen, its body as

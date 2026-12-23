@@ -63,7 +63,7 @@ final class GuideScreensUITests: XCTestCase {
         if grid.exists {
             grid.cells.element(boundBy: 3).press(forDuration: 1.2)
         } else {
-            app.cells.element(boundBy: 1).press(forDuration: 1.2)
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.onNow.row.'")).element(boundBy: 1).press(forDuration: 1.2)
         }
         shoot(app, "menu")
         if UIDevice.current.userInterfaceIdiom == .phone {
