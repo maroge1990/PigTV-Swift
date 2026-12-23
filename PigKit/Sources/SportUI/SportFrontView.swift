@@ -4,10 +4,8 @@ import PigState
 import PlayerUI
 import SportCore
 
-// C-R (#21, D-39): the Sport tab. The Apple TV and the iPad draw the three-column Sport home (`SportHomePage`, 1.14.0),
-// the iPhone `SportFrontPhonePage` (sport-followed-redesign, 8 Dec 2026), whose sports open a page on the tab's stack
-// (`SportRoute`). The per-sport pages are the iPhone's only (Mark, 21 Dec 2026). Every play started here is recorded with
-// origin "sport-front".
+// C-R (#21, D-39): the Sport tab: `SportHomePage` on every device. A sport's page is pushed on the tab's stack
+// (`SportRoute`). Every play started here is recorded with origin "sport-front".
 
 struct SportFrontView: View {
     static let origin = "sport-front"
@@ -64,7 +62,8 @@ struct SportFrontView: View {
 
     private var phone: some View {
         NavigationStack(path: $navigation.path) {
-            SportFrontPhonePage(app: app, browse: browse) { sport in navigation.path.append(SportRoute(sport: sport)) }
+            // The iPad's home in one column.
+            SportHomePage(app: app, browse: browse)
                 .pigTabRootBackdrop()
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: SportRoute.self) { route in
