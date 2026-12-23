@@ -364,6 +364,12 @@ final package class SportUpcomingLoader: ObservableObject {
         let mine = generation
         loadingMore = true
         asked.insert(cursor)
+        // #544 (Codex round 2, high): the loader owns this request too. It ran in the footer's task: a competition cleared
+        // and chosen again cancelled it, and the new footer, which had found it on its way, was never asked again.
+        await Task { await self.runMore(query, cursor: cursor, fetch: fetch, generation: mine) }.value
+    }
+
+    private func runMore(_ query: SportUpcomingQuery, cursor: String, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, cursor)
             guard mine == generation else { return }
