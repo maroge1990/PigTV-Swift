@@ -16,7 +16,7 @@ final class RecordingsStandardsTests: XCTestCase {
 
     func testARecordingBeingMadeIsTheRoseMarkAndSentenceCase() throws {
         XCTAssertEqual(RecordingsHome.recordingWord, "Recording")
-        let text = try source("RecordingsView.swift")
+        let text = try source("RecordedPage.swift")
         XCTAssertFalse(text.contains("REC · NOW"))
         XCTAssertFalse(text.contains("COMING UP"), "N2: sentence case")
         XCTAssertTrue(text.contains("PigRecordingMark(state: .recording)"))

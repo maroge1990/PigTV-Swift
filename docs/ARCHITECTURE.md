@@ -162,15 +162,15 @@ controls are not used for live play.
   (`ScheduleTickets`); after a write the lists are read by a load that began after it (`loadRecordings(startedAfter:)`).
   **Recordings (D-44 batch 5, Apple 119–122, R5-Recordings/Scheduled/View/Undo).** `RecordingsView` draws
   the Recorded page on the Apple TV and iPad (Continue watching above the library, with the Recorded / Scheduled /
-  Recurring pills; Mock 12, 1.17.0), and on the iPhone (and an iPad in a narrow split view) a paged card stack with
-  Coming up as a fixed card at the bottom that opens Scheduled (the board's card wins over D-44's "pull-up sheet"
-  wording). Selecting the tab returns it to this home page, its path, filter and cards reset
+  Recurring pills; Mock 12, 1.17.0). The iPhone (and an iPad in a narrow split view) draws the same page in one column
+  (`RecordedPage(phone:)`, its own parts in `RecordedPhone.swift`): the switch, the two newest part-watched cards and See
+  all, then the library, with a missed or failed recording as an amber card in its place by date (`RecordedPhoneEntry`).
+  A group's parts and the filter are sheets there. Selecting the tab returns it to this home page, its path, filter and cards reset
   (`BrowseModel.recordingsNavigation`, bumped by `LibraryView.tabSelected`, 1.12.0). A game recording ("A v B") draws its two teams
-  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
-  recordings are on Scheduled only. **Scheduled** (`ScheduledPage.swift`): Coming up (every active schedule with its
-  day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
-  rules (`RecordingsStore.rules`, `reloadRules`; on/off and Remove) and Needs attention (missed/failed with Delete); on
-  the iPhone the rules and Needs attention are tiles that push their own pages. **View recording** (`RecordingView`):
+  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). The
+  Apple TV and the iPad do not show failed recordings yet. **Scheduled** and **Recurring** (`ScheduledSection.swift`):
+  the bookings under their days and the rules in two groups (`RecordingsStore.rules`, `reloadRules`); a press opens the
+  one action, and a clash's Record this one instead still confirms. **View recording** (`RecordingView`):
   full-width art, a state pill, the info bar (eyebrow, title, where it was left, the actions, the facts) pushed on the
   same stack (and hosted by `AppPresenter.recording`). **Recording actions (1.5.0, `RecordingActions.swift`,
   `PigPopUp.swift`):** a group's buttons are one width (`PigOneWidthRow`), words only; the verb is Watch everywhere

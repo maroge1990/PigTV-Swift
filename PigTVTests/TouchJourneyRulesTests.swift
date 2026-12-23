@@ -180,15 +180,15 @@ final class TouchJourneyRulesTests: XCTestCase {
         try await screen.find("scheduled.row.90", "Undo brings it back")
     }
 
-    /// TouchColumnsUITests.testTheRecordingCardAndComingUpShareOneWidth, testTheIPhoneRecordingCardOffersDownload.
-    func testTheIPhonesRecordingCardAndComingUpShareTheHeadersEdges() async throws {
+    /// TouchColumnsUITests.testTheRecordingCardAndComingUpShareOneWidth, as the one column it is now.
+    func testTheIPhonesRecordingsShareTheHeadersEdges() async throws {
         try only(.phone)
         let (screen, _, _) = try await open("recordings")
-        let card = try await screen.find("recordings.stack.card").frame, coming = try await screen.find("recordings.comingUp.card").frame
-        XCTAssertEqual(card.minX, coming.minX, accuracy: 1)
-        XCTAssertEqual(card.maxX, coming.maxX, accuracy: 1)
-        XCTAssertEqual(card.minX, 16, accuracy: 1, "the header's edge")
-        try await screen.find("recording.download", "Download on the card")
+        let first = try await screen.find("recordings.section.recorded").frame, last = try await screen.find("recordings.section.recurring").frame
+        let card = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("recorded.card.l:") }, screen.summary).frame
+        XCTAssertEqual(first.minX, 16, accuracy: 1, "the header's edge")
+        XCTAssertEqual(card.minX, first.minX, accuracy: 1)
+        XCTAssertEqual(card.maxX, last.maxX, accuracy: 1)
     }
 
     // MARK: Guide

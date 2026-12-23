@@ -8,12 +8,8 @@ import RecordingsCore
 import SportCore
 import SportUI
 
-/// Where the Recordings tab's stack goes: Scheduled, or a recording (by id, so a refreshed list keeps the page).
+/// Where the Recordings tab's stack goes: a recording (by id, so a refreshed list keeps the page), or the downloads.
 enum RecordingsRoute: Hashable {
-    case scheduled
-    /// The iPhone's pages under Scheduled's tiles.
-    case rules
-    case attention
     case recording(Int)
     /// iPad and iPhone: the recordings downloaded to this device.
     case downloads
@@ -62,14 +58,12 @@ package struct RecordingsView: View {
     private let actions: ActionState
     /// 1.12.0 (fix 4): the tab bar's request to show the home page.
     @ObservedObject private var navigation: RecordingsNavigation
-    @State private var path: [RecordingsRoute] = RecordingsView.initialPath
+    @State private var path: [RecordingsRoute] = []
     @State private var playing: RecordingPlay?
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
     @State private var asking: WatchAsk?
     /// The Watch press waiting on the server's position; a newer press, or leaving the page, drops it.
     @State private var watchPress: UUID?
-    /// The iPhone's card stack: the recording shown.
-    @State private var page: Int?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// 1.11.0 (iPad, A2): the centred card up (cards never stack: a second replaces the first), and what runs once it
@@ -87,32 +81,14 @@ package struct RecordingsView: View {
         _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
     }
 
-    /// The offline fixture can open on Scheduled (PIGTV_UI_TEST_RECORDINGS_SECTION=scheduled, DEBUG only): the iPhone's
-    /// page; 1.18.0: the Apple TV and iPad choose the section in the strip instead (`RecordingsNavigation.section`).
-    private static var initialPath: [RecordingsRoute] {
-        #if DEBUG
-        #if os(iOS)
-        if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_RECORDINGS_SECTION"] == "scheduled", !PadIdiom.isPad { return [.scheduled] }
-        #endif
-        #endif
-        return []
-    }
-
     private var shelf: [Recording] { RecordingsHome.shelf(model.recordings, hidden: store.pendingRemovals) }
-    private var featured: Recording? { RecordingsHome.featured(shelf) { model.progress(for: $0) } }
-    private var cards: [Recording] { RecordingsHome.cards(shelf, featured: featured) }
-    private var comingUpEmpty: String { PendingGames.emptyWords(rulesFailed: store.rulesError != nil) }
-    private var comingUp: [ScheduledRecording] {
-        RecordingsHome.comingUp(model.schedules, hidden: store.pendingRemovals,
-                                pending: PendingGames.rows(store.rules, schedules: model.schedules, hidden: store.pendingRemovals, now: Date()))
-    }
     /// The game recordings' teams come from the Sport data already loaded (C-R cards).
     private var games: [SportsGame] { model.sportFront.front?.games ?? [] }
     /// A18: the teams the Sport data has logos for, for a recording whose game has left the front page's answer.
     private var knownTeams: [RecordTeam] { RecordingTeams.known(games: games, follows: model.sportFront.front?.follows ?? []) }
 
     #if os(iOS)
-    /// The iPhone's stack, by device: every iPhone, whatever its width, and an iPad's narrow window.
+    /// The one column, by device: every iPhone, whatever its width, and an iPad's narrow window.
     private var compact: Bool { !PadIdiom.isPad || sizeClass == .compact }
     #else
     private var compact: Bool { false }
@@ -122,8 +98,8 @@ package struct RecordingsView: View {
         NavigationStack(path: $path) {
             Group {
                 #if os(iOS)
-                // 1.11.0 (iPad parity R1-R4): the iPad's own page in both orientations; a compact window keeps the stack.
-                if compact { stack } else { recordedPad }
+                // One column on the iPhone and in an iPad's narrow window; the iPad's own page in both orientations.
+                if compact { recordedPhone } else { recordedPad }
                 #else
                 recorded
                 #endif
@@ -134,8 +110,6 @@ package struct RecordingsView: View {
             .pigTabRootBackdrop() // A19: the canvas is pinned behind the tabs on the TV
             .navigationDestination(for: RecordingsRoute.self) { route in
                 switch route {
-                case .scheduled: ScheduledPage(model: model, presenter: presenter, openGuide: openGuide)
-                case .rules, .attention: ScheduledSubpage(model: model, presenter: presenter, route: route)
                 case .recording(let id):
                     if let item = model.recordings.first(where: { $0.id == id }) { RecordingView(model: model, presenter: presenter, original: item) }
                 case .downloads:
@@ -174,28 +148,14 @@ package struct RecordingsView: View {
             .recordingPlayerCover($playing, model: model)
             .watchAskPopUp($asking) { recording, resumeAt in playing = RecordingPlay.chosen(recording, resumeAt: resumeAt) }
             .onDisappear { watchPress = nil }
-            // 1.12.0 (fix 4): selecting the tab (coming back, or again while on it) shows the home page: no pushed page, the
-            // iPhone's first card, no Watch card open.
+            // 1.12.0 (fix 4): selecting the tab (coming back, or again while on it) shows the home page: no pushed page, no
+            // Watch card open.
             .onChange(of: navigation.homeRequests) {
                 path = []
-                page = nil
                 asking = nil
                 navigation.section = .recorded
             }
         }
-    }
-
-    /// iPad and iPhone: Downloads in the header once anything is downloaded (or downloading) on this device.
-    @ViewBuilder
-    private var downloadsButton: some View {
-        #if os(iOS)
-        // Also when the downloads list could not be read (Codex round 8 of #374): its page says why.
-        if let scope = RecordingDownloads.scope(model.client),
-           RecordingDownloads.shared.manifestUnreadable || !RecordingDownloads.shared.list(scope: scope).isEmpty {
-            Button { path.append(.downloads) } label: { Text("Downloads") }
-                .accessibilityIdentifier("recordings.downloads")
-        }
-        #endif
     }
 
     /// Apple 121: View recording is a page on the tab's stack.
@@ -222,23 +182,9 @@ package struct RecordingsView: View {
     /// #280: what the page shows (the model's answer, not worked out here): the list is empty when nothing is recorded.
     private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty && attention.isEmpty) }
 
-    /// #416: the missed and failed recordings Recorded shows (Apple TV and iPad; the iPhone lists them under Scheduled).
+    /// #416: the missed and failed recordings Recorded shows in their place in the library.
     private var attention: [AttentionItem] {
-        compact ? [] : ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: store.pendingRemovals)
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        if state.isStale {
-            PigStaleNotice(since: state.staleSince, retry: { await model.loadRecordings() }, identifier: "recordings.stale")
-                .padding(.horizontal, compact ? RecordingsMetrics.phoneEdge : RecordingsMetrics.pagePadding)
-        }
-        if let message = model.actionMessage {
-            Text(message).font(.callout).foregroundStyle(.secondary).padding(.horizontal, RecordingsMetrics.pagePadding)
-        }
-        if let error = model.actionError {
-            Text(error).foregroundStyle(.secondary).padding(.horizontal, RecordingsMetrics.pagePadding)
-        }
+        ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: store.pendingRemovals)
     }
 
     // MARK: Recorded (1.17.0, Apple TV and iPad)
@@ -255,7 +201,11 @@ package struct RecordingsView: View {
     private var recordedOther: some View {
         switch state {
         case .loading:
+            #if os(iOS)
+            if compact { RecordedPhonePlaceholder() } else { RecordingsPlaceholder() }
+            #else
             RecordingsPlaceholder()
+            #endif
         case .failed(let failure):
             PigErrorState(failure: failure, retry: { await model.loadRecordings() }, identifier: "recordings.error",
                           schedule: store.schedule)
@@ -281,7 +231,8 @@ package struct RecordingsView: View {
     private func recordedPage(openDetails: @escaping (Recording) -> Void) -> some View {
         RecordedPage(model: model, presenter: presenter, shelf: shelf, attention: attention, hasContent: hasContent,
                      openDetails: openDetails, play: { playing = $0 },
-                     showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) }) {
+                     showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) },
+                     phone: compact) {
             recordedOther
         }
         .safeAreaInset(edge: .bottom) { recordedNotice } // the recordings and the bookings are one answer
@@ -304,9 +255,21 @@ package struct RecordingsView: View {
     #if os(iOS)
     /// The iPad: a recording's details are its card.
     private var recordedPad: some View {
-        recordedPage(openDetails: { padCard = .recording($0.id) })
-        // 1.20.0 (#441): the strip starts at y 100 in window points, measured from the screen's top like the other tabs.
-        .padTabRootTop("recordings")
+        withDetailsCard(recordedPage(openDetails: { padCard = .recording($0.id) }))
+            // 1.20.0 (#441): the strip starts at y 100 in window points, measured from the screen's top like the other tabs.
+            .padTabRootTop("recordings")
+    }
+
+    /// The iPhone (and an iPad's narrow window): the page's header, then the same page in one column.
+    private var recordedPhone: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            PigPageHeader(title: RecordedRules.pageTitle)
+            withDetailsCard(recordedPage(openDetails: { padCard = .recording($0.id) }))
+        }
+    }
+
+    private func withDetailsCard(_ page: some View) -> some View {
+        page
         .pigPopUp(item: $padCard, afterClose: {
             guard let after = padAfter else { return }
             padAfter = nil
@@ -379,73 +342,6 @@ package struct RecordingsView: View {
         .ignoresSafeArea()
     }
     #endif
-
-    // MARK: iPhone
-
-    private var all: [Recording] { featured.map { [$0] + cards } ?? cards }
-
-    @ViewBuilder
-    private var stack: some View {
-        #if os(iOS)
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            PigPageHeader(title: "Recordings") {
-                downloadsButton
-                if all.count > 1 {
-                    Text("\((all.firstIndex { $0.id == page } ?? 0) + 1) of \(all.count)")
-                        .font(.subheadline).pigFigures().foregroundStyle(.secondary)
-                        .accessibilityIdentifier("recordings.stack.position")
-                }
-            }
-            status
-            switch state {
-            case .loading:
-                // #229, #280: while the first answer loads, the recording card's shape where it will be, so nothing jumps;
-                // then the recordings, E1 or the error, faded in.
-                RecordingsPhonePlaceholder().padding(.horizontal, RecordingsMetrics.phoneEdge).transition(.opacity)
-                Spacer()
-            case .failed(let failure):
-                ScrollView {
-                    PigErrorState(failure: failure, retry: { await model.loadRecordings() }, identifier: "recordings.error",
-                                  schedule: store.schedule)
-                        .pigStateFillsPage()
-                }
-                .transition(.opacity)
-            case .empty, .emptyStale:
-                ScrollView {
-                    RecordingsEmpty(openGuide: openGuide, phone: true).pigStateFillsPage()
-                }
-                .transition(.opacity)
-            case .content, .stale:
-                TabView(selection: Binding(get: { page ?? all.first?.id }, set: { page = $0 })) {
-                    ForEach(all) { item in
-                        RecordingStackCard(item: item, progress: model.progress(for: item),
-                                           teams: RecordingTeams.match(item, games: games, known: knownTeams), client: model.client,
-                                           canWatchFromStart: item.canWatchFromStart,
-                                           play: { playing = RecordingPlay(recording: item, fromStart: $0) },
-                                           details: { open(item) })
-                            .padding(.horizontal, RecordingsMetrics.phoneEdge).padding(.bottom, PigSpacing.section)
-                            .tag(Optional(item.id))
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .never))
-                .accessibilityIdentifier("recordings.stack")
-                .transition(.opacity)
-            }
-        }
-        .pigAnimation(value: all.isEmpty)
-        .pigAnimation(value: store.loaded)
-        .safeAreaInset(edge: .bottom) {
-            switch state {
-            case .loading:
-                ComingUpPlaceholder(card: true).padding(.horizontal, RecordingsMetrics.phoneEdge).padding(.bottom, PigSpacing.s)
-            case .failed: EmptyView()
-            default: ComingUpCard(items: comingUp, now: Date(), empty: comingUpEmpty) { path.append(.scheduled) }
-            }
-        }
-        .refreshable { await model.loadRecordings(); await model.reloadRules() }
-        #endif
-    }
 }
 
 /// 1.11.0 (iPad): the centred card the Recordings page shows.
@@ -504,31 +400,6 @@ struct RecordingArt: View {
         }
         .accessibilityHidden(true)
     }
-}
-
-/// D-85 (rules 13, 41): a recording being made: the rose filled mark and "Recording" (sentence case) in the accent text
-/// colour, on the canvas plate. Red means live only.
-private struct RecNowBadge: View {
-    var body: some View {
-        HStack(spacing: PigSpacing.xs) {
-            PigRecordingMark(state: .recording).accessibilityHidden(true)
-            Text(RecordingsHome.recordingWord)
-        }
-        .font(CardBadgeFont.font)
-        .foregroundStyle(Color.pigAccentText)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("recordings.recordingNow")
-        .padding(.horizontal, PigSpacing.s).padding(.vertical, PigSpacing.xs)
-        .background(Color.pigCanvas, in: RoundedRectangle(cornerRadius: PigRadius.inner))
-    }
-}
-
-private enum CardBadgeFont {
-    #if os(tvOS)
-    static let font: Font = .system(size: PigType.caption, weight: .heavy)
-    #else
-    static let font: Font = .caption2.weight(.heavy)
-    #endif
 }
 
 /// The accessibility label shared by a recording's card and featured block.
