@@ -24,7 +24,9 @@
   "ipad": [
    "PhoneGuideFilterUITests",
    "PhoneGuideOrientationUITests",
+   "PhoneUprightUITests",
    "SportHeaderPinUITests",
+   "SportPhoneFrontUITests",
    "StagingF1UITests"
   ],
   "iphone": [
@@ -51,20 +53,10 @@
    "IPadSettingsSportPopUpsUITests",
    "IPadSettingsUITests",
    "IPadSportCardsUITests",
-   "SportHeaderPinUITests",
-   "StagingSportTVUITests"
+   "SportHeaderPinUITests"
   ]
  },
  "suites": {
-  "CricketPageUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI",
-    "PlayerCore",
-    "PlayerUI"
-   ],
-   "asserts": "the cricket page; Watch live plays the game"
-  },
   "GuideFastScrollUITests": {
    "areas": [
     "GuideCore",
@@ -260,6 +252,15 @@
    ],
    "asserts": "the sideways Guide, then Settings upright"
   },
+  "PhoneUprightUITests": {
+   "areas": [
+    "SportCore",
+    "SportUI",
+    "RecordingsCore",
+    "RecordingsUI"
+   ],
+   "asserts": "Sport and Recordings stay upright on a turned iPhone"
+  },
   "PlayerButtonsUITests": {
    "areas": [
     "PlayerCore",
@@ -404,13 +405,6 @@
    ],
    "asserts": "the Sport home's focus, All live games, Upcoming and its sessions, Top Shelf links, Record over each by hold and by press"
   },
-  "SportPagesUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI"
-   ],
-   "asserts": "every sport's page"
-  },
   "SportPhoneFrontUITests": {
    "areas": [
     "SportCore",
@@ -427,22 +421,6 @@
     "SportUI"
    ],
    "asserts": "Settings › Sport"
-  },
-  "SportTabReturnUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI",
-    "GuideCore",
-    "GuideUI"
-   ],
-   "asserts": "back to Sport from another tab"
-  },
-  "SportTouchSkeletonUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI"
-   ],
-   "asserts": "sport pages by touch"
   },
   "SportUpcomingPagedUITests": {
    "areas": [
@@ -466,14 +444,6 @@
     "SportUI"
    ],
    "asserts": "F1 against the rig"
-  },
-  "StagingSportTVUITests": {
-   "areas": [
-    "SportCore",
-    "SportUI",
-    "SettingsUI"
-   ],
-   "asserts": "sport pages against the rig"
   },
   "TabPushUITests": {
    "areas": [

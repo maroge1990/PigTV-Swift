@@ -13,9 +13,6 @@ package struct SportPageTopMask: View {
     package static let tvOverdraw: CGFloat = 200
     /// The fade over the page's first points.
     package static let fade: CGFloat = PigSpacing.s
-    /// #339: the room the content keeps below the fade, so the first row rests fully clear of it and a focused card
-    /// (its lift, ring and shadow) never reaches into it: the fade, then a card's growth, the ring and the shadow's edge.
-    package static let clearance: CGFloat = fade + PigFocusLift.card.maxGrowth + PigFocus.ringWidth + PigSpacing.xs
     package var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: top)
