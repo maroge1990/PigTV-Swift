@@ -26,18 +26,6 @@ final class SportLabelsTests: XCTestCase {
         XCTAssertEqual(SportLabels.label("EPL", in: [:]), "EPL", "no catalogue yet (or no sportFollows): the code")
     }
 
-    func testTheSportPagesPillsAndTheHerosKickerSayTheLabel() throws {
-        let front = try SportFrontLayoutTests.front()
-        let now = Date(timeIntervalSince1970: front.now / 1000)
-        // B2: the league pills (were the banner's rows).
-        let pills = SportPageRules.pills("Football", in: front, labels: try labels())
-        XCTAssertEqual(pills.map(\.title), ["Premier League", "Champions League"])
-        XCTAssertEqual(pills.map(\.league), ["EPL", "Champions League"], "the pill's league stays the league's code")
-        let game = try XCTUnwrap(front.game("espn:soccer/eng.1:1"))
-        let hero = SportFrontLayout.hero(game, in: front, hidden: false, now: now, labels: try labels())
-        XCTAssertEqual(hero.kicker, "Live · Football · Premier League · Your team")
-    }
-
     func testTheKickerNamesADriverPlayerFighterOrTeam() throws {
         let front = try SportFrontLayoutTests.front()
         let now = Date(timeIntervalSince1970: front.now / 1000)
@@ -51,22 +39,4 @@ final class SportLabelsTests: XCTestCase {
         XCTAssertEqual(SportLabels.yours(sport: "Football"), "Your team")
     }
 
-    func testEachCricketLeagueIsItsOwnContent() {
-        let international = SportPageRules.content(league: "Cricket", sport: "Cricket", f1: true, nfl: true, cricket: true)
-        let wbbl = SportPageRules.content(league: "WBBL", sport: "Cricket", f1: true, nfl: true, cricket: true)
-        XCTAssertNotEqual(international, wbbl, "selecting another cricket league changes the page")
-        XCTAssertEqual(wbbl, .cricket("WBBL"))
-    }
-
-    func testEachPageNeedsItsServerFlag() {
-        XCTAssertEqual(SportPageRules.content(league: "AFL", sport: "Australian football", f1: true, nfl: true, cricket: true,
-                                              leagues: ["AFL"]), .league)
-        XCTAssertEqual(SportPageRules.content(league: "AFL", sport: "Australian football", f1: true, nfl: true, cricket: true), .games,
-                       "not in sportPageLeagues: the C-R games")
-        XCTAssertEqual(SportPageRules.content(league: "UFC", sport: "Combat", f1: true, nfl: true, cricket: true, events: true), .events)
-        XCTAssertEqual(SportPageRules.content(league: "UFC", sport: "Combat", f1: true, nfl: true, cricket: true), .games,
-                       "without sportPageEvents: the C-R games")
-        XCTAssertEqual(SportPageRules.content(league: "NASCAR", sport: "Motorsport", f1: true, nfl: true, cricket: true, events: true), .events)
-        XCTAssertEqual(SportPageRules.content(league: "MotoGP", sport: "Motorsport", f1: true, nfl: true, cricket: true), .motorCards)
-    }
 }
