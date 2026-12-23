@@ -155,7 +155,7 @@ nonisolated package struct AlertTap: Equatable, Sendable {
 
     package var destination: Destination {
         switch kind {
-        case "gameStarting", "gameReminder", "gameChanged":
+        case "gameStarting", "gameReminder", "gameChanged", "gameNoChannel":
             if count <= 1, let gameID { return .game(gameID) }
             return .tab("sport")
         case "sportWeekend": return .tab("sport")

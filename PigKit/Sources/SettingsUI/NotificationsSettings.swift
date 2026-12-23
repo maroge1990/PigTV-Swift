@@ -30,7 +30,7 @@ nonisolated enum AlertPageRows {
     private static let layout: [(title: String, rows: [(title: String, kinds: [String])])] = [
         ("Sport", [("Game starting", ["gameStarting"]), ("Game moved or called off", ["gameChanged"]),
                    ("Your sports this weekend", ["sportWeekend"])]),
-        ("Recordings", [("Ready to watch", ["recordingReady"]), ("Failed or missed", ["recordingProblem"]),
+        ("Recordings", [("No channel for a recording", ["gameNoChannel"]), ("Ready to watch", ["recordingReady"]), ("Failed or missed", ["recordingProblem"]),
                         ("Clashes", ["recordingClash"]), ("Download finished", [download])]),
         ("Server", [("Problems", problems), ("New device signed in", ["newDevice"]), ("Backup failed", ["backupFailed"])]),
     ]
