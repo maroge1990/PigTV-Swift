@@ -99,16 +99,6 @@ final class SportPageTests: XCTestCase {
         XCTAssertEqual(SportPageRules.content(league: "EPL", sport: "Football", f1: true, nfl: true, cricket: true), .games)
     }
 
-    // B2: the round's games split into two columns (the first takes the extra), one column as it is.
-    func testGameRowsSplitIntoColumnsTopToBottom() {
-        XCTAssertEqual(SportPageLayout.split(Array(1...10), columns: 2), [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]])
-        XCTAssertEqual(SportPageLayout.split(Array(1...9), columns: 2), [[1, 2, 3, 4, 5], [6, 7, 8, 9]])
-        XCTAssertEqual(SportPageLayout.split(Array(1...5), columns: 3), [[1, 2], [3, 4], [5]])
-        XCTAssertEqual(SportPageLayout.split(Array(1...4), columns: 1), [[1, 2, 3, 4]])
-        XCTAssertEqual(SportPageLayout.split([1], columns: 2), [[1]])
-        XCTAssertEqual(SportPageLayout.split([Int](), columns: 2), [])
-    }
-
     // B2: a table shows its top ten, and a followed team further down after them with its own place.
     func testTheTableShowsTheTopTenAndAFollowedTeamBelowThem() {
         func row(_ n: Int, followed: Bool = false) -> FixtureLeague.Row {

@@ -5,35 +5,40 @@ import PlayerCore
 import PlayerUI
 import SportCore
 
-// Round 50 (9 Dec 2026): the sport pages' shared skeleton views (rules: SportSkeletonModels.swift). The strip heading
-// and its five equal chips, a heading line, a game row of the platform's height (116 pt on the Apple TV, 92 on iPad)
-// with its 196 pt status column, a one-line list row, an "All N … ›" row, a side table of 36 pt rows, the rose recording
-// mark, and the page's loading layout. The Apple TV draws its sport pages from them (round 50, phase 2); the iPad and
-// the iPhone take them in phase 3. Only focus draws a ring (S7): selection is a tint, follow a tint and a star, live a
-// red dot and red status (S1), a recording a rose mark on a dark disc (rule 14).
+// Round 50 (9 Dec 2026): the sport pages' shared skeleton views (rules: SportSkeletonModels.swift). First what the Apple
+// TV's player draws too (its live games list): the row's type, recording mark, live dot, side and label. Then the iPhone's
+// pages: the strip and its chips, a heading line, a game row, a one-line list row, an "All N … ›" row, a table, and the
+// page's loading layout. Only focus draws a ring (S7): selection is a tint, follow a tint and a star, live a red dot and red
+// status (S1), a recording a rose mark on a dark disc (rule 14).
 
+// MARK: A row
+
+/// The thin line between two rows of a card.
+struct SportRowLine: View {
+    var body: some View { Rectangle().fill(Color.pigBorder.opacity(0.6)).frame(height: 1).accessibilityHidden(true) }
+}
+
+/// A side table's row (rule 9, 10): place, badge, name and star, values (the last bold), a followed row tinted.
+nonisolated struct SportTableLine: Equatable, Sendable {
+    var id: String
+    var place: String
+    var name: String
+    var logo: String? = nil
+    var disc: String? = nil
+    var color: String? = nil
+    var values: [String]
+    var followed = false
+}
+
+// MARK: The iPhone's sport pages
+
+#if os(iOS)
 /// What can hold focus on a skeleton page: a strip chip, a row, an "All N ›" row or a side control.
 nonisolated enum SportFocusKey: Hashable, Sendable {
     case chip(String)
     case row(String)
     case more(String)
     case side(String)
-}
-
-private struct SportShapeKey: EnvironmentKey {
-    #if os(tvOS)
-    static let defaultValue = SportShape.tv
-    #else
-    static let defaultValue = SportShape.padLandscape
-    #endif
-}
-
-extension EnvironmentValues {
-    /// Round 50 phase 3: the skeleton's shape on this screen (SportFrontView sets it on iOS).
-    var sportShape: SportShape {
-        get { self[SportShapeKey.self] }
-        set { self[SportShapeKey.self] = newValue }
-    }
 }
 
 // MARK: Headings
@@ -122,116 +127,41 @@ struct SportStrip: View {
     var chipsAct = true
     /// Round 2 M2 (validation): the keys of the chips that do something (nil: every chip); the others are status text.
     var acting: Set<String>? = nil
-    /// 1.8.0 (Mark, 14 Dec, F1 option A): on the iPad the title (the race weekend's name) is a 12 pt line at the left of
-    /// the strip's row, so the strip still sits 12 below the page's title. Elsewhere the strip's heading as before.
-    var titleInRow = false
     let periods: [SportPeriod]
     let selected: String?
     let now: Date
     var focus: FocusState<SportFocusKey?>.Binding
     let onSelect: (SportPeriod) -> Void
-    @Environment(\.sportShape) private var shape
-    /// 1.8.0 C2: the iPad page's strip (nil elsewhere).
-    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
         VStack(alignment: .leading, spacing: SportSkeletonMetrics.stripGap) {
-            if pad != nil, shape != .phone {
-                // 1.8.0 C2: five equal cells, 48 high, 12 below the title line (no heading above them); an event page
-                // keeps its heading for its Watch / Record (H3).
-                if let eventID {
-                    HStack(alignment: .center, spacing: PigSpacing.s) {
-                        SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")
-                        Spacer(minLength: 0)
-                        SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now)
+            // The detail under the title (R50Phone*).
+            HStack(alignment: .center, spacing: PigSpacing.s) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(SportSkeletonType.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    if let detail, !detail.isEmpty {
+                        Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
                     }
                 }
-                HStack(spacing: CGFloat(SportPadPageLayout.gap)) {
-                    if titleInRow, eventID == nil, !title.isEmpty {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(title).font(.system(size: CGFloat(PadMetrics.minType), weight: .bold)).lineLimit(2)
-                            if let detail, !detail.isEmpty {
-                                Text(detail).font(.system(size: CGFloat(PadMetrics.minType)))
-                                    .foregroundStyle(Color.pigSecondary).lineLimit(1)
-                            }
-                        }
-                        .frame(maxWidth: CGFloat(SportPadPageLayout.stripTitleWidth), alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("sport.strip.heading")
-                    }
-                    ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now,
-                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
-                            .focused(focus, equals: .chip(period.key))
-                    }
-                }
-                .frame(height: CGFloat(SportPadPageLayout.chipHeight))
-            } else if shape == .phone {
-                // The iPhone: the detail under the title (R50Phone*).
-                HStack(alignment: .center, spacing: PigSpacing.s) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(title).font(SportSkeletonType.heading).lineLimit(1).accessibilityAddTraits(.isHeader)
-                        if let detail, !detail.isEmpty {
-                            Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("sport.strip.heading")
-                    Spacer(minLength: 0)
-                    if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
-                }
-                phoneChips
-            } else if titleInRow, eventID == nil, !title.isEmpty {
-                // 1.12.0 (item 6, T1): the weekend's name leads the session row in a fixed-width column (no heading line
-                // above), so the cells line up across weekends.
-                HStack(spacing: SportSkeletonMetrics.chipGap) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(title).font(SportSkeletonType.heading).lineLimit(2).accessibilityAddTraits(.isHeader)
-                        if let detail, !detail.isEmpty {
-                            Text(detail).font(SportSkeletonType.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        }
-                    }
-                    .frame(width: SportSkeletonMetrics.stripTitleWidth, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("sport.strip.heading")
-                    ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now,
-                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
-                            .focused(focus, equals: .chip(period.key))
-                    }
-                }
-                .frame(height: SportSkeletonMetrics.chipHeight)
-                .tvFocusSection()
-            } else {
-                HStack(alignment: .center, spacing: PigSpacing.s) {
-                    SportHeadingLine(title: title, note: detail, identifier: "sport.strip.heading")
-                    Spacer(minLength: 0)
-                    if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
-                }
-                .tvFocusSection()
-                HStack(spacing: SportSkeletonMetrics.chipGap) {
-                    ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now,
-                                       acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
-                            .focused(focus, equals: .chip(period.key))
-                    }
-                }
-                .frame(height: SportSkeletonMetrics.chipHeight)
-                .tvFocusSection()
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("sport.strip.heading")
+                Spacer(minLength: 0)
+                if let eventID { SportEventActionButton(eventID: eventID, eventDone: eventDone, now: now) }
             }
+            chips
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sport.strip")
     }
 
-    /// Rules 42, 43: the iPhone's chips scroll sideways, each at least 124 pt and as wide as its label, scrolled so the
+    /// Rules 42, 43: the chips scroll sideways, each at least 124 pt and as wide as its label, scrolled so the
     /// selected chip is the last whole one.
-    private var phoneChips: some View {
+    private var chips: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: SportSkeletonMetrics.chipGap) {
                     ForEach(periods) { period in
-                        SportStripChip(period: period, selected: period.key == selected, now: now, sized: true,
+                        SportStripChip(period: period, selected: period.key == selected, now: now,
                                        acts: chipsAct && acting?.contains(period.key) != false) { onSelect(period) }
                             .frame(minWidth: SportSkeletonMetrics.statusWidth)
                             .id(period.key)
@@ -254,13 +184,9 @@ struct SportStripChip: View {
     let period: SportPeriod
     let selected: Bool
     let now: Date
-    /// The iPhone: as wide as the label (never cut), not an equal share.
-    var sized = false
     /// Round 2 M2: false: a status only (a Test's day), drawn the same but not a button.
     var acts = true
     let action: () -> Void
-    /// 1.8.0 C2: the iPad page's 48 pt cell (nil elsewhere).
-    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
         let status = SportSkeletonText.chipStatus(period, now: now)
@@ -281,12 +207,12 @@ struct SportStripChip: View {
 
     private func face(_ status: SportSkeletonText.ChipStatus) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-            // 1.8.0 C2: on the iPad's 48 pt cell, one line of 14 pt heavy over a 12 pt status (A6: never below 12).
-            Text(period.label).font(pad == nil ? SportSkeletonType.chipTitle : Self.padTitle).lineLimit(sized || pad != nil ? 1 : 2)
-                .fixedSize(horizontal: sized, vertical: false).pigMinimumScale(0.75, size: PigType.cardTitle)
+            // As wide as the label, never cut.
+            Text(period.label).font(SportSkeletonType.chipTitle).lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false).pigMinimumScale(0.75, size: PigType.cardTitle)
             HStack(spacing: PigSpacing.xs) {
                 if status.live { SportLiveDot() }
-                Text(status.text).font(pad == nil ? SportSkeletonType.chipStatus : Self.padStatus).lineLimit(1)
+                Text(status.text).font(SportSkeletonType.chipStatus).lineLimit(1)
                     .foregroundStyle(status.live ? Color.pigLiveText : Color.pigSecondary)
             }
         }
@@ -298,8 +224,6 @@ struct SportStripChip: View {
         .contentShape(Rectangle())
     }
 
-    static let padTitle: Font = .system(size: PigPadType.label, weight: .heavy)
-    static let padStatus: Font = .system(size: CGFloat(PadMetrics.minType))
 }
 
 /// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
@@ -409,24 +333,7 @@ struct SportSkeletonCard<Content: View>: View {
     }
 }
 
-/// The thin line between two rows of a card.
-struct SportRowLine: View {
-    var body: some View { Rectangle().fill(Color.pigBorder.opacity(0.6)).frame(height: 1).accessibilityHidden(true) }
-}
-
 // MARK: Side tables
-
-/// A side table's row (rule 9, 10): place, badge, name and star, values (the last bold), a followed row tinted.
-nonisolated struct SportTableLine: Equatable, Sendable {
-    var id: String
-    var place: String
-    var name: String
-    var logo: String? = nil
-    var disc: String? = nil
-    var color: String? = nil
-    var values: [String]
-    var followed = false
-}
 
 /// A side table: its column heads and rows of `tableRow` points, display only (rule 27); an optional footer row.
 struct SportSideTable: View {
@@ -436,95 +343,45 @@ struct SportSideTable: View {
     let client: APIClient?
     var valueWidth: CGFloat = SportSkeletonMetrics.valueWidth
     var badges = true
-    /// Round 2 M5: in a table that scrolls, each row takes focus (the remote reaches the last).
-    var focusableRows = false
-    /// 1.8.0 C4, C5, C7: on the iPad page, the table's fitted columns and row height (`SportPadPageLayout.table`).
-    var pad: SportPadPageLayout.Table? = nil
-    @Environment(\.sportShape) private var shape
-    /// A13: the focused row of a table that scrolls, kept in view.
-    @FocusState private var focusedRow: String?
-    /// The scroll view around the table (`SportBounded`), nil when it fits.
-    @Environment(\.sportScrollTo) private var scrollTo
-
-    /// The row height, type and value widths: the iPad page's fitted ones, else the platform's.
-    private var rowHeight: CGFloat { pad.map { CGFloat($0.row) } ?? SportSkeletonMetrics.tableRow }
-    private var bodyFont: Font { pad.map { Font.system(size: CGFloat($0.typeSize), weight: .semibold) } ?? SportSkeletonType.table }
-    private var headFont: Font { pad.map { Font.system(size: CGFloat($0.headSize)) } ?? SportSkeletonType.tableHead }
-    private var badgeSize: CGFloat { pad.map { min(SportSkeletonMetrics.tableBadge, CGFloat($0.row) - 4) } ?? SportSkeletonMetrics.tableBadge }
-
-    /// 1.8.0 C7 (#387: the NFL's Pct cut to "1…", the AFL's % to "13…"): on the iPad each value column as wide as its
-    /// longest text needs.
-    private func width(_ index: Int) -> CGFloat {
-        guard let pad else { return valueWidth }
-        let values = rows.map { index < $0.values.count ? $0.values[index] : "" } + [index < columns.count ? columns[index] : ""]
-        return CGFloat(SportPadPageLayout.valueWidth(values: values, size: pad.typeSize))
-    }
 
     var body: some View {
-        let parts = pad.map { SportSkeletonText.columns(rows, per: max(1, $0.perColumn)) } ?? (shape.splitsSide ? shape.table(rows) : [rows])
-        // A13 (Apple TV): in a table that scrolls (`SportBounded`), focus moving down the standings scrolls the focused
-        // row into the table's view, so focus never sits on a row below the screen. Codex round 1 (medium): the reader
-        // must enclose the scroll view, so it is `SportBounded`'s, handed down as `sportScrollTo`; in a table that fits,
-        // there is none and nothing scrolls.
-        Group {
-            Group {
-                if parts.count > 1 {
-                    // The iPad in portrait: the side below the main area, its table in two columns (R50IPadPFootball).
-                    HStack(alignment: .top, spacing: pad == nil ? SportSkeletonMetrics.columnGap : CGFloat(SportPadPageLayout.gap)) {
-                        ForEach(Array(parts.enumerated()), id: \.offset) { _, part in card(part) }
-                    }
-                } else {
-                    card(rows)
-                }
-            }
-            .onChange(of: focusedRow) { _, id in
-                guard focusableRows, let id, let scrollTo else { return }
-                scrollTo(id, SportTableScroll.anchor(id, in: rows.map(\.id)))
-            }
-        }
-    }
-
-    private func card(_ rows: [SportTableLine]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: PigSpacing.s) {
                 Text("#").frame(width: SportSkeletonMetrics.badge, alignment: .trailing)
                 Text("Team").padding(.leading, PigSpacing.xs)
                 Spacer(minLength: PigSpacing.xs)
                 ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
-                    Text(column).lineLimit(1).frame(width: width(index), alignment: .trailing)
+                    Text(column).lineLimit(1).frame(width: valueWidth, alignment: .trailing)
                 }
             }
-            .font(headFont).foregroundStyle(Color.pigSecondary)
+            .font(SportSkeletonType.tableHead).foregroundStyle(Color.pigSecondary)
             .padding(.horizontal, SportSkeletonMetrics.rowInset)
-            .frame(height: rowHeight)
+            .frame(height: SportSkeletonMetrics.tableRow)
             .accessibilityHidden(true)
             ForEach(rows, id: \.id) { row in
                 HStack(spacing: PigSpacing.s) {
-                    Text(row.place).font(bodyFont).foregroundStyle(Color.pigSecondary).pigFigures()
+                    Text(row.place).font(SportSkeletonType.table).foregroundStyle(Color.pigSecondary).pigFigures()
                         .frame(width: SportSkeletonMetrics.badge, alignment: .trailing)
                     if badges {
-                        SportBadge(name: row.name, logo: row.logo, league: league, client: client, size: badgeSize,
+                        SportBadge(name: row.name, logo: row.logo, league: league, client: client, size: SportSkeletonMetrics.tableBadge,
                                    disc: row.disc.map { (text: $0, color: row.color) }, ground: .raised)
                     }
-                    Text(row.name).font(bodyFont).lineLimit(1).pigMinimumScale(0.85, size: PigType.secondary)
+                    Text(row.name).font(SportSkeletonType.table).lineLimit(1).pigMinimumScale(0.85, size: PigType.secondary)
                     if row.followed {
                         Image(systemName: "star.fill").font(SportSkeletonType.detail).foregroundStyle(Color.pigAccentText)
                             .accessibilityLabel("Following")
                     }
                     Spacer(minLength: PigSpacing.xs)
                     ForEach(Array(row.values.enumerated()), id: \.offset) { index, value in
-                        Text(value).font(index == row.values.count - 1 ? bodyFont.weight(.heavy) : bodyFont)
-                            .pigFigures().lineLimit(1).frame(width: width(index), alignment: .trailing)
+                        Text(value).font(index == row.values.count - 1 ? SportSkeletonType.table.weight(.heavy) : SportSkeletonType.table)
+                            .pigFigures().lineLimit(1).frame(width: valueWidth, alignment: .trailing)
                     }
                 }
                 .padding(.horizontal, SportSkeletonMetrics.rowInset)
-                .frame(height: rowHeight)
+                .frame(height: SportSkeletonMetrics.tableRow)
                 .background(row.followed ? Color.pigAccent.opacity(SportSkeletonMetrics.followTint) : .clear)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(row.followed ? "Following" : "")
-                .sportDisplayRow(focusableRows)
-                .focused($focusedRow, equals: row.id)
-                .id(row.id)
                 .accessibilityIdentifier("sport.table.row.\(row.id)")
             }
         }
@@ -535,171 +392,32 @@ struct SportSideTable: View {
     }
 }
 
-/// A13: where a scrolling table puts its focused row: the first row at the top, the last at the bottom, any other in
-/// the middle (its neighbours in view either side, so the next press never lands on a row out of sight); nil for an id
-/// the table does not hold. Pure.
-nonisolated enum SportTableScroll {
-    static func anchor(_ id: String, in ids: [String]) -> UnitPoint? {
-        guard let index = ids.firstIndex(of: id) else { return nil }
-        if index == 0 { return .top }
-        if index == ids.count - 1 { return .bottom }
-        return .center
-    }
-}
-
 // MARK: The whole page
 
-/// The skeleton's two regions on wide shapes: the main column (the strip, then the main area) and the side column
-/// beside it, both from the strip heading's line; nothing scrolls on the Apple TV.
+/// The page's two regions, the side column below the main area (rule 29: strip, main, side).
 struct SportSkeletonLayout<Main: View, Side: View>: View {
     @ViewBuilder let main: () -> Main
     @ViewBuilder let side: () -> Side
-    @Environment(\.sportShape) private var shape
-    /// 1.8.0 C4, C5: the iPad page's side column (nil elsewhere).
-    @Environment(\.sportPadPage) private var pad
 
     var body: some View {
-        if let pad, shape.isPad {
-            // 1.8.0 C4: in landscape the side column (400 pt on the 13-inch, 340 on the 11-inch) 24 pt beside the main
-            // area; C5: in portrait 16 below it. C6: the spare height stays empty.
-            if pad.landscape {
-                HStack(alignment: .top, spacing: CGFloat(SportPadPageLayout.tableGap)) {
-                    VStack(alignment: .leading, spacing: 0) { main() }
-                        .frame(maxWidth: .infinity, alignment: .topLeading)
-                    VStack(alignment: .leading, spacing: 0) { side() }
-                        .frame(width: CGFloat(pad.sideWidth), alignment: .topLeading)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    main()
-                    VStack(alignment: .leading, spacing: 0) { side() }
-                        .padding(.top, CGFloat(SportPadPageLayout.sectionGap))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        } else {
-            shaped
+        VStack(alignment: .leading, spacing: 0) {
+            main()
+            VStack(alignment: .leading, spacing: 0) { side() }
+                .padding(.top, SportSkeletonMetrics.gapAbove)
         }
-    }
-
-    @ViewBuilder
-    private var shaped: some View {
-        switch shape {
-        case .tv:
-            HStack(alignment: .top, spacing: SportSkeletonMetrics.gutter) {
-                VStack(alignment: .leading, spacing: 0) { main() }
-                    .frame(width: SportSkeletonMetrics.mainWidth, alignment: .topLeading)
-                    .tvFocusSection()
-                VStack(alignment: .leading, spacing: 0) { side() }
-                    .frame(width: SportSkeletonMetrics.sideWidth, alignment: .topLeading)
-                    .tvFocusSection()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .padLandscape:
-            // The TV's composition: the main area takes what the side column (570 px × 0.63) leaves.
-            HStack(alignment: .top, spacing: SportSkeletonMetrics.gutter) {
-                VStack(alignment: .leading, spacing: 0) { main() }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 0) { side() }
-                    .frame(width: SportSkeletonMetrics.sideWidth, alignment: .topLeading)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        case .padPortrait, .phone:
-            // The side column below the main area (rule 29 on the iPhone: strip, main, side).
-            VStack(alignment: .leading, spacing: 0) {
-                main()
-                VStack(alignment: .leading, spacing: 0) { side() }
-                    .padding(.top, SportSkeletonMetrics.gapAbove)
-            }
-            .frame(maxWidth: .infinity, maxHeight: shape.scrolls ? nil : .infinity, alignment: .topLeading)
-        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
-/// Codex round 2 M5: what the fixed page draws where it may not fit (a 24-team table, a short window, a long full
-/// list): as it is when it fits the height it is given, else in a bounded scroll whose rows take focus (`scrolling`
-/// true), so touch and the remote reach the last row. The decision is the available height's, not a row count.
-struct SportBounded<Content: View>: View {
-    var identifier = "sport.bounded.scroll"
-    @ViewBuilder let content: (_ scrolling: Bool) -> Content
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            content(false)
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    content(true).environment(\.sportScrollTo) { id, anchor in
-                        withAnimation(PigMotion.standard) { proxy.scrollTo(id, anchor: anchor) }
-                    }
-                }
-                .accessibilityIdentifier(identifier)
-            }
-        }
-    }
-}
-
-private struct SportScrollToKey: EnvironmentKey {
-    static let defaultValue: (@MainActor (String, UnitPoint?) -> Void)? = nil
-}
-
-extension EnvironmentValues {
-    /// A13: scrolls the enclosing `SportBounded` scroll view to a row id (nil outside one, or when its content fits).
-    var sportScrollTo: (@MainActor (String, UnitPoint?) -> Void)? {
-        get { self[SportScrollToKey.self] }
-        set { self[SportScrollToKey.self] = newValue }
-    }
-}
-
-/// Two main columns of equal rows side by side.
-struct SportTwoColumns<Left: View, Right: View>: View {
-    @ViewBuilder let left: () -> Left
-    @ViewBuilder let right: () -> Right
-
-    @Environment(\.sportShape) private var shape
-    /// 1.8.0 C3, A6: the iPad page's 8 pt grid gap (nil elsewhere).
-    @Environment(\.sportPadPage) private var pad
-
-    var body: some View {
-        if shape == .phone {
-            // Rule 44: one column on the iPhone.
-            VStack(alignment: .leading, spacing: SportSkeletonMetrics.gapAbove) {
-                VStack(alignment: .leading, spacing: 0) { left() }.frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 0) { right() }.frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        } else {
-            HStack(alignment: .top, spacing: pad == nil ? SportSkeletonMetrics.columnGap : CGFloat(SportPadPageLayout.gap)) {
-                VStack(alignment: .leading, spacing: 0) { left() }.frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 0) { right() }.frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-        }
-    }
-}
-
-/// 1.3.1: a full-list screen's three columns (rule 51; the TV and an iPad in landscape), each one width with one gap
-/// (`columnGap`) between them; shared by the fixture and events lists. Before, the TV's were the main area's two
-/// halves and the side column, 551 | 24 | 551 | 64 | 570.
-struct SportThreeColumns<First: View, Second: View, Third: View>: View {
-    /// Every column's width (the TV's `fullListWidth`); nil shares the width out equally (an iPad).
-    var width: CGFloat? = nil
+/// Two lists of equal rows, one below the other (rule 44: one column on the iPhone).
+struct SportStackedLists<First: View, Second: View>: View {
     @ViewBuilder let first: () -> First
     @ViewBuilder let second: () -> Second
-    @ViewBuilder let third: () -> Third
 
     var body: some View {
-        HStack(alignment: .top, spacing: SportSkeletonMetrics.columnGap) {
-            column(first())
-            column(second())
-            column(third())
-        }
-    }
-
-    /// Min 0 when shared out, so a long name cannot widen its column.
-    @ViewBuilder private func column(_ content: some View) -> some View {
-        if let width {
-            content.frame(width: width, alignment: .topLeading)
-        } else {
-            content.frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+        VStack(alignment: .leading, spacing: SportSkeletonMetrics.gapAbove) {
+            VStack(alignment: .leading, spacing: 0) { first() }.frame(maxWidth: .infinity, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 0) { second() }.frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -734,9 +452,9 @@ struct SportSkeletonPlaceholder: View {
                 PigPlaceholderBar(width: 380, height: PigPlaceholderMetrics.title)
                     .frame(height: SportSkeletonMetrics.headingHeight, alignment: .leading)
                     .padding(.top, SportSkeletonMetrics.gapAbove)
-                SportTwoColumns {
+                SportStackedLists {
                     rows
-                } right: {
+                } second: {
                     rows
                 }
                 .padding(.top, SportSkeletonMetrics.headingGap)
@@ -750,6 +468,7 @@ struct SportSkeletonPlaceholder: View {
     }
 
     private var rows: some View {
-        PigPlaceholderBlock(height: SportSkeletonMetrics.gameRow * CGFloat(SportSkeletonMetrics.rowsPerColumn))
+        PigPlaceholderBlock(height: SportSkeletonMetrics.gameRow * 5)
     }
 }
+#endif

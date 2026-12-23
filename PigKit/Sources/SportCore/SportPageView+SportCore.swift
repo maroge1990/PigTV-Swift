@@ -2,16 +2,15 @@ import SwiftUI
 import Combine
 import PigBase
 
-// D-43 (1 Nov) and B2 (8 Dec 2026, Mark's agreed sport pages): a sport's page, reached from the front page's sport chips,
-// a live game's sport or a follow. No banner (B2): the sport's title with its followed leagues as pills beside it (C-R
-// `sports[]` entries of that `sport`, in the order sent; the selected one tinted, no bar), 48 pt of room, then the
-// selected league's D-43 module laid out with more room: Formula 1's weekend (SportMotorViews), a fixture league's round
-// in two columns of rows and its table (the NFL and C-T, SportFixtureView), the selected cricket league's scoreboard,
-// tour and Also today (CricketPageView with its scope), a C-V league's events (SportEventsViews), MotoGP's and
-// Supercars' cards; without a page's server flag the league's games from C-R as cards. A league with nothing in the
-// answer says so (off-season) with See all sports. The page opens on the league of the game D-43's hero picked (a follow
-// live, a league game live, your next game, the league's next). Data: the front page's own answer (`SportFrontModel`);
-// rules `SportPageRules` (tests `SportPageTests`).
+// D-43 (1 Nov) and B2 (8 Dec 2026, Mark's agreed sport pages): a sport's page on the iPhone, reached from the front page's
+// sport headings and tiles, a live game's sport or a follow. No banner (B2): the sport's title with its followed leagues as
+// pills beside it (C-R `sports[]` entries of that `sport`, in the order sent; the selected one tinted, no bar), then the
+// selected league's module in one scrolling column: Formula 1's weekend, a fixture league's round and its table (the NFL
+// and C-T), the selected cricket league's scoreboard and tour (`CricketPageView` with its scope), a C-V league's events,
+// MotoGP's and Supercars' cards; without a page's server flag the league's games from C-R as cards. A league with nothing
+// in the answer says so (off-season). The page opens on the league of the game D-43's hero picked (a follow live, a league
+// game live, your next game, the league's next). Data: the front page's own answer (`SportFrontModel`); rules
+// `SportPageRules` (tests `SportPageTests`). The Apple TV and the iPad had these pages until Mark removed them (21 Dec 2026).
 
 /// A sport page in the front page's navigation stack.
 package struct SportRoute: Hashable, Sendable {
