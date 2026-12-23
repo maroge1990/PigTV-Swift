@@ -168,9 +168,7 @@ final class BrandRulesTests: XCTestCase {
     }
 
     /// Files allowed the system bordered style, each with its reason.
-    private static let borderedAllowlist: [String: String] = [
-        "SettingsView.swift": "Sign out's destructive confirmation, tinted danger",
-    ]
+    private static let borderedAllowlist: [String: String] = [:]
 
     // #243: a secondary action has one look per platform (PigSecondaryButtonStyle / pigSecondaryButton()); the system
     // bordered style tinted the accent and made a second pink control beside the primary.
