@@ -520,6 +520,10 @@ struct RecordedPage<Other: View>: View {
                 .refreshable { await model.loadRecordings(); await model.reloadRules() }
                 #endif
             } else {
+                #if os(iOS)
+                // With nothing on the server a download is still on this iPhone (the iPad's link is in its header).
+                if phone && showsDownloads { downloadsLink }
+                #endif
                 ScrollView(.vertical) { other() }
             }
         }
