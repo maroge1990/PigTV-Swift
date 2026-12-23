@@ -848,8 +848,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         collectionView.setX(x)
         let committed = GuideGridMath.snapped(GuideGridMath.viewport(forOffsetX: x, origin: layout.origin, metrics: layout.metrics))
         // The iPhone's grid rests where it was let go: short of the next half hour the viewport is the same, but the time at
-        // the edge may be another day's. (The iPad rests on the half hour, so it has nothing new to tell.)
-        if committed == viewport { reportShown() }
+        // the edge may be another day's. (The iPad rests on the half hour, and keeps what it last told.)
+        if committed == viewport, !PadIdiom.isPad { reportShown() }
         #if !os(tvOS)
         // 1.11.1 (item 11): a scroll that ends where it began must still put the strip back on the committed viewport.
         if edgeReported {

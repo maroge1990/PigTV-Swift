@@ -24,8 +24,8 @@ struct GuidePhoneProgrammeSheet: View {
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the sheet opened with.
     private var programmes: [GuideProgramme] { model.guideChannel(id: channel.id)?.programmes ?? channel.programmes }
-    /// The programme as that guide has it now: a new time shows, and is what Record asks for.
-    private var airing: GuideProgramme { GuideAiring.current(programme, in: programmes) }
+    /// The programme as that guide has it now: a new time shows, and is what Record asks for. nil: it has gone.
+    private var airing: GuideProgramme? { GuideAiring.current(programme, in: programmes) }
 
     var body: some View {
         PigPopUpSheet(close: { presenter.dismiss() }) {
@@ -38,8 +38,9 @@ struct GuidePhoneProgrammeSheet: View {
     }
 
     private func card(now: Date) -> some View {
-        let programme = airing
-        let live = programme.isLive(at: now)
+        let found = airing
+        let programme = found ?? self.programme
+        let live = found != nil && programme.isLive(at: now)
         let mark = model.activeSchedule(channel: channel, programme: programme)?.markState
         let content = GuidePanelContent.make(channel: channel.name, number: model.number(for: channel), programme: programme, mark: mark)
         return VStack(alignment: .leading, spacing: PigSheetRowMetrics.gap) {
@@ -52,7 +53,7 @@ struct GuidePhoneProgrammeSheet: View {
                     PigLiveLabel(text: ProgrammeTags.Badge.live.rawValue,
                                  font: .system(size: SportSheetHeadingMetrics.detail, weight: .semibold))
                 }
-                Text(GuideProgrammeCardText.status(programme, now: now)).pigFigures().foregroundStyle(Color.pigSecondary)
+                Text(found == nil ? GuidePhoneWords.gone : GuideProgrammeCardText.status(programme, now: now)).pigFigures().foregroundStyle(Color.pigSecondary)
                 Spacer(minLength: 0)
                 if let mark { PigRecordingMark(state: mark) }
             }
@@ -73,7 +74,7 @@ struct GuidePhoneProgrammeSheet: View {
             if let error = model.actionError {
                 Text(error).font(.system(size: SportSheetHeadingMetrics.detail)).foregroundStyle(Color.pigSecondary)
             }
-            actions(programme, now: now, live: live).padding(.top, PigSpacing.xs)
+            actions(programme, now: now, live: live, gone: found == nil).padding(.top, PigSpacing.xs)
         }
     }
 
@@ -89,14 +90,15 @@ struct GuidePhoneProgrammeSheet: View {
         .buttonStyle(PigSheetRowStyle())
     }
 
-    private func actions(_ programme: GuideProgramme, now: Date, live: Bool) -> some View {
+    private func actions(_ programme: GuideProgramme, now: Date, live: Bool, gone: Bool) -> some View {
         VStack(spacing: PigSheetRowMetrics.gap) {
             if live {
                 Button(ProgrammeActions.watchLive) { watch(channel) }
                     .buttonStyle(PigSheetActionStyle())
                     .accessibilityIdentifier("card.watch")
             }
-            switch model.programmeRecordAction(channel: channel, programme: programme, now: now) {
+            // Gone, a recording in its slot may be its replacement's: Recordings has it.
+            switch gone ? .nothing : model.programmeRecordAction(channel: channel, programme: programme, now: now) {
             case .change:
                 Button(ProgrammeActions.recordOptions, action: record)
                     .buttonStyle(PigSheetActionStyle(main: !live))
@@ -121,7 +123,8 @@ struct GuidePhoneProgrammeSheet: View {
 
     /// The Record sheet replaces this one (the presenter closes it first).
     private func record() {
-        presenter.present(.record(model.recordRequest(channel: channel, programme: airing)))
+        guard let programme = airing else { return } // gone since the button was drawn
+        presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
     }
 }
 
