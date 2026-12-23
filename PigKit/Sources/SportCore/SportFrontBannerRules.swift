@@ -1,10 +1,10 @@
 import Foundation
 import PigBase
 
-// The Sport front page's rules (sport-followed-redesign, 8 Dec 2026; agreed board "AgreedTV"): what a banner panel says
-// for an event or a session (kicker, title, meta line, its buttons), an event tile's corner dot, result chip and the
-// words it shows when it opens, where the "today" line goes, the banner built from C-R when the server has no C-Z, and
-// the "Live and starting soon" row and the sport chips under the carousel. Pure and Foundation only (tests
+// The Sport front page's rules (sport-followed-redesign, 8 Dec 2026; agreed board "AgreedTV"): what a follow's
+// card says for an event or a session (kicker, title, meta line, its buttons), an event box's corner dot, result chip and
+// the words it shows when chosen, where the "today" line goes, the banner built from C-R when the server has no C-Z, and
+// the "Live and starting soon" row and the sport chips. Pure and Foundation only (tests
 // `SportFrontBannersTests`). Scores and results come only from the answer: a value the server nulled is never shown,
 // and the page's own "scores hidden" decision hides the rest.
 
@@ -630,69 +630,6 @@ nonisolated package enum SportFrontBannerRules {
                      buttons: acts, actsOn: id, recordingId: recordingId)
     }
 
-    /// What an event tile does when pressed: the action, id and recording that event's panel primary would act on.
-    package struct TileAction: Equatable, Sendable {
-        package let action: Action
-        package let id: String
-        package let recordingId: Int?
-    }
-
-    /// The event tile at `index` acts as its panel's primary button would (Codex sign-off, medium): during a live session
-    /// (qualifying on the F1 weekend) on that session's card, not the race's; a session chosen on it wins as on the
-    /// panel. Nil when the panel would have no button (or `index` is out of range).
-    package static func tileAction(_ banner: SportBanners.Banner, event index: Int, chosenSessions: [String: Int], front: SportFront,
-                           hidden: Bool, now: Date, removing: Set<String> = [], actions: Bool = recordingActions) -> TileAction? {
-        guard banner.events.indices.contains(index) else { return nil }
-        let state = shown(banner, chosenEvent: index, chosenSessions: chosenSessions, front: front, hidden: hidden, now: now,
-                          removing: removing, actions: actions)
-        guard let id = state.actsOn, let first = state.buttons.first else { return nil }
-        return TileAction(action: first.action, id: id, recordingId: state.recordingId)
-    }
-
-    /// The ladder is drawn only when the answer has one, scores are shown, and the scores feed is on.
-    package static func showsLadder(_ banner: SportBanners.Banner, hidden: Bool, scoresUnavailable: Bool) -> SportBanners.Ladder? {
-        guard !hidden, !scoresUnavailable, let ladder = banner.ladder, !ladder.rows.isEmpty else { return nil }
-        return ladder
-    }
-
-    /// How many ladder rows the bar shows.
-    package static let ladderRows = 3
-
-    /// What the bar's ladder column draws (once the scores feed is on: without it the column says so).
-    package enum LadderShown: Equatable, Sendable {
-        /// The answer's rows, at most `ladderRows`.
-        case rows([SportBanners.LadderRow])
-        /// TestFlight 504 (A20): a team's ladder the server held back (the spoiler guard) or scores hidden: the same
-        /// rows, blank (no name or points invented), so the bar never has a hole.
-        case placeholder
-        /// Nothing (a driver's, a player's or a national side's held-back table).
-        case nothing
-    }
-
-    package static func ladderShown(_ banner: SportBanners.Banner, hidden: Bool, scoresUnavailable: Bool) -> LadderShown {
-        if let ladder = showsLadder(banner, hidden: hidden, scoresUnavailable: scoresUnavailable) {
-            return .rows(Array(ladder.rows.prefix(ladderRows)))
-        }
-        // 1.4.3 (item 24): an international cricket side never has a ladder, so a blank one would be invented: nothing.
-        let neverHasLadder = internationalCricket.contains(banner.follow.league)
-        return banner.follow.kind == .team && !neverHasLadder ? .placeholder : .nothing
-    }
-
-    /// 1.4.3 (item 24): the bar draws its ladder column and the divider after it only when the column holds something
-    /// (the rows, their blank placeholder, or the scores-unavailable note). With nothing (a driver, a player, a
-    /// national side) the tiles start at the bar's inset; before, the divider and both its gaps stayed and pushed them in.
-    package static func barShowsLadder(_ shown: LadderShown, scoresUnavailable: Bool) -> Bool {
-        scoresUnavailable || shown != .nothing
-    }
-
-    /// The bar's 1 pt divider between the ladder column and the tiles.
-    package static let barDivider: CGFloat = 1
-
-    /// The first tile's x in the bar: its inset, then (with the ladder column) the column, a gap, the divider and a gap.
-    package static func barFirstTileX(showsLadder: Bool, inset: CGFloat, ladderWidth: CGFloat, gap: CGFloat) -> CGFloat {
-        showsLadder ? inset + ladderWidth + gap + barDivider + gap : inset
-    }
-
     // MARK: Art
 
     /// TestFlight 504 (A21): an event tile's art: its own logo (a badge, a circuit map; C-Z sends F1's series logo for
@@ -701,25 +638,10 @@ nonisolated package enum SportFrontBannerRules {
         event?.cachedLogo ?? follow.cachedSeriesLogo
     }
 
-    /// The banner's faded backdrop on Apple TV: the follow's logo, else its series logo (A21: a driver has no logo).
-    package static func backdropArt(_ follow: SportBanners.Follow) -> String? {
-        follow.cachedLogo ?? follow.cachedSeriesLogo
-    }
-
     /// TestFlight 504 (A16): Record on a banner's game the guide does not list yet (C-R's card with no channel, a
     /// next round among them): the record page's "record when it's listed", never nothing.
     package static func recordsWhenListed(_ game: SportsGame, now: Date) -> Bool {
         SportFrontText.event(game) == nil && SportFutureRecord.offer(game, now: now) != nil
-    }
-
-    /// Codex round 1 (high), Apple TV: a panel with no button, no session and no event tile (a follow with nothing to
-    /// act on, or one built from C-R with no game) has nothing to focus, and Left and Right live on those controls: the
-    /// carousel could not be left. With a neighbour to move to, the panel's title area takes focus and moves instead.
-    /// `fallback`: the banners were built from C-R (no tiles are drawn); `count`: how many panels there are.
-    package static func titleTakesFocus(_ banner: SportBanners.Banner, _ shown: Shown, fallback: Bool, count: Int) -> Bool {
-        let sessions = shown.event?.sessions.count ?? 0
-        let tiles = fallback ? 0 : banner.events.count
-        return count > 1 && shown.buttons.isEmpty && sessions == 0 && tiles == 0
     }
 
     /// The carousel's next panel from `index` by `step` (-1 or 1); nil past either end.
@@ -795,21 +717,6 @@ nonisolated package enum SportFrontBannerRules {
         }
         if liveRow(front).contains(where: { group in group.games.contains { $0.id == id } }) { return .row(id) }
         return nil
-    }
-
-    /// The sessions chosen once `reveal` is shown on `banner`'s `event` (Codex sign-off, medium): the revealed session
-    /// replaces any chosen before on that event; a link to the event itself clears that choice, so the event's own
-    /// state (or its live session) shows, not a session picked earlier.
-    package static func revealedSessions(_ chosen: [String: Int], banner: SportBanners.Banner, event: SportBanners.Event,
-                                 session: Int?) -> [String: Int] {
-        var next = chosen
-        let key = sessionKey(banner, event)
-        if let session, event.sessions.indices.contains(session) {
-            next[key] = session
-        } else {
-            next[key] = nil
-        }
-        return next
     }
 
     // MARK: Without C-Z
@@ -909,21 +816,6 @@ nonisolated package enum SportFrontBannerRules {
         return TVRow(live: live, soon: soon)
     }
 
-    /// The row's label: "● 9 live" (the dot drawn beside `live`) whenever anything is live, "Starting soon" with nothing
-    /// live. 1.4.2 (item 10): no "· then starting soon" after the live count.
-    package struct RowLabel: Equatable, Sendable {
-        package let live: String?
-        package let rest: String?
-    }
-
-    package static func rowLabel(live: Int, soon: Bool, day: String? = nil) -> RowLabel {
-        guard live > 0 else {
-            // the first game to come is on another day: "Starting soon · Sun"
-            return RowLabel(live: nil, rest: "Starting soon" + (day.map { " · \($0)" } ?? ""))
-        }
-        return RowLabel(live: "\(live) live", rest: nil)
-    }
-
     /// The row's international cricket rule (`CricketNations`, a file of its own so the cricket page's models, and the
     /// contract checks that compile them, need nothing else of this file).
     package static func inRow(_ game: SportsGame) -> Bool { CricketNations.inRow(game) }
@@ -950,30 +842,11 @@ nonisolated package enum SportFrontBannerRules {
         return scores
     }
 
-    /// Mark, 12 Dec 2026 (1.3.1): the scores a row tile draws. At rest a cricket side's current innings only
-    /// (`restScore`), so the 236 pt tile never cuts it short; opened, every innings without the overs (`openScore`;
-    /// Mark, 12 Dec: "326/4 & 120/2" fits the opened tile, the overs stay on the game page).
-    package static func tileScores(_ scores: [String]?, open: Bool) -> [String]? {
-        scores?.map { open ? openScore($0) : restScore($0) }
-    }
-
     /// A score's innings without their overs ("326/4 & 120/2 (35.2 ov)" -> ["326/4", "120/2"]), empty ones dropped.
     private static func innings(_ score: String) -> [String] {
         score.split(separator: "&").map {
             $0.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false)[0].trimmingCharacters(in: .whitespaces)
         }.filter { !$0.isEmpty }
-    }
-
-    /// A cricket score's current innings: its last innings, without the overs ("326/4 & 120/2 (35.2 ov)" -> "120/2",
-    /// "245/6 (48.2)" -> "245/6"). Other sports' scores are bare numbers (C-O), left as they are.
-    package static func restScore(_ score: String) -> String {
-        innings(score).last ?? score.trimmingCharacters(in: .whitespaces)
-    }
-
-    /// An opened tile's score: every innings, without the overs ("326/4 & 120/2 (35.2 ov)" -> "326/4 & 120/2").
-    package static func openScore(_ score: String) -> String {
-        let all = innings(score)
-        return all.isEmpty ? score.trimmingCharacters(in: .whitespaces) : all.joined(separator: " & ")
     }
 
     /// The short status an opened scoreboard adds: the live clock ("Q3 4:12", "2nd half 62'"), nothing more than LIVE
@@ -1082,16 +955,7 @@ nonisolated package enum SportFrontBannerRules {
         !chips.contains { $0.sport == sport }
     }
 
-    // MARK: The iPhone and iPad portrait page
-
-    /// How the Sport front page is laid out: the iPhone's (compact width), the iPhone's widened (an iPad taller than it
-    /// is wide, AgreedIPadP), or the Apple TV's (an iPad in landscape, AgreedIPadL; the Apple TV itself).
-    package enum Layout: Equatable, Sendable { case phone, padPortrait, tv }
-
-    package static func layout(regular: Bool, width: Double, height: Double) -> Layout {
-        guard regular else { return .phone }
-        return height > width ? .padPortrait : .tv
-    }
+    // MARK: The iPhone's page
 
     /// How many event boxes a follow card shows.
     package static let phoneBoxes = 5
@@ -1195,7 +1059,6 @@ nonisolated package enum SportFrontBannerRules {
     package static let quietText = "Pick a sport for its full schedule."
     package static let noScoresTitle = "No scores right now"
     package static let noScoresText = "Games still play and record."
-    package static let rowTitle = "Live and starting soon"
     package static let moreSportsTitle = "More sports"
 
     package static func capitalisedFirst(_ text: String) -> String {
