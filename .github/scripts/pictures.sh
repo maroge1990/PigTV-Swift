@@ -8,6 +8,7 @@ if [ $# != 1 ]; then # one device at a time, so that one that fails does not hid
   exit $BAD
 fi
 echo "=================== $1"
+[ "$1" != tv ] || python3 Tools/snapshot_diff_test.py || { echo "PROOF FAILED: the comparison's own test"; exit 1; }
 export PIGTV_SNAPSHOT_DEVICES="$1" PIGTV_SNAPSHOT_STORE="$PWD/build/store-$1"
 export PIGTV_SNAPSHOT_XCARGS="CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
 git config user.name proof; git config user.email proof@example.invalid
