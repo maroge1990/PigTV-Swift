@@ -2,12 +2,9 @@ import SwiftUI
 import GuideCore
 import PigBase
 
-// D-44 (Apple 110, #57's Apple half, R5-Search-*), D-66: Search, pushed on the TV Guide's NavigationStack, or opened by any tab's magnifier (the app-level page, `AppSearchHost`). Search asks the
-// server's index (`LibrarySearchRunner`: teams, games, programmes, channels, recordings), grouped in that order, four rows
-// a group then "Show all"; an older server (404) is searched through the loaded guide as before (channels by name,
-// programmes in the next 24 hours by title), off the main actor. Before typing: this device's recent searches.
-// 1.12.0 (Codex R1 #9): item 11's removal is the Apple TV's only; touch keeps the day and hour panel beside Search (a day,
-// an hour, then its button moves the grid there), as before 1.12.0.
+// #57: Search asks the server's index (`LibrarySearchRunner`: teams, games, programmes, channels, recordings); an older
+// server (404) is searched through the loaded guide (channels by name, programmes in the next 24 hours by title), off the
+// main actor.
 
 /// The search over the loaded guide. Pure; tested (GuidePagesTests).
 nonisolated package enum GuideSearch {
