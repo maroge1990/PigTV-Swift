@@ -304,6 +304,9 @@ struct SportHomePage: View {
     /// #452 (Codex R2, high): All live games emptied by a refresh while a pop-up is over it closes once that has gone.
     @State private var autoClose = SportListAutoClose()
     @Environment(\.sportPresenter) private var presenter
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     #if os(tvOS)
     @FocusState private var focus: String?
     /// Focus has come into the page since it appeared (the first arrival is steered to the first live game).
@@ -348,13 +351,13 @@ struct SportHomePage: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             #if os(iOS)
-            if PadIdiom.isPad {
+            if SportFrontView.phone(width: sizeClass) {
+                phonePage(now: context.date)
+            } else {
                 GeometryReader { proxy in
                     page(size: proxy.size, now: context.date)
                 }
                 .ignoresSafeArea()
-            } else {
-                phonePage(now: context.date)
             }
             #else
             GeometryReader { proxy in
