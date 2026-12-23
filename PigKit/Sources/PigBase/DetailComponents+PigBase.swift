@@ -48,7 +48,7 @@ nonisolated package enum DetailText {
         return rest == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(rest) min"
     }
 
-    /// "Today", "Tomorrow", else "Saturday 27 September".
+    /// "Today", "Tomorrow", else "Saturday 27 September", all in the calendar's time zone.
     package static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
@@ -57,6 +57,8 @@ nonisolated package enum DetailText {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return "Yesterday"
         }
-        return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        var style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
     }
 }
