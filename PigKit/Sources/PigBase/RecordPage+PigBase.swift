@@ -82,6 +82,9 @@ nonisolated package struct RecordRequest: Identifiable, Sendable {
     /// The league's catalogue sport ("Football"), for a `team` rule.
     package var sport: String? = nil
     package var isGame = false
+    /// Every airing the game's card had, also those over by its times and so not offered (`airings`): where a booking of the
+    /// game was listed when the page opened (`RecordPlan.move`). Nil: `airings` are all there are.
+    package var listedAirings: [Airing]? = nil
     /// Change recording: the active schedule this is.
     package var schedule: ScheduledRecording? = nil
     /// C-R #353: the card's `recordingCancelling` (its game's schedules being cancelled, with their guide slots); nil when
