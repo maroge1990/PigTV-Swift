@@ -37,7 +37,7 @@ nonisolated package struct AlertSettings: Decodable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         available = try c.decode(Bool.self, forKey: .available)
         kinds = try c.decodeIfPresent([Kind].self, forKey: .kinds) ?? []
-        quietHours = try c.decodeIfPresent(QuietHours.self, forKey: .quietHours) ?? QuietHours(on: true, from: "22:00", to: "07:00")
+        quietHours = try c.decodeIfPresent(QuietHours.self, forKey: .quietHours) ?? QuietHours(on: false, from: "22:00", to: "07:00")
         reminders = try c.decodeIfPresent([String].self, forKey: .reminders) ?? []
     }
 }
