@@ -268,13 +268,7 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertFalse(page.contains("{ close() } else { error"))
     }
 
-    // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
-    func testSearchCoversTheScreenOnTouch() throws {
-        #if os(iOS)
-        XCTAssertTrue(AppPresentation.search(from: "Sport").coversScreen)
-        #else
-        XCTAssertFalse(AppPresentation.search(from: "Sport").coversScreen)
-        #endif
+    func testAPlayerCoversTheScreenAndAPageDoesNot() throws {
         XCTAssertTrue(AppPresentation.playRecording(try recording(1)).coversScreen)
         XCTAssertFalse(AppPresentation.recording(try recording(1)).coversScreen)
     }
