@@ -128,10 +128,11 @@ package struct CustomPlayerView: View {
             // 1.18.1 (#399 item 4, Q6 A): a single feed's Quality shows its quality only: no focus, no list.
             return PlayerButtons.liveSport(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
                                            lastChannel: lastChannel, syncMarker: syncMarker,
-                                           qualityChoice: PlayerQualityList.isChoice(qualityFeeds))
+                                           qualityChoice: PlayerQualityList.isChoice(qualityFeeds),
+                                           canRecord: playback.canRecord(at: now))
         }
         return PlayerButtons.live(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
-                                  lastChannel: lastChannel, syncMarker: syncMarker)
+                                  lastChannel: lastChannel, syncMarker: syncMarker, canRecord: playback.canRecord(at: now))
     }
     /// #308: the recording being made of the programme on this channel now, when it can be watched from its start.
     private func startOverRecording(at now: Date) -> Recording? {
@@ -554,6 +555,7 @@ package struct CustomPlayerView: View {
                 touch()
             }
         case .record:
+            guard playback.canRecord() else { return } // rewound into an earlier programme (`LiveViewing`)
             guard let browse, !busy else { notice = "No programme information to record"; return }
             busy = true
             Task {
@@ -575,6 +577,7 @@ package struct CustomPlayerView: View {
         return ZStack(alignment: .topLeading) {
             PlayerInfoCard(buttons: shown.row.map { (icon($0), label($0)) },
                            selected: at.line == .row && !listOpen ? at.index : nil,
+                           waiting: shown.inert.contains(.record) ? shown.row.firstIndex(of: .record) : nil,
                            discs: quality.map { [$0: qualityDisc] } ?? [:], open: listOpen ? quality : nil) {
                 lead(now: now)
             } progress: {
@@ -611,7 +614,7 @@ package struct CustomPlayerView: View {
             }
         } else {
             // C-E: once rewound, describe what is on screen, not what is live.
-            let programme = playback.programme(at: now)
+            let programme = playback.programme(at: playback.viewing(now))
             PlayerGeneralLead(artwork: programme?.image, logo: browse?.logo(for: playback.channel) ?? playback.channel.logo,
                               channelName: playback.channel.name, client: browse?.client,
                               title: programme?.title ?? "No programme information",
@@ -665,8 +668,9 @@ package struct CustomPlayerView: View {
     /// 1.12.0 (item 5, T6; Q9 C): the live sport card's progress row: start time, the bar, and at the right "● Live" and the
     /// clock (how far behind once rewound; Start over and Go to live while they apply). No "Next".
     private func sportProgress(now: Date, shown: PlayerButtons) -> some View {
-        let programme = playback.programme(at: now)
-        let programmeProgress = programme.map { PlayerTimeMath.fraction(of: now, from: $0.start, to: $0.end) } ?? 0
+        let watched = playback.viewing(now)
+        let programme = playback.programme(at: watched)
+        let programmeProgress = programme.map { PlayerTimeMath.fraction(of: watched, from: $0.start, to: $0.end) } ?? 0
         let scrubbing = playback.behindLive
         let fraction = !scrubbing ? programmeProgress : (playback.bufferPosition() ?? programmeProgress)
         return PlayerSportProgress(start: programme?.start.formatted(date: .omitted, time: .shortened) ?? "",
@@ -692,9 +696,10 @@ package struct CustomPlayerView: View {
     /// is a recording to start over from, else Live and the clock, or how far behind), the Next slot (Go to live when
     /// behind or paused, else the next programme).
     private func progress(now: Date, shown: PlayerButtons) -> some View {
-        let programme = playback.programme(at: now)
-        let next = playback.nextProgramme(after: now)
-        let programmeProgress = programme.map { PlayerTimeMath.fraction(of: now, from: $0.start, to: $0.end) } ?? 0
+        let watched = playback.viewing(now)
+        let programme = playback.programme(at: watched)
+        let next = playback.nextProgramme(after: watched)
+        let programmeProgress = programme.map { PlayerTimeMath.fraction(of: watched, from: $0.start, to: $0.end) } ?? 0
         let scrubbing = playback.behindLive
         let fraction = !scrubbing ? programmeProgress : (playback.bufferPosition() ?? programmeProgress)
         return PlayerLiveProgress(start: programme?.start.formatted(date: .omitted, time: .shortened) ?? "",
