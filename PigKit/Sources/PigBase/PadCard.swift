@@ -25,7 +25,7 @@ package struct PadCard<Content: View>: View {
         #if os(iOS)
         // The iPhone's sheet, up from the bottom edge.
         if PigPopUpShape.device == .sheet {
-            PigPopUpSheet(scrolls: hug && maxHeight == nil, close: close) {
+            PigPopUpSheet(fit: hug ? (maxHeight == nil ? .scrolls : .ownScroll) : .tall, close: close) {
                 if chrome { content().padding(PigSheetMetrics.padding) } else { content() }
             }
         } else {
