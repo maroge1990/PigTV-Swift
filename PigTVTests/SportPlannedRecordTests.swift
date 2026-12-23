@@ -18,9 +18,9 @@ final class SportPlannedRecordTests: XCTestCase {
 
     /// A C-AC card as the contract draws it, 14 days ahead.
     private func item(_ source: String = "schedule", id: String? = nil, sides: [String] = ["Packers", "Bears"],
-                      timeValid: Bool = true) throws -> SportUpcomingItem {
+                      timeValid: Bool = true, start: Date? = nil) throws -> SportUpcomingItem {
         try decode(["source": source, "listed": false, "timeValid": timeValid, "id": id ?? self.id, "league": "NFL",
-                    "start": now.timeIntervalSince1970 * 1000 + 14 * 86_400_000, "status": "scheduled", "freshness": "unavailable",
+                    "start": (start ?? now.addingTimeInterval(14 * 86_400)).timeIntervalSince1970 * 1000, "status": "scheduled", "freshness": "unavailable",
                     "title": sides.joined(separator: " v "), "competitors": sides.map { ["name": $0] }, "followed": true,
                     "channels": [Any]()])
     }
@@ -134,9 +134,7 @@ final class SportPlannedRecordTests: XCTestCase {
     func testRecordSaysTheRowsDayInTheRowsTimeZone() throws {
         let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-03-27T20:30:00Z"))
         let west = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles")), east = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
-        let game: SportsGame = try decode(["id": id, "league": "NFL", "start": start.timeIntervalSince1970 * 1000, "status": "scheduled",
-                                           "title": "Packers v Bears", "competitors": [["name": "Packers"], ["name": "Bears"]],
-                                           "channels": [Any]()])
+        let game = try item(start: start).game
         func header(_ zone: TimeZone, known: Bool) throws -> String {
             try XCTUnwrap(RecordPlan.when(RecordRequest(title: game.title, airings: [], listing: .init(
                 game: game, offer: .record, timeKnown: known, timeZone: zone)), airing: nil, now: now))
