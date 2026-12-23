@@ -219,7 +219,7 @@ final class RecordingsPhoneHostedTests: XCTestCase {
     }
 
     func testNothingRecordedIsWordsAndOneButton() async throws {
-        let (screen, _) = try await open(state: "no-recordings")
+        let (screen, _) = try await open(state: "empty")
         try await screen.find("recordings.empty.action")
         XCTAssertFalse(screen.exists("recorded.filter"))
     }
