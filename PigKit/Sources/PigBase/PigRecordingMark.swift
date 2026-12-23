@@ -3,7 +3,7 @@ import SwiftUI
 // D-85 (APP-STANDARDS-ROLLOUT.md P2, P3): the two marks every screen outside Sport shares. A recording mark is rose
 // (rules 13, 14, 41): a ring for "will record", a dot for "recording now" or "recorded, not watched", a half dot for
 // "partly watched". Live is a red dot and red words (S1), never a badge; red means live only. Sport draws the same shapes
-// with its own sizes (SportRecMark, SportCardMarkIcon).
+// with its own sizes (SportCardMarkIcon).
 
 /// A recording mark's state, shape and words. Pure; tested (RecordingMarkTests).
 nonisolated package enum PigRecordingState: String, CaseIterable, Equatable, Sendable {
