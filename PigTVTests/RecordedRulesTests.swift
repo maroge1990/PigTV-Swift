@@ -306,6 +306,8 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(RecordedRules.batchFailureWords(total: 3, failed: ["Day 2"], unconfirmed: []),
                        "1 of 3 recordings not deleted: Day 2. They are back in the library.")
         XCTAssertEqual(RecordedRules.batchFailureWords(total: 2, failed: [], unconfirmed: ["Day 1"]), "1 of 2 not confirmed yet: Day 1.")
+        XCTAssertEqual(RecordedRules.batchFailureWords(total: 2, failed: [], unconfirmed: [], restarted: ["Day 2"]),
+                       "1 of 2 kept, recording again: Day 2.")
     }
 
     func testChoosingAnOptionInTheFilterPanel() {
