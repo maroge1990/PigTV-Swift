@@ -62,6 +62,8 @@ tests() { # tests <name> <destination> <expected to pass: yes|no> <tests>
   [ "$ran" -gt 0 ] || { say "NOTHING RAN $name"; FAILED=1; }
   if [ "$pass" = yes ]; then
     [ $rc = 0 ] && say "pass $name: $ran tests, $(( $(date +%s) - t0 )) s" || { say "FAIL $name"; grep "^FAILURE" "$G/$name.tsv" | tee -a "$SUM"; FAILED=1; }
+  else # a test the fault stops halfway leaves its setting saved (the Guide speed readout, 23 Dec): drop the broken build and its data
+    xcrun simctl uninstall booted au.markrogers.PigTV || say "NOT CLEANED $name: remove PigTV from its simulator before the next run"
   fi
 }
 # Copies back only what the faults changed, with a new time, so the next build sees it.
