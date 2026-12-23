@@ -35,8 +35,8 @@ nonisolated package enum RecordingActions {
         let toggle = [watchedTitle(watched: false), watchedTitle(watched: true)]
         return toggle.contains(title) ? toggle : [title]
     }
-    /// VoiceOver: what the toggle does.
-    package static func watchedLabel(watched: Bool) -> String { watched ? "Mark as not watched" : "Mark as watched" }
+    /// What the toggle does: a menu's words (Mark, 23 Dec 2026), and VoiceOver's for the short words on a button.
+    package static func watchedLabel(watched: Bool) -> String { watched ? "Mark as unwatched" : "Mark as watched" }
 
     /// What the toggle sends (`PUT recordings/:id/position`): the position kept (the server needs one), and the flag
     /// forced. 1.6.2 (item 27, Mark): Unwatched puts it back at the start (position 0), so Watch plays from the start
