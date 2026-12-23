@@ -170,6 +170,36 @@ final class SearchPhoneHostedTests: XCTestCase {
         browse.recordings = [try recording("completed")]
         guard case .recording(let made) = search.current(.recording(try recording("recording"))) else { return XCTFail("a recording") }
         XCTAssertEqual(made.status, "completed")
+        // Fails before the last review's fix: an older list took back what the search knew had finished.
+        browse.recordings = [try recording("recording")]
+        guard case .recording(let kept) = search.current(.recording(try recording("completed"))) else { return XCTFail("a recording") }
+        XCTAssertEqual(kept.status, "completed")
+        // And a programme gone from its slot still tuned the channel, whatever was on it.
+        let gone = GuideProgramme(title: "Not in the guide", description: nil, startTime: live.startTime, endTime: live.endTime)
+        XCTAssertEqual(search.moved(.programme(GuideSearchHit(channel: channel, programme: gone)))?.id, channel.id)
+        XCTAssertNil(search.moved(.programme(GuideSearchHit(channel: channel, programme: live))))
+        XCTAssertNil(search.moved(.programme(GuideSearchHit(channel: channel, programme: early))), "moved a little: the same one")
+    }
+
+    /// Fails before the last review's fix: a check behind the results that failed left only the guide's.
+    func testAFailedCheckBehindTheResultsKeepsThem() async throws {
+        final class Server { var down = false }
+        let server = Server()
+        let runner = LibrarySearchRunner(fetch: { text in
+            if server.down { throw URLError(.notConnectedToInternet) }
+            return LibrarySearchResponse(q: text)
+        }, fallback: { text, failed in LibrarySearchResults(query: text, source: .guide, serverFailed: failed) }, debounce: .zero)
+        func settled() async throws { for _ in 0..<100 where runner.busy { try await Task.sleep(for: .milliseconds(20)) } }
+        runner.update("news")
+        try await settled()
+        XCTAssertEqual(runner.results(for: "news")?.serverFailed, false)
+        server.down = true
+        runner.recheck("news")
+        try await settled()
+        XCTAssertEqual(runner.results(for: "news")?.serverFailed, false, "kept")
+        runner.update("newsroom")
+        try await settled()
+        XCTAssertEqual(runner.results(for: "newsroom")?.serverFailed, true, "a new search still says so")
     }
 
     /// Fails before the review's fix: the question waited for an answer no screen could give, and the team stayed followed.
