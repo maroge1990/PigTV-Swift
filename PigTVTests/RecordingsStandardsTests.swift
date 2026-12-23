@@ -48,9 +48,9 @@ final class RecordingsStandardsTests: XCTestCase {
     }
 
     func testTheTelevisionDrawsNoCancelOrBackButton() throws {
-        // N5: the Record page's Cancel and sign-in's Back are touch-only (Menu goes back on the TV).
+        // N5: no Cancel on Record on any device; sign-in's Back is touch-only (Menu goes back on the TV).
         let record = try source("RecordPage.swift"), signIn = try source("SignInView.swift")
-        XCTAssertTrue(record.contains("// N5 (D-85): no Cancel button on the television"))
+        XCTAssertFalse(record.contains("Text(\"Cancel\")"))
         XCTAssertTrue(signIn.contains("// N5 (D-85): no Back button on the television"))
     }
 }
