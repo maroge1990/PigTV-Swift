@@ -159,6 +159,7 @@ capture() {
         set --
         for s in $visual; do set -- "$@" "-only-testing:PigTVUITests/$s"; done
         if [ -n "${LANDSCAPE:-}" ] && [ "$device" = ipad13 ]; then set -- "$@" "-only-testing:PigTVUITests/$LANDSCAPE"; fi
+        : > "$out/$device.began"
         result="$out/$device.xcresult"; proof="$(pwd)/$out/$device.clock"
         if [ "$CLOCK" = fixed ]; then
             case " $ready " in *" $sdk "*) ;; *)
@@ -186,7 +187,7 @@ capture() {
         fi
         ended="$(date +%s)"
         failures "$result"
-        crashes "$out/commit.txt"
+        crashes "$out/$device.began"
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         mkdir -p "$out/$device/raw"
         xcrun xcresulttool export attachments --path "$result" --output-path "$out/$device/raw" >/dev/null || status=1
