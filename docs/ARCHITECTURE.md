@@ -189,10 +189,8 @@ controls are not used for live play.
   `ScheduleMarks` filter it), the server call waits for the 10 s or the app going to the background, then for any change
   in flight, and runs as `BackgroundWork`; Undo or a refused call puts the item back. The record page's Cancel recording
   uses the same path.
-  **Pages, not covers (#49, Apple 108–110, `GuidePages.swift`):** GuideView's `NavigationStack(path:)` pushes
-  `GuideRoute`s (stable ids: the channel's id and the programme's start, resolved against the loaded guide when drawn;
-  a route that has left the guide says so). Back pops, and the UIKit grid keeps its focus underneath, so nothing has to
-  claim it back. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
+  **Programme and channel pages (#49, Apple 108–110):** every device opens cards or sheets instead; only the design
+  fixtures, and `AppPresentation.channelSchedule`, still draw these. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
   (`PigHeroCard`: logo, channel · number, the recording state as a word in its colour (`StatusPill`), ON NOW / STARTS
   IN / the day, the title, date · times · length, progress while on, the description), then the actions that apply —
   Watch live (the rose primary while on), Watch from start, Record (the primary otherwise; the record page through
@@ -208,17 +206,13 @@ controls are not used for live play.
   with UP NEXT beside it (below it on iOS), then the days (`ScheduleDays.upcoming`: everything after the programme on
   now), each row opening its programme's page. The menu's Channel schedule, a programme page's and the iPhone row's ⓘ
   push it.
-  **Search and Jump to** (`GuideSearchPage`, Apple 110, #57's Apple half, R5-Search-*) are one pushed page, side by side
-  (stacked on the iPhone, which has no Jump to upright); Jump to is touch only since 1.12.0 (item 11: the Apple TV has
-  no Jump to and its Guide no Search entry; `GuideRoute.jump` and `GuideJump` are `#if os(iOS)`). Search looks through
-  the loaded guide (`GuideSearch`, pure:
-  channels by name, each listing once; programmes not ended that start in the next 24 hours, soonest first; two letters
-  at least), debounced 300 ms and run off the main actor, results keyed by the channel's id and the programme's start;
-  a channel opens its page, a programme its page (on the Apple TV their cards). Jump to: the day and hour panel
-  (`GuideJump`), then Show guide pops to the grid and moves it there. The rows are no longer filtered by channel name,
-  and the server's search is not used. With every Guide page pushed, GuideView has no covers, and `claimGridFocus`
-  moves SwiftUI focus into the grid once, with no timed retries; after Show guide that happens when the pop has put
-  focus back on the tool that opened the page. Tests: `GuidePagesTests`, `GuideJourneyRulesTests`, `GuideNoJumpTests`.
+  **Search on the iPhone** (`SearchPhone.swift`, 22 Dec 2026 design) opens over the tabs from a page's round Search button
+  (`LibraryView`), under the pop-ups and the players, so closing what a result opened comes back to the results. Groups in
+  the order Games, Teams, Recordings, Programmes, Channels, four rows each and then Show all; rows have no buttons (a tap
+  plays or opens, a hold offers the rest: `SearchPhoneRules.tap`). The query, the search and each row's action are the
+  iPad's (`SearchTouchModel`). An older server is searched through the loaded guide (`GuideSearch`, pure: channels by
+  name, each listing once; programmes that start in the next 24 hours, soonest first; two letters at least), debounced
+  300 ms and off the main actor. Tests: `SearchPhoneTests`, `GuidePagesTests`, `GuideNoJumpTests`.
   **Programme and channel cards on the Apple TV (1.12.0 item 8, T2/T3, Q1 B; `GuideTVCards.swift`,
   `GuideTVCardRules.swift`)** replace the programme and channel pages there, as pop-ups in the Record card's family
   (1120 wide) presented through `AppPresenter`'s pop-up slot. `GuideTVProgrammeCard`: art 384 × 216, channel · series,
