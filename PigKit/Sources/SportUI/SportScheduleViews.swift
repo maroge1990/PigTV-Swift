@@ -204,6 +204,8 @@ struct SportUpcomingCard: View {
     @State private var rowPress = SportListPress()
     /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
     @State private var scrolledToArrival = false
+    /// #540: why a planned row cannot be recorded yet, or what records it already (shown over the list).
+    @State private var notice: PlannedNotice?
     @FocusState private var focus: String?
     /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
     /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
@@ -252,6 +254,13 @@ struct SportUpcomingCard: View {
         SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
     }
 
+    /// #540: what the rules and schedules held here say of the season's games.
+    private var plannedRecord: SportPlannedRecord {
+        let store = browse.recordingStore
+        return SportPlannedRecord(rules: store.rules, schedules: store.schedules,
+                                  hidden: store.pendingRemovals.union(store.tombstones.keys))
+    }
+
     /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
     /// of `sports/upcoming` has come.
     private var frontRows: [SportScheduleRules.Row] {
@@ -260,8 +269,10 @@ struct SportUpcomingCard: View {
 
     /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
     private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
-                                mark: { mark($0) })
+        let planned = plannedRecord
+        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
+                                       mark: { mark($0) },
+                                       plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
     }
 
     /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
@@ -303,6 +314,14 @@ struct SportUpcomingCard: View {
                 #endif
                 if let panel, !new.contains(panel) { self.panel = nil }
             }
+            .task { await SportPresenter.keepReadingRules(presenter, browse: browse) }
+            .background {
+                if let presenter { SportAnswersReader(presenter: presenter) { Task { await presenter.readRules(browse) } } }
+            }
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0.words) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sport.upcoming")
     }
@@ -580,8 +599,16 @@ struct SportUpcomingCard: View {
         .focused($focus, equals: row.id)
         #endif
         .contextMenu {
-            // #437: a planned row (no listing yet) has no record or watch action, so no menu.
-            if row.planned == nil { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+            if row.planned == nil {
+                SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil)
+            } else if case .ask(_, let offer) = plannedPress(row) {
+                // #540: a planned row's menu is Record alone, and only when the press would record.
+                let item: SportHoldMenu.Row = offer == .record ? .record : .changeRecording
+                Button(item.title, systemImage: item.systemImage) {
+                    if let menuThen { menuThen(place) { pressPlanned(row) } } else { closeThen { pressPlanned(row) } }
+                }
+                .accessibilityIdentifier("menu.\(item.id)")
+            }
         }
         .environment(\.sportMenuGate) { action in
             if let menuThen { menuThen(place, action) } else { closeThen(action) }
@@ -612,8 +639,7 @@ struct SportUpcomingCard: View {
     #endif
 
     private func press(_ row: SportScheduleRules.Row) {
-        // #437 (C-AC): a season-schedule or calendar row shows its date and time only; nothing to record or watch yet.
-        guard row.planned == nil else { return }
+        guard row.planned == nil else { return pressPlanned(row) }
         if row.multiSession {
             withAnimation(PigMotion.standard) { panel = row.id }
             return
@@ -632,6 +658,31 @@ struct SportUpcomingCard: View {
             } else {
                 closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
             }
+        }
+    }
+
+    private func plannedPress(_ row: SportScheduleRules.Row) -> SportPlannedRecord.Press? {
+        guard let planned = row.planned, let game = row.game else { return nil }
+        return plannedRecord.press(game, planned: planned, answered: presenter?.futureAnswer(game), now: Date())
+    }
+
+    /// #540: a planned row's press, over the list, which stays.
+    private func pressPlanned(_ row: SportScheduleRules.Row) {
+        switch plannedPress(row) {
+        case .ask(let card, _):
+            let presenter = presenter
+            // A schedule row with no time shown has its day alone (`timeValid`).
+            guard let request = browse.recordRequest(listing: card, answered: plannedRecord.current(presenter?.futureAnswer(card)), timeKnown: !row.time.isEmpty,
+                                                     timeZone: timeZone,
+                                                     note: { [weak presenter] rule in presenter?.noteFuture(card, rule: rule, planned: true) })
+            else { return }
+            app.presenter.present(.record(request))
+        case .booked(let channel):
+            notice = PlannedNotice(title: SportPlannedRecord.bookedTitle, words: SportPlannedRecord.bookedWords(channel: channel))
+        case .notYet(let words):
+            notice = PlannedNotice(title: SportPlannedRecord.notYetTitle, words: words)
+        case nil:
+            break
         }
     }
 
@@ -717,6 +768,23 @@ struct SportUpcomingCard: View {
             // come after the viewer closed Upcoming and opened another Record card, which it must never close.
             failureThen? { app.record(event, game: game, error: error) }
         }
+    }
+}
+
+/// #540: what a planned row's press says when there is nothing to open.
+private struct PlannedNotice {
+    let title: String
+    let words: String
+}
+
+/// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
+private struct SportAnswersReader: View {
+    @ObservedObject var presenter: SportPresenter
+    let changed: () -> Void
+
+    var body: some View {
+        Color.clear.accessibilityHidden(true)
+            .onChange(of: presenter.futureAnswers) { _, _ in changed() }
     }
 }
 
