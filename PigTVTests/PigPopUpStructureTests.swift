@@ -235,7 +235,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
         XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".pigPopUp(item: $watchOn")?.contains("watchOnChosen = nil") == true,
                       "the Watch on feed is dropped")
-        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")?
+        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".onPlayPauseCommand { backToNow() }")?
                         .contains("editCategoriesPending = false") == true,
                       "Edit categories… is dropped")
         let presenter = Self.televisionCode(try SourceFiles.text("AppPresenter.swift")).joined(separator: "\n")
@@ -332,7 +332,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let run = try XCTUnwrap(Self.declaration("private func runMenu(", in: guide), "the Guide's menu items")
         XCTAssertFalse(run.contains("closeMenu()"), "an item never lets the menu go itself")
         XCTAssertTrue(run.contains("return .closes"), "an item that worked asks the menu to close")
-        let outside = Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")
+        let outside = Self.outsidePlayClosure(guide, after: ".onPlayPauseCommand { backToNow() }")
         XCTAssertFalse(outside?.contains("menu = nil") ?? true, "an outside play leaves the menu to its own close on the TV")
     }
 
