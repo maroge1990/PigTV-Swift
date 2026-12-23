@@ -271,10 +271,11 @@ struct GuidePadArtwork: View {
     let name: String
     let client: APIClient?
     var airing: String = ""
+    /// The iPhone's sheet draws it smaller.
+    var size = CGSize(width: GuideProgrammeCardMetrics.art.width, height: GuideProgrammeCardMetrics.art.height)
     @State private var failed: String?
 
     var body: some View {
-        let size = CGSize(width: GuideProgrammeCardMetrics.art.width, height: GuideProgrammeCardMetrics.art.height)
         ZStack {
             if let image, !image.isEmpty, failed != image {
                 ChannelArtwork(logo: image, client: client, fill: true)
@@ -301,8 +302,31 @@ package struct GuidePadCardHost: View {
     package let browse: BrowseModel
 
     package var body: some View {
+        if PigPopUpShape.device == .sheet { sheet } else { card }
+    }
+
+    /// The iPhone's: up from the bottom edge.
+    @ViewBuilder
+    private var sheet: some View {
         let presenter = app.presenter
-        GeometryReader { proxy in
+        switch presentation {
+        case .programmeCard(let channel, let programme, let origin):
+            GuidePhoneProgrammeSheet(model: browse, presenter: presenter, channel: channel, programme: programme,
+                                     watch: { watch($0, origin: origin) },
+                                     openChannel: { presenter.present(.channelCard($0, origin: origin)) },
+                                     openProgramme: { presenter.present(.programmeCard($0, $1, origin: origin)) })
+        case .channelCard(let channel, let origin):
+            GuidePhoneChannelSheet(model: browse, channel: channel, close: { presenter.dismiss() },
+                                   watch: { watch($0, origin: origin) },
+                                   openProgramme: { presenter.present(.programmeCard($0, $1, origin: origin)) })
+        default:
+            EmptyView()
+        }
+    }
+
+    private var card: some View {
+        let presenter = app.presenter
+        return GeometryReader { proxy in
             PadCard(width: .medium, chrome: false, close: { presenter.dismiss() }) {
                 switch presentation {
                 case .programmeCard(let channel, let programme, let origin):
