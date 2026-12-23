@@ -10,7 +10,7 @@ The TV Guide: a UIKit grid on Apple TV and iPad, on iPhone a list of what is on 
 | Categories and headings | `GuideCategories`, `GuideHeadings` |
 | Cards for a programme or channel | Apple TV `GuideTVCards`, `GuideTVCardRules`; iPad `GuidePadCards`, `GuidePadViews`, `GuidePadRules` |
 | iPhone | upright `OnNowList`; sideways the grid under `GuidePhoneBand` (`GuidePhoneViews`); cards `GuidePhoneCards`; sizes and words `GuidePhoneRules` |
-| Search's page and routes, Apple TV's long press | `GuidePages`, `GuideSheets`, `ProgrammeMenu`, `GuideWatchOnCard` |
+| Apple TV's long press; the search runner (`GuideSheets`) | `GuideSheets`, `ProgrammeMenu`, `GuideWatchOnCard` |
 | Speed readout | `GuidePerfProbe`, `GuidePerf`, `GuideSpeedReadout` |
 | Fixture data | `GuideFixtures`, `GuideFixturesProduction` |
 
