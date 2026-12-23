@@ -248,13 +248,12 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(PlayerGames.list(front, hidden: false, sportOrder: []).map(\.id), ["f-afl", "f-nfl", "nfl1", "afl1", "nfl2"])
     }
 
-    // S4 (D-85): a followed side takes the star after its name and the row the follow tint.
+    // S4 (D-85): the sides the household follows.
     func testAFollowedSideIsMarked() throws {
         var game = Self.game("g", followed: true)
         game["followedSides"] = [1]
         let row = try XCTUnwrap(PlayerGames.list(try Self.front([game]), hidden: false).first)
         XCTAssertEqual(row.followedSides, [1])
-        XCTAssertEqual(PlayerGameRow.sides(row).map(\.followed), [false, true])
     }
 
     // MARK: The playing row, the notice, selection
@@ -312,21 +311,6 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(PlayerGames.neighbour(of: .liveGames, step: 1, in: channelsOnly), .otherChannels)
         XCTAssertEqual(PlayerGames.tabs(open: .otherChannels, available: []), [.otherChannels])
     }
-
-    #if os(iOS)
-    /// Mark, 8 Dec 2026: the iPad's side panel is progressively transparent, as the TV's list is: full behind the rows'
-    /// text, then fading to clear past them; Reduce Transparency keeps the solid panel.
-    func testTheIPadPanelFadesIntoThePicture() {
-        let stops = PlayerPanelBackdrop.fade(solidTo: PlayerSidePanel.solidTo).stops
-        XCTAssertEqual(stops.first?.location, 0)
-        XCTAssertEqual(stops.last?.location, 1)
-        XCTAssertEqual(stops.last?.color, .clear, "the trailing edge is clear")
-        XCTAssertGreaterThan(PlayerSidePanel.backdropWidth, PlayerSidePanel.rowsWidth, "the fade runs on past the rows")
-        let solidWidth = PlayerSidePanel.backdropWidth * PlayerSidePanel.solidTo
-        let atRowsEnd = 1 - (PlayerSidePanel.rowsWidth - solidWidth) / (PlayerSidePanel.backdropWidth - solidWidth)
-        XCTAssertGreaterThanOrEqual(atRowsEnd, 0.82, "the rows' trailing edge sits on at least 82 % of the panel (§7)")
-    }
-    #endif
 
     /// Selecting a game plays its preferred channel (the first) with no picker, and the player stays in games mode; a play
     /// from the TV Guide, and the end of the play, list channels again.

@@ -55,8 +55,11 @@ final class PlayerSharedTests: XCTestCase {
 
     func testChromeFollowsTapsAndHidesWhenIdle() {
         // Build 31: PigTV's controls are the only ones; a tap on the picture toggles them.
-        XCTAssertFalse(PlayerChromeTimer.afterTap(visible: true))
-        XCTAssertTrue(PlayerChromeTimer.afterTap(visible: false))
+        var chrome = PadPlayerChromeState()
+        chrome.tapPicture()
+        XCTAssertFalse(chrome.visible)
+        chrome.tapPicture()
+        XCTAssertTrue(chrome.visible)
         let idle = now.addingTimeInterval(PlayerChromeTimer.idle)
         XCTAssertTrue(PlayerChromeTimer.shouldHide(visible: true, lastInput: now, now: idle, paused: false, panelOpen: false))
         XCTAssertFalse(PlayerChromeTimer.shouldHide(visible: true, lastInput: now, now: idle.addingTimeInterval(-0.5),

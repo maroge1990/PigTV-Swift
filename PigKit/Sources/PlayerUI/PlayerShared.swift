@@ -530,66 +530,6 @@ struct PlayerRowPanel: ViewModifier {
     }
 }
 
-/// The TV list's heading for a play from Sport. Q7 C (D-85): the sections as pills (the open one on the rose selection
-/// tint, rule 26 allows it on pills), Left/Right switches; under them the open list's heading, "Live games · 3 live".
-struct PlayerSectionTabs: View {
-    let sections: [PlayerListSection]
-    let current: PlayerListSection
-    /// The games under way (the heading's count); nil: no count.
-    var live: Int? = nil
-    /// Touch (Codex review of 465, finding 10): the pills are buttons that switch the list in place; nil on the TV
-    /// (Left/Right switches).
-    var choose: ((PlayerListSection) -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            if sections.count > 1 {
-                HStack(spacing: PigSpacing.s) {
-                    ForEach(sections, id: \.self) { section in
-                        let selected = section == current
-                        let pill = Text(PlayerGames.title(section))
-                            .font(PlayerSectionTabs.pillFont.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(Color.pigMediaText)
-                            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
-                            .background(selected ? Color.pigMediaAccent.opacity(0.22) : Color.pigMediaText.opacity(0.1),
-                                        in: Capsule())
-                        if let choose {
-                            Button { choose(section) } label: { pill.pigTouchTarget() }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(selected ? .isSelected : [])
-                                .accessibilityIdentifier("player.section.\(section == .liveGames ? "liveGames" : "otherChannels")")
-                        } else {
-                            pill.accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
-                        }
-                    }
-                    if choose == nil {
-                        Image(systemName: "arrow.left.and.right")
-                            #if os(tvOS)
-                            .font(.system(size: PigType.caption, weight: .semibold))
-                            #endif
-                            .foregroundStyle(Color.pigMediaText)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-            Text(PlayerGames.heading(current, live: live))
-                .font(PlayerSectionTabs.headingFont)
-                .foregroundStyle(Color.pigMediaText)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("player.list.heading")
-        }
-        .lineLimit(1)
-    }
-
-    #if os(tvOS)
-    static let pillFont: Font = .system(size: PigType.body)
-    static let headingFont: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    #else
-    static let pillFont: Font = .subheadline
-    static let headingFont: Font = .headline
-    #endif
-}
-
 /// #334: reads the live games for the player's list from the Sport front page's model and the account's preference,
 /// observing both (a refreshed answer or a changed Hide scores redraws the rows).
 struct PlayerGamesReader<Content: View>: View {
@@ -598,52 +538,6 @@ struct PlayerGamesReader<Content: View>: View {
     @ViewBuilder let content: ([PlayerGame]) -> Content
 
     var body: some View { content(PlayerGames.current(front: front, preferences: preferences)) }
-}
-
-/// #334, Q7 C (D-85): one row of the player's live games list, in the Sport game row's design
-/// (`SportSkeletonRowLabel`: 116 pt on the TV, 92 on touch): each side's disc, name (a star after a followed one, the row
-/// on the follow tint) and score, a thin line, then the status column: the clock in red with the red dot while live
-/// (grey, no dot, on air before play), and "League · channel" or "League · Watching". A recording is the rose mark in the
-/// top-trailing corner. No row is drawn as selected (rule 26); on the TV the remote's cursor is its focus: the ring and
-/// the lift. A game without two sides (a race) has its title in the sides' place.
-struct PlayerGameRow: View {
-    let game: PlayerGame
-    let client: APIClient?
-    let highlighted: Bool
-    let playing: Bool
-    /// The TV switcher's rows have no surface of their own (`PlayerSwitcher` draws it).
-    var bare = false
-
-    var body: some View {
-        let lit = PlayerRowPanel.drawsHighlight(highlighted)
-        let shape = RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
-        SportSkeletonRowLabel(sides: Self.sides(game), league: game.game.league, status: game.status(playing: playing),
-                              kicker: game.waitingLine, client: client)
-            .overlay(alignment: .topTrailing) {
-                if let mark = game.recordingMark {
-                    PigRecordingMark(state: mark, disc: true, overVideo: true).padding(PigSpacing.s)
-                }
-            }
-            .modifier(PlayerRowSurface(bare: bare))
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3) }
-            #if os(tvOS)
-            .scaleEffect(lit ? PlayerRowPanel.lift : 1, anchor: .leading)
-            #endif
-            .environment(\.colorScheme, .dark)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(playing ? .isSelected : [])
-            .accessibilityValue([game.waitingLine == nil ? game.recordingWords : nil, playing ? "Watching" : nil]
-                .compactMap { $0 }.joined(separator: ", "))
-    }
-
-    /// The rows' sides: both competitors, or the title alone (no badge) for a game without two.
-    static func sides(_ game: PlayerGame) -> [SportSkeletonSide] {
-        guard let sides = game.sides else { return [SportSkeletonSide(name: game.title, badge: false)] }
-        return sides.enumerated().map { index, side in
-            SportSkeletonSide(name: side.name, logo: side.logo, score: side.score, followed: game.followedSides.contains(index))
-        }
-    }
 }
 
 /// The player's Favourite and Record actions, shared by the TV info overlay's
@@ -770,10 +664,6 @@ extension PlaybackModel {
 /// input, so the controls never hide under the finger.
 nonisolated package enum PlayerChromeTimer {
     package static let idle: TimeInterval = 4
-
-    /// Visibility after a tap on the picture (taps on PigTV's own buttons
-    /// never reach it).
-    package static func afterTap(visible: Bool) -> Bool { !visible }
 
     /// `held` (Codex review of 406): a finger is down on one of the player's controls or scrubbing: the controls stay
     /// until it lifts (idle counts from then: `PlayerControlHold.lastInput`).

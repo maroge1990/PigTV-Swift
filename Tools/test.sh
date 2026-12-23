@@ -54,7 +54,7 @@ PERF="GuidePerfUITests"
 
 # The app opens, every tab, sign-in, play and record: single tests, always in the light tier, which must pass, not skip.
 SMOKE_TVOS="SplashPageReadyUITests/testTheSplashHandsOverOnlyOnceTheOpeningPageHasItsContent PageHeaderPlacementUITests/testThePigAndTitleStayPutAcrossTabs SignInUITests/testEachStepChangeFocusesItsFirstControl OutsidePlayUITests/testAPlayLinkClosesAnOpenGuidePageAndThePlayerAppears RecordPageUITests/testAProgrammeOffersWhatAndTwoRows"
-SMOKE_IPHONE="TouchLayoutUITests/testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime TouchPlayerButtonsUITests/testLiveTVHasStartOverAtTheBarsStartAndGoToLiveAtItsEnd"
+SMOKE_IPHONE="TouchLayoutUITests/testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime TouchPlayerButtonsUITests/testLiveTVBehindLiveHasGoToLiveAtTheBarsEnd"
 SMOKE_IPAD="IPadSportUpcomingUITests/testRecordFromARowOpensOverUpcomingAndClosingItLeavesUpcomingOpen PadPlayerUITests/testOneTapShowsCardPillsAndTransportAndASecondHidesThem"
 
 # The contract checks run once, in the standalone step below; the unit-test wrapper that runs them again is skipped.
