@@ -149,6 +149,13 @@ nonisolated package enum ScheduledRules {
         return out
     }
 
+    /// The open pop-up still says what is true of the booking: its times, its channel, and what choosing it can cost. One
+    /// that no longer does is shown again before anything is sent (Codex round 1).
+    package static func isAsShown(_ shown: ScheduledRecording, loss: String?, now: ScheduledRecording, in all: [ScheduledRecording]) -> Bool {
+        shown.program_start == now.program_start && shown.guideEnd == now.guideEnd && shown.channel_name == now.channel_name
+            && (!now.canChoose || loss == now.chooseLossText(in: all))
+    }
+
     package static func actionTitle(_ action: Action, _ item: ScheduledRecording, rules: [RecordingRule]) -> String {
         switch action {
         case .skip:

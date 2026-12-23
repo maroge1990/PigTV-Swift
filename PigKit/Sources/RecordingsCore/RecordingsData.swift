@@ -479,6 +479,17 @@ final package class RecordingsData {
                 actionError = PageWords.cannotMoveRecordingText(live.channel_name)
                 return false
             }
+            if case .changed(let live)? = sameGame, live.id == held.id {
+                withdrawHeldCancel(held)
+                actionError = PageWords.bookingMovedText
+                return false
+            }
+            // Nothing says the page's times are the game's now (`.unlisted`): the cancel is the viewer's and stands, and no other
+            // booking is made for those times until it has gone and Record is pressed again (Codex, high).
+            if case .unlisted(let live)? = sameGame, live.id == held.id {
+                actionError = PageWords.cancellingEarlierText
+                return false
+            }
             if moves, !keepsBooking, case .move(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
                 return await moveSchedule(live, to: airing)
@@ -509,13 +520,22 @@ final package class RecordingsData {
             actionError = RecordPlan.keptText(found)
             return false
         }
-        switch moves ? RecordPlan.move(request, to: airing, schedules: listed) : nil {
+        let found = RecordPlan.move(request, to: airing, schedules: listed)
+        if case .changed? = found {
+            actionError = PageWords.bookingMovedText
+            return false
+        }
+        if case .unlisted(let live)? = found, moves {
+            actionError = RecordPlan.keptText(.unlisted(live)) + " Cancel that recording first to record it here."
+            return false
+        }
+        switch moves ? found : nil {
         case .recordingNow(let live)?:
             actionError = PageWords.cannotMoveRecordingText(live.channel_name)
             return false
         case .move(let live)?:
             return await moveSchedule(live, to: airing, ownsSlot: holdsSlot)
-        case nil:
+        case .changed?, .unlisted?, nil:
             break
         }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,
@@ -561,7 +581,14 @@ final package class RecordingsData {
     private func publishSchedules(_ read: ScheduleRead) {
         let stones = recordingStore.tombstones
         let planned = read.list.filter { stones[RecordingsHome.key($0)] == nil }
-        if planned != schedules { schedules = planned }
+        if !recordingStore.schedulesRead {
+            recordingStore.firstListed = Dictionary(planned.map { ($0.id, Date()) }, uniquingKeysWith: { a, _ in a })
+        }
+        if planned != schedules {
+            let starts = Dictionary(schedules.map { ($0.id, $0.program_start) }, uniquingKeysWith: { a, _ in a })
+            for row in planned where starts[row.id].map({ $0 != row.program_start }) == true { recordingStore.movedStarts[row.id] = Date() }
+            schedules = planned
+        }
         noteScheduleRead(read.askedAt)
         let unsure = recordingStore.uncertainRemovals.filter { $0.value >= read.askedAt || read.cancelling.contains($0.key) }
         if unsure.count != recordingStore.uncertainRemovals.count { recordingStore.uncertainRemovals = unsure }
@@ -579,7 +606,8 @@ final package class RecordingsData {
     /// missed schedule with its files (409 `ended` instead). A server without the route (older, or rolled back while
     /// this device stays signed in) answers 404 and changes nothing: nothing else is sent and the app says the server
     /// needs updating. 410 is the route's "not found": done.
-    private func sendCancel(_ id: Int) async throws -> ScheduledRecording {
+    /// `condition`: the cancel is only for a booking still as it was seen (`CancelCondition`).
+    private func sendCancel(_ id: Int, condition: CancelCondition? = nil) async throws -> ScheduledRecording {
         #if DEBUG
         if isFixture { // UI tests: counted (no server), answered as cancelled
             recordingStore.fixtureCancels.append(id)
@@ -588,7 +616,7 @@ final package class RecordingsData {
         }
         #endif
         do {
-            return try await client.request("recordings/scheduled/\(id)/cancel", method: "POST")
+            return try await client.request("recordings/scheduled/\(id)/cancel", method: "POST", body: condition)
         } catch PigTVError.http(404) {
             throw PigTVError.message(Self.cancelNeedsUpdate)
         } catch PigTVError.http(410) {
@@ -726,7 +754,7 @@ final package class RecordingsData {
     /// asked too, just before the call. `stops` false: a recording being made by the time the Undo ends, or by
     /// the time it is sent, is kept, and the page says so.
     private func removeWithUndo(_ kind: PendingRemoval.Kind, id: Int, message: String, presenter: AppPresenter, onlyFailed: Bool = false,
-                                stops: Bool = false, while stands: @escaping @MainActor () -> Bool = { true }) {
+                                stops: Bool = false, condition: CancelCondition? = nil, while stands: @escaping @MainActor () -> Bool = { true }) {
         let key = PendingRemoval.key(kind, id)
         // Codex check of 320: a second removal of something whose removal is already in progress is not made (it would
         // commit the first one's Undo early).
@@ -759,10 +787,11 @@ final package class RecordingsData {
                 return
             }
             let op = self.removalScope.map {
-                PendingRemoval(kind: kind, id: id, scope: $0, onlyFailed: onlyFailed ? true : nil, stops: stops)
+                PendingRemoval(kind: kind, id: id, scope: $0, onlyFailed: onlyFailed ? true : nil, stops: stops,
+                               condition: condition)
             }
             if let op, !self.isFixture { self.removalLog.add(op) }
-            self.sendRemoval(kind, id: id, onlyFailed: onlyFailed, logged: self.isFixture ? nil : op, stops: stops)
+            self.sendRemoval(kind, id: id, onlyFailed: onlyFailed, logged: self.isFixture ? nil : op, stops: stops, condition: condition)
         }
     }
 
@@ -1041,7 +1070,7 @@ final package class RecordingsData {
     /// Sends one removal (a committed Undo, or one replayed from the log) and settles the log and the lists.
     /// `stops`: whether a recording being made may be stopped by it (it was asked about).
     private func sendRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, logged op: PendingRemoval?,
-                             stops: Bool, reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
+                             stops: Bool, condition: CancelCondition? = nil, reported: (@MainActor (RemovalOutcome) -> Void)? = nil) {
         let key = PendingRemoval.key(kind, id)
         // 1.12.0 (Codex R1 #3): a held cancel committed by `record`, which holds the slot for it (`slotHeldFor`).
         let insideRecord = slotHeldFor == key
@@ -1058,7 +1087,8 @@ final package class RecordingsData {
             // Done meanwhile by another send of the same operation: nothing to do.
             // (A delete of several counts it as done: another send of it is under way.)
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
-            let outcome = await self.performRemoval(kind, id: id, onlyFailed: onlyFailed, stops: stops, takesSlot: !insideRecord)
+            let outcome = await self.performRemoval(kind, id: id, onlyFailed: onlyFailed, stops: stops, condition: condition,
+                                                    takesSlot: !insideRecord)
             switch outcome {
             case .done:
                 if let op { self.removalLog.remove(op) }
@@ -1095,6 +1125,8 @@ final package class RecordingsData {
                 self.answerRemovalWaiters(key, outcome) // before the reads that settle a lost one (they can run long)
                 reported?(outcome)
                 if case .unknown = outcome { await self.startReconciling(key).value }
+                // Refused because it has started or moved (`CancelCondition`): shown as it is now.
+                if case .failed = outcome, condition != nil { await self.readSchedulesNow() }
             }
         }
     }
@@ -1119,7 +1151,7 @@ final package class RecordingsData {
             recordingStore.pendingRemovals.insert(op.key)
             // `.deleteSchedule` is only ever a failed or missed one's, also when an earlier version logged it unmarked.
             sendRemoval(op.kind, id: op.id, onlyFailed: op.onlyFailed == true || op.kind == .deleteSchedule, logged: op,
-                        stops: op.stops == true) { [weak self] outcome in
+                        stops: op.stops == true, condition: op.replayCondition) { [weak self] outcome in
                 guard let self else { return }
                 switch outcome {
                 case .done: break
@@ -1177,7 +1209,8 @@ final package class RecordingsData {
     /// The server is asked just before a delete that nobody was asked to stop a recording with (`stops` false): one being
     /// made is kept, whatever the page says. PigTV #572 closes the moment between the answer and the delete.
     /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
-    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, stops: Bool, takesSlot: Bool = true) async -> RemovalOutcome {
+    private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, stops: Bool, condition: CancelCondition? = nil,
+                                takesSlot: Bool = true) async -> RemovalOutcome {
         struct Deleted: Decodable { let cancelled: Int? }
         if takesSlot { mutationBusy = true }
         actionError = nil
@@ -1210,7 +1243,7 @@ final package class RecordingsData {
                 // 1.18.0 (Codex R1, high): sent after its Undo (or replayed later), a cancel only: one that has failed or
                 // been missed meanwhile answers 409 and is never deleted with its files (Needs attention's Delete is
                 // `.deleteSchedule`).
-                let updated: ScheduledRecording = try await sendCancel(id)
+                let updated: ScheduledRecording = try await sendCancel(id, condition: condition)
                 guard !updated.canCancel else {
                     throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
                 }
@@ -1362,7 +1395,8 @@ final package class RecordingsData {
 
     package func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) {
         let message = item.status == "recording" ? "Recording of \(item.title) stopped" : "Recording of \(item.title) cancelled"
-        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
+        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter,
+                       stops: item.status == "recording", condition: CancelCondition(item))
     }
 
     /// 1.18.0 (Mock 21): the same cancel (or skip, or stop) with the booking pop-up's own toast words ("Arsenal v
@@ -1371,7 +1405,8 @@ final package class RecordingsData {
     package func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool {
         let key = PendingRemoval.key(.cancelSchedule, item.id)
         guard !recordingStore.pendingRemovals.contains(key), recordingStore.uncertainRemovals[key] == nil else { return false }
-        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter)
+        removeWithUndo(.cancelSchedule, id: item.id, message: message, presenter: presenter,
+                       stops: item.status == "recording", condition: CancelCondition(item))
         return true
     }
 
