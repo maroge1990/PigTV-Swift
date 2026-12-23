@@ -152,5 +152,35 @@ final class PigPopUpSheetHostedTests: XCTestCase {
         XCTAssertEqual(host.stage, .open)
         XCTAssertTrue(site.shown)
     }
+
+    private struct Menu: View {
+        @Bindable var site: Site
+        let host: PigPopUpHost
+        let act: () -> Void
+
+        var body: some View {
+            Color.black
+                .pigPopUp(isPresented: $site.shown, onDismiss: { site.dismissed += 1 }) {
+                    Button("Record", action: act).buttonStyle(PigHoldRowStyle()).accessibilityIdentifier("menu.record")
+                        .pigPopUpPresentation(width: .narrow)
+                }
+                .pigPopUpHost(host)
+        }
+    }
+
+    /// Codex on the iPhone's screens (medium): the menu still took a second tap while it slid down, so Record ran twice.
+    func testAHoldMenuRunsOneActionThoughItIsTappedTwice() async throws {
+        let site = Site(), host = PigPopUpHost()
+        var ran = 0
+        let shown = try HostedScreen(Menu(site: site, host: host) { ran += 1 }, size: phone)
+        screen = shown
+        site.shown = true
+        try await wait { host.stage == .open && shown.element("menu.record") != nil }
+        let row = try XCTUnwrap(shown.element("menu.record"))
+        row.press()
+        row.press()
+        try await wait { site.dismissed == 1 }
+        XCTAssertEqual(ran, 1)
+    }
 }
 #endif
