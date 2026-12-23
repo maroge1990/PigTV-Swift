@@ -32,7 +32,6 @@ SKIPS = [
 ]
 # Tests that are no part of a release, or that a simulator may rule out: these alone, and only with these words.
 EXCEPT = {
-    "PigTVUITests/StagingF1UITests/testTheF1PageOnStaging": "no staging server given",  # looks at a real server, by hand
     "PigTVTests/RealPlaybackTests/testNoCompatibleAlternatesFallsBackToTheStreamPlaylist": "This simulator plays the PQ variant",
 }
 # Never fine: something the test needed was missing, or it gave up. Named so that a new reason has to go in one list or the
