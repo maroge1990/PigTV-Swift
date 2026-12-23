@@ -326,7 +326,11 @@ struct UnreachableView: View {
     }
 
     private func attempt() async {
-        if !model.authBusy { await model.restore() }
+        if !model.authBusy {
+            // The wait is a ring VoiceOver does not hear: each try is said, also the ones the page starts by itself.
+            AccessibilityNotification.Announcement(PageWords.tryingAgain).post()
+            await model.restore()
+        }
         started = Date()
     }
 }

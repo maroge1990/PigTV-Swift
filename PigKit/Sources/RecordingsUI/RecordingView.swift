@@ -48,18 +48,17 @@ private enum ViewMetrics {
     static let phoneBadge: CGFloat = 120
 }
 
-/// The TV banner's art at its trailing end, and the wash that fades it into the card. A game's two teams stand clear of the
-/// wash and of the title (they were under both, the first one hardly readable in light).
-nonisolated struct RecordingBannerArt {
-    static let width: CGFloat = 900
-    let badge: CGFloat
-    /// Where the wash begins and ends, across the banner.
-    let wash: (from: CGFloat, to: CGFloat)
-    /// The title's most width; nil: the banner's.
-    let title: CGFloat?
-
-    static let teams = RecordingBannerArt(badge: 200, wash: (0.48, 0.575), title: 940)
-    static let picture = RecordingBannerArt(badge: 300, wash: (0.45, 0.85), title: nil)
+/// A game's art in the TV banner: the two teams in the art's own frame, at the banner's trailing end. They stand clear of
+/// the wash that fades the art into the card and of the title (they were under both, the first one hardly readable in
+/// light). All of it is measured from the trailing edge, so it holds at any banner width.
+nonisolated enum RecordingBannerTeams {
+    static let artWidth: CGFloat = 900
+    static let badge: CGFloat = 200
+    /// The wash across the art: whole at its leading edge, gone before the first badge.
+    static let washFrom: CGFloat = 0.02
+    static let washTo: CGFloat = 0.17
+    /// What the title and its line leave free at the end of the words' column.
+    static let wordsInset: CGFloat = 720
 }
 
 /// What View recording says, as pure functions (RecordingsHomeTests).
@@ -192,7 +191,8 @@ package struct RecordingView: View {
     /// over the art at the trailing end; the facts under it.
     private var tvBanner: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
-        let banner: RecordingBannerArt = teams?.count == 2 ? .teams : .picture
+        let game = teams?.count == 2
+        let inset = game ? RecordingBannerTeams.wordsInset : 0
         return VStack(alignment: .leading, spacing: PigSpacing.l) {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 HStack(spacing: PigSpacing.s) {
@@ -205,8 +205,9 @@ package struct RecordingView: View {
                 .accessibilityIdentifier("recording.state")
                 Text(item.title).font(ViewMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                     .accessibilityAddTraits(.isHeader)
-                    .frame(maxWidth: banner.title, alignment: .leading)
+                    .padding(.trailing, inset)
                 Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures().lineLimit(1)
+                    .padding(.trailing, inset)
                 // 1.6.2 (item 28): always there, so Watched / Unwatched never moves the banner.
                 PigProgressBar(fraction: progress.barFraction, height: 6).frame(width: 640)
                 if item.isPreparingForPlayback {
@@ -220,10 +221,18 @@ package struct RecordingView: View {
             .background {
                 ZStack(alignment: .trailing) {
                     Color.pigSurface
-                    art(badge: banner.badge).frame(width: RecordingBannerArt.width)
-                    LinearGradient(stops: [.init(color: Color.pigSurface, location: banner.wash.from),
-                                           .init(color: Color.pigSurface.opacity(0), location: banner.wash.to)],
-                                   startPoint: .leading, endPoint: .trailing)
+                    if game {
+                        art(badge: RecordingBannerTeams.badge).frame(width: RecordingBannerTeams.artWidth)
+                        LinearGradient(stops: [.init(color: Color.pigSurface, location: RecordingBannerTeams.washFrom),
+                                               .init(color: Color.pigSurface.opacity(0), location: RecordingBannerTeams.washTo)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: RecordingBannerTeams.artWidth)
+                    } else {
+                        art(badge: ViewMetrics.badge).frame(width: 900)
+                        LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45),
+                                               .init(color: Color.pigSurface.opacity(0), location: 0.85)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
                 }
                 .clipShape(shape)
                 .accessibilityHidden(true)
