@@ -5,7 +5,7 @@ import SwiftUI
 // columns before it would scroll), a tap outside closes it. Cards never stack (a second one replaces the first).
 // 1.11.1 (items 13-14): present it with `pigPopUp` (the iPad's pop-up host, `PigPopUpHost`): the host draws the one
 // backdrop over the blurred page and the card fades and grows in (`pigPopUpCard`: from 97 % for the wide card, 94 % for
-// the others); the card sets no background of its own.
+// the others); the card sets no background of its own. On the iPhone it is a sheet instead (`PigPopUpSheet`).
 
 package struct PadCard<Content: View>: View {
     package let width: PadCardWidth
@@ -22,6 +22,21 @@ package struct PadCard<Content: View>: View {
     @ViewBuilder package let content: () -> Content
 
     package var body: some View {
+        #if os(iOS)
+        // The iPhone's sheet, up from the bottom edge.
+        if PigPopUpShape.device == .sheet {
+            PigPopUpSheet(scrolls: hug && maxHeight == nil, close: close) {
+                if chrome { content().padding(PigSheetMetrics.padding) } else { content() }
+            }
+        } else {
+            card
+        }
+        #else
+        card
+        #endif
+    }
+
+    private var card: some View {
         GeometryReader { proxy in
             let screen = proxy.size
             let room = maxHeight ?? PadCardMetrics.maxHeight(screen: screen.height)
