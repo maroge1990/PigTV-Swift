@@ -71,17 +71,28 @@ nonisolated package enum GuidePhoneWords {
     package static let all = "All channels"
     package static let category = "Category"
     package static let editCategories = "Edit categories\u{2026}"
+    /// The programme sheet's status once the guide has moved or dropped it.
+    package static let gone = "No longer in the guide"
 
     package static func category(id: String, title: String) -> String { id == "all" ? all : title }
 }
 
 /// The programme an open sheet is about, as the loaded guide has it now. Pure.
 nonisolated package enum GuideAiring {
-    /// The same title in the same slot, or moved to overlap it (the nearest start); else the one the sheet opened with, so it
-    /// never turns into another programme.
-    package static func current(_ opened: GuideProgramme, in programmes: [GuideProgramme]) -> GuideProgramme {
-        programmes.filter { $0.title == opened.title && $0.startTime < opened.endTime && opened.startTime < $0.endTime }
-            .min { abs($0.startTime - opened.startTime) < abs($1.startTime - opened.startTime) } ?? opened
+    /// The same programme in the same slot, or moved to overlap it (the nearest start). nil: the loaded guide covers its slot
+    /// and it is not there. Where the guide has not loaded, the one the sheet opened with.
+    package static func current(_ opened: GuideProgramme, in programmes: [GuideProgramme]) -> GuideProgramme? {
+        let found = programmes.filter { same($0, opened) && $0.startTime < opened.endTime && opened.startTime < $0.endTime }
+            .min { abs($0.startTime - opened.startTime) < abs($1.startTime - opened.startTime) }
+        if let found { return found }
+        let covered = programmes.contains { $0.startTime <= opened.startTime } && programmes.contains { $0.endTime >= opened.endTime }
+        return covered ? nil : opened
+    }
+
+    /// Another episode of the series is another programme, when the guide names both.
+    private static func same(_ one: GuideProgramme, _ other: GuideProgramme) -> Bool {
+        func agree(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
+        return one.title == other.title && agree(one.episode, other.episode) && agree(one.subtitle, other.subtitle)
     }
 }
 
@@ -89,10 +100,11 @@ nonisolated package enum GuideAiring {
 nonisolated package enum GuidePhoneList: Equatable, Sendable {
     case channels, loading, failed
 
-    /// `window`: where the loaded guide begins. Later than now it is another day's, left from the sideways grid: today's is
-    /// on its way, or did not come (`stale`).
-    package static func shows(window: Date, now: Date, stale: Bool) -> GuidePhoneList {
-        guard window > now else { return .channels }
+    /// `window`: where the loaded guide begins; `rows`: where the guide the listed rows came from did (a large one is
+    /// filtered after it loads). Later than now it is another day's, left from the sideways grid: today's is on its way, or
+    /// did not come (`stale`).
+    package static func shows(window: Date, rows: Date, now: Date, stale: Bool) -> GuidePhoneList {
+        guard max(window, rows) > now else { return .channels }
         return stale ? .failed : .loading
     }
 }
