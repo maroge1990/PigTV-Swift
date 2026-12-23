@@ -987,7 +987,8 @@ final class RecordingDownloadsTests: XCTestCase {
     }
 
     /// Codex sign-off of round 10 of #374: a lookup whose cancellation handler stalls still gives way at the deadline.
-    func testAPositionLookupWithAStalledCancelHandlerStillGivesUpAtItsDeadline() async {
+    func testAPositionLookupWithAStalledCancelHandlerStillGivesUpAtItsDeadline() async throws {
+        let released = Locked(false)
         let started = Date()
         let answer = await RecordingResume.within(.milliseconds(200)) {
             await withTaskCancellationHandler {
@@ -997,10 +998,14 @@ final class RecordingDownloadsTests: XCTestCase {
                 return RecordingPosition(position_sec: 9, watched: false)
             } onCancel: {
                 Thread.sleep(forTimeInterval: 2) // a handler that holds whoever cancels
+                released.value = true
             }
         }
         XCTAssertNil(answer)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1.5, "the play waited for the cancel handler")
+        // The handler holds one of the few threads every task shares: given back before the next test (#444).
+        for _ in 0..<500 where !released.value { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(released.value)
     }
 
     /// The manifest can no longer be written: its name is taken by a folder that is not empty. Returns where it was moved.
