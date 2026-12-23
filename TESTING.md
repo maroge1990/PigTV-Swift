@@ -102,7 +102,7 @@ devices, then the screenshot suites; `Tools/test_release_gate_test.sh` tries wha
 every offline screen (`SnapshotBaselineUITests`, dark; the 13-inch iPad in landscape too) twice on the four simulators and keeps the
 set by commit in `~/pigtv-build/pictures`; `check` photographs a later build once and compares it with that set; `accept` makes the
 pictures that differed the stored ones when every difference is as intended, taking them a second time first. `check` takes only the screens the change can reach, by area
-(`Tools/snapshot-select.py`, `Tools/snapshot-areas.json`; tests, no Mac needed: `python3 Tools/snapshot_select_test.py`, `python3 Tools/snapshots_test.py`), and a few key ones; shared code, assets and
+(`Tools/snapshot-select.py`, `Tools/snapshot-areas.json`; tests, no Mac needed: `python3 Tools/snapshot_select_test.py`, `python3 Tools/snapshots_test.py`; on a Mac also `python3 Tools/snapshot_diff_test.py`: what a mask may hide), and a few key ones; shared code, assets and
 fixtures take every screen. **A new screen in the suite goes in that table.** It follows a file to the areas that name what it declares, one
 step, so a change that reaches another area some other way is seen only when every screen is taken (`PIGTV_SNAPSHOT_ALL=1`).
 The app runs on a fixed clock and time zone (`Tools/snapshot-clock.c`, loaded into the simulator's app at launch, never linked), so the

@@ -5,13 +5,14 @@
 // Each <device>-<screen>-<appearance>.png in <baseline> must be in <candidate> at the same size, and differ in no more than
 // --max-fraction of its pixels (a pixel differs when a channel moves more than --channel of 255). Pixels that differ between
 // two captures of the same build (--noise: clocks, live times, a caret) are left out, widened by --dilate points so text
-// that ticks does not count. So are those that differ from the picture's own <folder>/moving/<name>-moving-<n>.png, in either of the two:
-// a screen that never settled has a few, since a pair can show a spinner at the same moment of its turn. A shot whose two baselines differ over more than --max-masked of it is not masked (the mask would
+// that ticks does not count. So are those that keep changing over a picture's own <folder>/moving/<name>-moving-<n>.png,
+// in either of the two: a screen that never settled has a few, since a pair can show a spinner at the same moment of its turn. A shot whose two baselines differ over more than --max-masked of it is not masked (the mask would
 // hide the screen, and pass anything): it must match either baseline, else it is REVIEW, to be looked at. A "-unsettled" suffix (the screen never stopped changing) is ignored for the match and noted.
 // Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. A baseline folder with no candidate folder is one line.
 // --results <file>: one line per picture, its verdict (ok, differs, new, gone) and name; with it, a picture only one side has is a difference.
 // It also judges locally there: more than --tile-pixels (20) changed pixels in any 32 x 32 tile is a difference, however small a part of the
 // picture that is (a changed word is under --max-fraction), and a picture whose two baselines are too different to mask always is one.
+// So is one that settles where both baselines never did, or the other way round, and one that moves where they don't.
 // --pair: the two are captures of one build; only says what moves by itself in each, and how much of the picture that masks. Exit 0, or 2.
 // Exit 0: all match; 1: any differs; 2: not compared (nothing to compare, or a picture that can't be read).
 import CoreGraphics
@@ -115,13 +116,28 @@ func moving(in folder: String) -> [String: [URL]] {
     return out
 }
 
-/// `moved`, and where `shot` differs from the pictures at `others`; nil when one can't be read or is another size.
-func movement(_ moved: [Bool], _ shot: Image, _ others: [URL]) -> [Bool]? {
-    var out = moved
-    for url in others {
-        guard let other = load(url), other.width == shot.width, other.height == shot.height else { return nil }
-        for (i, differs) in differing(shot, other, threshold: channel).enumerated() where differs { out[i] = true }
+/// Where a picture that never settled moves: what changed at least twice over the shots before it (`earlier`, in order) and itself.
+/// Something that arrives late changes once, and stays part of the comparison. nil when a shot can't be read or is another size.
+func turns(_ shot: Image, _ earlier: [URL]) -> [Bool]? {
+    var once = [Bool](repeating: false, count: shot.width * shot.height), twice = once
+    var last: Image?
+    for n in 0...earlier.count where !earlier.isEmpty {
+        guard let next = n < earlier.count ? load(earlier[n]) : shot, next.width == shot.width, next.height == shot.height else { return nil }
+        if let last {
+            for (i, differs) in differing(last, next, threshold: channel).enumerated() where differs {
+                if once[i] { twice[i] = true } else { once[i] = true }
+            }
+        }
+        last = next
     }
+    return twice
+}
+
+/// What moves by itself in one build: where its two captures differ, and where either of them turns. nil: a shot can't be read.
+func movement(_ key: String, _ a: Image, _ b: Image, _ first: [String: [URL]], _ second: [String: [URL]]) -> [Bool]? {
+    guard let one = turns(a, first[key] ?? []), let two = turns(b, second[key] ?? []) else { return nil }
+    var out = differing(a, b, threshold: channel)
+    for i in 0..<out.count where one[i] || two[i] { out[i] = true }
     return out
 }
 
@@ -158,8 +174,8 @@ guard args.count == 2 else {
 let everything = shots(in: args[0])
 let baseline = everything.filter { taken?.contains(screen(of: $0.key)) ?? true }
 let candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
-// Where a build's pictures move: the baseline's own and its pair's, never the candidate's (what it moves anew is a difference).
-let turning = (isPair ? args[1] : noiseDir).map { moving(in: args[0]).merging(moving(in: $0), uniquingKeysWith: +) } ?? [:]
+let stillTurning = moving(in: args[0]), noiseTurning = noiseDir.map(moving(in:)) ?? [:], candidateTurning = moving(in: args[1])
+func neverSettled(_ picture: URL) -> Bool { picture.lastPathComponent.contains("-unsettled") }
 guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
 guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(resultsPath == nil ? 1 : 2) }
 if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
@@ -178,7 +194,7 @@ if isPair {
         guard let a = load(baseline[key]!), let b = candidate[key].flatMap(load), a.width == b.width, a.height == b.height else {
             print("UNREADABLE \(key): not a pair"); broken += 1; continue
         }
-        guard let moved = movement(differing(a, b, threshold: channel), a, turning[key] ?? []) else {
+        guard let moved = movement(key, a, b, stillTurning, candidateTurning) else {
             print("UNREADABLE \(key): its moving pictures"); broken += 1; continue
         }
         let count = moved.filter { $0 }.count
@@ -204,13 +220,21 @@ for key in baseline.keys.sorted() {
     }
     var ignore = [Bool](repeating: false, count: a.width * a.height)
     var changed = differing(a, b, threshold: channel)
-    var masked = 0.0, unstable = false
+    var masked = 0.0, unstable = false, settling = ""
+    if resultsPath != nil {
+        // The candidate's own movement counts where the mask does not cover it.
+        guard let its = turns(b, candidateTurning[key] ?? []) else { print("UNREADABLE \(key): its moving pictures"); failures += 1; unreadable += 1; continue }
+        for i in 0..<changed.count where its[i] { changed[i] = true }
+        let before = [base, noise[key]].compactMap { $0 }.map(neverSettled)
+        if neverSettled(cand), !before.contains(true) { settling = ", it never settles now" }
+        if !neverSettled(cand), !before.contains(false) { settling = ", it settles now" }
+    }
     if noiseDir != nil, resultsPath != nil, noise[key].flatMap(load) == nil {
         print("UNREADABLE \(key): its second capture"); failures += 1; unreadable += 1; continue
     }
     if let n = noise[key].flatMap(load) {
         if n.width == a.width, n.height == a.height {
-            guard let moved = movement(differing(a, n, threshold: channel), a, turning[key] ?? []) else {
+            guard let moved = movement(key, a, n, stillTurning, noiseTurning) else {
                 print("UNREADABLE \(key): its moving pictures"); failures += 1; unreadable += 1; continue
             }
             ignore = dilate(moved, width: a.width, height: a.height, radius: dilation)
@@ -229,11 +253,11 @@ for key in baseline.keys.sorted() {
     for i in 0..<changed.count where changed[i] && !ignore[i] { count += 1 }
     let fraction = Double(count) / Double(changed.count)
     let tile = worstTile(changed, ignoring: ignore, width: a.width)
-    let matches = fraction <= maxFraction && (resultsPath == nil || (tile <= tilePixels && !unstable))
+    let matches = fraction <= maxFraction && (resultsPath == nil || (tile <= tilePixels && !unstable && settling.isEmpty))
     let verdict = matches ? "ok      " : unstable ? "REVIEW  " : "DIFFERS "
     let line = "\(verdict) \(key): " + String(format: "%.4f%% changed (%d px, at most %d in a tile), ", fraction * 100, count, tile)
         + (unstable ? "against the nearer of two baselines that differ from each other" : String(format: "%.2f%% masked as noise", masked * 100))
-    print(line)
+    print(line + settling)
     results.append("\(matches ? "ok" : "differs")\t\(key)")
     if !matches {
         failures += 1

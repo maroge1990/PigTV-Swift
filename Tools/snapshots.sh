@@ -7,7 +7,7 @@
 #   sh Tools/snapshots.sh compare <base> <cand> [<base-2>]
 #                                                   Tools/snapshot-diff.swift per device; <base-2> (a second capture of the
 #                                                   baseline's build) masks what changes by itself (a caret);
-#                                                   a set's own <device>/moving/ pictures do so for a spinner.
+#                                                   the two sets' <device>/moving/ pictures do so for a spinner.
 #                                                   Diff images go to build/snapshots/<cand>-vs-<base>/<device>/.
 #
 # A build against the last release, without taking the last release's pictures again (Mark, 23 Dec 2026):
@@ -255,7 +255,7 @@ store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ]; }
 # No source was written since the file $1, not even changed and put back (by change time, as Tools/mac-gate.sh looks).
 untouched() {
-    written="$(find PigKit PigTV* Tools -type f -cnewer "$1" ! -path '*/xcuserdata/*' ! -path '*/__pycache__/*' ! -name .DS_Store)" && [ -z "$written" ]
+    written="$(find PigKit PigTV* Tools ./*.plist -type f -cnewer "$1" ! -path '*/xcuserdata/*' ! -path '*/__pycache__/*' ! -name .DS_Store)" && [ -z "$written" ]
 }
 standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
