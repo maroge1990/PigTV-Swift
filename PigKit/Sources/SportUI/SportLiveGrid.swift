@@ -124,7 +124,7 @@ struct SportLiveGridProbeMark: UIViewRepresentable {
 /// The Apple TV's All live games: a centred 1680 card, the header (title, count, the filter pills at the right), then
 /// the even 3-column grid (`SportLiveGridRules.tv`) in a scroll view whose foot cuts the next row through its badges.
 /// Focus arrives on `arriveAt` (a Top Shelf link, a hold-menu action's return) when the list has it, else on the first
-/// live game (N4, as `SportTVListCard`); Menu closes it (the pop-up's cover).
+/// live game (N4); Menu closes it (the pop-up's cover).
 struct SportLiveGridTVCard<Tile: View>: View {
     let title: String
     /// "15 games".
