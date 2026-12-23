@@ -573,6 +573,8 @@ package struct LibrarySettings: View {
         case .notifications:
             #if os(iOS)
             NotificationsSettingsPage(showsTitle: !compact)
+            #else
+            EmptyView() // not on the Apple TV
             #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
