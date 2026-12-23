@@ -550,8 +550,7 @@ final package class AppModel: ChangeSuppressing {
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
-            // The Apple TV (1.2.0) and the iPad (1.9.0) leave hidden categories out of All; the iPhone keeps the plain list.
-            let all = Self.honoursHiddenCategories && client.info?.features.guideCategories == true
+            let all = client.info?.features.guideCategories == true
             let answer: [PigBase.Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
@@ -565,26 +564,11 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// Hidden categories leave the Guide (C1): the Apple TV since 1.2.0, the iPad since 1.9.0; the iPhone keeps them all.
-    nonisolated package static var honoursHiddenCategories: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
-        #endif
-    }
-
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
-    /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
-    /// out of All.
+    /// not yet saved. Hidden categories leave the Guide (C1) on every device.
     package func setCategories(_ all: [PigBase.Category], confirmed: Bool = true) {
-        if Self.honoursHiddenCategories {
-            categories = all.filter { !$0.hidden }
-            hiddenCategories = all.filter(\.hidden)
-        } else {
-            categories = all
-            hiddenCategories = []
-        }
+        categories = all.filter { !$0.hidden }
+        hiddenCategories = all.filter(\.hidden)
         categoriesLoaded = true
         categoriesSettled = confirmed
         if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
