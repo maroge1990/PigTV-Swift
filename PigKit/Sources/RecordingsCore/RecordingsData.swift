@@ -1044,18 +1044,26 @@ final package class RecordingsData {
                 // now does not skip it as still in flight.
                 if kept { Self.keptForReplay?() }
             }
-            var live = false
-            if replayed, kind == .recording, !stops {
-                // Without an answer it stays in the log, for the next return to the app.
-                guard let now = await self.isRecordingOnServer(id) else { self.answerRemovalWaiters(key, nil); return }
-                live = now
-            }
             if !insideRecord { await self.waitForMutation() }
             // Done meanwhile by another send of the same operation: nothing to do.
             // (A delete of several counts it as done: another send of it is under way.)
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
             // It has started recording again while this waited its turn (or since the app was last open): kept.
-            if kind == .recording, !stops, live || self.isRecordingNow(id) {
+            var live = self.isRecordingNow(id)
+            if replayed, kind == .recording, !stops, !live {
+                // Asked last, with the slot held, so the delete follows the answer at once (PigTV #572 closes the rest).
+                if !insideRecord { self.mutationBusy = true }
+                let answer = await self.isRecordingOnServer(id)
+                if !insideRecord { self.mutationBusy = false }
+                guard let answer else {
+                    // No answer: it shows again, and stays in the log for the next return to the app.
+                    self.recordingStore.pendingRemovals.remove(key)
+                    self.answerRemovalWaiters(key, nil)
+                    return
+                }
+                live = answer
+            }
+            if kind == .recording, !stops, live {
                 if let op { self.removalLog.remove(op) }
                 self.recordingStore.pendingRemovals.remove(key)
                 self.answerRemovalWaiters(key, nil)

@@ -79,20 +79,23 @@ nonisolated package enum GuidePhoneWords {
 
 /// The programme an open sheet is about, as the loaded guide has it now. Pure.
 nonisolated package enum GuideAiring {
-    /// The same programme in the same slot, or moved to overlap it (the nearest start). nil: the loaded guide covers its slot
-    /// and it is not there. Where the guide has not loaded, the one the sheet opened with.
+    /// The same programme in the same slot, or moved to overlap it (the nearest start). nil: something else has its slot, or
+    /// the loaded guide covers it without it. Where the guide has not loaded, the one the sheet opened with.
     package static func current(_ opened: GuideProgramme, in programmes: [GuideProgramme]) -> GuideProgramme? {
         let found = programmes.filter { same($0, opened) && $0.startTime < opened.endTime && opened.startTime < $0.endTime }
             .min { abs($0.startTime - opened.startTime) < abs($1.startTime - opened.startTime) }
         if let found { return found }
+        let replaced = programmes.contains { !same($0, opened) && $0.startTime < opened.endTime && opened.startTime < $0.endTime }
         let covered = programmes.contains { $0.startTime <= opened.startTime } && programmes.contains { $0.endTime >= opened.endTime }
-        return covered ? nil : opened
+        return replaced || covered ? nil : opened
     }
 
-    /// Another episode of the series is another programme, when the guide names both.
+    /// Another episode of the series is another programme: by its number, else by its title, when the guide has both.
     private static func same(_ one: GuideProgramme, _ other: GuideProgramme) -> Bool {
-        func agree(_ a: String?, _ b: String?) -> Bool { a == nil || b == nil || a == b }
-        return one.title == other.title && agree(one.episode, other.episode) && agree(one.subtitle, other.subtitle)
+        guard one.title == other.title else { return false }
+        if let a = one.episode, let b = other.episode { return a == b }
+        if let a = one.subtitle, let b = other.subtitle { return a == b }
+        return true
     }
 }
 

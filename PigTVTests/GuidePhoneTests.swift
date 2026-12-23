@@ -41,10 +41,15 @@ final class GuidePhoneTests: XCTestCase {
         XCTAssertNil(GuideAiring.current(opened, in: [show("Golf", 60, 90), show("News", 90, 120)]), "gone, and a repeat is not it")
         XCTAssertEqual(GuideAiring.current(opened, in: []), opened, "not loaded: nothing says it has gone")
         XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 0, 60)]), opened, "loaded only up to it")
+        XCTAssertNil(GuideAiring.current(opened, in: [show("Golf", 75, 120)]), "something else is on in its slot")
         var first = opened, second = show("News", 75, 105)
         first.episode = "S2 E5"
         second.episode = "S2 E6"
         XCTAssertNil(GuideAiring.current(first, in: [show("Golf", 0, 75), second]), "another episode is another programme")
+        second = first
+        first.subtitle = "The Harbor"
+        second.subtitle = "The Harbour"
+        XCTAssertEqual(GuideAiring.current(first, in: [second]), second, "a spelling put right is the same episode")
     }
 
     /// Fails before the review's fix: turned upright from tomorrow, tomorrow's programmes were listed as on now.

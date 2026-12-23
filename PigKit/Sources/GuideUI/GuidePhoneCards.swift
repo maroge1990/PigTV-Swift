@@ -97,14 +97,13 @@ struct GuidePhoneProgrammeSheet: View {
                     .buttonStyle(PigSheetActionStyle())
                     .accessibilityIdentifier("card.watch")
             }
-            switch model.programmeRecordAction(channel: channel, programme: programme, now: now) {
+            // Gone, a recording in its slot may be its replacement's: Recordings has it.
+            switch gone ? .nothing : model.programmeRecordAction(channel: channel, programme: programme, now: now) {
             case .change:
                 Button(ProgrammeActions.recordOptions, action: record)
                     .buttonStyle(PigSheetActionStyle(main: !live))
                     .disabled(model.mutationBusy)
                     .accessibilityIdentifier("card.record")
-            case .record where gone:
-                EmptyView()
             case .record:
                 Button(ProgrammeActions.record, action: record)
                     .buttonStyle(PigSheetActionStyle(main: !live))
@@ -124,8 +123,7 @@ struct GuidePhoneProgrammeSheet: View {
 
     /// The Record sheet replaces this one (the presenter closes it first).
     private func record() {
-        // Gone since the button was drawn: only a recording already set for it can still be changed.
-        guard let programme = airing ?? (model.activeSchedule(channel: channel, programme: self.programme) == nil ? nil : self.programme) else { return }
+        guard let programme = airing else { return } // gone since the button was drawn
         presenter.present(.record(model.recordRequest(channel: channel, programme: programme)))
     }
 }

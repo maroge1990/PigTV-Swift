@@ -592,7 +592,7 @@ extension PadRecordingChrome {
         let bar = layout.recordingBar(cardWidth: card.width, slots: phoneSlots(cardWidth: card.width).count)
         let tracks = state.tracks
             ? layout.list(card: card, height: PlayerPhoneTracks.height(audio: model.audioTracks, subtitles: model.subtitleTracks),
-                          safe: screen.safe, noticeAbove: model.goLiveUndo != nil) : nil
+                          safe: screen.safe, noticeAbove: true) : nil // held, so no row moves as Back to goes
         ZStack(alignment: .topLeading) {
             HStack(spacing: PigSpacing.xs) {
                 PadGlassPill(title: "Close", icon: "xmark") { close() }

@@ -272,6 +272,7 @@ final class RecordingUndoTests: XCTestCase {
         model.replayPendingRemovals()
         await waitUntil { log.value.contains("GET /api/recordings") && model.removalLog.inFlight.isEmpty }
         XCTAssertEqual(model.removalLog.all().map(\.id), [30], "no answer: it waits")
+        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "and shows meanwhile")
         answers.value = true
         model.replayPendingRemovals()
         await waitUntil { model.removalLog.all().isEmpty }
