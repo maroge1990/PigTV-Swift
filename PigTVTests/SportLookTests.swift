@@ -20,6 +20,13 @@ final class SportLookTests: XCTestCase {
         XCTAssertEqual(SportLineArtRules.badgeArt("Golf").count, SportLineArtRules.strokes("Golf").count, "one object already: whole")
     }
 
+    /// Mark, 23 Dec: the hold menu says what the press does, as the Recordings menu.
+    func testTheHoldMenuSaysMarkAsWatched() throws {
+        let page = try SourceFiles.text("SportHomePage.swift")
+        XCTAssertFalse(page.contains("Button(\"Watched\")"))
+        XCTAssertTrue(page.contains("Button(RecordingActions.watchedLabel(watched: false))"))
+    }
+
     /// The star stands beside the event's name, not after its session line.
     func testAFollowedEventsStarIsBesideItsName() throws {
         let source = try SourceFiles.text("SportHomeCards.swift")

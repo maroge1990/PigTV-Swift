@@ -757,8 +757,8 @@ nonisolated package enum RecordedRules {
         package var title: String {
             switch self {
             case .startAgain: RecordingActions.startAgain
-            case .watched: RecordingActions.watchedTitle(watched: false)
-            case .unwatched: RecordingActions.watchedTitle(watched: true)
+            case .watched: RecordingActions.watchedLabel(watched: false)
+            case .unwatched: RecordingActions.watchedLabel(watched: true)
             case .delete: "Delete"
             case .selectSeveral: "Select several"
             }

@@ -227,7 +227,7 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertEqual(R.watchedTarget(R.Button(label: "Watched", action: .toggleWatched)), true)
         XCTAssertEqual(R.watchedTarget(R.Button(label: "Unwatched", action: .toggleWatched)), false)
         XCTAssertNil(R.watchedTarget(R.Button(label: "Watch", action: .watch)))
-        XCTAssertEqual(R.spoken(R.Button(label: "Unwatched", action: .toggleWatched)), "Mark as not watched")
+        XCTAssertEqual(R.spoken(R.Button(label: "Unwatched", action: .toggleWatched)), "Mark as unwatched")
         XCTAssertEqual(R.spoken(R.Button(label: "Watch race", action: .watch)), "Watch race")
         XCTAssertEqual(R.noun("Race"), "race")
         XCTAssertEqual(R.noun("Day 3"), "day 3")

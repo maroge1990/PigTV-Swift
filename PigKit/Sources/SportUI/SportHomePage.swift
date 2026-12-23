@@ -782,7 +782,7 @@ struct SportHomePage: View {
                 SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, exact: true, app: app)
             }
             .accessibilityIdentifier("menu.startAgain")
-            Button("Watched") {
+            Button(RecordingActions.watchedLabel(watched: false)) {
                 SportGamePress.recordingAction(.toggleWatched, gameId: gameId, recordingId: recording.id, app: app,
                                                watched: true)
             }
