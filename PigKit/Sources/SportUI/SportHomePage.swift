@@ -267,6 +267,8 @@ struct SportHomePage: View {
     @State private var order: SportHomeRules.Order = .followingFirst
     /// A game pressed in the list: pressed once the list has gone (never a second card over it).
     @State private var chosen: SportsGame?
+    /// B2: Catch up's recording in progress whose Stop and delete is being confirmed.
+    @State private var deleting: Recording?
     /// An action run once the list has gone (a play from it: the player replaces everything).
     /// #452 (1.20.1): a hold-menu action no longer waits here: its pop-up (Record, Choose quality) opens over the list,
     /// which stays; 1.19.0's return of the list afterwards (#429, `SportListReturn`) went with that.
@@ -362,6 +364,10 @@ struct SportHomePage: View {
             if !Task.isCancelled { settled = true }
         }
         .sportRecordFlow(flow, app: app)
+        .stopAndDeleteQuestion($deleting) { recording in
+            SportGamePress.recordingAction(.delete, gameId: recording.gameId ?? "", recordingId: recording.id, app: app,
+                                           confirmedLive: true)
+        }
         // #452 (1.20.1): the list stays under the pop-ups opened from it (Record, Choose quality): one level over it.
         .pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true) { shown in
             #if os(tvOS)
@@ -782,7 +788,8 @@ struct SportHomePage: View {
             }
             .accessibilityIdentifier("menu.watched")
             Button("Delete", systemImage: "trash", role: .destructive) {
-                SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app)
+                SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app,
+                                               asksFirst: { deleting = $0 })
             }
             .accessibilityIdentifier("menu.delete")
         }
