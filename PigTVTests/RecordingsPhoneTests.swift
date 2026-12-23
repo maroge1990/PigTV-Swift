@@ -55,6 +55,10 @@ final class RecordingsPhoneTests: XCTestCase {
         XCTAssertTrue(RecordedRules.deleteAsks(now, shown: shown, confirming: true), "what was answered was not about a recording in progress")
         XCTAssertFalse(RecordedRules.deleteAsks(live, shown: live, confirming: true), "answered")
         XCTAssertFalse(RecordedRules.deleteAsks(shown, shown: shown, confirming: false), "a finished one goes at once, with Undo")
+        let one = RecordedRules.Tile(id: "e:1", kind: .event, parts: live.parts + (try tile(2, started: 90)).parts)
+        let both = RecordedRules.Tile(id: "e:1", kind: .event, parts: live.parts + (try tile(2, started: 90, status: "recording")).parts)
+        XCTAssertTrue(RecordedRules.deleteAsks(both, shown: one, confirming: true), "a second part records now: asked again")
+        XCTAssertFalse(RecordedRules.deleteAsks(one, shown: both, confirming: true), "one of them has finished")
         XCTAssertEqual(RecordedRules.current(shown, in: []).parts.map(\.id), [1], "gone from the list: as it was")
     }
 
