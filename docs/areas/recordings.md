@@ -4,7 +4,7 @@ The Recordings tab, the Record pop-up, rules, and downloads to an iPad or iPhone
 
 | Looking for | File |
 |---|---|
-| The page | `RecordingsView`; Apple TV `RecordingsTV`, iPad `RecordingsPad`; `RecordedPage`, `ScheduledPage`, `ScheduledSection` |
+| The page | `RecordingsView`; Apple TV `RecordingsTV`, iPad `RecordingsPad`; `RecordedPage` (its iPhone parts `RecordedPhone`), `ScheduledSection`, `ScheduledRows` |
 | Its data; what is shown first | `RecordingsData`, `RecordingsHome`; `RecordedRules`, `ScheduledRules` |
 | The Record pop-up | `RecordPage`; rules `RecordPopUpRules` |
 | Play, watched, delete, cancel, undo | `RecordingActions`, `RecordingsHome` (removals not yet confirmed) |
@@ -20,7 +20,7 @@ The Recordings tab, the Record pop-up, rules, and downloads to an iPad or iPhone
 - Record: `RecordPage*Tests`, `RecordPopUpRulesTests`, `RecordSheetTests`, `RecordPress*Tests`, `RecordAfter*Tests`, `QuickRecordPressReadTests`
 - Schedules, clashes, rules: `Schedule*Tests`, `ScheduledRulesTests`, `RecordingClash*Tests`, `RecordingRuleActionTests`, `RecordingMoveTests`
 - Cancel, delete, undo: `RecordingCancelCommittedTests`, `RecordedDeleteTests`, `RecordingUndoTests`, `Reconcile*Tests`, `Cancelling*Tests`, `RefusedAiring*Tests`
-- The page: `RecordingsHome*Tests`, `RecordingsTVTests`, `RecordingsPadTests`, `RecordingsRowsTests`, `RecordedRulesTests`, `WatchedToggle*Tests`
+- The page: `RecordingsHome*Tests`, `RecordingsTVTests`, `RecordingsPadTests`, `RecordingsRowsTests`, `RecordedRulesTests`, `RecordingsPhoneTests`, `WatchedToggle*Tests`
 - Downloads: `RecordingDownloadsTests`, `RemoveDownloadUndoTests`
 
 **Screen tests:** `RecordingsUITests`, `RecordPageUITests`, `IPadRecordingsUITests`.
