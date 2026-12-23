@@ -357,8 +357,7 @@ struct SportUpcomingCard: View {
     /// B2: answered, the recording stops now. A stop that failed (or came after its end) says so here (Codex, medium).
     private func stop(_ item: ScheduledRecording) {
         Task {
-            await browse.cancelCommitted(item)
-            if let error = browse.actionError { notice = PlannedNotice(title: ScheduledRules.stopFailedTitle, words: error) }
+            if let error = await browse.cancelCommitted(item) { notice = PlannedNotice(title: ScheduledRules.stopFailedTitle, words: error) }
         }
     }
 
