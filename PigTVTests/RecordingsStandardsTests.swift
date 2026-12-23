@@ -24,16 +24,16 @@ final class RecordingsStandardsTests: XCTestCase {
 
     // Codex review of 465 (finding 9): the clash tint is above the opaque surface (the nearer background).
     func testTheClashTintIsAboveTheSurface() throws {
-        let text = try source("ScheduledPage.swift")
+        let text = try source("ScheduledSection.swift")
         // A background listed after another is drawn behind it: a tint after the surface is hidden.
         let under = #"\.background\(Color\.pigSurface[^\n]*\n(\s*//[^\n]*\n)*\s*\.background\((clash|warning) \?"#
         XCTAssertNil(text.range(of: under, options: .regularExpression), "a clash tint drawn under the surface")
-        XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint)"))
+        XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint)"))
     }
 
     func testClashesAndNoticesAreATintNotAnOutline() throws {
         XCTAssertEqual(PigStateMetrics.noticeTint, 0.14)
-        for name in ["RecordingsView.swift", "ScheduledPage.swift", "PageStateViews.swift", "SignInView.swift", "SettingsView.swift"] {
+        for name in ["RecordingsView.swift", "ScheduledSection.swift", "PageStateViews.swift", "SignInView.swift", "SettingsView.swift"] {
             // 504: read outside the assertion, so a skip (no sources on Xcode Cloud) skips instead of failing inside it.
             let text = try source(name)
             XCTAssertFalse(text.contains("strokeBorder(Color.pigWarning"), "\(name): S7, no warning outline")
