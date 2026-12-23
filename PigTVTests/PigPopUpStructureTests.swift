@@ -30,8 +30,6 @@ final class PigPopUpStructureTests: XCTestCase {
     static let allowed: [String: [Kind: (count: Int, reason: String)]] = [
         "PigPopUp.swift": [.background: (1, "the Apple TV's and the iPhone's pop-up cover backdrop (PigPopUpBackground: none when hosted)")],
         "PigPopUpHost.swift": [.cover: (2, "pigPopUp's cover where there is no host: the Apple TV, and a page over the tabs without one")],
-        "RecordPage.swift": [.background: (1, "the iPhone's Record sheet, a page background (SheetSize: none when hosted on the iPad)"),
-                             .detents: (1, "the iPhone's half-height Record sheet")],
         "DetailComponents.swift": [.background: (1, "DetailPage: a full page in a sheet (none when hosted: the sport event card)"),
                                    .sheet: (3, "detailCover: the iPhone's pages, and pages on the iPad (Settings), not pop-ups")],
         "AppSearchHost.swift": [.background: (1, "the iPhone's Search page, full screen (the iPad has the Search tab)")],

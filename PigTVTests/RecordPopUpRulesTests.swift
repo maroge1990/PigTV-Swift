@@ -7,39 +7,21 @@ import XCTest
 /// every game of a followed team lives in Settings › Sport), a show keeps its three choices in one row, never cut. Before
 /// 1.12.0 a game offered This game / Every <team> game / Every <league> game, and the four pills were cut ("Every Pant…").
 final class RecordPopUpRulesTests: XCTestCase {
-    func testAGameOffersNoPlanChoicesOnTheTelevision() {
-        XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: true, choices: 4, gamePills: false), "a game: no pills")
-        XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: false, choices: 3, gamePills: false), "a show keeps its three")
-        XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: true, choices: 4, gamePills: true), "the iPhone's design")
-        XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: false, choices: 1, gamePills: false), "one choice: no switch")
+    func testAGameOffersNoPlanChoices() {
+        XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: true, choices: 4), "a game: no pills")
+        XCTAssertTrue(RecordPopUpRules.offersPlans(isGame: false, choices: 3), "a show keeps its three")
+        XCTAssertFalse(RecordPopUpRules.offersPlans(isGame: false, choices: 1), "one choice: no switch")
     }
 
-    /// 1.12.1 (I1, RECORD-POPUP-SPEC.md): the iPad's Record pop-up takes the Apple TV design: no game plan pills (S17), a
-    /// show's choices as pills (not the segmented switch), Quality not Channel, filled rows with no border, words only on
-    /// the buttons and no Cancel (a tap outside or Escape closes it). The iPhone's sheet makes the same choices (iPhone
-    /// design spec, section 6); before, it had game pills, the segmented switch, Channel, outlined rows, symbols and Cancel.
-    func testEveryDeviceMakesTheAppleTVsChoices() {
-        for look in [RecordPopUpLook.tv, .pad, .phone] {
-            XCTAssertTrue(look.pills && look.qualityRow, "\(look): the TV's design")
-            XCTAssertFalse(look.gamePlanPills, "\(look): a game has no plan pills")
-            XCTAssertFalse(look.groupBorder || look.listDividers, "\(look): filled rows, no border, no dividers")
-            XCTAssertFalse(look.cancelButton, "\(look): no Cancel button")
-            XCTAssertFalse(look.buttonSymbols, "\(look): words only")
-        }
-        XCTAssertTrue(RecordPopUpLook.tv.kicker && RecordPopUpLook.pad.kicker)
-        XCTAssertFalse(RecordPopUpLook.phone.kicker, "the sheet starts with the name")
-    }
-
-    /// 1.12.1 (I1): the page chooses its look by the device (the TV; the iPad; the iPhone), draws no form-sheet size on
-    /// the iPad, and gives the iPad its pill style and the Quality ✓ list (no longer tvOS only).
-    func testTheRecordPageDrawsTheIPadInTheTVDesign() throws {
+    /// 1.12.1 (I1, RECORD-POPUP-SPEC.md): one set of choices on every device: a show's as pills, Quality not Channel, filled
+    /// rows with no border, words only on the buttons and no Cancel. The iPhone's are drawn in its sheet (iPhone design spec,
+    /// section 6; TouchPagesJourneyRulesTests); before, it had a segmented switch, a Channel page, symbols and Cancel.
+    func testTheRecordPageHasOneSetOfChoices() throws {
         let page = try SourceFiles.text("RecordPage.swift")
-        XCTAssertTrue(page.contains("compact ? .phone : .pad"), "the iPad's look")
-        XCTAssertFalse(page.contains("presentationSizing(.form)"), "no form sheet on the iPad: the card hugs its content")
-        XCTAssertTrue(page.contains(".buttonStyle(RecordPadPillStyle(selected: what == option))"), "the iPad's pills")
-        XCTAssertTrue(page.contains("if look.qualityRow { qualityPage(now: now) } else { channelPage(now: now) }"),
-                      "Quality, not Channel, on the iPad")
-        XCTAssertTrue(page.contains("} else if look.cancelButton {"), "Cancel only where the look has it")
+        XCTAssertTrue(page.contains(".buttonStyle(RecordPadPillStyle(selected: what == option))"), "the touch pills")
+        for gone in ["channelPage(", "segmentSwitch(", "record.close", "presentationSizing", "presentationDetents", "strokeBorder"] {
+            XCTAssertFalse(page.contains(gone), gone)
+        }
         XCTAssertFalse(page.contains("#if os(tvOS)\n    // MARK: Quality page"), "the Quality list is not tvOS only")
     }
 

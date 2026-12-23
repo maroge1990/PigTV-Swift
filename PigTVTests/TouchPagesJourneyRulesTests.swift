@@ -250,7 +250,7 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         try await press(screen, "record.after.more")
         try await press(screen, "record.back")
         let save = try await screen.find("record.schedule")
-        XCTAssertEqual(save.label, "Save")
+        XCTAssertEqual(save.label, "Save changes")
         let cancel = try await screen.find("record.cancelRecording")
         XCTAssertGreaterThan(save.frame.minY, cancel.frame.maxY)
     }
