@@ -359,13 +359,12 @@ enum RecordingsPadCard: Hashable, Identifiable {
     var id: Self { self }
 }
 
-/// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action.
+/// Nothing recorded yet (E1, #280): the pig, the words and Open the TV Guide, the page's one action. No hint line
+/// (1.17.0, item 9).
 struct RecordingsEmpty: View {
     let openGuide: () -> Void
-    /// 1.17.0 (item 9): the iPhone keeps the hint line; the Apple TV and the iPad drop it.
-    var phone = false
     var body: some View {
-        PigEmptyState(title: PageWords.noRecordingsTitle, text: RecordedRules.emptyText(phone: phone),
+        PigEmptyState(title: PageWords.noRecordingsTitle, text: "",
                       action: PigStateAction(label: PageWords.openGuide, run: openGuide), identifier: "recordings.empty",
                       showsMark: Self.showsMark,
                       verticalPadding: PigSpacing.empty)
