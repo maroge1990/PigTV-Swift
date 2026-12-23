@@ -118,11 +118,6 @@ extension View {
         modifier(PigAnimationModifier(value: value, moves: moves, momentum: momentum))
     }
 
-    /// The slow glide (`PigMotion.glide`) for a change that moves something a screen-width; none under Reduce Motion.
-    package func pigGlide<V: Equatable>(value: V) -> some View {
-        modifier(PigAnimationModifier(value: value, moves: true, momentum: false, glide: true))
-    }
-
     /// A transition that slides in from `edge` with a fade; the fade alone under Reduce Motion.
     package func pigSlide(from edge: Edge) -> some View { modifier(PigSlideModifier(edge: edge)) }
 }
