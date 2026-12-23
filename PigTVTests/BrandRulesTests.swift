@@ -169,7 +169,6 @@ final class BrandRulesTests: XCTestCase {
 
     /// Files allowed the system bordered style, each with its reason.
     private static let borderedAllowlist: [String: String] = [
-        "GuideView.swift": "the guide's icon-only toolbar (Now, Earlier, Later, Search): navigation controls, not actions",
         "SettingsView.swift": "Sign out's destructive confirmation, tinted danger",
     ]
 
@@ -712,9 +711,9 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportSkeletonViews.swift", "Text(score).font(SportSkeletonType.score)", 1),
-        ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
+        ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(time(next))", 1),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
-        ("GuideChrome.swift", "Text(times)", 1), ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
+        ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
         ("DetailScreens.swift", "Text(programme.durationText)", 1),
         ("SignInView.swift", "Text(\"\\(number)\")", 1),
     ]
