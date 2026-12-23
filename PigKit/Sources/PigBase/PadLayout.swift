@@ -44,6 +44,12 @@ nonisolated package struct PadMetrics: Equatable, Sendable {
 
     /// A6: grid gaps.
     package static let gap: Double = 8
+    /// How many rows of `height` fit `space` with the grid gap between them.
+    package static func rowsFitting(_ space: Double, height: Double) -> Int {
+        guard height > 0, space >= height else { return 0 }
+        return Int(((space + gap) / (height + gap)).rounded(.down))
+    }
+
     /// A6: above and below a section label.
     package static let labelAbove: Double = 16
     package static let labelBelow: Double = 8
