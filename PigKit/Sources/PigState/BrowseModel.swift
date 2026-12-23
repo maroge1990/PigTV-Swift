@@ -179,12 +179,13 @@ final package class BrowseModel: ObservableObject {
     package func delete(_ item: Recording) async { await recordingsData.delete(item) }
     package func loadRules() async throws -> [RecordingRule] { try await recordingsData.loadRules() }
     package func reloadRules() async { await recordingsData.reloadRules() }
+    package func readRules() async -> RecordingsData.RulesRead { await recordingsData.readRules() }
     @discardableResult package func addRule(_ body: RuleBody) async -> Bool { await recordingsData.addRule(body) }
     @discardableResult package func setRule(_ rule: RecordingRule, enabled: Bool) async -> Bool { await recordingsData.setRule(rule, enabled: enabled) }
     @discardableResult package func changeRule(_ choose: () -> RuleChange?) async throws -> Bool { try await recordingsData.changeRule(choose) }
     package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered { try await recordingsData.changeRuleAnswering(choose) }
     package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? { await recordingsData.addGameRule(game, before: before, after: after) }
-    @discardableResult package func deleteRule(id: Int) async -> Bool { await recordingsData.deleteRule(id: id) }
+    @discardableResult package func deleteRule(id: Int, game: String? = nil) async -> Bool { await recordingsData.deleteRule(id: id, game: game) }
     @discardableResult package func deleteRule(_ rule: RecordingRule) async -> Bool { await recordingsData.deleteRule(rule) }
     #if DEBUG
     package func setRecordingsFixtureState(_ state: String) { recordingsData.setRecordingsFixtureState(state, retryAfter: AppFreshness.interval) }
