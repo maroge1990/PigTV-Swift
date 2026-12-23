@@ -161,10 +161,10 @@ struct RecordingsScheduledSection: View {
                 .pigPopUpPresentation(width: .narrow)
         }
         // The page's own pop-up, as the booking's (it was the system's dialog).
-        .pigPopUp(item: $choosing, afterClose: runAfter) { item in
+        .pigPopUp(item: $choosing) { item in
             ChooseInsteadCard(title: "Record \(item.title) instead?", message: item.chooseMessage(in: model.schedules), choose: {
-                let model = model
-                after.choose { Task { await model.chooseWhenFree(item) } }
+                // At once, not after the close: an outside play drops what waits for it, and this was confirmed.
+                Task { await model.chooseWhenFree(item) }
                 choosing = nil
             }, close: { choosing = nil })
                 .pigPopUpPresentation(width: .narrow)

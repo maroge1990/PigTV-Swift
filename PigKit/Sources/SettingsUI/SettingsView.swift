@@ -1049,13 +1049,15 @@ struct SettingsAccountPage: View {
                 #if os(iOS)
                 if padPlain {
                     // R9: one width, words only; Sign out in the text colour.
-                    Button("Stay signed in") { close() }
-                        .buttonStyle(SettingsPadButtonStyle(primary: true))
-                        .accessibilityIdentifier("settings.account.stay")
-                    Button("Sign out") { signOut(reason) }
-                        .buttonStyle(SettingsPadButtonStyle())
-                        .disabled(model.playbackBusy)
-                        .accessibilityIdentifier("settings.account.confirmSignOut")
+                    SettingsPadPair {
+                        Button("Stay signed in") { close() }
+                            .buttonStyle(SettingsPadButtonStyle(primary: true))
+                            .accessibilityIdentifier("settings.account.stay")
+                        Button("Sign out") { signOut(reason) }
+                            .buttonStyle(SettingsPadButtonStyle())
+                            .disabled(model.playbackBusy)
+                            .accessibilityIdentifier("settings.account.confirmSignOut")
+                    }
                 } else {
                     confirmButtons(reason)
                 }

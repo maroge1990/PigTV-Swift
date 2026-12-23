@@ -28,6 +28,7 @@ final class RecordingsLookTests: XCTestCase {
     func testRecordThisOneInsteadAsksInThePagesPopUp() throws {
         let source = try SourceFiles.text("ScheduledSection.swift")
         XCTAssertTrue(source.contains(".pigPopUp(item: $choosing"))
+        XCTAssertFalse(source.contains("after.choose { Task { await model.chooseWhenFree"), "a play from outside dropped the answer")
     }
 
     // MARK: #416: missed and failed in the library

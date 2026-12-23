@@ -211,14 +211,27 @@ package struct SettingsPadValueRow: View {
     var monospaced = false
 
     package var body: some View {
-        HStack(spacing: PigSpacing.m) {
-            Text(title).foregroundStyle(Color.pigText).fixedSize()
-            Spacer(minLength: PigSpacing.s)
-            Text(value).fontDesign(monospaced ? .monospaced : nil).foregroundStyle(Color.pigSecondary)
-                .lineLimit(1).truncationMode(.middle)
+        // A long server address or large text: the value goes under its label, whole.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PigSpacing.m) {
+                label
+                Spacer(minLength: PigSpacing.s)
+                worth.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                label
+                worth.fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PigSpacing.s)
         }
         .frame(minHeight: SettingsPadColumns.rowHeight)
         .accessibilityElement(children: .combine)
+    }
+
+    private var label: some View { Text(title).foregroundStyle(Color.pigText) }
+    private var worth: some View {
+        Text(value).fontDesign(monospaced ? .monospaced : nil).foregroundStyle(Color.pigSecondary)
     }
 
     package init(_ title: String, value: String, monospaced: Bool = false) {

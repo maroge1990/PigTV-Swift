@@ -14,9 +14,6 @@ package struct PlayerStateCard<Actions: View>: View {
     /// Menu on Apple TV, Close player on touch.
     package let close: () -> Void
     @ViewBuilder package let actions: () -> Actions
-    #if os(tvOS)
-    @FocusState private var held: Bool
-    #endif
 
     package init(title: String, message: String? = nil, hasActions: Bool = true, close: @escaping () -> Void,
                  @ViewBuilder actions: @escaping () -> Actions) {
@@ -56,18 +53,19 @@ package struct PlayerStateCard<Actions: View>: View {
         .accessibilityIdentifier("player.state")
         #if os(tvOS)
         .focusSection()
-        .modifier(PlayerStateCardFocus(holds: !hasActions, held: $held))
+        .modifier(HoldsFocus(holds: !hasActions))
         .onExitCommand(perform: close)
         #endif
     }
 }
 
 #if os(tvOS)
-private struct PlayerStateCardFocus: ViewModifier {
-    let holds: Bool
-    let held: FocusState<Bool>.Binding
+/// A screen with no button on it takes the focus itself, so the remote's Menu always reaches the player.
+struct HoldsFocus: ViewModifier {
+    var holds = true
+    @FocusState private var held: Bool
     func body(content: Content) -> some View {
-        if holds { content.focusable().focused(held).onAppear { held.wrappedValue = true } } else { content }
+        if holds { content.focusable().focused($held).onAppear { held = true } } else { content }
     }
 }
 #endif

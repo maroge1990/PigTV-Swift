@@ -57,6 +57,13 @@ final class GuideLookTests: XCTestCase {
         XCTAssertEqual(try labels().filter(\.isHidden).count, 1, "a minute past the half hour")
         header.showNow(half + 2_700, origin: half, metrics: m)
         XCTAssertEqual(try labels().filter(\.isHidden).count, 0, "between two half hours")
+        // Codex: a vertical scroll (the same offset, every frame) leaves the labels alone; a sideways one places them.
+        let first = try XCTUnwrap(labels().first)
+        first.isHidden = true
+        header.follow(offsetX: 0)
+        XCTAssertTrue(first.isHidden)
+        header.follow(offsetX: 40)
+        XCTAssertFalse(first.isHidden)
     }
 
     func testTheNowLineStopsAtTheLastRow() {

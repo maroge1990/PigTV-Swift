@@ -1,6 +1,8 @@
+import SwiftUI
 import XCTest
 @testable import PigBase
 @testable import PlayerCore
+@testable import PlayerUI
 
 /// The look review's player fixes (22 Dec 2026, app-review/FIXES-BY-SCREEN.md, "Player").
 final class PlayerLookTests: XCTestCase {
@@ -36,6 +38,21 @@ final class PlayerLookTests: XCTestCase {
             XCTAssertFalse(text.contains("\"heart"), file)
         }
     }
+
+    #if os(tvOS)
+    /// A wait with nothing to press takes the focus itself, so Menu reaches the player (the loading page lost its button).
+    @MainActor
+    func testAWaitWithNoButtonHoldsTheFocus() async throws {
+        let screen = try HostedScreen(ProgressView("Loading").modifier(HoldsFocus()))
+        defer { screen.close() }
+        for _ in 0..<60 where UIFocusSystem.focusSystem(for: screen.window)?.focusedItem == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNotNil(UIFocusSystem.focusSystem(for: screen.window)?.focusedItem)
+        let recording = try SourceFiles.text("RecordingPlayback.swift")
+        XCTAssertTrue(recording.contains(".modifier(HoldsFocus())"))
+    }
+    #endif
 
     /// No picture: every one of these screens is the one card, and a failed poll puts nothing over the picture.
     func testTheScreensWithoutAPictureUseTheCard() throws {

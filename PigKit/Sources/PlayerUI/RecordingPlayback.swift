@@ -887,6 +887,9 @@ package struct RecordingPlayerScreen: View {
                     ProgressView(model.preparing ? "Preparing recording…" : "Loading recording…")
                     if TuningCardContent.showsClose { Button(PageWords.closePlayer) { dismiss() } }
                 }.foregroundStyle(.white)
+                #if os(tvOS)
+                .modifier(HoldsFocus())
+                #endif
             }
         }
         .overlay {

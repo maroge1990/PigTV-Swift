@@ -509,6 +509,7 @@ final class GuideGridTimeHeader: UIView {
     /// Rebuilds the labels for a loaded day (origin or width changed).
     func configure(origin: Date, duration: TimeInterval, metrics: GuideGridMetrics) {
         labels.forEach { $0.removeFromSuperview() }
+        placed = nil
         labels = GuideGridMath.headerMarks(origin: origin, duration: duration).map { mark in
             let label = UILabel()
             #if os(tvOS)
@@ -530,9 +531,14 @@ final class GuideGridTimeHeader: UIView {
     /// Follows the grid's contentOffset.x.
     func follow(offsetX: CGFloat) {
         strip.frame = CGRect(x: -offsetX, y: 0, width: 1, height: bounds.height)
+        // A vertical scroll calls this on every frame too: nothing in the header has moved then.
+        guard placed != CGPoint(x: offsetX, y: bounds.width) else { return }
         self.offsetX = offsetX
         placeNow()
     }
+
+    /// The offset (x) and header width (y) the pill and labels were last placed for; nil: place them again.
+    private var placed: CGPoint?
 
     private var offsetX: CGFloat = 0
     /// The current time's place in the strip.
@@ -541,12 +547,16 @@ final class GuideGridTimeHeader: UIView {
     /// Look review: the pill stays whole inside the header (it was cut at the left edge just after a half hour), and the
     /// half-hour label it meets is hidden (it covered half of it: "1 11:35").
     private func placeNow() {
+        placed = CGPoint(x: offsetX, y: bounds.width)
         guard let pill = nowPill else { return }
         let x = GuideGridMath.nowPillMinX(x: nowX, width: pill.frame.width, offsetX: offsetX, visibleWidth: bounds.width)
         pill.isHidden = x == nil
         if let x { pill.frame.origin.x = x }
         let taken = pill.frame.insetBy(dx: -PigSpacing.xs, dy: 0)
-        for label in labels { label.isHidden = x != nil && label.frame.intersects(taken) }
+        for label in labels {
+            let hidden = x != nil && label.frame.intersects(taken)
+            if label.isHidden != hidden { label.isHidden = hidden }
+        }
     }
 
     /// 1.9.0 (SPEC-1.9.0, iPad; S13, the Apple TV too): the current time as a rose pill over its place in the header, the
