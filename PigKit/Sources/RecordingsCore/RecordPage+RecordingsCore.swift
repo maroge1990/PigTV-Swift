@@ -417,7 +417,10 @@ nonisolated package enum RecordPlan {
     /// Something already set to record, on the Apple TV (Mark, 23 Dec 2026): "Save changes", and only once there is a change;
     /// until then Back closes the page and no button repeats it (N5). A schedule that has gone keeps "Done": every other
     /// control is off then, and the remote needs somewhere to stand.
-    package static func savingTitle(changed: Bool, gone: Bool) -> String? { gone ? "Done" : changed ? "Save changes" : nil }
+    package static func savingTitle(changed: Bool, gone: Bool) -> String? { gone ? "Done" : changed ? saveTitle : nil }
+
+    /// The iPhone's: Set to record has no Done; this shows once something has changed, as on the Apple TV.
+    package static let saveTitle = "Save changes"
 
     /// The primary button. 1.5.0 (R5): its words follow the chosen pill (Record game, Record every Bulls game, Record
     /// every NBA game).
