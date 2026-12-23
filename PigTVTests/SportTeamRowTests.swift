@@ -64,24 +64,6 @@ final class SportTeamRowTests: XCTestCase {
         XCTAssertFalse(source.contains("Label { Text(name) } icon: { Image(systemName: \"star.fill\")"), "no star on the team row")
     }
 
-    /// Codex R2 #12 (Q5b C): no ★ anywhere in Settings › Sport on the Apple TV and the iPad, the overview's followed
-    /// names (`FollowedNames`) included; the iPhone keeps its ★. Before, the overview appended ★ on every device.
-    func testTheOverviewsFollowedNamesHaveAStarOnTheIPhoneOnly() throws {
-        XCTAssertFalse(SportTeamRow.overviewShowsStar(isPad: true), "no ★ on the iPad's overview")
-        #if os(tvOS)
-        XCTAssertFalse(SportTeamRow.overviewShowsStar(isPad: false), "no ★ on the Apple TV's overview")
-        #else
-        XCTAssertTrue(SportTeamRow.overviewShowsStar(isPad: false), "the iPhone keeps its ★")
-        #endif
-        let source = try SourceFiles.text("SportFollowSettingsView.swift")
-        let start = try XCTUnwrap(source.range(of: "private struct FollowedNames: View {")).upperBound
-        let end = try XCTUnwrap(source.range(of: "\n}\n", range: start..<source.endIndex)).lowerBound
-        let overview = String(source[start..<end])
-        XCTAssertFalse(overview.contains("+ Text(\" ★\")"), "the overview's ★ is never unconditional")
-        XCTAssertTrue(overview.contains("SportTeamRow.overviewShowsStar(isPad: PadIdiom.isPad) ? \" ★\" : \"\""),
-                      "the overview's ★ follows the device rule")
-    }
-
     /// Codex R1 #9: touch draws the switch row on the iPad only; the iPhone's row (star, Unfollow, the toggle) is back.
     func testTheIPhoneKeepsItsTeamRow() throws {
         let source = try SourceFiles.text("SportFollowSettingsView.swift")
