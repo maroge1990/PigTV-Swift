@@ -223,7 +223,7 @@ final class BrandRulesTests: XCTestCase {
     /// Button styles that draw no focus of their own, each with its reason. Every tvOS button style is in one list.
     private static let plainButtonStyles: [String: String] = [
         "BlankButtonStyle": "the players: one blank focused surface, the player draws its own cursor over video",
-        "PlayerRowPressStyle": "the touch player's pressed look", "PlayerPressStyle": "the touch player's pressed look",
+        "PlayerPressStyle": "the touch player's pressed look",
         "PigPressStyle": "the touch pressed look; on the television plain cards keep the system focus effect",
     ]
     /// Focus styles that keep their own fill under focus, each with its reason.
@@ -705,9 +705,9 @@ final class BrandRulesTests: XCTestCase {
     static let figureSites: [(file: String, needle: String, within: Int)] = [
         ("CustomPlayer.swift", "Text(now.formatted(", 1), ("PlayerTVViews.swift", "Text(start)", 1),
         ("PlayerTVViews.swift", "Text(elapsed)", 1), ("PlayerTVViews.swift", "Text(remaining)", 1),
-        ("CustomPlayer.swift", "behind live\")", 1), ("PlayerExtras.swift", "Text(now.formatted(", 2),
-        ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
-        ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
+        ("CustomPlayer.swift", "behind live\")", 1), ("PadPlayerViews.swift", "Text(now.formatted(", 1),
+        ("PlayerPhone.swift", "Text(RecordingTimeline.clock(", 1),
+        ("PlayerPhone.swift", "Text(\"−\" + RecordingTimeline.clock(", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
         ("ContentView.swift", "RetryCountdown.text(", 2), ("PageStateViews.swift", "Text(countdown(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
