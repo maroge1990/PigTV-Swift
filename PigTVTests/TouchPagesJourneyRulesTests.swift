@@ -273,9 +273,8 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(value)))
     }
 
-    /// The Sport tab on sport-pages-d43.json; `sport`'s page when given, with that `league`'s own page over it.
-    private func openSport(_ sport: String? = nil, league: String? = nil, spoilerFree: Bool = false,
-                           type: DynamicTypeSize? = nil) async throws -> HostedScreen {
+    /// The Sport tab on sport-pages-d43.json.
+    private func openSport(spoilerFree: Bool) async throws -> HostedScreen {
         let pages = try Self.json("sport-pages-d43.json")
         var sent = try XCTUnwrap(pages["front"] as? [String: Any])
         if spoilerFree { sent["spoilerFree"] = true }
@@ -289,69 +288,19 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         browse.cricketPage.setFixture(try Self.decode(pages["cricket"]))
         browse.f1Page.setFixture(F1PageFixtures.page(live: false, guide: browse.guide))
         browse.nflPage.setFixture(try Self.decode(Self.json("nfl-page-0379.json")))
-        if let sport {
-            browse.sportNavigation.path = [SportRoute(sport: sport)]
-            if let league { browse.sportNavigation.path.append(SportRoute(sport: sport, league: league)) }
-        }
-        let library = LibraryView(model: app)
-        let screen: HostedScreen
-        if let type { screen = try HostedScreen(library.dynamicTypeSize(type)) } else { screen = try HostedScreen(library) }
+        let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
-        // The iPhone pushes the league's own page.
-        let page = if let league { "sport.page.more.\(league)" } else if let sport { "sport.page.\(sport)" } else { "sport.front" }
-        try await screen.find(page, "the page")
+        try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the page")
         return screen
-    }
-
-    /// SportTouchSkeletonUITests.testTheIPhoneSportPagesAreOneColumnWithEveryGame.
-    func testTheIPhonesSportPagesAreOneColumnWithEveryGame() async throws {
-        try only(.phone)
-        let screen = try await openSport("Football")
-        try await screen.until("every game") { screen.identifiers(startingWith: "sport.fixture.game.").count == 10 }
-        let games = screen.elements.filter { $0.identifier.hasPrefix("sport.fixture.game.") }
-        XCTAssertEqual(Set(games.map { Int($0.frame.minX.rounded()) }).count, 1, "one column")
-        for chip in screen.elements where chip.identifier.hasPrefix("sport.strip.chip.") {
-            XCTAssertGreaterThanOrEqual(chip.frame.width, 123.5, "\(chip.identifier) at least 124 pt")
-        }
-        try await screen.find("sport.fixture.table.all")
-        XCTAssertTrue(screen.says("All 20 teams"))
-    }
-
-    /// SportFitUITests.testTheIPhoneSportHeaderAtTheLargestTextSize.
-    func testTheIPhonesSportHeadersEndOnScreenAtTheLargestTextSize() async throws {
-        try only(.phone)
-        let screen = try await openSport(type: .accessibility5)
-        try await screen.find("sport.front.follow.0")
-        let titles = screen.elements.filter { $0.identifier == "page.header.title" || $0.identifier.hasPrefix("sport.rail.header.") }
-        XCTAssertGreaterThan(titles.count, 1, "the page's title and the sports'")
-        for title in titles { XCTAssertLessThanOrEqual(title.frame.maxX, screen.window.bounds.maxX + 0.5, "ends on screen: \(title)") }
     }
 
     /// SportPhoneFrontUITests.testSpoilerFreeSaysSoAndDrawsNoScore.
     func testASpoilerFreeSportHomeDrawsNoScore() async throws {
         let screen = try await openSport(spoilerFree: true)
-        try await screen.find(isPad ? "sport.home.liveNow" : "sport.front.follow.0")
+        try await screen.find("sport.home.liveNow")
         XCTAssertFalse(screen.exists("sport.front.scores"), "D7: no Scores chip")
         let scored = screen.words.filter { $0.range(of: "[0-9]+–[0-9]+", options: .regularExpression) != nil }
         XCTAssertEqual(scored, [], "no score anywhere")
-    }
-
-    /// SportPhoneFrontUITests.testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree.
-    func testEachLeaguePageHidesItsScoresWhenSpoilerFree() async throws {
-        try only(.phone)
-        for (sport, league, shown, hidden) in [
-            ("Australian football", "AFL", "Geelong Cats", ["101", "137.0"]),
-            ("Cricket", "Cricket", "Australia in South Africa", ["294/5", "329"]),
-            ("Golf", "PGA Tour", "Leaderboard", ["-23", "−23"]),
-            ("Combat", "UFC", "Main card", ["R3 2:11"]),
-        ] {
-            let screen = try await openSport(sport, league: league, spoilerFree: true)
-            try await screen.until("\(league)'s content") { screen.says(shown) }
-            XCTAssertEqual(label(screen, "sport.page.scores"), "Scores hidden", league)
-            let words = screen.elements.flatMap { [$0.label, $0.value] }
-            for token in hidden { XCTAssertEqual(words.filter { $0.contains(token) }, [], "\(league) shows \(token)") }
-            screen.close()
-        }
     }
 }
 #endif
