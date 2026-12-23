@@ -76,6 +76,29 @@ final class TouchLayoutUITests: XCTestCase {
         }
     }
 
+    /// Audit B2 (Mark, 21 Dec): Stop on a recording in progress asks first, on the iPhone and iPad: Keep recording leaves
+    /// it as it was (before, one press stopped it and closed the page).
+    @MainActor
+    func testStoppingARecordingInProgressAsksFirst() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "record-change"
+        app.launchEnvironment["PIGTV_UI_TEST_RECORD_FLIP"] = "recording"
+        app.launch()
+        let stop = app.buttons["record.cancelRecording"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "no record page")
+        let recording = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'Stop recording'"), object: stop)
+        XCTAssertEqual(XCTWaiter.wait(for: [recording], timeout: 15), .completed, stop.label)
+        stop.tap()
+        XCTAssertTrue(app.staticTexts["What it has recorded so far is kept."].waitForExistence(timeout: 5), "Stop did not ask first")
+        XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "nothing has stopped yet")
+        let keep = app.buttons["Keep recording"]
+        // A dialog drawn as a popover (iPad) has no cancel button: a tap outside it is Keep recording.
+        if keep.exists { keep.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap() }
+        XCTAssertTrue(app.staticTexts["What it has recorded so far is kept."].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "it was kept")
+    }
+
     /// #255: in iPhone landscape a programme's or channel's menu ran off the bottom of the screen (its last rows could not
     /// be reached). It is capped at the screen and its rows scroll.
     @MainActor
