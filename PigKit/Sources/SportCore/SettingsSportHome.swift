@@ -200,9 +200,6 @@ nonisolated package enum SettingsSportHome {
         entry.leagues.map(catalog.label).joined(separator: ", ")
     }
 
-    /// A sport row as VoiceOver (and the UI tests) read it: its place in the account's order, then the sport.
-    package static func rowLabel(_ entry: SportFollows.Entry, number: Int) -> String { "\(number), \(entry.sport)" }
-
     // MARK: My favourites
 
     /// One card of My favourites: a followed team or person, its logo (nil: the name alone, e.g. a driver), and the

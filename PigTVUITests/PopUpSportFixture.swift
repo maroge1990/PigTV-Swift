@@ -15,7 +15,7 @@ enum PopUpSportFixture {
     static let copies = 26
 
     /// Codex fix check 1: the parity tests' copies, in landscape, so the home grid overflows and the All games card
-    /// still fits without scrolling (`SportPadHomeLayout`). The fixture's row has 9 games.
+    /// still fits without scrolling. The fixture's row has 9 games.
     /// 11-inch (1180 x 820): the home grid holds 16 (4 rows of 76 in 368 pt); the card's grid (536 pt under its title,
     /// 4 columns of 222) holds 24 (6 rows of 82; 7 would be under 72): 11 copies, 20 games. 13-inch (1376 x 1032): the
     /// home grid holds 28 (7 rows of 72 in 556 pt); the card's grid (748 pt) holds 36 (9 rows of 76): 23 copies, 32
