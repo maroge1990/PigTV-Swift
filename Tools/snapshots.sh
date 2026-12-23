@@ -255,7 +255,7 @@ store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ]; }
 # No source was written since the file $1, not even changed and put back (by change time, as Tools/mac-gate.sh looks).
 untouched() {
-    written="$(find PigKit PigTV* Tools ./*.plist -type f -cnewer "$1" ! -path '*/xcuserdata/*' ! -path '*/__pycache__/*' ! -name .DS_Store)" && [ -z "$written" ]
+    written="$(find PigKit PigTV* Tools AppConfiguration*.plist -type f -cnewer "$1" ! -path '*/xcuserdata/*' ! -path '*/__pycache__/*' ! -name .DS_Store)" && [ -z "$written" ]
 }
 standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }

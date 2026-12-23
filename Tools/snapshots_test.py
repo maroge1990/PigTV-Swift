@@ -85,7 +85,7 @@ class Snapshots(unittest.TestCase):
         cls.first = os.path.join(cls.folder, "first")
         repo, fakes = os.path.join(cls.first, "repo"), os.path.join(cls.folder, "bin")
         os.makedirs(fakes)
-        tracked = subprocess.run(["git", "-C", HERE + "/..", "ls-files", "-co", "--exclude-standard", "Tools", "PigKit", "PigTVUITests", "*.xctestplan"],
+        tracked = subprocess.run(["git", "-C", HERE + "/..", "ls-files", "-co", "--exclude-standard", "Tools", "PigKit", "PigTVUITests", "*.xctestplan", "AppConfiguration*.plist"],
                                  capture_output=True, text=True, check=True).stdout.splitlines()
         for path in tracked:
             if os.path.exists(os.path.join(HERE, "..", path)):
