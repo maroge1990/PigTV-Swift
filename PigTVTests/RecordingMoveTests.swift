@@ -151,6 +151,15 @@ final class RecordingMoveTests: XCTestCase {
         guard case .move? = RecordPlan.move(current, to: try airing(current, "kayo2"), schedules: browse.schedules) else {
             return XCTFail("a booking where the page says it is moves")
         }
+
+        // Codex's next check (high): the card may not have the booked channel at all. Nothing to go by, so it is kept.
+        let without = SportEvent(id: "e", title: "B v C", league: "AFL", startTime: old, endTime: Double(start) + 3_600_000, channels: [
+            SportEventChannel(sourceId: 1, rawID: "kayo2", stableId: "k2", name: "Kayo 2", startTime: old, endTime: Double(start) + 3_600_000)])
+        let unlisted = try XCTUnwrap(browse.recordRequest(event: without, card: "espn:afl:B"))
+        let kept = await browse.record(unlisted, airing: unlisted.airings[0], before: nil, after: nil)
+        XCTAssertFalse(kept)
+        XCTAssertEqual(browse.actionError, "Already set to record on Fox Footy. Cancel that recording first to record it here.")
+        XCTAssertTrue(http.requests.allSatisfy { $0.method == "GET" })
     }
 
     /// Codex round 1 (medium): Change recording's date line follows its booking when the guide moves it.

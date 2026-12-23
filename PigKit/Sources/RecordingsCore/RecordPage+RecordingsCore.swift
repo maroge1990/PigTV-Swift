@@ -337,13 +337,16 @@ nonisolated package enum RecordPlan {
         /// The booking the page opened with has another start now (the guide moved it): the page's times are old, so
         /// nothing is sent for them (Codex round 1, high: the booking went back to the slot the game had left).
         case changed(ScheduledRecording)
+        /// Set to record on a channel the game's card doesn't have, so nothing says whether the page's times are still the
+        /// game's: it is kept, and the viewer can cancel it first (Codex, third check of round 2, high).
+        case unlisted(ScheduledRecording)
     }
 
     /// 1.15.0 (Codex R2 high): what a create-only press says when it finds the game already booked (`move` found it).
     package static func keptText(_ found: Move) -> String {
         let live: ScheduledRecording
         switch found {
-        case .move(let row), .recordingNow(let row), .changed(let row): live = row
+        case .move(let row), .recordingNow(let row), .changed(let row), .unlisted(let row): live = row
         }
         guard let name = live.channel_name, !name.isEmpty else { return "Already set to record." }
         return live.status == "recording" ? "Already recording on \(name)." : "Already set to record on \(name)."
@@ -376,7 +379,8 @@ nonisolated package enum RecordPlan {
             let elsewhere = !own.isEmpty && !own.contains { abs($0.programme.startTime - start) < 1000 }
             if left || elsewhere { return .changed(live) }
             if boundAiring[live.id] == airing.id, live.channel_name == nil { return nil } // no name to go by: the binding
-            return live.status == "recording" ? .recordingNow(live) : .move(live)
+            if live.status == "recording" { return .recordingNow(live) }
+            return own.isEmpty && boundAiring[live.id] == nil ? .unlisted(live) : .move(live)
         }
         return nil
     }
