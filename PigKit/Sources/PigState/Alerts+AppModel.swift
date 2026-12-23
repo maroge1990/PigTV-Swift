@@ -35,7 +35,8 @@ extension AppModel {
         if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, currentPlayback != nil {
             if browse.sportFront.front?.game(id) == nil { await browse.sportFront.load() }
             guard arrivalStands(generation, browse),
-                  browse.sportFront.front?.game(id).flatMap(SportFrontText.event) != nil else { return }
+                  let event = browse.sportFront.front?.game(id).flatMap(SportFrontText.event), let best = event.best,
+                  SportRows.channelAction(event, on: best, now: Date()) != .ended else { return }
         }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
@@ -71,7 +72,7 @@ extension AppModel {
         let id = card ?? found?.id
         Task { [weak self] in
             if let id, await AlertCenter.shared.remind(gameID: id, on: on) { return }
-            guard id != nil || AlertCenter.shared.serverSends else { return }
+            guard id != nil || AlertCenter.shared.serverMaySend else { return }
             self?.error = on ? "Your server didn’t save this reminder, so no alert will be sent for it."
                 : "Your server didn’t take this reminder back, so an alert may still come."
         }

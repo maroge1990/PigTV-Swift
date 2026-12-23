@@ -23,6 +23,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         let addresses = Self.badges(request.content.userInfo)
         guard addresses.count == 2 else { return finish(nil) }
         lock.withLock {
+            guard handler != nil else { return } // out of time already: nothing to fetch for
             task = Task { [weak self] in
                 let picture = await Self.picture(addresses)
                 // Made before the lock is taken, so the expiry never waits on it.
@@ -34,8 +35,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     }
 
     override func serviceExtensionTimeWillExpire() {
+        finish(nil) // first, so a fetch not yet started never starts
         lock.withLock { task }?.cancel()
-        finish(nil)
     }
 
     /// Delivers once: whichever of the expiry and the picture comes first.

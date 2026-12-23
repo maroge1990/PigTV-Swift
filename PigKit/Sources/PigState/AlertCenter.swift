@@ -75,6 +75,8 @@ final package class AlertCenter {
     @ObservationIgnored private var read: AlertSettings?
     @ObservationIgnored private var unsent = 0
     @ObservationIgnored private var changes = 0
+    /// Counts this device's switch going on or off, so an answer for an earlier registration confirms nothing.
+    @ObservationIgnored private var switching = 0
 
     package init(system: any AlertSystem, defaults: UserDefaults) {
         self.system = system
@@ -219,6 +221,7 @@ final package class AlertCenter {
             guard session == self.session else { return }
             permission = allowed ? .allowed : .denied
             guard allowed else { return }
+            switching &+= 1
             deviceOn = true
             confirmed = false
             defaults.set(owner, forKey: Self.ownerKey)
@@ -226,10 +229,13 @@ final package class AlertCenter {
             system.register()
             return
         }
+        switching &+= 1
+        let off = switching
         deviceOn = false
         confirmed = false
         let id = retire()
         defaults.removeObject(forKey: Self.ownerKey)
+        system.unregister() // at once: a sign-out while the server is being told must not leave it registered
         var told = true
         if let id {
             told = await queued { () -> Bool in
@@ -237,9 +243,8 @@ final package class AlertCenter {
                 return self.stale[id] == nil
             }.value
         }
-        guard session == self.session, !deviceOn else { return }
+        guard session == self.session, off == switching else { return }
         if !told { message = "Your server didn’t answer, so it may still try to send. This device no longer shows them." }
-        system.unregister()
     }
 
     /// Apple gave this device's address.
@@ -247,23 +252,24 @@ final package class AlertCenter {
         token = AlertDevice.hex(data)
         guard deviceOn, let client, client.alertsEnabled, let token else { return }
         let session = session
+        let switched = switching
         let plain = device(token, on: true)
         let result = await queued { () -> Result<AlertSettings?, any Error>? in
             // Checked as it is sent: a sign-out or the switch going off meanwhile sends nothing.
-            guard session == self.session, self.deviceOn else { return nil }
+            guard session == self.session, switched == self.switching, self.deviceOn else { return nil }
             var device = plain
             do {
                 device.number = self.nextNumber()
                 var answer = try await client.registerAlertDevice(self.installID, device)
                 // `newId`: another account's app holds this id at another address.
-                if answer == nil, session == self.session, self.deviceOn {
+                if answer == nil, session == self.session, switched == self.switching, self.deviceOn {
                     device.number = self.nextNumber()
                     answer = try await client.registerAlertDevice(self.newInstallID(), device)
                 }
                 return .success(answer)
             } catch { return .failure(error) }
         }.value
-        guard let result, session == self.session, deviceOn else { return }
+        guard let result, session == self.session, switched == switching, deviceOn else { return }
         switch result {
         case .success(let answer?):
             confirmed = true
@@ -355,7 +361,10 @@ final package class AlertCenter {
     /// The server sends this account alerts (the Apple TV reads this too, for Remind me on the account's phones).
     package var serverSends: Bool { settings?.available == true }
 
-    /// Remind me for a game still to come, kept by the server for the account. False: the server sends alerts and did
+    /// The server may send them: it has alerts and has not said it can't (its switches may not be read yet).
+    package var serverMaySend: Bool { client?.alertsEnabled == true && settings?.available != false }
+
+    /// Remind me for a game still to come, kept by the server for the account. False: the server may send alerts and did
     /// not save this one. The app's own "watch when it starts" works with or without it.
     @discardableResult
     package func remind(gameID: String, on: Bool) async -> Bool {
@@ -368,7 +377,7 @@ final package class AlertCenter {
         guard let result, session == self.session else { return true }
         switch result {
         case .success(let answer): take(answer); return true
-        case .failure: return !serverSends
+        case .failure: return !serverMaySend
         }
     }
 
