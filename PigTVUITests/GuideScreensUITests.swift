@@ -126,6 +126,12 @@ final class GuideScreensUITests: XCTestCase {
         for screen in ["programme", "programme-later", "channel", "search"] {
             let app = launch(screen, search: screen == "search" ? "news" : nil)
             Thread.sleep(forTimeInterval: 2)
+            #if os(iOS)
+            if screen == "search", UIDevice.current.userInterfaceIdiom == .phone {
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.row.'")).firstMatch
+                    .waitForExistence(timeout: 10), "the search has results")
+            }
+            #endif
             shoot(app, screen)
             app.terminate()
         }
