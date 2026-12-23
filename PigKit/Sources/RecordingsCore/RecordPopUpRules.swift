@@ -5,41 +5,14 @@ import PigBase
 // (header, Quality, Extra time, one Record button): it records this game, and "every game of a followed team" lives in
 // Settings › Sport (Q5 A). A show keeps This programme / Every new episode / Every episode, in one row of one width, its
 // words never cut (Codex R1 #14: they shrink to fit, then wrap, never "…"; never 2 + 1; only four choices go 2 × 2).
-// 1.12.1 (I1): the iPad takes the Apple TV design (`RecordPopUpLook.pad`), and the iPhone too, in a sheet. Pure, so tested without the view (`RecordPopUpRulesTests`).
-
-/// 1.12.1 (I1, RECORD-POPUP-SPEC.md, Mark 15 Dec: "the Apple TV design should carry across to iPad"): which design the
-/// Record pop-up draws. The Apple TV's (`tv`); the iPad's, its touch translation (`pad`: a card that hugs its content, a
-/// rose "Record" kicker, the league leading the date line, pills, Quality not Channel, filled rows, one Record button of
-/// words only and no Cancel: a tap outside or Escape closes it); the iPhone's (`phone`: the same choices in a sheet from the
-/// bottom, iPhone design spec section 6: the badges at the right of its name, each row on its own, the action at the foot).
-/// Pure, so tested without the view.
-nonisolated package enum RecordPopUpLook: Equatable, Sendable {
-    case tv, pad, phone
-
-    /// The rose "Record" kicker over the title (the iPhone's sheet has none).
-    package var kicker: Bool { self != .phone }
-    /// A game's plan pills (This game / Every <team> game / Every <league> game): none (S17: a followed team's every game
-    /// lives in Settings › Sport).
-    package var gamePlanPills: Bool { false }
-    /// A show's choices as pills of one width (2 × 2 when four do not fit).
-    package var pills: Bool { true }
-    /// S17 (Q6 A): the Quality row (the feed's quality over its channel's name) opening the ✓ list of feeds, not the
-    /// Channel row and page.
-    package var qualityRow: Bool { true }
-    /// The rows' group and the steppers filled with no border.
-    package var groupBorder: Bool { false }
-    package var listDividers: Bool { false }
-    /// No Cancel button beside Record (Back on the TV; a tap outside, Escape or a swipe down on touch).
-    package var cancelButton: Bool { false }
-    /// Words only in the primary button.
-    package var buttonSymbols: Bool { false }
-}
+// 1.12.1 (I1): the iPad takes the Apple TV design at touch sizes (RECORD-POPUP-SPEC.md), and the iPhone's sheet makes the
+// same choices. Pure, so tested without the view (`RecordPopUpRulesTests`).
 
 nonisolated package enum RecordPopUpRules {
-    /// Whether the pop-up shows its plan choices at all: a show always (when it has more than one), a game only where
-    /// `gamePills` (its look's `gamePlanPills`: the iPhone alone since 1.12.1).
-    package static func offersPlans(isGame: Bool, choices: Int, gamePills: Bool) -> Bool {
-        choices > 1 && (!isGame || gamePills)
+    /// Whether the pop-up shows its plan choices at all: a show (when it has more than one), never a game (S17: a followed
+    /// team's every game lives in Settings › Sport).
+    package static func offersPlans(isGame: Bool, choices: Int) -> Bool {
+        choices > 1 && !isGame
     }
 
     /// How many pills sit in a row. Up to three (a show's This programme / Every new episode / Every episode): always one
