@@ -546,9 +546,14 @@ controls are not used for live play.
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
-  landscape, decided from the room: `SportHomeRules.rows`; with nothing to catch up on, Live now or Coming up takes
-  two lanes, and the only lane left fills the page, every slot: `SportHomeRules.lanes`, #426), headings with a count only, and under each lane a
-  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). Pure
+  landscape, decided from the room: `SportHomeRules.rows`), headings with a count only, and under each lane a
+  full-width button with the cards' corner (1.19.0, #432: All recordings, All live games, All coming up). No column is
+  ever empty (#489, `SportHomeRules.lanes`): one with nothing in it is not drawn, and the spare width goes to Live now
+  when more is live than a column holds, else Coming up, Catch up, Live now, whichever has a second card (stacked: a
+  fourth); one column left fills the page; none, one message. A short Coming up is filled from C-AC's planned games
+  (`SportHomeTopUp`: a press opens All coming up at the game). The columns hold until 10 s after the last focus move or
+  touch (`SportHomeSteady`), the first ones wait for the recordings (at most 3 s), and a card that goes hands focus on
+  (`SportHomeRules.focusAfter`; `SportLaneCards` keeps a card's identity when its lane widens). Pure
   rules in `SportHomeRules` (column choice and order, the card cut, marks, scores under the spoiler rules, the Top
   Shelf reveal, first focus); cards in `SportHomeCards`. A card's surface (`SportHomeCardSurface`): a Live now or
   Coming up card with two sides draws the team colours (1.19.0, #421; C-O `competitors[].color`/`alternateColor`), the
