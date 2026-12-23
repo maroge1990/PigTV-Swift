@@ -102,23 +102,6 @@ extension View {
             .background(followed ? Color.pigAccent.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityValue(followed ? "Following" : "")
     }
-
-    /// A followed name's card on touch: the follow tint (S4, D-85; no outline). The television marks it by its star alone
-    /// (brand 1.8, #279).
-    @ViewBuilder
-    func sportFollowedCard(_ followed: Bool, radius: CGFloat = SportPageMetrics.radius) -> some View {
-        #if os(tvOS)
-        self
-        #else
-        background {
-            if followed {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint))
-                    .accessibilityHidden(true)
-            }
-        }
-        #endif
-    }
 }
 
 /// The star before a followed name.
