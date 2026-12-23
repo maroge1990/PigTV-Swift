@@ -161,6 +161,26 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(presenter.pendingUndo?.message, "3 recordings deleted")
     }
 
+    /// Codex on the iPhone's Recordings (high): a finished recording deleted alone, which records again before its Undo ends,
+    /// is kept (nobody was asked to stop it); one deleted while it was recording had its question.
+    func testOneThatRecordsAgainBeforeItsUndoEndsIsKept() async throws {
+        let live = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Day 40","status":"recording"}"#.utf8))
+        for asked in [false, true] {
+            let log = Locked<[String]>([])
+            let http = try server(log)
+            defer { http.stop() }
+            let model = try model(http)
+            model.recordings = try [asked ? live : recording(40)]
+            let presenter = presenter()
+            model.deleteWithUndo(model.recordings[0], presenter: presenter)
+            model.recordings = [live]
+            presenter.commitPendingUndo()
+            await waitUntil { model.recordingStore.pendingRemovals.isEmpty && !model.mutationBusy }
+            XCTAssertEqual(log.value.contains("DELETE /api/recordings/40"), asked, "asked \(asked)")
+            if !asked { XCTAssertEqual(shownIDs(model), [40], "it is back") }
+        }
+    }
+
     func testOneRecordingGoesTheSingleDeletesWay() throws {
         let log = Locked<[String]>([])
         let http = try server(log)

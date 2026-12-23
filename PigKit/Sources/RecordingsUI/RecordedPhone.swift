@@ -24,14 +24,29 @@ nonisolated enum RecordedPhoneEntry: Identifiable {
         }
     }
 
-    /// Newest first, as `library` is: each problem goes before the first finished tile older than it (never above one
-    /// still recording). A filter in use lists recordings only.
-    static func entries(_ library: [RecordedRules.Tile], attention: [AttentionItem], filtered: Bool) -> [RecordedPhoneEntry] {
+    /// In `library`'s own order: each problem goes before the first tile that sorts after it (newest first: never above one
+    /// still recording). A filter in use lists recordings only; the sort alone leaves nothing out.
+    static func entries(_ library: [RecordedRules.Tile], attention: [AttentionItem], sort: RecordedRules.Sort = .newest,
+                        filtered: Bool) -> [RecordedPhoneEntry] {
         guard !filtered else { return library.map(Self.tile) }
-        var waiting = attention.sorted { ($0.at, $0.id) > ($1.at, $1.id) }[...]
+        let name = { (item: AttentionItem) in RecordedRules.fold(item.title) }
+        var waiting = attention.sorted { a, b -> Bool in
+            switch sort {
+            case .newest: (a.at, a.id) > (b.at, b.id)
+            case .oldest: (a.at, a.id) < (b.at, b.id)
+            case .title: (name(a), a.id) < (name(b), b.id)
+            }
+        }[...]
+        let goesBefore = { (item: AttentionItem, tile: RecordedRules.Tile) -> Bool in
+            switch sort {
+            case .newest: !tile.isRecording && item.at >= tile.newest
+            case .oldest: item.at <= tile.oldest
+            case .title: name(item) <= RecordedRules.fold(RecordedRules.title(tile))
+            }
+        }
         var entries: [RecordedPhoneEntry] = []
         for tile in library {
-            while !tile.isRecording, let next = waiting.first, next.at >= tile.newest {
+            while let next = waiting.first, goesBefore(next, tile) {
                 entries.append(.attention(next))
                 waiting.removeFirst()
             }
