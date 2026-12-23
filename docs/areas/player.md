@@ -22,7 +22,7 @@ by itself). New playback code gets a test in `RealPlaybackTests`. Always the Cod
 
 **Unit tests:**
 - Playing for real: `RealPlaybackTests`, `PlaybackLifecycleTests`, `PlaceholderFallbackTests`, `ProviderFailoverTests`
-- Controls: `PlayerTVModelTests`, `PadPlayerModelTests`, `PlayerButtonsTests`, `PlayerSharedTests`, `PlayerRowPanelTests`, `PlayerGamesTests`
+- Controls: `PlayerTVModelTests`, `PadPlayerModelTests`, `PlayerButtonsTests`, `LiveViewingTests`, `PlayerSharedTests`, `PlayerRowPanelTests`, `PlayerGamesTests`
 - Tracks and quality: `PlayerTrackKeyTests`, `PlayerQualityListTests`, `StreamInfoTests`
 - Tuning, display, turning: `PlayerTuningCardTests`, `PlayerCoverTests`, `DisplayMode*Tests`, `OrientationLockTests`
 - Recordings: `RecordingResumeTests`, `RecordingThumbnailsTests`; warming: `ChannelWarmerTests`
