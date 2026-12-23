@@ -5,11 +5,11 @@ The Sport tab, a sport's pages, the banners, follows and hide-scores. The server
 | Looking for | File |
 |---|---|
 | The tab: which layout a device gets | `SportsLandingView`, `SportFrontView` |
-| Home on Apple TV and iPad | `SportHomePage`, `SportHomeCards`, `SportFrontTVPage`, `SportFrontPadPage`; rules `SportHomeRules` |
+| Home on Apple TV and iPad | `SportHomePage`, `SportHomeCards`, `SportFrontTVPage`, `SportFrontPadPage`; rules `SportHomeRules`, `SportHomeColumns` |
 | Home on iPhone | `SportFrontPhonePage`, `SportFrontPhoneCards`, `SportPhoneModels` |
 | Banners | `SportFrontBanners`; `SportFrontBannerModels`, `SportFrontBannerRules`, `SportBannerPad` |
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
-| Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportUpcomingPaging` |
+| Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportUpcomingPaging`, `SportPlannedRecord` |
 | A game card, its colours, its long press | `SportGameCard`, `SportCardTint`, `SportsGameModels`, `SportHoldMenu` |
 | A sport's pages | `SportPages`, `SportPageView`, `SportPageParts`; `LeaguePageModel`, `NFLPageModel`, `F1PageModel`, `CricketPageModel`, `SportEventsPageModel` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
@@ -21,9 +21,9 @@ The Sport tab, a sport's pages, the banners, follows and hide-scores. The server
 C-P/C-Q/C-S/C-T/C-V pages.
 
 **Unit tests:**
-- Home: `SportHomeRulesTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`, `SportPadHomeLayoutTests`
+- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`, `SportPadHomeLayoutTests`
 - Banners: `SportFrontBannersTests`, `SportBannerSessionBoxTests`
-- Lists and cards: `SportScheduleRulesTests`, `SportUpcomingPagingTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
+- Lists and cards: `SportScheduleRulesTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
