@@ -123,11 +123,7 @@ package struct RecordPage: View {
         .pigPopUpDismissDisabled(busy)
         .defaultFocus($focus, .primary)
         .accessibilityIdentifier("record.page")
-        .stopRecordingQuestion($stopping) { item in
-            let model = self.model
-            close()
-            Task { await model.cancelCommitted(item) }
-        }
+        .stopRecordingQuestion($stopping, stop: stop)
         // Codex 5a round 1: once it records, Start early shows (and keeps) the schedule's own value, never an edit that
         // the server would refuse; the list is refreshed while Change recording is open.
         // Codex sign-off of #347: a card listing cancellations waits for a newer scheduled-list read; while open, every
@@ -1038,6 +1034,17 @@ package struct RecordPage: View {
         let presenter = self.presenter
         close()
         model.cancelWithUndo(schedule, presenter: presenter)
+    }
+
+    /// B2: Stop recording, answered: the page stays, busy, until the server has stopped it, and says why when it has not
+    /// (Codex round 2, medium: it closed first, so a stop that failed looked like one that worked).
+    private func stop(_ schedule: ScheduledRecording) {
+        busy = true
+        Task {
+            await model.cancelCommitted(schedule)
+            busy = false
+            if let failure = model.actionError { error = failure } else { closeAfterSave() }
+        }
     }
 
     /// iPhone (#358, Mark's iPhone design): a half-height sheet for the main and Extra time pages, the full height for the
