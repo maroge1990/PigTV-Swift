@@ -35,6 +35,29 @@ final class RecordingsPhoneTests: XCTestCase {
         XCTAssertEqual(problems.map(\.word), ["Missed", "Missed", "Failed"])
     }
 
+    /// Codex (medium): only another order keeps the amber cards, each in its place in that order.
+    func testTheSortAloneKeepsTheMissedOnesInItsOrder() throws {
+        let tiles = [try tile(3, started: 200), try tile(2, started: 400), try tile(1, started: 500)]
+        let problems = [try missed(8, start: 100), try missed(9, start: 900), try missed(7, start: 300, status: "failed")]
+        XCTAssertEqual(RecordedPhoneEntry.entries(RecordedRules.sorted(tiles, by: .oldest), attention: problems, sort: .oldest, filtered: false).map(\.id),
+                       ["a:schedule-8", "l:r:3", "a:schedule-7", "l:r:2", "l:r:1", "a:schedule-9"])
+        XCTAssertEqual(RecordedPhoneEntry.entries(RecordedRules.sorted(tiles, by: .title), attention: problems, sort: .title, filtered: false).map(\.id),
+                       ["l:r:1", "l:r:2", "l:r:3", "a:schedule-7", "a:schedule-8", "a:schedule-9"], "R before S")
+    }
+
+    /// Codex (high): a menu opened on a finished recording that has started again since asks before it deletes.
+    func testDeleteAsksAboutTheRecordingAsItIsNow() throws {
+        let shown = try tile(1, started: 100), live = try tile(1, started: 100, status: "recording")
+        let now = RecordedRules.current(shown, in: live.parts)
+        XCTAssertTrue(now.isRecording)
+        XCTAssertEqual(now.id, shown.id)
+        XCTAssertTrue(RecordedRules.deleteAsks(now, shown: shown, confirming: false))
+        XCTAssertTrue(RecordedRules.deleteAsks(now, shown: shown, confirming: true), "what was answered was not about a recording in progress")
+        XCTAssertFalse(RecordedRules.deleteAsks(live, shown: live, confirming: true), "answered")
+        XCTAssertFalse(RecordedRules.deleteAsks(shown, shown: shown, confirming: false), "a finished one goes at once, with Undo")
+        XCTAssertEqual(RecordedRules.current(shown, in: []).parts.map(\.id), [1], "gone from the list: as it was")
+    }
+
     func testOneFullWidthCardAcrossAndTheOthersUnchanged() {
         var layout = RecordedLayout(width: 390, height: 700)
         layout.phone = true
@@ -147,6 +170,22 @@ final class RecordingsPhoneHostedTests: XCTestCase {
         try await press(screen, "recorded.filter.option.Unwatched")
         try await screen.find("recorded.filter.row.watch", "back on the rows")
         XCTAssertTrue(browse.recordingsNavigation.recordedFilter.isActive)
+    }
+
+    /// Codex (medium): nothing left on the server, a download still on this iPhone: its page stays in reach.
+    func testDownloadsStayInReachWithNothingOnTheServer() async throws {
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        browse.recordings = []
+        var opened = 0
+        let shown = try HostedScreen(RecordedPage(model: browse, presenter: app.presenter, shelf: [], hasContent: false,
+                                                  openDetails: { _ in }, play: { _ in }, showsDownloads: true,
+                                                  openDownloads: { opened += 1 }, phone: true) { Text("Nothing recorded") }
+            .pigPopUpHost(PigPopUpHost()), size: phone)
+        screen = shown
+        try await press(shown, "recordings.downloads")
+        try await shown.until("Downloads opens") { opened == 1 }
     }
 
     func testAMissedRecordingIsAnAmberCardWhoseDeleteCanBeUndone() async throws {
