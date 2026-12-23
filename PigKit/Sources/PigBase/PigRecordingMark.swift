@@ -65,10 +65,6 @@ nonisolated package enum PigRecordingMarkMetrics {
     /// Rule 14: on a tile, a 12 pt mark on a 22 pt dark disc.
     package static let tileMark: CGFloat = 12
     package static let tileDisc: CGFloat = 22
-    /// 1.11.1 (R2.4): the iPad banner's tiles (36 pt logos): a 7 pt mark on a 16 pt disc (the 22 pt disc covered its 22 pt
-    /// logo). The Apple TV and the iPhone keep the tile pair above.
-    package static let padBannerMark: CGFloat = 7
-    package static let padBannerDisc: CGFloat = 16
 }
 
 /// The rose recording mark. `disc: true` puts it on the 22 pt dark disc for a tile's corner (rule 41); `discSize` and
