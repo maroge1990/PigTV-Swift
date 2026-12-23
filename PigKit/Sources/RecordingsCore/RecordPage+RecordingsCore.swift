@@ -69,7 +69,13 @@ nonisolated package enum RecordPlan {
         }
         guard let listing = request.listing else { return nil }
         let start = SportFrontText.date(listing.game.start)
-        return "\(DetailText.day(start, now: now)) · \(start.formatted(date: .omitted, time: .shortened))"
+        var calendar = Calendar.current
+        if let zone = listing.timeZone { calendar.timeZone = zone }
+        let day = DetailText.day(start, now: now, calendar: calendar)
+        guard listing.timeKnown else { return day }
+        var time = Date.FormatStyle(date: .omitted, time: .shortened)
+        time.timeZone = calendar.timeZone
+        return "\(day) · \(start.formatted(time))"
     }
 
     /// The rule a What makes (nil for "this one").
