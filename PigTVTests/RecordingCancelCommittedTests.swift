@@ -107,17 +107,28 @@ final class RecordingCancelCommittedTests: XCTestCase {
         let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
         let live = try JSONDecoder().decode(ScheduledRecording.self,
             from: Data(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
-        let stop = Task { await model.cancelCommitted(live) }
-        for _ in 0..<500 where reads.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertGreaterThan(reads.value, 0, "the lists are being read again")
-        // The stop is still waiting for the lists when another action fails.
-        model.actionError = "Watched could not be saved."
-        held.value = false
-        let worked = await stop.value
-        XCTAssertNil(worked, "the stop worked")
+        /// One stop, answered within 10 s or nil: a stop that never ends fails here instead of holding the suite.
+        func answer(_ during: () async throws -> Void = {}) async throws -> (failure: String?, done: Bool) {
+            var result: (failure: String?, done: Bool) = (nil, false)
+            let stop = Task { result = (await model.cancelCommitted(live), true) }
+            defer { stop.cancel() }
+            try await during()
+            for _ in 0..<500 where !result.done { try await Task.sleep(for: .milliseconds(20)) }
+            return result
+        }
+        let worked = try await answer {
+            for _ in 0..<500 where reads.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            guard reads.value > 0 else { throw PigTVError.message("The lists were never read again.") }
+            // The stop is still waiting for the lists when another action fails.
+            model.actionError = "Watched could not be saved."
+            held.value = false
+        }
+        XCTAssertTrue(worked.done, "the stop ended")
+        XCTAssertNil(worked.failure, "the stop worked")
         XCTAssertEqual(model.actionError, "Watched could not be saved.", "the other failure was there when it answered")
         accepts.value = false
-        let refused = await model.cancelCommitted(live)
-        XCTAssertNotNil(refused, "a refused stop says so")
+        let refused = try await answer()
+        XCTAssertTrue(refused.done, "the refused stop ended")
+        XCTAssertNotNil(refused.failure, "a refused stop says so")
     }
 }
