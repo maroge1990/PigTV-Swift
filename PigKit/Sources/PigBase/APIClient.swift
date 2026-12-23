@@ -260,9 +260,10 @@ final package class APIClient {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: response.statusCode)
             }
             // 1.18.0 (C-M "Cancel only", Codex R1 high): a cancel of one that has failed or been missed meanwhile is
-            // refused (nothing deleted), in the server's words.
+            // refused (nothing deleted), in the server's words. So is one that has started or moved since it was seen, when
+            // the cancel asked for that (`CancelCondition`).
             if method == "POST", path.hasPrefix("recordings/scheduled/"), path.hasSuffix("/cancel"), response.statusCode == 409,
-               serverError?.code == "ended",
+               ["ended", "started", "moved"].contains(serverError?.code),
                let text = serverError?.error?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 throw PigTVError.serverMessage(String(text.prefix(300)), status: 409)
             }
