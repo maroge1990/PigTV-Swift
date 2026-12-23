@@ -129,6 +129,8 @@ capture() {
     } > "$out/conditions.txt"
     status=0; ready=""
     for device in $DEVICES; do
+        # Pictures to keep or check are all or nothing: no use going on to the next device.
+        if [ "$status" != 0 ] && [ -n "${WHOLE:-}" ]; then break; fi
         began="$(date +%s)"
         name="$(sim_for "$device")"
         udid="$(sim_id "$name")"
@@ -264,6 +266,7 @@ standard() {
     PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/testEveryFixtureScreenDark"
     LANDSCAPE="SnapshotBaselineUITests/testEveryFixtureScreenInLandscapeOnIPad"
     export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES=dark
+    WHOLE=1
 }
 
 # A capture of the screens $2 (empty: all) that is whole, as <root>/$1; else the script ends here.
