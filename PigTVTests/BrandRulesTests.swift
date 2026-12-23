@@ -715,7 +715,7 @@ final class BrandRulesTests: XCTestCase {
         ("ContentView.swift", "RetryCountdown.text(", 2), ("PageStateViews.swift", "Text(countdown(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
         ("GuideChrome.swift", "Text(times)", 1), ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
-        ("ScheduledPage.swift", "Text(item.start.formatted(", 4), ("DetailScreens.swift", "Text(programme.durationText)", 1),
+        ("DetailScreens.swift", "Text(programme.durationText)", 1),
         ("SignInView.swift", "Text(\"\\(number)\")", 1),
     ]
 
