@@ -180,8 +180,8 @@ package struct SearchPhonePage: View {
         .searchTouch(search)
         .onChange(of: search.query) { expanded = [] }
         // The same search again when what it found may have changed: the rows stay until the new ones are here.
-        .onChange(of: browse.guideProgrammesVersion) { runner.refresh(search.query) }
-        .onChange(of: browse.recordings.map { "\($0.id) \($0.status)" }) { runner.refresh(search.query) }
+        .onChange(of: browse.guideProgrammesVersion) { runner.recheck(search.query) }
+        .onChange(of: browse.recordings.map { "\($0.id) \($0.status)" }) { runner.recheck(search.query) }
         #if DEBUG
         .task {
             if let prefill = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SEARCH"], search.query.isEmpty { search.query = prefill }
@@ -364,6 +364,7 @@ package struct SearchPhonePage: View {
     }
 
     private func tap(_ found: SearchTabItem) {
+        if search.moved(found) != nil { return open(found) }
         let item = search.current(found)
         let now = Date()
         typing = false
@@ -375,7 +376,7 @@ package struct SearchPhonePage: View {
     }
 
     private func open(_ found: SearchTabItem) {
-        let item = search.current(found)
+        let item = search.moved(found).map { .channel($0) } ?? search.current(found)
         typing = false
         if case .team(let found) = item {
             if search.canToggle(item) { team = SearchPhoneTeam(team: found) }
