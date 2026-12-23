@@ -365,6 +365,26 @@ final class RecordedDeleteTests: XCTestCase {
         }
     }
 
+    /// Codex on the joined change (medium): Sign out that fails leaves the session as it was: a delete with no answer is not
+    /// kept for a next session (this one would send it again and again).
+    func testAFailedSignOutKeepsNothingForLater() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [NoAnswerProtocol.self]
+        let model = BrowseModel(client: APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                                                  session: URLSession(configuration: configuration), accountID: 1), accountID: 1)
+        model.removalLog = PendingRemovalLog(defaults: defaults)
+        let told = Locked(0)
+        BrowseModel.keptForReplay = { told.value += 1 }
+        defer { BrowseModel.keptForReplay = nil; model.retirePrivateCaches() }
+        model.markSigningOut()
+        model.markSigningOut(false)
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: try XCTUnwrap(model.removalScope)))
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty }
+        XCTAssertTrue(model.removalLog.all().isEmpty)
+        XCTAssertEqual(told.value, 0)
+    }
+
     func testOneRecordingGoesTheSingleDeletesWay() throws {
         let log = Locked<[String]>([])
         let http = try server(log)
