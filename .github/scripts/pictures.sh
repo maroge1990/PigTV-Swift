@@ -16,6 +16,11 @@ step "reference"
 sh Tools/snapshots.sh reference 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
 [ -d $S/reference ] && save reference $S/reference
 cat $S/reference/*.clock 2>/dev/null | head -5
+thumbs() { # small copies of $1's pictures through the log, to look at them
+  local d; d=$(mktemp -d); find "$1" -name '*.png' | while read -r f; do sips -Z 420 -s format jpeg -s formatOptions 45 "$f" --out "$d/$(basename "${f%.png}").jpg" >/dev/null 2>&1; done
+  echo "THUMBS-$2-BEGIN"; tar cf - -C "$d" . | base64 -b 4000; echo; echo "THUMBS-$2-END"
+}
+thumbs $S/reference reference
 [ "$RC" = 0 ] || { echo "PROOF FAILED: reference $RC"; exit 1; }
 step "the two captures against each other, no mask"
 sh Tools/snapshots.sh compare reference reference-again | grep -v "^ok"
@@ -31,12 +36,17 @@ open(p, "w").write(t.replace(a, 'Text("SERVER").font(SignInType.eyebrow).trackin
 P
 git commit -qam planted
 sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
-save planted $S/check-vs-stored
+save planted $S/check-vs-shots
+thumbs $S/check-vs-shots planted
 [ "$RC" = 1 ] || { echo "PROOF FAILED: the planted change gave $RC"; FAILED=1; }
 
-step "the change undone"
+step "accepted as intended"
+sh Tools/snapshots.sh accept 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
+[ "$RC" = 0 ] || { echo "PROOF FAILED: accept gave $RC"; FAILED=1; }
+
+step "the change undone: it must be found again, the rest must match"
 git revert --no-edit HEAD >/dev/null
-sh Tools/snapshots.sh check HEAD~2 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
-echo "undone: $RC"
+sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
+[ "$RC" = 1 ] || { echo "PROOF FAILED: the undone change gave $RC"; FAILED=1; }
 step "end"
 exit $FAILED
