@@ -65,3 +65,4 @@ only_sign_in "$1"
 du -sh $S/derived $S/reference $S/reference-again "$PIGTV_SNAPSHOT_STORE" 2>/dev/null
 step "end"
 exit $FAILED
+# trial 3, after Codex's last findings
