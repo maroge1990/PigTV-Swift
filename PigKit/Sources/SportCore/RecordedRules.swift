@@ -50,10 +50,6 @@ nonisolated package enum RecordedRules {
     /// 1.17.0 (Q4): the iPad card's and hold menu's button once a recording is downloaded; it acts at once, with Undo.
     package static let removeDownload = "Remove download"
 
-    /// The empty library (item 9): the Apple TV and the iPad keep "No recordings yet" and Open the TV Guide, without
-    /// the hint line; the iPhone keeps its page as it is.
-    package static func emptyText(phone: Bool) -> String { phone ? PageWords.noRecordingsText : "" }
-
     /// The pink word on a tile or part not started (Q1: a word, not a dot).
     package static let unwatchedWord = "Unwatched"
 
