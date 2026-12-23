@@ -37,7 +37,7 @@ struct PadScreen {
 package struct PadLivePlayerChrome: View {
     @ObservedObject package var playback: PlaybackModel
     package let app: AppModel
-    /// Not observed (audit R05), as `TouchPlayerChrome`'s.
+    /// Not observed (audit R05): the controls draw the favourite heart and the EPG logo fallback.
     package let browse: BrowseModel
     package let pip: PiPHandle?
     /// The iPhone's slim card (PlayerPhone.swift) in place of the iPad's card.
