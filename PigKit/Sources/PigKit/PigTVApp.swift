@@ -13,6 +13,7 @@ import PigState
 import PlayerUI
 import RecordingsCore
 import RecordingsUI
+import SearchUI
 import SettingsUI
 import SportCore
 import SportUI
@@ -543,11 +544,23 @@ private struct DesignTestScreen: View {
     private func content(_ browse: BrowseModel) -> some View {
         if screen == "search" {
             // Before the others: with PIGTV_UI_TEST_GUIDE_STATE the guide may have no channels (#280).
-            GuideSearchPage(model: browse,
-                            openChannel: { _ in }, openProgramme: { _, _ in })
+            searchPage(browse)
         } else {
             screenContent(browse)
         }
+    }
+
+    @ViewBuilder
+    private func searchPage(_ browse: BrowseModel) -> some View {
+        #if os(iOS)
+        if PadIdiom.isPad {
+            GuideSearchPage(model: browse, openChannel: { _ in }, openProgramme: { _, _ in })
+        } else {
+            SearchPhonePage(app: app, browse: browse) {}
+        }
+        #else
+        GuideSearchPage(model: browse, openChannel: { _ in }, openProgramme: { _, _ in })
+        #endif
     }
 
     /// Choose a channel for `event`: the page. 1.12.0 (item 12, Q7 B): the Apple TV's pop-up card is gone from the watch
