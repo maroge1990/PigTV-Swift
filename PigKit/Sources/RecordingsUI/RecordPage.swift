@@ -1041,9 +1041,9 @@ package struct RecordPage: View {
     private func stop(_ schedule: ScheduledRecording) {
         busy = true
         Task {
-            await model.cancelCommitted(schedule)
+            let failure = await model.cancelCommitted(schedule)
             busy = false
-            if let failure = model.actionError { error = failure } else { closeAfterSave() }
+            if let failure { error = failure } else { closeAfterSave() }
         }
     }
 
