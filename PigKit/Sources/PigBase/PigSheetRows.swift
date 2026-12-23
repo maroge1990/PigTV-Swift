@@ -6,6 +6,8 @@ import SwiftUI
 nonisolated package enum PigSheetRowMetrics {
     package static let height: CGFloat = 52
     package static let gap: CGFloat = 8
+    /// The main action at a sheet's foot (spec, section 6).
+    package static let action: CGFloat = 50
     package static let corner: CGFloat = 14
     package static let words: CGFloat = 17
     package static let title: CGFloat = 22
@@ -193,6 +195,27 @@ package struct PigSheetRowStyle: ButtonStyle {
             .background(Color.pigRaised, in: shape)
             .contentShape(shape)
             .opacity(PigPress.opacity(pressed: configuration.isPressed))
+    }
+}
+
+/// A sheet's action at its foot, the full width: the main one rose; a second (Cancel recording) on the raised surface.
+package struct PigSheetActionStyle: ButtonStyle {
+    package var main = true
+    @Environment(\.isEnabled) private var enabled
+
+    package init(main: Bool = true) { self.main = main }
+
+    package func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PigSheetRowMetrics.corner, style: .continuous)
+        configuration.label
+            .font(.system(size: PigSheetRowMetrics.words, weight: .bold))
+            .foregroundStyle(main ? Color.pigOnAccent : Color.pigText)
+            .lineLimit(1)
+            .padding(.horizontal, PigSpacing.l)
+            .frame(maxWidth: .infinity, minHeight: PigSheetRowMetrics.action)
+            .background(main ? Color.pigAccent : Color.pigRaised, in: shape)
+            .contentShape(shape)
+            .opacity(enabled ? PigPress.opacity(pressed: configuration.isPressed) : 0.45)
     }
 }
 #endif
