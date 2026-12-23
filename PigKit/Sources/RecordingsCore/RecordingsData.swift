@@ -1296,7 +1296,8 @@ final package class RecordingsData {
     /// 1.17.0 (Codex fix checks): Sign out has begun: a removal left with no answer from here on stays in the removal
     /// log, and `keptForReplay` tells the next session to send it (it may have run its replay pass meanwhile).
     private(set) package var signingOut = false
-    package func markSigningOut() { signingOut = true }
+    /// `false`: the sign-out failed and this session goes on (one kept from here would be sent again and again).
+    package func markSigningOut(_ on: Bool = true) { signingOut = on }
 
     /// Called (by AppModel) when a removal of a session that has gone was kept with no answer.
     package static var keptForReplay: (@MainActor () -> Void)?
