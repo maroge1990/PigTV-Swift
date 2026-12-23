@@ -90,7 +90,7 @@ final class SportHeaderPinUITests: XCTestCase {
         #if os(tvOS)
         for _ in 0..<10 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
         #else
-        let page = app.scrollViews.containing(.any, identifier: "sport.front").firstMatch
+        let page = app.scrollViews.firstMatch
         page.swipeUp(velocity: .slow)
         page.swipeUp(velocity: .slow)
         #endif
