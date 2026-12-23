@@ -29,6 +29,8 @@ if tool == "xcodebuild":
         sys.exit()
     with open(after("-xctestrun"), "rb") as f: app = plistlib.load(f)["TestConfigurations"][0]["TestTargets"][0]["UITargetAppEnvironmentVariables"]
     assert app["DYLD_INSERT_LIBRARIES"].endswith(".dylib")
+    if env.get("FAKE_EDIT_DURING") and "again" in after("-resultBundlePath"):
+        open(env["FAKE_EDIT_DURING"], "a").write("// meanwhile\n")
     device = "tv" if "tvOS" in after("-destination") else "ipad13"
     screens = re.findall(r'"([\w-]+)"', re.search(r"static let screens = \[(.*?)\]", open("PigTVUITests/SnapshotBaselineUITests.swift").read(), re.S).group(1))
     chosen = [s for s in env.get("TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS", "").split(",") if s] or screens
@@ -58,15 +60,16 @@ elif args[0] == "swiftc":
 DIFF = r'''
 if tool == "snapshot-diff":
     read = lambda d: {os.path.basename(p)[:-4]: open(p, "rb").read() for p in glob.glob(d + "/*.png")}
-    base, cand, again, only = read(args[0]), read(args[1]), read(after("--noise")), after("--screens").split(",") if "--screens" in args else None
+    if "--pair" in args: print("pair compared"); sys.exit()
+    base, cand, again, only = read(args[0]), read(args[1]), read(after("--noise")) if "--noise" in args else {}, after("--screens").split(",") if "--screens" in args else None
     if env.get("FAKE_DIFF_FAILS"): sys.exit(2)
     screen = lambda k: re.sub(r"(-landscape)?-dark$", "", k.split("-", 1)[1])
     lines = []
     for k, v in base.items():
         if only and screen(k) not in only: continue
-        lines.append("%s\t%s" % ("gone" if k not in cand else "ok" if v == cand[k] or v != again[k] else "differs", k))
+        lines.append("%s\t%s" % ("gone" if k not in cand else "ok" if v == cand[k] or v != again.get(k, v) else "differs", k))
     lines += ["new\t" + k for k in cand if k not in base]
-    open(after("--results"), "w").write("".join(l + "\n" for l in lines))
+    if "--results" in args: open(after("--results"), "w").write("".join(l + "\n" for l in lines))
     sys.exit(any(not l.startswith("ok") for l in lines))
 '''
 
@@ -153,6 +156,34 @@ class Snapshots(unittest.TestCase):
         self.expect(0, "accept")
         subprocess.run(["git", "-C", self.at + "/repo", "revert", "--no-edit", "HEAD"], check=True, env=self.env, stdout=subprocess.DEVNULL)
         self.expect(1, "check")
+
+    def test_a_checkout_that_changes_during_the_run_keeps_nothing(self):
+        kept = self.stored("shots/tv/tv-onboarding-dark.png")
+        before = os.stat(kept).st_ino
+        for path in (SIGN_IN, "PigKit/Sources/SettingsUI/New.swift"):
+            self.assertIn("the checkout changed", self.expect(2, "reference", FAKE_EDIT_DURING=path))
+            subprocess.run(["git", "-C", self.at + "/repo", "checkout", "-q", "."], check=True)
+            if os.path.exists(self.at + "/repo/PigKit/Sources/SettingsUI/New.swift"):
+                self.expect(2, "check")  # a new file is not committed either
+        self.assertEqual(os.stat(kept).st_ino, before)
+
+    def test_a_plain_comparison_needs_a_baseline_and_takes_all_of_it(self):
+        self.expect(2, "compare", "nosuch", "reference")
+        self.assertIn("== ipad13", self.expect(0, "compare", "reference", "reference-again", PIGTV_SNAPSHOT_DEVICES="tv"))
+
+    def test_accept_replaces_only_the_pictures_that_differed(self):
+        old = {"shots/tv/tv-onboarding-dark.png": b"old", "again/tv/tv-onboarding-dark.png": b"old",  # differs from the new one
+               "shots/ipad13/ipad13-onboarding-dark.png": b"left", "again/ipad13/ipad13-onboarding-dark.png": b"right"}  # masked, so matches
+        for path, text in old.items():
+            with open(self.stored(path), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + text)
+        self.edit("// x\n", "PigKit/Sources/SettingsUI/SettingsView.swift")
+        self.expect(1, "check")
+        self.assertIn("pair compared", self.expect(0, "accept"))
+        head = subprocess.run(["git", "-C", self.at + "/repo", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        for path, text in old.items():
+            with open(self.at + "/store/" + head + "/" + path, "rb") as f:
+                self.assertEqual(f.read().endswith(text), "ipad13" in path, path)
 
     def test_a_missing_stored_picture_or_device_is_no_match(self):
         self.edit()

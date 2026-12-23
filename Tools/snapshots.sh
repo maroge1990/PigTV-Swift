@@ -31,6 +31,7 @@
 # on the same simulators and runtimes, recorded in build/snapshots/<label>/conditions.txt. One simulator at a time (8 GB Mac).
 # Baselines are re-recorded only by this command; never during a gate.
 set -eu
+export PYTHONDONTWRITEBYTECODE=1 # nothing new in the checkout
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 CMD="${1:-}"
@@ -200,12 +201,14 @@ PY
 # $1 <base>, $2 <cand>, $3 <base-2> (folders); $4 a folder for each device's verdicts (check). 0 all match, 1 some differ, 2 not compared.
 # Called where a failure is caught, so `set -e` does not stop it: every step says so itself.
 compare_sets() {
-    bin="$(mktemp -d)" || return 2
-    xcrun swiftc -O Tools/snapshot-diff.swift -o "$bin/snapshot-diff" || { rm -rf "${bin:?}"; echo "snapshots: the comparison did not build" >&2; return 2; }
+    # A check goes through the devices that must be there; a plain comparison through the baseline's own.
+    compared="$DEVICES"
+    [ -n "$4" ] || compared="$(for dir in "$1"/*/; do [ ! -d "$dir" ] || basename "$dir"; done)"
+    [ -n "$compared" ] || { echo "snapshots: no pictures in $1" >&2; return 2; }
+    differ_tool || return 2
     worst=0
-    for device in $DEVICES; do
+    for device in $compared; do
         echo "== $device"
-        [ -d "$1/$device" ] || [ -n "$4" ] || { echo "   not in the baseline"; continue; }
         rc=0
         "$bin/snapshot-diff" "$1/$device" "$2/$device" --out "$2-vs-$(basename "$1")/$device" ${3:+--noise "$3/$device"} \
             ${4:+--results "$4/$device.tsv"} ${ONLY:+--screens "$ONLY"} || rc=$?
@@ -217,6 +220,21 @@ compare_sets() {
     return $worst
 }
 
+differ_tool() {
+    bin="$(mktemp -d)" || return 1
+    xcrun swiftc -O Tools/snapshot-diff.swift -o "$bin/snapshot-diff" || { rm -rf "${bin:?}"; echo "snapshots: the comparison did not build" >&2; return 1; }
+}
+
+# What moves by itself between two captures ($1, $2) of one build (of the screens $3): said before they are kept, since a check does not look there.
+pair() {
+    differ_tool || exit 2
+    echo "== snapshots: what moves by itself (masked in every check; look at any that should stand still)"
+    for device in $DEVICES; do
+        "$bin/snapshot-diff" "$1/$device" "$2/$device" --pair ${3:+--screens "$3"} || exit 2
+    done
+    rm -rf "${bin:?}"
+}
+
 compare() {
     [ -n "$1" ] && [ -n "$2" ] || { echo "usage: snapshots.sh compare <base> <cand> [<base-2>]" >&2; exit 2; }
     compare_sets "$ROOT/$1" "$ROOT/$2" "${3:+$ROOT/$3}" ""
@@ -225,10 +243,12 @@ compare() {
 # The store: <commit>/shots and <commit>/again (a pair of captures of one build for each picture), conditions.txt.
 STORE="${PIGTV_SNAPSHOT_STORE:-$HOME/pigtv-build/pictures}"
 store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
+# The checkout is still exactly the commit the run began with (new files count: the package builds what it finds).
+unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && [ -z "$(git status --porcelain)" ]; }
 standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
-    git diff --quiet HEAD || { echo "snapshots: commit first: pictures are kept by commit" >&2; exit 2; }
     HEAD="$(git rev-parse HEAD)"
+    unmoved || { echo "snapshots: commit first: pictures are kept by commit" >&2; exit 2; }
     PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/testEveryFixtureScreenDark"
     LANDSCAPE="SnapshotBaselineUITests/testEveryFixtureScreenInLandscapeOnIPad"
     export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES=dark
@@ -238,6 +258,8 @@ standard() {
 capture_whole() {
     export TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS="$2"
     capture "$1" || { echo "snapshots: the capture '$1' was not whole" >&2; exit 2; }
+    # Each capture builds: an edit in between would be in one of a pair only, and so in its mask.
+    unmoved || { echo "snapshots: the checkout changed during the capture '$1': its pictures are of no one commit" >&2; exit 2; }
     store whole "$ROOT/$1" --devices "$DEVICES" ${2:+--screens "$2"} --at "$CLOCK_AT" || exit 2
 }
 
@@ -245,6 +267,7 @@ capture_whole() {
 # reference.
 keep() {
     commit="$1"
+    unmoved || { echo "snapshots: the checkout changed: nothing kept" >&2; exit 2; }
     mkdir -p "$STORE" && part="$(mktemp -d "$STORE/part.XXXXXX")" || exit 2
     cp -R "$2" "$part/shots" && cp -R "$3" "$part/again" && cp "$4" "$part/conditions.txt" || exit 2
     rm -rf "${STORE:?}/${commit:?}"
@@ -257,6 +280,7 @@ reference() {
     capture_whole reference ""
     capture_whole reference-again ""
     cmp "$ROOT/reference/conditions.txt" "$ROOT/reference-again/conditions.txt" || exit 2
+    pair "$ROOT/reference" "$ROOT/reference-again"
     keep "$HEAD" "$ROOT/reference" "$ROOT/reference-again" "$ROOT/reference/conditions.txt"
 }
 
@@ -278,7 +302,7 @@ check() {
             echo "snapshots: the stored pictures of $from are not whole: take a new reference there" >&2; exit 2; }
     done
     screens="*"
-    [ "${PIGTV_SNAPSHOT_ALL:-}" = 1 ] || screens="$(/usr/bin/python3 Tools/snapshot-select.py --base "$from")"
+    [ "${PIGTV_SNAPSHOT_ALL:-}" = 1 ] || screens="$(/usr/bin/python3 Tools/snapshot-select.py --base "$from")" || screens="*"
     [ -n "$screens" ] || screens="*"
     echo "== snapshots: against $from: $screens"
     ONLY="$screens"
@@ -309,6 +333,7 @@ accept() {
         echo "== snapshots: the second capture of what differed: $differed"
         capture_whole check-again "$differed"
         cmp "$ROOT/check/conditions.txt" "$ROOT/check-again/conditions.txt" || exit 2
+        pair "$ROOT/check" "$ROOT/check-again" "$differed"
         again="$ROOT/check-again"
     fi
     rm -rf build/snapshots/merged

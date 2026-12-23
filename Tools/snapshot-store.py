@@ -155,16 +155,16 @@ def cmd_merge(a):
     if r["taken"] != digest(a.set) or r["stored"] != digest(a.stored):
         sys.exit("snapshots: these are not the pictures the last check compared: run check again")
     names = set(screens_of_suite())
-    differs = set(screen_of(k) for k, v in r["verdicts"].items() if v != "ok")
+    differs = set(k for k, v in r["verdicts"].items() if v != "ok")
     for side, new in (("shots", a.set), ("again", a.again)):
         for device in r["devices"].split():
             out = os.path.join(a.out, side, device)
             os.makedirs(out)
             for key, files in shots(os.path.join(a.stored, side, device)).items():
-                if screen_of(key) in names - differs:
+                if screen_of(key) in names and key not in differs:
                     shutil.copy(files[0], out)
-            for key, files in (shots(os.path.join(new, device)) if differs & names else {}).items():
-                if screen_of(key) in differs:
+            for key, files in shots(os.path.join(new, device)).items():
+                if key in differs:
                     shutil.copy(files[0], out)
     found = [p for side in ("shots", "again") for p in problems(os.path.join(a.out, side), r["devices"].split(), sorted(names))]
     for line in found[:40]:

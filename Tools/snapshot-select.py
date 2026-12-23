@@ -21,7 +21,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE_FILE = "PigTVUITests/SnapshotBaselineUITests.swift"
 # Files the test choice runs everything for, but no picture depends on: the gate's own tools, Xcode Cloud's plan, and the other UI
 # tests' helpers (SnapshotBaselineUITests uses none). The scheme and the PigTV plan do count: the pictures are taken with them.
-NO_PICTURE = [r"^Tools/(?!(snapshots\.sh|snapshot-clock\.c|snapshot-areas\.json|snapshot-select\.py)$)", r"^XcodeCloud\.xctestplan$",
+# How the pictures are taken or chosen (the test choice ignores some of these).
+TAKEN_WITH = {"Tools/snapshots.sh", "Tools/snapshot-clock.c", "Tools/snapshot-areas.json", "Tools/snapshot-select.py"}
+NO_PICTURE = [r"^Tools/", r"^XcodeCloud\.xctestplan$",
               r"^PigTVUITests/(?!SnapshotBaselineUITests\.swift$)"]
 
 
@@ -47,6 +49,8 @@ def choose(changed, project_ok, screens, table, areas, name, impact):
     known = set(areas["areas"])
     if not isinstance(table, dict) or table.get("version") != 1 or any(not set(a) <= known for a in table["screens"].values()):
         return "*", "the table of screens does not fit the package's areas"
+    if set(changed) & TAKEN_WITH:
+        return "*", "how the pictures are taken changed"
     keys = set()
     for path in changed:
         if any(re.search(r, path) for r in NO_PICTURE):

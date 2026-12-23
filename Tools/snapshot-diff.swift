@@ -9,6 +9,9 @@
 // hide the screen, and pass anything): it must match either baseline, else it is REVIEW, to be looked at. A "-unsettled" suffix (the screen never stopped changing) is ignored for the match and noted.
 // Writes <out>/<name>-diff.png (changes red over a dimmed candidate) for each failure. A baseline folder with no candidate folder is one line.
 // --results <file>: one line per picture, its verdict (ok, differs, new, gone) and name; with it, a picture only one side has is a difference.
+// It also judges locally there: more than --tile-pixels (20) changed pixels in any 32 x 32 tile is a difference, however small a part of the
+// picture that is (a changed word is under --max-fraction), and a picture whose two baselines are too different to mask always is one.
+// --pair: the two are captures of one build; only says what moves by itself in each, and how much of the picture that masks. Exit 0, or 2.
 // Exit 0: all match; 1: any differs; 2: not compared (nothing to compare, or a picture that can't be read).
 import CoreGraphics
 import Foundation
@@ -114,6 +117,9 @@ let dilation = Int(option("--dilate") ?? "6") ?? 6
 let maxMasked = Double(option("--max-masked") ?? "0.15") ?? 0.15
 let outDir = option("--out")
 let resultsPath = option("--results")
+let tilePixels = Int(option("--tile-pixels") ?? "20") ?? 20
+let isPair = args.contains("--pair")
+args.removeAll { $0 == "--pair" }
 let taken = option("--screens").map { Set($0.split(separator: ",").map(String.init)) }
 
 /// <device>-<screen>-[landscape-]<appearance> -> <screen>.
@@ -133,6 +139,32 @@ let candidate = shots(in: args[1]), noise = noiseDir.map(shots(in:)) ?? [:]
 guard !baseline.isEmpty else { print("snapshot-diff: no baseline shots in \(args[0])"); exit(2) }
 guard !candidate.isEmpty else { print("snapshot-diff: no shots in \(args[1]): this device was not captured"); exit(resultsPath == nil ? 1 : 2) }
 if let outDir { try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true) }
+
+/// The most changed pixels in one 32 x 32 tile.
+func worstTile(_ changed: [Bool], ignoring ignore: [Bool], width: Int) -> Int {
+    let columns = (width + 31) / 32
+    var tiles = [Int](repeating: 0, count: columns * ((changed.count / width + 31) / 32))
+    for i in 0..<changed.count where changed[i] && !ignore[i] { tiles[i / width / 32 * columns + i % width / 32] += 1 }
+    return tiles.max() ?? 0
+}
+
+if isPair {
+    var broken = 0, still = 0
+    for key in baseline.keys.sorted() {
+        guard let a = load(baseline[key]!), let b = candidate[key].flatMap(load), a.width == b.width, a.height == b.height else {
+            print("UNREADABLE \(key): not a pair"); broken += 1; continue
+        }
+        let moved = differing(a, b, threshold: channel)
+        let count = moved.filter { $0 }.count
+        if count == 0 { still += 1; continue }
+        let masked = Double(dilate(moved, width: a.width, height: a.height, radius: dilation).filter { $0 }.count) / Double(moved.count)
+        print("\(masked > maxMasked ? "UNSTABLE" : "moves   ") \(key): \(count) px, at most "
+            + "\(worstTile(moved, ignoring: [Bool](repeating: false, count: moved.count), width: a.width)) in a tile, "
+            + String(format: "%.2f%% masked", masked * 100) + (masked > maxMasked ? ": too much to mask, so every check will ask to look at it" : ""))
+    }
+    print("snapshot-diff: \(baseline.count) pairs, \(still) the same to the pixel")
+    exit(broken == 0 ? 0 : 2)
+}
 
 var failures = 0, unsettled = 0, unreadable = 0
 var results: [String] = []
@@ -167,12 +199,14 @@ for key in baseline.keys.sorted() {
     var count = 0
     for i in 0..<changed.count where changed[i] && !ignore[i] { count += 1 }
     let fraction = Double(count) / Double(changed.count)
-    let verdict = fraction <= maxFraction ? "ok      " : unstable ? "REVIEW  " : "DIFFERS "
-    let line = "\(verdict) \(key): " + String(format: "%.4f%% changed (%d px), ", fraction * 100, count)
+    let tile = worstTile(changed, ignoring: ignore, width: a.width)
+    let matches = fraction <= maxFraction && (resultsPath == nil || (tile <= tilePixels && !unstable))
+    let verdict = matches ? "ok      " : unstable ? "REVIEW  " : "DIFFERS "
+    let line = "\(verdict) \(key): " + String(format: "%.4f%% changed (%d px, at most %d in a tile), ", fraction * 100, count, tile)
         + (unstable ? "against the nearer of two baselines that differ from each other" : String(format: "%.2f%% masked as noise", masked * 100))
     print(line)
-    results.append("\(fraction <= maxFraction ? "ok" : "differs")\t\(key)")
-    if fraction > maxFraction {
+    results.append("\(matches ? "ok" : "differs")\t\(key)")
+    if !matches {
         failures += 1
         if let outDir {
             var diff = b

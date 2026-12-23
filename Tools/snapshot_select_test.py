@@ -37,7 +37,7 @@ class Choice(unittest.TestCase):
     def test_shared_code_assets_fixtures_and_the_suite_itself_take_everything(self):
         for path in ("PigKit/Sources/PigBase/X.swift", "PigKit/Sources/PigShared/X.swift", "PigKit/Sources/New/X.swift", "PigKit/Package.swift",
                      "PigTV/Assets.xcassets/a/Contents.json", "PigTVTests/Fixtures/sport-front-0381.json", "AppConfiguration.plist",
-                     "Tools/snapshot-clock.c", "PigTV.xctestplan", "PigTV.xcodeproj/xcshareddata/xcschemes/PigTV.xcscheme", "Something/else.txt"):
+                     "Tools/snapshot-clock.c", "Tools/snapshots.sh", "Tools/snapshot-areas.json", "PigTV.xctestplan", "PigTV.xcodeproj/xcshareddata/xcschemes/PigTV.xcscheme", "Something/else.txt"):
             self.assertEqual(choose(["PigKit/Sources/GuideUI/X.swift", path]), "*", path)
         self.assertEqual(choose([select.SUITE_FILE]), "front,guide,settings")
 
