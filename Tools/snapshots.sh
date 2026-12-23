@@ -205,6 +205,9 @@ compare_sets() {
     compared="$DEVICES"
     [ -n "$4" ] || compared="$(for dir in "$1"/*/; do [ ! -d "$dir" ] || basename "$dir"; done)"
     [ -n "$compared" ] || { echo "snapshots: no pictures in $1" >&2; return 2; }
+    for dir in "$2"/*/; do
+        [ ! -d "$dir" ] || [ -d "$1/$(basename "$dir")" ] || echo "== $(basename "$dir"): not in the baseline, not compared"
+    done
     differ_tool || return 2
     worst=0
     for device in $compared; do
@@ -244,7 +247,11 @@ compare() {
 STORE="${PIGTV_SNAPSHOT_STORE:-$HOME/pigtv-build/pictures}"
 store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 # The checkout is still exactly the commit the run began with (new files count: the package builds what it finds).
-unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && [ -z "$(git status --porcelain)" ]; }
+unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ]; }
+# No source was written since the file $1, not even changed and put back (by change time, as Tools/mac-gate.sh looks).
+untouched() {
+    written="$(find PigKit PigTV* Tools -type f -cnewer "$1" ! -path '*/xcuserdata/*' ! -path '*/__pycache__/*' ! -name .DS_Store)" && [ -z "$written" ]
+}
 standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
     HEAD="$(git rev-parse HEAD)"
@@ -257,9 +264,10 @@ standard() {
 # A capture of the screens $2 (empty: all) that is whole, as <root>/$1; else the script ends here.
 capture_whole() {
     export TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS="$2"
+    mkdir -p "$ROOT" && : > "$ROOT/began" || exit 2
     capture "$1" || { echo "snapshots: the capture '$1' was not whole" >&2; exit 2; }
     # Each capture builds: an edit in between would be in one of a pair only, and so in its mask.
-    unmoved || { echo "snapshots: the checkout changed during the capture '$1': its pictures are of no one commit" >&2; exit 2; }
+    { unmoved && untouched "$ROOT/began"; } || { echo "snapshots: the checkout changed during the capture '$1': its pictures are of no one commit" >&2; exit 2; }
     store whole "$ROOT/$1" --devices "$DEVICES" ${2:+--screens "$2"} --at "$CLOCK_AT" || exit 2
 }
 

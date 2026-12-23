@@ -31,6 +31,8 @@ if tool == "xcodebuild":
     assert app["DYLD_INSERT_LIBRARIES"].endswith(".dylib")
     if env.get("FAKE_EDIT_DURING") and "again" in after("-resultBundlePath"):
         open(env["FAKE_EDIT_DURING"], "a").write("// meanwhile\n")
+    if env.get("FAKE_TOUCH_DURING"):
+        text = open(env["FAKE_TOUCH_DURING"]).read(); open(env["FAKE_TOUCH_DURING"], "w").write(text)  # changed and put back
     device = "tv" if "tvOS" in after("-destination") else "ipad13"
     screens = re.findall(r'"([\w-]+)"', re.search(r"static let screens = \[(.*?)\]", open("PigTVUITests/SnapshotBaselineUITests.swift").read(), re.S).group(1))
     chosen = [s for s in env.get("TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS", "").split(",") if s] or screens
@@ -160,6 +162,7 @@ class Snapshots(unittest.TestCase):
     def test_a_checkout_that_changes_during_the_run_keeps_nothing(self):
         kept = self.stored("shots/tv/tv-onboarding-dark.png")
         before = os.stat(kept).st_ino
+        self.assertIn("the checkout changed", self.expect(2, "reference", FAKE_TOUCH_DURING=SIGN_IN))
         for path in (SIGN_IN, "PigKit/Sources/SettingsUI/New.swift"):
             self.assertIn("the checkout changed", self.expect(2, "reference", FAKE_EDIT_DURING=path))
             subprocess.run(["git", "-C", self.at + "/repo", "checkout", "-q", "."], check=True)
