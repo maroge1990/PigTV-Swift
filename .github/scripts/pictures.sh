@@ -32,6 +32,7 @@ thumbs() { # small copies of $1's pictures through the log, to look at them
   echo "THUMBS-$2-BEGIN"; tar cf - -C "$d" . | base64 -b 4000; echo; echo "THUMBS-$2-END"
 }
 thumbs $S/reference "$1"
+du -sh $S/* "$PIGTV_SNAPSHOT_STORE"
 [ "$RC" = 0 ] || { echo "PROOF FAILED: reference $RC"; exit 1; }
 step "the two captures against each other, no mask"
 sh Tools/snapshots.sh compare reference reference-again | grep -v "^ok"
@@ -61,5 +62,6 @@ git revert --no-edit HEAD >/dev/null
 sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
 only_sign_in "$1"
 [ "$RC" = 1 ] || { echo "PROOF FAILED: the undone change gave $RC"; FAILED=1; }
+du -sh $S/derived $S/reference $S/reference-again "$PIGTV_SNAPSHOT_STORE" 2>/dev/null
 step "end"
 exit $FAILED
