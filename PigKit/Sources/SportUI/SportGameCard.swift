@@ -300,10 +300,8 @@ package enum SportGamePress {
     }
 }
 
-/// #345: a game card's hold menu, the same on every card: Watch another channel (live, several channels), the RECORD
-/// section, Remind me (before); a page's own items (Make this the hero) follow it. Decided when it opens.
-/// 1.12.1 (items E and F): on the Apple TV and iPad, Record (or Change recording: the Record pop-up) and Choose quality
-/// (`SportHoldMenu`), then Remind me; the iPhone keeps the menu above.
+/// #345: a game card's hold menu, the same on every card and every device: Record (or Change recording: the Record pop-up)
+/// and Choose quality (`SportHoldMenu`), then Remind me (before). A page's own items follow it. Decided when it opens.
 struct SportCardMenu: View {
     let flow: SportRecordFlow
     /// The C-R card, or nil for a fixture known only by its event.
@@ -319,18 +317,30 @@ struct SportCardMenu: View {
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.sportMenuGate) private var gate
 
+    /// Whether a hold on `game` has anything to offer now (the iPhone's sheet never opens empty).
+    static func offers(flow: SportRecordFlow, game: SportsGame?, event: SportEvent? = nil, presenter: SportPresenter?) -> Bool {
+        let now = Date()
+        let hold = SportCardRules.menuHold(game: game, event: event, watchEvent: nil, now: now)
+        guard let shown = SportCardRules.menuEvent(game: game, event: event) else {
+            return hold.record && game.flatMap { presenter?.futureOffer($0) } != nil
+        }
+        let items = hold.record ? flow.menuItems(shown, game: game, team: nil, card: nil, now: now) : []
+        let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(SportHoldMenu.feedsOnAir(shown, now: now), event: shown)
+        return hold.remind || !SportHoldMenu.rows(recordItems: items, qualityRows: quality).isEmpty
+    }
+
     var body: some View {
         let now = Date()
         let shown = SportCardRules.menuEvent(game: game, event: event)
         let hold = SportCardRules.menuHold(game: game, event: event, watchEvent: watchEvent, now: now)
-        if let shown, SportHoldMenu.twoRowsHere {
+        if let shown {
             let watching = watchEvent ?? shown
-            // 1.12.1 (items E and F): the Apple TV and iPad: Record (or Change recording) and Choose quality, no header.
+            // 1.12.1 (items E and F): Record (or Change recording) and Choose quality, no header.
             let items = hold.record ? flow.menuItems(shown, game: game, team: team, card: card, now: now) : []
             let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
             let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: watching)
             ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
-                Button(row.title) {
+                PigHoldButton(row.title) {
                     let open: @MainActor () -> Void
                     switch row {
                     case .record, .changeRecording:
@@ -343,21 +353,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                Button("Remind me") { flow.remind(shown) }
-                    .accessibilityIdentifier("menu.remind")
-            }
-        } else if let shown {
-            // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
-            if hold.watchAnother, SportPage.offersChoice, let presenter {
-                Button("Watch another channel") {
-                    let open: @MainActor () -> Void = { presenter.open(watchEvent ?? shown, .channels, gameID: game?.id ?? card) }
-                    if let gate { gate(open) } else { open() }
-                }
-                    .accessibilityIdentifier("menu.watchAnother")
-            }
-            if hold.record { SportRecordMenu(flow: flow, event: shown, game: game, team: team, card: card) }
-            if hold.remind {
-                Button("Remind me") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
@@ -378,10 +374,10 @@ private struct SportListingMenu: View {
     var body: some View {
         if let presenter, let offer = presenter.futureOffer(game) {
             Section("Record") {
-                Button(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
-                       role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
+                PigHoldButton(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
+                              role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
                     .accessibilityIdentifier("menu.recordWhenListed")
-                Button(ProgrammeMenuItem.moreOptions.title) {
+                PigHoldButton(ProgrammeMenuItem.moreOptions.title) {
                     let open: @MainActor () -> Void = { flow.recordWhenListed(game, team: team, presenter: presenter) }
                     if let gate { gate(open) } else { open() }
                 }
