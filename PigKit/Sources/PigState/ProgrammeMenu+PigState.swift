@@ -60,10 +60,13 @@ extension BrowseModel {
         }
     }
 
-    /// Two listings of one start and title are the same episode: by what the guide names it with, else its description.
+    /// Two listings of one start and title are the same episode unless something both carry says otherwise (a Search row and a
+    /// Sport event have no description): what the guide names it with, else its description.
     private static func sameEpisode(_ a: GuideProgramme, _ b: GuideProgramme) -> Bool {
-        guard a.episode == b.episode, a.subtitle == b.subtitle else { return false }
-        return a.episode != nil || a.subtitle != nil || a.description == b.description
+        let named = [(a.episode, b.episode), (a.subtitle, b.subtitle)].filter { $0 != nil && $1 != nil }
+        if !named.isEmpty { return named.allSatisfy { $0 == $1 } }
+        guard let first = a.description, let second = b.description else { return true }
+        return first == second
     }
 
     /// How far the server lets a booking made by hand follow its programme (D-97), ms.
