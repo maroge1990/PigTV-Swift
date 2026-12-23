@@ -405,7 +405,10 @@ final package class AppModel: ChangeSuppressing {
             #endif
             clearSession()
             if chooseServer { signInAtServer = true }
-        } catch { self.error = UserMessage.text(for: error) }
+        } catch {
+            browse?.markSigningOut(false)
+            self.error = UserMessage.text(for: error)
+        }
     }
 
     // MARK: A 401 mid-session (#54)
