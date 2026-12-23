@@ -934,7 +934,7 @@ struct RecordedPage<Other: View>: View {
             }
             // A finished recording: no confirmation, deleted at once with Undo (UI.undoable, 10 s).
             let parts = tile.parts
-            let confirmed = asked.confirming && tile.isRecording
+            let confirmed = asked.confirming ? RecordedRules.liveIDs(asked.tile) : []
             after.choose {
                 if parts.count == 1 { model.deleteWithUndo(parts[0], presenter: presenter) } // live: its question was answered
                 else { model.deleteSeveralWithUndo(parts, presenter: presenter, confirmedLive: confirmed) }
