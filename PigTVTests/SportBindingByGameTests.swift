@@ -1,4 +1,5 @@
 import XCTest
+@testable import GuideCore
 @testable import PigBase
 @testable import PigState
 @testable import SportCore
@@ -103,5 +104,30 @@ final class SportBindingByGameTests: XCTestCase {
         let other = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [renamed])
         browse.guide = [other]
         XCTAssertEqual(browse.recordRequest(channel: other, programme: renamed).schedule?.id, 4)
+    }
+
+    /// Codex round 2 (high): the same, where the slot it moved to shows another episode of the same show. The title says
+    /// nothing then: it is not bound while the guide on show can be older than the move.
+    func testABookingMovedOntoAnotherEpisodeWaitsForANewerGuide() async throws {
+        let start = ((Date().timeIntervalSince1970 + 3600) * 1000).rounded(), half = 1_800_000.0
+        let at = Locked(start)
+        let http = try LocalHTTPServer { request in
+            guard request.path == "/api/recordings/scheduled" else { return .notFound }
+            return .json(#"[{"id":4,"title":"Show","channel_name":"Fox","source_id":1,"channel_item_id":"fox","program_start":\#(Int64(at.value)),"program_end":\#(Int64(at.value + half)),"status":"scheduled"}]"#)
+        }
+        defer { http.stop() }
+        let browse = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        let first = GuideProgramme(title: "Show", description: nil, startTime: start, endTime: start + half, episode: "S1 E1")
+        let second = GuideProgramme(title: "Show", description: nil, startTime: start + half, endTime: start + 2 * half, episode: "S1 E2")
+        let fox = GuideChannel(rawID: "fox", sourceId: 1, name: "Fox", logo: nil, category: nil, programmes: [first, second])
+        browse.guide = [fox]
+        await browse.readSchedulesNow()
+        XCTAssertEqual(browse.recordRequest(channel: fox, programme: first).schedule?.id, 4, "a show on twice binds as before")
+        at.value = start + half
+        await browse.readSchedulesNow()
+        XCTAssertNil(browse.recordRequest(channel: fox, programme: second).schedule, "the first episode's booking, moved")
+        browse.recordingStore.movedStarts[4] = .distantPast // the guide has been read since
+        browse.guideStore.guideLoadedAt = Date()
+        XCTAssertEqual(browse.recordRequest(channel: fox, programme: second).schedule?.id, 4)
     }
 }

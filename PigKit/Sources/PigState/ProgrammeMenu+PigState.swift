@@ -40,7 +40,12 @@ extension BrowseModel {
     private func isAheadOfTheGuide(_ schedule: ScheduledRecording, channel: GuideChannel, programme: GuideProgramme) -> Bool {
         func plain(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
         let title = plain(schedule.title)
-        guard title != plain(programme.title) else { return false }
+        // Another episode under the same title (Codex round 2, high): only when this guide can be older than the booking's
+        // time, or a show that is on every hour could never be changed from the Guide.
+        if title == plain(programme.title) {
+            let read = recordingStore.movedStarts[schedule.id]
+            guard fromCache || read.map({ $0 > guideLoadedAt ?? .distantPast }) == true else { return false }
+        }
         let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
         return listed.contains {
             plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
