@@ -491,12 +491,12 @@ nonisolated package struct CricketLeagueScope: Equatable, Sendable {
     /// The C-R cricket cards' ESPN match ids (the id's last part) by league.
     package let cardLeagues: [String: String]
 
-    init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:]) {
+    package init(league: String, leagues: [String], labels: [String: String] = [:], cardLeagues: [String: String] = [:]) {
         self.league = league; self.leagues = leagues; self.labels = labels; self.cardLeagues = cardLeagues
     }
 
     /// From the front page's answer: the cards of every cricket league on the page.
-    init(league: String, leagues: [String], labels: [String: String], games: [SportsGame]) {
+    package init(league: String, leagues: [String], labels: [String: String], games: [SportsGame]) {
         var cards: [String: String] = [:]
         for game in games where leagues.contains(game.league) {
             guard let last = game.id.split(separator: ":").last else { continue }
