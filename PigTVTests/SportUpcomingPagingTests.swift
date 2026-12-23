@@ -574,6 +574,27 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertEqual(calls, 1, "one request for the one choice")
     }
 
+    /// Codex round 2 (high): the same with a later page on its way: its footer goes and another comes before the cancelled
+    /// request has unwound. Fails before: the page was dropped with its cursor unchanged, so nothing asked for it again.
+    func testALaterPageOutlivesItsFooter() async {
+        let bash = SportUpcomingQuery(scope: .all, league: "BBL")
+        let loader = SportUpcomingLoader(fetch: { _, cursor in
+            guard cursor != nil else { return Self.page([Self.schedule("a", start: Self.nowMs + 4 * Self.day)], next: "c2") }
+            try await Task.sleep(for: .milliseconds(100))
+            return Self.page([Self.schedule("b", start: Self.nowMs + 11 * Self.day)])
+        })
+        await loader.start(bash)
+        let footer = Task { await loader.loadMore() }
+        while !loader.loadingMore { await Task.yield() }
+        footer.cancel()
+        await loader.start(bash)
+        await loader.loadMore()
+        await footer.value
+        XCTAssertEqual(loader.items.map(\.id), ["a", "b"])
+        XCTAssertFalse(loader.hasMore)
+        XCTAssertFalse(loader.loadingMore)
+    }
+
     // MARK: Codex R2 (medium): a refused cursor's restart outlives the footer's task
 
     /// A server whose first pages after the first one are answered late (and fail while `failRestart`).
