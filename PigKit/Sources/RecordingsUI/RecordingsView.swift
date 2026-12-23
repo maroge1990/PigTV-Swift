@@ -617,7 +617,7 @@ private struct RecordingStackCard: View {
         var parts: [String] = []
         if let started = item.started { parts.append(started.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) }
         if let channel = item.channel_name { parts.append(channel) }
-        return parts.joined(separator: " · ").uppercased()
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
@@ -641,7 +641,7 @@ private struct RecordingStackCard: View {
             .accessibilityHint("Opens the recording")
             PigProgressBar(fraction: progress.fraction ?? 0, height: 4).opacity(progress.fraction == nil ? 0 : 1)
             VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                Text(kicker).font(.caption2.weight(.bold)).tracking(1.2).foregroundStyle(.secondary).lineLimit(1)
+                Text(kicker).font(.caption2.weight(.bold)).foregroundStyle(.secondary).lineLimit(1)
                 Text(item.title).font(.title3.weight(.heavy)).lineLimit(2)
                 HStack(spacing: PigSpacing.s) {
                     if item.playLabel != nil {

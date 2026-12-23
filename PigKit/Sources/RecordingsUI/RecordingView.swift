@@ -48,6 +48,20 @@ private enum ViewMetrics {
     static let phoneBadge: CGFloat = 120
 }
 
+/// The TV banner's art at its trailing end, and the wash that fades it into the card. A game's two teams stand clear of the
+/// wash and of the title (they were under both, the first one hardly readable in light).
+nonisolated struct RecordingBannerArt {
+    static let width: CGFloat = 900
+    let badge: CGFloat
+    /// Where the wash begins and ends, across the banner.
+    let wash: (from: CGFloat, to: CGFloat)
+    /// The title's most width; nil: the banner's.
+    let title: CGFloat?
+
+    static let teams = RecordingBannerArt(badge: 200, wash: (0.48, 0.575), title: 940)
+    static let picture = RecordingBannerArt(badge: 300, wash: (0.45, 0.85), title: nil)
+}
+
 /// What View recording says, as pure functions (RecordingsHomeTests).
 nonisolated enum RecordingFacts {
     /// "Sat 1 Nov · 11:30 pm · Optus Sport 1" (N2: no capitals).
@@ -178,6 +192,7 @@ package struct RecordingView: View {
     /// over the art at the trailing end; the facts under it.
     private var tvBanner: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
+        let banner: RecordingBannerArt = teams?.count == 2 ? .teams : .picture
         return VStack(alignment: .leading, spacing: PigSpacing.l) {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 HStack(spacing: PigSpacing.s) {
@@ -190,6 +205,7 @@ package struct RecordingView: View {
                 .accessibilityIdentifier("recording.state")
                 Text(item.title).font(ViewMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                     .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: banner.title, alignment: .leading)
                 Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures().lineLimit(1)
                 // 1.6.2 (item 28): always there, so Watched / Unwatched never moves the banner.
                 PigProgressBar(fraction: progress.barFraction, height: 6).frame(width: 640)
@@ -204,9 +220,9 @@ package struct RecordingView: View {
             .background {
                 ZStack(alignment: .trailing) {
                     Color.pigSurface
-                    art(badge: ViewMetrics.badge).frame(width: 900)
-                    LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45),
-                                           .init(color: Color.pigSurface.opacity(0), location: 0.85)],
+                    art(badge: banner.badge).frame(width: RecordingBannerArt.width)
+                    LinearGradient(stops: [.init(color: Color.pigSurface, location: banner.wash.from),
+                                           .init(color: Color.pigSurface.opacity(0), location: banner.wash.to)],
                                    startPoint: .leading, endPoint: .trailing)
                 }
                 .clipShape(shape)

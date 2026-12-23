@@ -380,6 +380,15 @@ extension View {
     }
 }
 
+/// A channel's number in the channel picker: secondary, not the tertiary of `ChannelNumberText`, which was too pale on the
+/// recommended row's rose tint.
+struct SportChannelNumber: View {
+    let number: Int
+    var body: some View {
+        Text(verbatim: String(number)).font(DetailType.rowDetail).pigFigures().foregroundStyle(Color.pigSecondary).fixedSize()
+    }
+}
+
 /// The row's words: name (and number), Recommended, Recording scheduled, Not on now.
 private struct SportChannelTitle: View {
     let channel: SportEventChannel
@@ -396,7 +405,7 @@ private struct SportChannelTitle: View {
             HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
                 Text(channel.name).font(DetailType.rowTitle).lineLimit(1).pigMinimumScale(0.75, size: PigType.cardTitle).layoutPriority(1)
                 if let number = channel.number {
-                    ChannelNumberText(number: String(number), font: DetailType.rowDetail).fixedSize()
+                    SportChannelNumber(number: number)
                 }
             }
             if compact, chip != nil || isBest {

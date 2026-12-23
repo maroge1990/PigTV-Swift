@@ -16,6 +16,19 @@ final class RecordingsLookTests: XCTestCase {
     }
     #endif
 
+    /// The Apple TV recording page's banner (1,760 wide, its words 36 in): a game's first team was in the wash, under the title.
+    func testAGamesTeamsStandClearOfTheTitleAndTheWash() {
+        func firstTeam(_ art: RecordingBannerArt) -> CGFloat {
+            // The badges, the gaps between them (0.3 of a badge each) and the "v" (about 0.3), centred in the art.
+            1_760 - RecordingBannerArt.width / 2 - art.badge * 2.9 / 2
+        }
+        let art = RecordingBannerArt.teams
+        XCTAssertGreaterThan(firstTeam(art), 1_760 * art.wash.to)
+        XCTAssertGreaterThan(firstTeam(art), 36 + (art.title ?? 1_760))
+        XCTAssertLessThan(1_760 * art.wash.from, 1_760 - RecordingBannerArt.width, "the art's own edge is under the wash")
+        XCTAssertLessThan(firstTeam(.picture), 1_760 * RecordingBannerArt.picture.wash.to, "the old layout")
+    }
+
     func testCancelAndSkipAreNotRedAndDownloadsUseTheAppsEmptyPage() throws {
         let scheduled = try SourceFiles.text("ScheduledSection.swift"), record = try SourceFiles.text("RecordPage.swift")
         let downloads = try SourceFiles.text("RecordingDownloadsView.swift")

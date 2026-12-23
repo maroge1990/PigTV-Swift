@@ -35,4 +35,13 @@ final class SportLookTests: XCTestCase {
         let star = try XCTUnwrap(lines.range(of: "star.fill")), subtitle = try XCTUnwrap(lines.range(of: "if let subtitle"))
         XCTAssertLessThan(star.lowerBound, subtitle.lowerBound)
     }
+
+    /// The channel picker's numbers read on the recommended row's tint.
+    func testTheChannelPickersNumbersAreNotTertiary() throws {
+        for file in ["SportPages.swift", "SportChannelCard.swift"] {
+            let text = try SourceFiles.text(file)
+            XCTAssertTrue(text.contains("SportChannelNumber(number: number)"), file)
+            XCTAssertFalse(text.contains("ChannelNumberText(number:"), file)
+        }
+    }
 }
