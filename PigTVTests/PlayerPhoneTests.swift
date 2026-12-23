@@ -209,26 +209,33 @@ final class PlayerPhoneTests: XCTestCase {
         }
     }
 
-    /// The list a row is in, from its first row: the panel's own name is its scroll view's, which a test inside the app may
-    /// not see.
-    private func panel(_ screen: HostedScreen, _ prefix: String) throws -> CGRect {
-        let rows = screen.elements.filter { $0.identifier.hasPrefix(prefix) && $0.isButton }
-        let first = try XCTUnwrap(rows.min { $0.frame.minY < $1.frame.minY }).frame, padding = PlayerPhoneLayout.listPadding
-        return CGRect(x: first.minX - padding, y: first.minY - padding, width: first.width + padding * 2,
-                      height: PlayerPhoneLayout.listHeight(count: rows.count))
+    /// The panel round the list a row is in: the scroll view as it is on the screen, and the panel's padding. (The panel's own
+    /// name is its scroll view's, which a test inside the app may not see.)
+    private func panel(_ screen: HostedScreen, _ prefix: String) async throws -> CGRect {
+        try await screen.until("the list") { !screen.identifiers(startingWith: prefix).isEmpty }
+        let rows = screen.elements.filter { $0.identifier.hasPrefix(prefix) }.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+        var found: [CGRect] = [], views: [UIView] = [screen.window]
+        while let view = views.popLast() {
+            let frame = view.convert(view.bounds, to: screen.window)
+            if view is UIScrollView, rows.contains(where: frame.contains) { found.append(frame) }
+            views += view.subviews
+        }
+        let list = try XCTUnwrap(found.min { $0.width * $0.height < $1.width * $1.height }, "no list round \(prefix)")
+        return list.insetBy(dx: -PlayerPhoneLayout.listPadding, dy: -PlayerPhoneLayout.listPadding)
     }
 
     func testLiveGamesOpensAboveTheCardWithoutTheGamePlaying() async throws {
         let (screen, _) = try live(sport: true)
         try await screen.find("player.playPause")
         try await press(screen, "player.pad.liveGames")
-        try await screen.find("player.pad.game.fixture:nba-lal-bos", "the list")
-        let list = try panel(screen, "player.pad.game."), card = try await screen.find("player.pad.card").frame
+        let list = try await panel(screen, "player.pad.game.")
+        let card = try await screen.find("player.pad.card").frame
         XCTAssertEqual(list.width, 330, accuracy: 1)
         XCTAssertLessThan(list.maxY, card.minY, "all of it clears the card")
         XCTAssertGreaterThanOrEqual(list.minY, 0)
         try await screen.until("the transport makes room") { !screen.exists("player.playPause") }
         XCTAssertTrue(screen.exists("player.pad.game.fixture:f1-mex"), "a race too")
+        XCTAssertTrue(screen.exists("player.pad.game.fixture:nba-lal-bos"))
         XCTAssertFalse(screen.exists("player.pad.game.\(PlayerGamesFixture.playing)"), "the game playing is not listed")
         let row = try await screen.find("player.pad.game.fixture:nfl-kc-buf")
         XCTAssertTrue(row.label.contains("Chiefs") && row.label.contains("Bills"), row.label)
@@ -250,8 +257,7 @@ final class PlayerPhoneTests: XCTestCase {
         for gone in ["player.startOver", "player.otherChannels"] { XCTAssertFalse(screen.exists(gone), gone) }
         XCTAssertFalse(screen.says("Go to number"))
         try await press(screen, "player.channels")
-        try await screen.until("its rows") { !screen.identifiers(startingWith: "player.pad.channel.").isEmpty }
-        let list = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("player.pad.channel.") }).frame
+        let list = try await panel(screen, "player.pad.channel.")
         let card = try await screen.find("player.pad.card").frame
         XCTAssertLessThan(list.maxY, card.minY)
     }
