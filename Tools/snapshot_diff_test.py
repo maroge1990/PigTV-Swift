@@ -90,6 +90,13 @@ class SnapshotDiff(unittest.TestCase):
         self.spinning("c", also=lambda shot: [LABEL] if shot in (1, 3) else [])
         self.assertEqual(self.verdict(), "differs")
 
+    def test_a_label_in_one_of_the_two_baselines_only_is_never_masked(self):
+        self.take("a", [LABEL]), self.take("b", []), self.take("c", [])
+        self.assertEqual(self.verdict(), "differs")
+        self.setUp()
+        self.spinning("a", also=lambda shot: [LABEL]), self.spinning("b"), self.spinning("c")
+        self.assertEqual(self.verdict(), "differs")
+
     def test_a_still_picture(self):
         for folder in "abc":
             self.take(folder, [LABEL])

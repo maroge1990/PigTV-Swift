@@ -68,6 +68,7 @@ if tool == "snapshot-diff":
     if "--pair" in args: print("pair compared"); sys.exit()
     base, cand, again, only = read(args[0]), read(args[1]), read(after("--noise")) if "--noise" in args else {}, after("--screens").split(",") if "--screens" in args else None
     if env.get("FAKE_DIFF_FAILS"): sys.exit(2)
+    if env.get("FAKE_RETAKEN"): open(sorted(glob.glob(args[0] + "/*.png"))[0], "ab").write(b"retaken")
     screen = lambda k: re.sub(r"(-landscape)?-dark$", "", k.split("-", 1)[1])
     lines = []
     for k, v in base.items():
@@ -154,6 +155,11 @@ class Snapshots(unittest.TestCase):
         self.edit()
         text = self.expect(2, "check", FAKE_TESTS_FAIL="tv")
         self.assertNotIn("== snapshots: ipad13", text)
+
+    def test_a_reference_retaken_during_the_comparison_is_not_recorded(self):
+        self.edit()
+        self.assertIn("run check again", self.expect(2, "check", FAKE_RETAKEN="1"))
+        self.expect(2, "accept")
 
     def test_only_docs_take_nothing_and_say_so(self):
         self.edit("x\n", "Tools/notes.md")

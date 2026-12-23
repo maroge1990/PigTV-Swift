@@ -3,7 +3,9 @@
 
     whole  <set> --devices "tv ipad13" [--screens a,b]     every picture that should be there is, once, readable, and every launch
                                                             had the fixed clock (<set>/<device>.clock); else says what is not, exit 1
-    record <stored> <set> <results> <out> --from C --head C  after a whole comparison: its verdicts, and a digest of both sides
+    digests <stored> <set>                                  both sides, before a comparison
+    record <stored> <set> <results> <out> --from C --head C --before D  after a whole comparison: its verdicts, and a digest of both
+                                                            sides, if they are still what it compared; else exit 1
     differ <out> --head C <stored> <set>                    the screens that did not match, comma separated ("-": none), if the
                                                             record is of this commit and of exactly these pictures; else exit 1
     screens (a suite's text on stdin) | from <record>      its screens, comma separated | the commit the record compared with
@@ -130,7 +132,13 @@ def cmd_whole(a):
     sys.exit(1 if found else 0)
 
 
+def both(a):
+    return digest(a.stored) + " " + digest(a.set)
+
+
 def cmd_record(a):
+    if both(a) != a.before:
+        sys.exit("snapshots: the pictures changed while they were compared (another run?): run check again")
     verdicts = {}
     with open(a.results, encoding="utf-8") as f:
         for line in f:
@@ -200,7 +208,11 @@ def main():
     r = sub.add_parser("record")
     for name in ("stored", "set", "results", "out"):
         r.add_argument(name)
-    for name in ("--from", "--head", "--devices"):
+    b = sub.add_parser("digests")
+    b.add_argument("stored")
+    b.add_argument("set")
+    b.set_defaults(fn=lambda a: print(both(a)))
+    for name in ("--from", "--head", "--devices", "--before"):
         r.add_argument(name, required=True)
     r.set_defaults(fn=cmd_record)
     d = sub.add_parser("differ")

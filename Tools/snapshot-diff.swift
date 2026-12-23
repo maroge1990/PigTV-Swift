@@ -12,6 +12,7 @@
 // --results <file>: one line per picture, its verdict (ok, differs, new, gone) and name; with it, a picture only one side has is a difference.
 // It also judges locally there: more than --tile-pixels (20) changed pixels in any 32 x 32 tile is a difference, however small a part of the
 // picture that is (a changed word is under --max-fraction), and a picture whose two baselines are too different to mask always is one.
+// So is one whose two baselines differ (by that measure) where neither keeps moving: something came in time for one of them only.
 // So is one that settles where both baselines never did, or the other way round, and one that moves where they don't.
 // --pair: the two are captures of one build; only says what moves by itself in each, and how much of the picture that masks. Exit 0, or 2.
 // Exit 0: all match; 1: any differs; 2: not compared (nothing to compare, or a picture that can't be read).
@@ -133,12 +134,15 @@ func turns(_ shot: Image, _ earlier: [URL]) -> [Bool]? {
     return twice
 }
 
-/// What moves by itself in one build: where its two captures differ, and where either of them turns. nil: a shot can't be read.
-func movement(_ key: String, _ a: Image, _ b: Image, _ first: [String: [URL]], _ second: [String: [URL]]) -> [Bool]? {
-    guard let one = turns(a, first[key] ?? []), let two = turns(b, second[key] ?? []) else { return nil }
-    var out = differing(a, b, threshold: channel)
-    for i in 0..<out.count where one[i] || two[i] { out[i] = true }
-    return out
+/// What moves by itself in one build, from its two captures: `mask` where either of them turns, widened, and `apart` where they differ
+/// anywhere else. Something that had come in time for one of them only is not movement: it must not be masked. nil: a shot can't be read.
+func movement(_ key: String, _ a: Image, _ b: Image, _ first: [String: [URL]], _ second: [String: [URL]]) -> (mask: [Bool], apart: [Bool])? {
+    guard var mask = turns(a, first[key] ?? []), let two = turns(b, second[key] ?? []) else { return nil }
+    for i in 0..<mask.count where two[i] { mask[i] = true }
+    mask = dilate(mask, width: a.width, height: a.height, radius: dilation)
+    var apart = differing(a, b, threshold: channel)
+    for i in 0..<apart.count where mask[i] { apart[i] = false }
+    return (mask, apart)
 }
 
 var args = Array(CommandLine.arguments.dropFirst())
@@ -197,12 +201,11 @@ if isPair {
         guard let moved = movement(key, a, b, stillTurning, candidateTurning) else {
             print("UNREADABLE \(key): its moving pictures"); broken += 1; continue
         }
-        let count = moved.filter { $0 }.count
-        if count == 0 { still += 1; continue }
-        let masked = Double(dilate(moved, width: a.width, height: a.height, radius: dilation).filter { $0 }.count) / Double(moved.count)
-        print("\(masked > maxMasked ? "UNSTABLE" : "moves   ") \(key): \(count) px, at most "
-            + "\(worstTile(moved, ignoring: [Bool](repeating: false, count: moved.count), width: a.width)) in a tile, "
-            + String(format: "%.2f%% masked", masked * 100) + (masked > maxMasked ? ": too much to mask, so every check will ask to look at it" : ""))
+        let masked = Double(moved.mask.filter { $0 }.count) / Double(moved.mask.count), apart = moved.apart.filter { $0 }.count
+        if masked == 0, apart == 0 { still += 1; continue }
+        let tile = worstTile(moved.apart, ignoring: moved.mask, width: a.width), bad = masked > maxMasked || tile > tilePixels
+        print("\(bad ? "UNSTABLE" : "moves   ") \(key): " + String(format: "%.2f%% masked", masked * 100)
+            + ", the two differ in \(apart) px elsewhere, at most \(tile) in a tile" + (bad ? ": every check will ask to look at it" : ""))
     }
     print("snapshot-diff: \(baseline.count) pairs, \(still) the same to the pixel")
     exit(broken == 0 ? 0 : 2)
@@ -237,10 +240,15 @@ for key in baseline.keys.sorted() {
             guard let moved = movement(key, a, n, stillTurning, noiseTurning) else {
                 print("UNREADABLE \(key): its moving pictures"); failures += 1; unreadable += 1; continue
             }
-            ignore = dilate(moved, width: a.width, height: a.height, radius: dilation)
+            ignore = moved.mask
+            if resultsPath == nil { // captures on the real clock: all that differs is taken for time
+                for (i, differs) in dilate(moved.apart, width: a.width, height: a.height, radius: dilation).enumerated() where differs { ignore[i] = true }
+            } else {
+                unstable = worstTile(moved.apart, ignoring: ignore, width: a.width) > tilePixels
+            }
             masked = Double(ignore.filter { $0 }.count) / Double(ignore.count)
         }
-        if masked > maxMasked || n.width != a.width || n.height != a.height {
+        if unstable || masked > maxMasked || n.width != a.width || n.height != a.height {
             unstable = true
             ignore = [Bool](repeating: false, count: ignore.count)
             if n.width == b.width, n.height == b.height {

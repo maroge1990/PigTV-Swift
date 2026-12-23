@@ -331,11 +331,12 @@ check() {
         echo "snapshots: not compared: another Xcode, simulator or clock than the stored pictures. Take a new reference at $from" >&2; exit 2; }
     rm -rf build/snapshots/check-vs-shots build/snapshots/verdicts
     mkdir -p "$ROOT/verdicts"
+    before="$(store digests "$STORE/$from" "$ROOT/check")" || exit 2
     differs=0
     compare_sets "$STORE/$from/shots" "$ROOT/check" "$STORE/$from/again" "$ROOT/verdicts" || differs=$?
     [ "$differs" -le 1 ] || { echo "snapshots: NOT compared" >&2; exit 2; }
     cat "$ROOT/verdicts"/*.tsv > "$ROOT/verdicts.tsv" || exit 2
-    store record "$STORE/$from" "$ROOT/check" "$ROOT/verdicts.tsv" "$ROOT/checked.json" --from "$from" --head "$HEAD" --devices "$DEVICES" || exit 2
+    store record "$STORE/$from" "$ROOT/check" "$ROOT/verdicts.tsv" "$ROOT/checked.json" --from "$from" --head "$HEAD" --devices "$DEVICES" --before "$before" || exit 2
     exit "$differs"
 }
 
