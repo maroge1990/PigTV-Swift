@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import PigBase
+import RecordingsCore
 import SportCore
 
 // An event's channel picker and the screen-level presenter that owns it.
