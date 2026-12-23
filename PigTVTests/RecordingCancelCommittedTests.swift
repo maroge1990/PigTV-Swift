@@ -107,14 +107,25 @@ final class RecordingCancelCommittedTests: XCTestCase {
         let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
         let live = try JSONDecoder().decode(ScheduledRecording.self,
             from: Data(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
-        /// One stop, answered within 10 s or nil: a stop that never ends fails here instead of holding the suite.
+        /// One stop, answered within 10 s or not at all: a stop that never ends fails here instead of holding the suite.
         func answer(_ during: () async throws -> Void = {}) async throws -> (failure: String?, done: Bool) {
             var result: (failure: String?, done: Bool) = (nil, false)
             let stop = Task { result = (await model.cancelCommitted(live), true) }
-            defer { stop.cancel() }
-            try await during()
-            for _ in 0..<500 where !result.done { try await Task.sleep(for: .milliseconds(20)) }
-            return result
+            func ended() async -> Bool {
+                for _ in 0..<500 where !result.done { try? await Task.sleep(for: .milliseconds(20)) }
+                return result.done
+            }
+            let thrown: Error?
+            do { try await during(); thrown = nil } catch { thrown = error }
+            if thrown == nil, await ended() { return result }
+            // Nothing of a stuck stop outlives the test: free what it can be waiting for, then see it end.
+            held.value = false
+            model.mutationBusy = false
+            stop.cancel()
+            let left = await ended()
+            XCTAssertTrue(left, "the stuck stop ended once it was freed")
+            if let thrown { throw thrown }
+            return (nil, false)
         }
         let worked = try await answer {
             for _ in 0..<500 where reads.value == 0 { try await Task.sleep(for: .milliseconds(20)) }
