@@ -18,7 +18,8 @@ import SportUI
 struct GuideGridProgrammeInfo: Equatable {
     var channelName: String
     var programme: GuideProgramme?
-    /// Channel name on the now-playing cell when the tile shows a logo.
+    /// Channel name on the now-playing cell when the tile shows a logo. Mark, 23 Dec 2026: on the small line, so the title
+    /// comes first; the times stay whole, and a long name is cut before them.
     var caption: String?
     /// Codex review of 465: the airing's schedule status ("scheduled", "waiting", "recording", "completed"), nil when
     /// none. The mark and the spoken state come from it, never from the clock.
@@ -118,19 +119,17 @@ struct GuideGridProgrammeView: View {
     @ViewBuilder private var content: some View {
         #if os(tvOS)
         if let programme = info.programme {
-            // Round 53 (R53TvGuide): the title, then the line: the live dot and "Live" while on air, the times, "New"
-            // and the episode in grey words. The recording mark sits top-right (N9).
+            // Round 53 (R53TvGuide): the title, then the line: the live dot and "Live" while on air, the channel's name when
+            // its tile shows a logo, the times, "New" and the episode in grey words. The recording mark sits top-right (N9).
             VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
-                HStack(spacing: PigSpacing.s) {
-                    if let caption = info.caption { Text(caption).foregroundStyle(Color.pigSecondary).lineLimit(1).layoutPriority(1) }
-                    Text(programme.title).foregroundStyle(titleColour).lineLimit(1).truncationMode(.tail)
-                }
-                .font(GuideTypography.body.weight(.semibold))
-                .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+                Text(programme.title).foregroundStyle(titleColour).lineLimit(1).truncationMode(.tail)
+                    .font(GuideTypography.body.weight(.semibold))
+                    .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
                 HStack(spacing: PigSpacing.s) {
                     let tags = ProgrammeTags(programme, onAir: info.progress != nil)
                     if tags.live { ProgrammeTagBadge(badge: .live, onAir: tags.onAir) }
-                    Text(programme.timeRange).pigFigures()
+                    if let caption = info.caption { Text(caption).layoutPriority(1); Text("·") }
+                    Text(programme.timeRange).pigFigures().layoutPriority(2)
                     if tags.new { Text("·"); Text(ProgrammeTags.Badge.new.rawValue) }
                     if let episode = tags.episodeLine(title: programme.title) { Text("·"); Text(episode).truncationMode(.tail) }
                     if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
@@ -271,18 +270,16 @@ extension GuideGridProgrammeView {
     /// a live broadcast, the times, New, the episode); the rose recording mark top-right.
     func padContent(_ programme: GuideProgramme) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-            HStack(spacing: PigSpacing.xs) {
-                if let caption = info.caption { Text(caption).foregroundStyle(Color.pigSecondary).lineLimit(1).layoutPriority(1) }
-                Text(programme.title).lineLimit(1).truncationMode(.tail)
-            }
-            .font(.system(size: CGFloat(GuidePadLayout.titleSize), weight: .bold))
-            .foregroundStyle(titleColour)
-            .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+            Text(programme.title).lineLimit(1).truncationMode(.tail)
+                .font(.system(size: CGFloat(GuidePadLayout.titleSize), weight: .bold))
+                .foregroundStyle(titleColour)
+                .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
             HStack(spacing: PigSpacing.xs) {
                 let tags = ProgrammeTags(programme, onAir: info.progress != nil)
                 // As the TV: only a live broadcast says Live, not every programme on air.
                 if tags.live { ProgrammeTagBadge(badge: .live, onAir: tags.onAir) }
-                Text(programme.timeRange).pigFigures()
+                if let caption = info.caption { Text(caption).layoutPriority(1); Text("·") }
+                Text(programme.timeRange).pigFigures().layoutPriority(2)
                 if tags.new { Text("·"); Text(ProgrammeTags.Badge.new.rawValue) }
                 if let episode = tags.episodeLine(title: programme.title) { Text("·"); Text(episode).truncationMode(.tail) }
                 if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }

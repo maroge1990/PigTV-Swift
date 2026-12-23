@@ -65,6 +65,25 @@ final class GuideLookTests: XCTestCase {
         XCTAssertEqual(GuideGridMath.nowLineHeight(offsetY: 900, visibleHeight: 900, contentHeight: 500), 0)
     }
 
+    /// Mark, 23 Dec 2026: the channel's name (its tile shows a logo) is on the small line, so the title comes first. Before,
+    /// it stood in front of the title and cut it.
+    @MainActor
+    func testTheChannelsNameIsUnderTheTitle() throws {
+        let was = PadIdiom.isPad
+        defer { PadIdiom.isPad = was }
+        PadIdiom.isPad = true
+        let programme = GuideProgramme(title: "Hard Quiz", description: nil, startTime: 1_000_000, endTime: 2_800_000)
+        let info = GuideGridProgrammeInfo(channelName: "ABC TV", programme: programme, caption: "ABC TV", scheduleStatus: nil,
+                                          finished: false, progress: 0.5)
+        let screen = try HostedScreen(GuideGridProgrammeView(info: info, focused: false, clip: GuideGridMath.ClipAppearance())
+            .frame(width: 700, height: 100))
+        defer { screen.close() }
+        let title = try XCTUnwrap(screen.elements.first { $0.label == "Hard Quiz" }, "\(screen.words)").frame
+        let name = try XCTUnwrap(screen.elements.first { $0.label == "ABC TV" }, "\(screen.words)").frame
+        XCTAssertGreaterThan(name.midY, title.maxY, "a line of its own")
+        XCTAssertEqual(name.minX, title.minX, accuracy: 2, "both start at the cell's edge")
+    }
+
     func testTheGuideSaysNothingItDoesNotNeed() throws {
         let cells = try SourceFiles.text("GuideGridCells.swift")
         XCTAssertFalse(cells.contains("— watch live"))
