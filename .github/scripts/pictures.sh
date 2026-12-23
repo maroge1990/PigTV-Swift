@@ -2,7 +2,13 @@
 # 1 a reference (two captures of the same build: how still the pictures are), 2 a planted change in sign-in, which check must
 # find while it takes only what it must, 3 the same screens after the change is undone: all must match.
 set -uo pipefail
-export PIGTV_SNAPSHOT_DEVICES="${1:-tv iphone}" PIGTV_SNAPSHOT_STORE="$PWD/build/store"
+if [ $# != 1 ]; then # one device at a time, so that one that fails does not hide the other
+  START=$(git rev-parse HEAD); BAD=0
+  for d in tv iphone; do git reset -q --hard "$START"; bash .github/scripts/pictures.sh "$d" || BAD=1; done
+  exit $BAD
+fi
+echo "=================== $1"
+export PIGTV_SNAPSHOT_DEVICES="$1" PIGTV_SNAPSHOT_STORE="$PWD/build/store-$1"
 export PIGTV_SNAPSHOT_XCARGS="CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
 git config user.name proof; git config user.email proof@example.invalid
 mkdir -p build/out
@@ -20,7 +26,7 @@ thumbs() { # small copies of $1's pictures through the log, to look at them
   local d; d=$(mktemp -d); find "$1" -name '*.png' | while read -r f; do sips -Z 420 -s format jpeg -s formatOptions 45 "$f" --out "$d/$(basename "${f%.png}").jpg" >/dev/null 2>&1; done
   echo "THUMBS-$2-BEGIN"; tar cf - -C "$d" . | base64 -b 4000; echo; echo "THUMBS-$2-END"
 }
-thumbs $S/reference reference
+thumbs $S/reference "$1"
 [ "$RC" = 0 ] || { echo "PROOF FAILED: reference $RC"; exit 1; }
 step "the two captures against each other, no mask"
 sh Tools/snapshots.sh compare reference reference-again | grep -v "^ok"
@@ -37,7 +43,7 @@ P
 git commit -qam planted
 sh Tools/snapshots.sh check 2>&1 | grep -v "^note:"; RC=${PIPESTATUS[0]}
 save planted $S/check-vs-shots
-thumbs $S/check-vs-shots planted
+thumbs $S/check-vs-shots "$1-planted"
 [ "$RC" = 1 ] || { echo "PROOF FAILED: the planted change gave $RC"; FAILED=1; }
 
 step "accepted as intended"
