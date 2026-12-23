@@ -303,6 +303,8 @@ final package class SportUpcomingLoader: ObservableObject {
     private var restartedForCursor = false
     /// #437 (Codex R2, medium): the refused cursor's restart, owned by the loader (`restartFromFirstPage`), while it runs.
     private(set) package var restart: Task<Void, Never>?
+    /// The first page's request, owned by the loader (`firstPage`); a newer one cancels it.
+    private var first: Task<Void, Never>?
     /// The restart failed: Try again restarts again.
     private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
@@ -480,6 +482,16 @@ final package class SportUpcomingLoader: ObservableObject {
         loadingMore = false
         moreFailed = false
         asked = []
+        // #544 (Codex, high): the loader owns the request, as it owns a restart. It ran in the view's task: a filter cleared
+        // and chosen again before the cancelled one had unwound found it still loading, then it reset to `.idle` with
+        // nothing left to ask again (the spinner stayed).
+        first?.cancel()
+        let task = Task { await self.runFirstPage(query, fetch: fetch, generation: mine) }
+        first = task
+        await task.value
+    }
+
+    private func runFirstPage(_ query: SportUpcomingQuery, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, nil)
             guard mine == generation else { return }

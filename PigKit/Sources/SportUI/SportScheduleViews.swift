@@ -292,15 +292,17 @@ struct SportUpcomingCard: View {
     /// #437: the team filter's query when it names a followed team (the server's `team=` takes the follow's name); nil
     /// otherwise (the filter then works on the scope's pages, as before). Codex R1 (medium): resolved within the chosen
     /// sport and league, whose league goes with it (`league=`) when one is chosen.
-    private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row]) -> SportUpcomingQuery? {
-        guard pages.paged else { return nil }
+    private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row], paged: Bool) -> SportUpcomingQuery? {
+        guard paged else { return nil }
         return SportUpcomingPaging.teamQuery(scope: scope, filter: chosen, rows: all, follows: front.follows)
     }
 
-    /// #544: the followed competitions All events' menus offer before their rows have loaded (the server's pages only: the
-    /// front page's cards are all there is without them).
+    /// #544: the followed competitions All events' menus offer before their rows have loaded: whenever the server has the
+    /// pages, whether or not the scope's own first page has come (Codex, high: a slow or failed one held them back). Without
+    /// the route the front page's cards are all there is.
     private var offered: [SportScheduleRules.Competition] {
-        scope == .all && pages.paged ? SportScheduleRules.competitions(front, labels: labels) : []
+        guard scope == .all, pages.phase != .fallback, leaguePages.phase != .fallback else { return [] }
+        return SportScheduleRules.competitions(front, labels: labels)
     }
 
     var body: some View {
@@ -312,16 +314,18 @@ struct SportUpcomingCard: View {
         let byLeague = league != nil && leaguePages.paged && leaguePages.query == league
         let within = byLeague ? pagedRows(leaguePages) : all
         let chosen = SportScheduleRules.normalized(filter, rows: within, offered: competitions)
-        let team = teamQuery(chosen, all: within)
+        let team = teamQuery(chosen, all: within, paged: byLeague || pages.paged)
         // #437: a followed team's own pages once they have come (every remaining game of its season); until then, or
         // when they hold nothing, the scope's rows filtered here.
         let byTeam = team != nil && teamPages.paged && teamPages.query == team && !teamPages.items.isEmpty
-        let paging: SportUpcomingLoader? = byTeam ? teamPages : byLeague ? leaguePages : (pages.paged ? pages : nil)
+        // #544 (Codex): a chosen competition owns the list's paging and its Try again, never the scope's pages under it.
+        let owner = league == nil ? pages : leaguePages
+        let paging: SportUpcomingLoader? = byTeam ? teamPages : owner.paged && (league == nil || byLeague) ? owner : nil
         let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : within, chosen)
         let open = panel.flatMap { id in rows.first { $0.id == id } }
         content(all: all, within: within, rows: rows, chosen: chosen, open: open, paging: paging,
                 waiting: league.map { leaguePages.awaits($0) } ?? false,
-                failed: league != nil && leaguePages.query == league && leaguePages.firstPageFailed ? leaguePages : pages.firstPageFailed ? pages : nil)
+                failed: owner.firstPageFailed && (league == nil || owner.query == league) ? owner : nil)
             .task(id: pagesQuery) { await pages.start(pagesQuery) }
             .task(id: league) {
                 guard let league else { return }
