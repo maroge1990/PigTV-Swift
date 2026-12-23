@@ -113,7 +113,7 @@ nonisolated enum PlayerPhoneLayout {
     }
 }
 
-extension PlayerControlLook {
+nonisolated extension PlayerControlLook {
     /// The iPhone's (board 6 B). A button's words are 11, the smallest the app draws on touch.
     static func phone(cell: CGFloat = PlayerPhoneLayout.cell) -> PlayerControlLook {
         PlayerControlLook(buttonCell: cell, buttonCircle: 42, buttonLabel: PigType.micro, buttonLabelGap: 4,
@@ -160,6 +160,7 @@ struct PlayerPhoneCard<Identity: View, Buttons: View, Line: View>: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         .background(reduceTransparency ? Color.pigMediaSolidPanel : Color.pigMediaPanel,
                     in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .contentShape(Rectangle()) // a tap beside a button is not a tap on the picture
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.pad.card")
     }
@@ -618,7 +619,7 @@ extension PadRecordingChrome {
     /// The places held on the progress line; a narrow card has room for one, Skip break first.
     private func phoneSlots(cardWidth: CGFloat) -> [PlayerButton] {
         guard PlayerPhoneLayout.tiers(cardWidth: cardWidth) == 2 else { return slotKinds }
-        let first = model.inBreak != nil ? PlayerButton.skipBreak : model.canGoLive ? .goLive : nil
+        let first: PlayerButton? = model.inBreak != nil ? .skipBreak : (model.canGoLive ? .goLive : nil)
         return first.map { [$0] } ?? []
     }
 
