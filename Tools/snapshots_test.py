@@ -27,6 +27,7 @@ if tool == "xcodebuild":
         with open("%s/PigTV_%s27.0.xctestrun" % (folder, sdk), "wb") as f:
             plistlib.dump({"TestConfigurations": [{"TestTargets": [{"UITargetAppPath": "x"}, {"BlueprintName": "units"}]}]}, f)
         sys.exit()
+    assert after("-derivedDataPath").endswith("/build/snapshots/derived"), "a folder of its own in the user's DerivedData for every run"
     with open(after("-xctestrun"), "rb") as f: app = plistlib.load(f)["TestConfigurations"][0]["TestTargets"][0]["UITargetAppEnvironmentVariables"]
     assert app["DYLD_INSERT_LIBRARIES"].endswith(".dylib")
     if env.get("FAKE_EDIT_DURING") and "again" in after("-resultBundlePath"):
