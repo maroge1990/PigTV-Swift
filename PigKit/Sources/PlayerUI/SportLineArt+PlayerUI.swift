@@ -14,17 +14,28 @@ nonisolated extension SportLineArtRules {
     static func badgeStroke(_ side: CGFloat) -> CGFloat { max(1.5, (side / 22 * 10).rounded() / 10) }
 
     /// Look review: a badge draws the drawing's main object alone, by stroke number in `SportLineArtData` (the ball; the
-    /// stumps and bat; the posts and ball; a wheel). Fitted whole, long pitch, net and grid lines shrank it to a fragment.
+    /// stumps and bat; the posts and ball). Fitted whole, long pitch, net and grid lines shrank it to a fragment.
     /// The other sports' drawings are one object already.
     static let badgeStrokes: [String: [Int]] = [
         "Football": Array(20...27) + Array(29...37) + Array(39...44) + Array(46...61) + [63],
         "Cricket": [5, 7, 8, 10, 11] + Array(13...19) + Array(23...27),
         "Australian football": [1, 3] + Array(6...14) + [16, 17, 19, 20],
         "Rugby league": Array(4...9) + [12, 13, 14],
-        "Motorsport": [71, 72, 73],
     ]
 
+    /// Motorsport's badge has a drawing of its own: the car's wheels are plain ovals, which read as a target at this size.
+    /// A wheel seen from the front: the tyre, the rim, the hub and five spokes.
+    static let badgeWheel: [[CGPoint]] = {
+        func point(_ turn: Double, _ radius: Double) -> CGPoint {
+            CGPoint(x: radius * sin(turn * 2 * .pi), y: -radius * cos(turn * 2 * .pi))
+        }
+        let rings: [[CGPoint]] = [50, 33, 8].map { radius in (0...48).map { point(Double($0) / 48, radius) } }
+        let spokes: [[CGPoint]] = (0..<5).map { [point(Double($0) / 5, 8), point(Double($0) / 5, 33)] }
+        return rings + spokes
+    }()
+
     static func badgeArt(_ sport: String) -> [[CGPoint]] {
+        if sport == "Motorsport" { return badgeWheel }
         let all = strokes(sport)
         guard let chosen = badgeStrokes[sport] else { return all }
         return chosen.filter(all.indices.contains).map { all[$0] }
