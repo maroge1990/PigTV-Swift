@@ -18,4 +18,10 @@ enum UIFixture {
 
     /// The folder that holds the fixtures (they are copied side by side).
     static func folder() throws -> URL { try url("sport-pages-d43.json").deletingLastPathComponent() }
+
+    /// Now, as the app has it: a screenshot run gives the app a fixed clock (Tools/snapshot-clock.c), and a fixture's times
+    /// moved to the real now would be days away from it.
+    static var now: Date {
+        ProcessInfo.processInfo.environment["PIGTV_CLOCK_AT"].flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:)) ?? Date()
+    }
 }

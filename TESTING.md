@@ -98,6 +98,18 @@ plans, gate scripts, assets, plists, Shared/Top Shelf, the UI tests' helpers: th
 Mac (`Tools/testflight.sh`) needs one `sh Tools/mac-gate.sh release` pass on its commit (Mark, 23 Dec 2026): every suite on the three
 devices, then the screenshot suites; `Tools/test_release_gate_test.sh` tries what must be refused. Both CI and the Mac check out the server's `test/golden`, so `GoldenChecks` runs.
 
+**Pictures of a build against the last release (`Tools/snapshots.sh`, 23 Dec 2026).** Not part of any gate. `reference` photographs
+every offline screen (`SnapshotBaselineUITests`, dark; the 13-inch iPad in landscape too) twice on the four simulators and keeps the
+set by commit in `~/pigtv-build/pictures`; `check` photographs a later build once and compares it with that set; `accept` makes the
+pictures that differed the stored ones when every difference is as intended, taking them a second time first. `check` takes only the screens the change can reach, by area
+(`Tools/snapshot-select.py`, `Tools/snapshot-areas.json`; tests, no Mac needed: `python3 Tools/snapshot_select_test.py`, `python3 Tools/snapshots_test.py`; on a Mac also `python3 Tools/snapshot_diff_test.py`: what a mask may hide), and a few key ones; shared code, assets and
+fixtures take every screen. **A new screen in the suite goes in that table.** It follows a file to the areas that name what it declares, one
+step, so a change that reaches another area some other way is seen only when every screen is taken (`PIGTV_SNAPSHOT_ALL=1`).
+The app runs on a fixed clock and time zone (`Tools/snapshot-clock.c`, loaded into the simulator's app at launch, never linked), so the
+hour of the run changes nothing, and stands still, so a slow launch doesn't move the Guide or a countdown; where a spinner turns is left out
+(a few extra pictures of a screen that never settles, in `moving/`). The fixtures have no video, so the player's screens show its start and
+its errors, not the controls over a playing picture: those have their own tests. A run without that clock fails, and so does a comparison across another Xcode or simulator.
+
 **Test plans and Xcode Cloud (#351).** The scheme has two test plans. `PigTV.xctestplan` skips nothing; `Tools/test.sh` names it (`-testPlan PigTV`), and in Xcode choose it with Product › Test Plan. `XcodeCloud.xctestplan` is the scheme's Only the cloud plan sets `PIGTV_SOURCES_MAY_BE_ABSENT=1`, so only there does a source scan skip for want of the source tree; under the full plan a missing checkout fails (Codex review of 1.18.1, #411).
 default because the release workflow's Test actions can only "Use scheme settings" (Xcode 27): Xcode Cloud builds on one
 machine and runs `test-without-building` on another that has only the build products, so it leaves out the static source scans
