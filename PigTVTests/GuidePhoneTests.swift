@@ -36,19 +36,31 @@ final class GuidePhoneTests: XCTestCase {
             GuideProgramme(title: title, description: nil, startTime: from * 60_000, endTime: to * 60_000)
         }
         let opened = show("News", 60, 90)
-        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 0, 70), show("News", 70, 100)]).startTime, 70 * 60_000)
-        XCTAssertEqual(GuideAiring.current(opened, in: [show("News", 60, 120)]).endTime, 120 * 60_000)
-        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 60, 90), show("News", 90, 120)]), opened, "a repeat is not it")
-        XCTAssertEqual(GuideAiring.current(opened, in: []), opened)
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 0, 70), show("News", 70, 100)])?.startTime, 70 * 60_000)
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("News", 60, 120)])?.endTime, 120 * 60_000)
+        XCTAssertNil(GuideAiring.current(opened, in: [show("Golf", 60, 90), show("News", 90, 120)]), "gone, and a repeat is not it")
+        XCTAssertEqual(GuideAiring.current(opened, in: []), opened, "not loaded: nothing says it has gone")
+        XCTAssertEqual(GuideAiring.current(opened, in: [show("Golf", 0, 60)]), opened, "loaded only up to it")
+        XCTAssertNil(GuideAiring.current(opened, in: [show("Golf", 75, 120)]), "something else is on in its slot")
+        var first = opened, second = show("News", 75, 105)
+        first.episode = "S2 E5"
+        second.episode = "S2 E6"
+        XCTAssertNil(GuideAiring.current(first, in: [show("Golf", 0, 75), second]), "another episode is another programme")
+        second = first
+        first.subtitle = "The Harbor"
+        second.subtitle = "The Harbour"
+        XCTAssertEqual(GuideAiring.current(first, in: [second]), second, "a spelling put right is the same episode")
     }
 
     /// Fails before the review's fix: turned upright from tomorrow, tomorrow's programmes were listed as on now.
     func testUprightNeverListsAnotherDayAsOnNow() {
         let now = Date()
-        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), now: now, stale: false), .channels)
-        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), now: now, stale: true), .channels, "with its notice")
-        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), now: now, stale: false), .loading)
-        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), now: now, stale: true), .failed)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), rows: .distantPast, now: now, stale: false), .channels)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), rows: .distantPast, now: now, stale: true), .channels, "with its notice")
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), rows: .distantPast, now: now, stale: false), .loading)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(86_400), rows: .distantPast, now: now, stale: true), .failed)
+        XCTAssertEqual(GuidePhoneList.shows(window: now.addingTimeInterval(-7200), rows: now.addingTimeInterval(86_400), now: now, stale: false),
+                       .loading, "today has loaded, but the rows are still tomorrow's")
     }
 
     func testAllReadsAllChannels() {
