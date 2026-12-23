@@ -2,11 +2,11 @@ import XCTest
 
 /// 1.12.0 (item 11, T4; Mark 05:58Z): "just remove the jump to button, keep the remainder of tv-guide exactly as it is".
 /// The Jump to… button and the page's jump mode are gone from the Apple TV (the iPad dropped Jump to in 1.9.0 G4), and
-/// from the iPhone's Guide too: sideways it has the iPad's day buttons (iPhone design, 22 Dec 2026). The Search page stays.
+/// from the iPhone too: its Guide has the iPad's day buttons sideways, its Search only searches (iPhone design, 22 Dec 2026).
 /// Source scans of what the tvOS build compiles (`SourceScope.appleTV`; the Guide's views are SwiftUI).
 final class GuideNoJumpTests: XCTestCase {
-    private let files = ["GuideView.swift", "GuideDayStrip.swift", "GuideSheets.swift", "GuidePages.swift",
-                         "AppSearchHost.swift", "AppPresenter.swift", "PigTVApp.swift", "GuideChrome.swift", "LibraryView.swift"]
+    private let files = ["GuideView.swift", "GuideDayStrip.swift", "GuideSheets.swift",
+                         "AppPresenter.swift", "PigTVApp.swift", "GuideChrome.swift", "LibraryView.swift"]
 
     func testNoJumpToRemainsOnTheTV() throws {
         for file in files {
@@ -19,28 +19,12 @@ final class GuideNoJumpTests: XCTestCase {
         }
     }
 
-    func testTheTVGuideRouteHasNoJumpCase() throws {
-        let pages = SourceScope.appleTV(try SourceFiles.text("GuidePages.swift"))
-        XCTAssertFalse(pages.contains("search(jump") || pages.contains("case jump"), "the TV's GuideRoute has no jump mode")
-        XCTAssertTrue(pages.contains("case search"), "the Search page stays a page")
-        let view = SourceScope.appleTV(try SourceFiles.text("GuideView.swift"))
-        XCTAssertFalse(view.contains("jump: true") || view.contains("jump: false") || view.contains(".jump"))
-    }
-
-    /// The iPhone's Guide moves through the days with the day buttons; the app-level Search keeps its own day and hour
-    /// panel and its route to the Guide.
-    func testTheGuideHasDayButtonsAndSearchKeepsItsJump() throws {
-        let view = try SourceFiles.text("GuideView.swift")
-        XCTAssertFalse(view.contains("Jump to…"), "no Jump to… on any Guide")
-        XCTAssertTrue(view.contains("app.presenter.guideJump"), "the app-level Search's Show guide reaches the Guide")
-        let sheets = try SourceFiles.text("GuideSheets.swift")
-        for word in ["nonisolated enum GuideJump", "private var jumpPanel", "Button(\"Show guide\"", "startWithJump && canJump"] {
-            XCTAssertTrue(sheets.contains(word), "GuideSheets lost \(word)")
+    /// Every device moves through the days with its day buttons, and Search only searches.
+    func testNoDeviceHasJumpTo() throws {
+        for file in ["GuideView.swift", "GuideSheets.swift", "SearchPhone.swift", "SearchTabPad.swift"] {
+            let text = try SourceFiles.text(file)
+            XCTAssertFalse(text.contains("Jump to…"), file)
         }
-        let host = try SourceFiles.text("AppSearchHost.swift")
-        XCTAssertTrue(host.contains("presenter.guideJump = date") && host.contains("canJump: canJump"))
-        let pages = try SourceFiles.text("GuidePages.swift")
-        XCTAssertTrue(pages.contains("case jump"))
     }
 
     /// 1.12.0 (item 11, Mark 15 Dec 10:50Z, decision card): the Jump to chip goes entirely and is NOT replaced by a
