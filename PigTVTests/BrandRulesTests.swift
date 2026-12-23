@@ -13,7 +13,6 @@ final class BrandRulesTests: XCTestCase {
     private static let radiusAllowlist: [String: String] = [
         "CricketPageView.swift": "build 99 (D-43 sport pages) is under Codex review; its radii move with the review's fixes",
         "SportFrontView.swift": "build 99 (D-43 sport pages) is under Codex review",
-        "SportFrontTVPage.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportEventsViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportMotorViews.swift": "build 99 (D-43 sport pages) is under Codex review",
         "SportPageParts.swift": "build 99 (D-43 sport pages) is under Codex review",
@@ -221,7 +220,7 @@ final class BrandRulesTests: XCTestCase {
     private static let focusStyles: Set<String> = [
         "PigFocusSurface", "PigSecondaryButtonStyle", "PigSurfaceButtonStyle", "PigMenuRowStyle", "PigPrimaryButtonStyle",
         "GuideFilterStyle", "SettingsMenuRowStyle", "SignInTileStyle", "GuideGridProgrammeView", "GuideGridTileView",
-        "SportBannerCardStyle", "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
+        "PigDisplayRowLook", "PigRootPillStyle", "GuideDayChipStyle", "SportGameTileStyle",
         "SportHomeLaneButtonStyle", // 1.19.0 (#432 A2): the Sport home's full-width lane buttons
         "PigChoiceHalfStyle", // 1.19.0 (#405): a half of the two-way choice (Upcoming's Following / All events)
         "GuideCategoryButtonStyle", "GuideCategoryRowStyle",
@@ -238,7 +237,6 @@ final class BrandRulesTests: XCTestCase {
     private static let focusFillExempt: [String: String] = [
         "SportListFilterPillStyle": "#451 S5 (Board G3, Mark 20 Dec 2026): translucent white at rest and rose when focused, as the primary action",
         "PigPrimaryButtonStyle": "S5: the primary action's own fill, translucent white at rest and rose when focused",
-        "SportBannerCardStyle": "Mark, 8 Dec 2026: the Sport banner card focuses without the fill (sport-followed-redesign)",
         "SportHomeLaneButtonStyle": "#432 A2-btnfocus (Mark 19 Dec 2026): the primary action's colours, translucent white at rest and rose when focused",
         "SportGameTileStyle": "build 2 D13 (M3 A, Mark 11 Dec): a game tile lifts in place on its own card fill (scale and shadow)",
         "PigChoiceHalfStyle": "#405 (Mark 19 Dec 2026): a focused half not chosen takes white 16 %, the chosen half keeps its solid fill; never rose",
@@ -726,9 +724,7 @@ final class BrandRulesTests: XCTestCase {
         ("RecordingTouchChrome.swift", "Text(RecordingTimeline.clock(", 2),
         ("RecordingTouchChrome.swift", "Text(\"−\" + RecordingTimeline.clock(", 2),
         ("SportGameCard.swift", "Text(scores[index])", 1), ("SportGameCard.swift", "Text(SportFrontText.cardClock(", 1),
-        ("CricketPageView.swift", "Text(score)", 1), ("SportPageParts.swift", "Text(score)", 1),
-        ("SportEventsViews.swift", "Text(games)", 1), ("SportEventsViews.swift", "Text(toPar)", 1),
-        ("SportMotorViews.swift", "Text(points)", 1), ("SportMotorViews.swift", "Text(String(row.pos))", 1),
+        ("SportSkeletonViews.swift", "Text(score).font(SportSkeletonType.score)", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(programme.timeRange)", 1),
         ("ContentView.swift", "RetryCountdown.text(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),

@@ -6,13 +6,12 @@ import PlayerUI
 import SportCore
 
 // sport-followed-redesign (Mark, 8 Dec 2026; agreed boards "AgreedPhone" and "AgreedIPadP"): the iPhone's Sport front
-// page, which an iPad in portrait draws too, widened (`wide`; in landscape it draws the Apple TV page). Under the tab's
-// header: the follow cards (C-Z, `SportFollowCards`; built from C-R's follows on a server without it); then one part per
+// page. Under
+// the tab's header: the follow cards (C-Z, `SportFollowCards`; built from C-R's follows on a server without it); then one part per
 // sport with a game live or starting in the next three days ("Cricket ›" and its "4 live", which opens the sport's page;
 // at most three games, live first: crests, names and scores, then the short status and the competition's code; a
 // followed game has the pink outline and the star, and its score since 1.3.1); then "More sports", the followed
-// sports with nothing on. An iPad in portrait puts the sports two by two and More sports four across. Scores hidden (the account's choice or
-// the answer's) hide scores and results; without the scores feed the page says so once. Pressing a game is the cards'
+// sports with nothing on. Scores hidden (the account's choice or the answer's) hide scores and results; without the scores feed the page says so once. Pressing a game is the cards'
 // rule (`SportGamePress`), holding it the one menu (`SportCardMenu`, D-44). Before this (D-44, Apple 139 to 420) the
 // iPhone drew a carousel of follow cards with Watch and Record, fixture rows per sport and a pinned strip (#264, #352).
 
@@ -49,8 +48,6 @@ enum SportPhoneMetrics {
 struct SportFrontPhonePage: View {
     let app: AppModel
     let browse: BrowseModel
-    /// An iPad in portrait: the cards widened, the sports two by two, More sports four across (AgreedIPadP).
-    let wide: Bool
     /// Pushes a sport page.
     let open: (String) -> Void
     @ObservedObject private var model: SportFrontModel
@@ -59,10 +56,9 @@ struct SportFrontPhonePage: View {
     @StateObject private var flow = SportRecordFlow()
     @Environment(\.sportPresenter) private var presenter
 
-    init(app: AppModel, browse: BrowseModel, wide: Bool = false, open: @escaping (String) -> Void) {
+    init(app: AppModel, browse: BrowseModel, open: @escaping (String) -> Void) {
         self.app = app
         self.browse = browse
-        self.wide = wide
         self.open = open
         _model = ObservedObject(wrappedValue: browse.sportFront)
         _f1 = ObservedObject(wrappedValue: browse.f1Page)
@@ -73,7 +69,7 @@ struct SportFrontPhonePage: View {
     /// #278: the same inputs as the Apple TV page.
     private var hidden: Bool { SportSpoilers.hidden(preference: f1.hidesSpoilers, answer: model.front?.spoilerFree, page: false) }
 
-    private var edge: CGFloat { wide ? PigSpacing.xl : SportPhoneMetrics.edge }
+    private var edge: CGFloat { SportPhoneMetrics.edge }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -132,15 +128,9 @@ struct SportFrontPhonePage: View {
             note(SportFrontBannerRules.noScoresTitle, SportFrontBannerRules.noScoresText, "sport.front.scoresUnavailable")
         }
         SportFollowCards(banners: banners, front: front, hidden: shown, now: now, app: app, client: browse.client, flow: flow,
-                         settings: browse.sportFollowsEnabled, wide: wide, labels: model.labels)
+                         settings: browse.sportFollowsEnabled, labels: model.labels)
         if parts.isEmpty {
             note(SportFrontBannerRules.quietTitle, SportFrontBannerRules.quietText, "sport.front.quiet")
-        } else if wide {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.l, alignment: .top), count: 2),
-                      alignment: .leading, spacing: PigSpacing.l) {
-                ForEach(parts) { part in sport(part, front: front, hidden: shown, now: now, tiles: more) }
-            }
-            .padding(.horizontal, edge)
         } else {
             ForEach(parts) { part in
                 sport(part, front: front, hidden: shown, now: now, tiles: more).padding(.horizontal, edge)
@@ -299,13 +289,13 @@ struct SportFrontPhonePage: View {
 
     // MARK: More sports
 
-    /// The followed sports with nothing on: two across (four on an iPad in portrait), each opening its page. D1 (build 2):
+    /// The followed sports with nothing on: two across, each opening its page. D1 (build 2):
     /// a sport with nothing live shows its next date (`more[].next`).
     private func moreSports(_ sports: [SportFrontBannerRules.Chip], now: Date) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.s) {
             Text(SportFrontBannerRules.moreSportsTitle).font(.title3.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s), count: wide ? 4 : 2),
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PigSpacing.s), count: 2),
                       alignment: .leading, spacing: PigSpacing.s) {
                 ForEach(sports) { tile in
                     // TestFlight 504 (FrontPhone mock): each tile in its sport's league colour, as the Apple TV's chips.

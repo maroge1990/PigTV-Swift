@@ -116,46 +116,5 @@ final class SportPhoneFrontUITests: XCTestCase {
         XCTAssertEqual(resume.frame.midY, fromStart.frame.midY, accuracy: 2, "side by side")
         shot(app, "phone-front-follow-card")
     }
-
-    /// #228 (Mark's iPad test, 4 Nov 2026): an 11-inch iPad in landscape keeps a league's standings beside the round's
-    /// games without covering them, a gap between the two. Run on an iPad simulator. Before Apple 144 a standings row was
-    /// wider than its 380 pt column, so the table spread left over the second column of game cards.
-    @MainActor
-    func testAnIPadInLandscapeKeepsTheStandingsBesideTheGamesWithoutCoveringThem() throws {
-        let app = try launch(idiom: .pad, environment: ["PIGTV_UI_TEST_OPEN_SPORT": "Australian football"])
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let table = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
-        XCTAssertTrue(table.waitForExistence(timeout: 15), "the standings")
-        let grid = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
-        // The turn takes a moment: read before it, an iPad's upright width would skip the test.
-        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let frame = app.windows.firstMatch.frame
-            return frame.width > frame.height
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [turned], timeout: 15), .completed, "the iPad turned sideways")
-        let window = app.windows.firstMatch.frame
-        guard window.width >= 1100 else { throw XCTSkip("stacked below 1100 pt (\(window.width))") }
-        XCTAssertLessThan(table.frame.minY, grid.frame.maxY, "beside the games")
-        XCTAssertGreaterThanOrEqual(table.frame.minX, grid.frame.maxX + 8, "a gap, not an overlap: \(table.frame) beside \(grid.frame)")
-        XCTAssertLessThanOrEqual(table.frame.maxX, window.maxX + 1, "inside the page")
-        shot(app, "228-ipad-landscape-standings")
-    }
-
-    /// D-44 (Apple 142): an iPad in portrait stacks a league's panels, so the AFL standings sit inside the page rather
-    /// than running off its right edge beside the round's games. Run on an iPad simulator. Before Apple 142 the table
-    /// was drawn beside the games at a fixed width, wider than the space left.
-    @MainActor
-    func testAnIPadInPortraitStacksTheStandingsInsideThePage() throws {
-        XCUIDevice.shared.orientation = .portrait
-        let app = try launch(idiom: .pad, environment: ["PIGTV_UI_TEST_OPEN_SPORT": "Australian football"])
-        let table = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.table.'")).firstMatch
-        XCTAssertTrue(table.waitForExistence(timeout: 15), "the standings")
-        let window = app.windows.firstMatch.frame
-        XCTAssertGreaterThanOrEqual(table.frame.minX, window.minX, "the table starts inside the page")
-        XCTAssertLessThanOrEqual(table.frame.maxX, window.maxX + 1, "the table ends inside the page: \(table.frame) in \(window)")
-        let grid = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.fixture.grid.'")).firstMatch
-        XCTAssertGreaterThan(table.frame.minY, grid.frame.maxY - 1, "under the round's games, not beside them")
-    }
 }
 #endif
