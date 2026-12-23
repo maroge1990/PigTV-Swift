@@ -30,6 +30,83 @@ nonisolated struct SportTableLine: Equatable, Sendable {
     var followed = false
 }
 
+/// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
+/// day; postponed or cancelled, the word and its day; before, its start (rule 17) and its channel.
+nonisolated enum SportSkeletonRowText {
+    /// M3: a row's results are hidden by the account's switch, the page's `spoilerFree` or `unknown`, or (`unwatched`)
+    /// only when this game is itself unwatched or partly watched: the other games keep their scores.
+    static func hidden(_ game: FixtureLeague.Game, accountHidden: Bool, spoiler: SportSkeletonFields.Spoiler?) -> Bool {
+        if accountHidden { return true }
+        guard let spoiler, spoiler.hidden else { return false }
+        if spoiler.reason == "unwatched" { return game.rec == .unwatched || game.rec == .partial }
+        return true
+    }
+
+    /// Round 2 M8: a game stopped without a result (C-T `done` with detail "Suspended", or the status itself): never
+    /// "Finished", no result placeholders, no loser.
+    static func suspended(_ game: FixtureLeague.Game) -> Bool {
+        game.status == "suspended"
+            || (["done", "break", "live"].contains(game.status) && game.detail?.lowercased().hasPrefix("suspend") == true)
+    }
+
+    /// Hidden or the scores feed missing: neutral words, no live detail or situation (it would be stale or a spoiler).
+    static func status(_ game: FixtureLeague.Game, now: Date, channel: String?, hidden: Bool, missing: Bool = false,
+                       calendar: Calendar = .current) -> SportSkeletonStatus {
+        if suspended(game) {
+            return SportSkeletonStatus(text: "Suspended", tone: .finished, detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
+        }
+        if game.ongoing {
+            let neutral = hidden || missing
+            return SportSkeletonStatus(text: neutral ? "Live" : (game.detail ?? "Live"), tone: .live,
+                                       detail: neutral ? channel : game.situation ?? channel)
+        }
+        switch game.status {
+        case "done":
+            return SportSkeletonStatus(text: "Finished", tone: .finished, detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
+        case "postponed", "cancelled":
+            return SportSkeletonStatus(text: game.status == "postponed" ? "Postponed" : "Cancelled", tone: .finished,
+                                       detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
+        default:
+            return SportSkeletonStatus(text: SportSkeletonText.when(game.start, now: now, calendar: calendar), tone: .upcoming,
+                                       detail: channel)
+        }
+    }
+
+    /// The scores as drawn: hidden, "–" for a game under way or over (rule 6); missing (the scores feed is down) or to
+    /// come, none (blank, never "–"); else each side's.
+    static func scores(_ game: FixtureLeague.Game, hidden: Bool, missing: Bool) -> (String?, String?) {
+        // M8: suspended: the score when it stopped, if shown and sent; never dashes as if a result were hidden.
+        if suspended(game) { return hidden || missing ? (nil, nil) : (game.home.score, game.away.score) }
+        let played = game.ongoing || game.status == "done"
+        if missing || !played { return (nil, nil) }
+        // Hidden, or redacted by the server (a played game without its scores): dashes (M3).
+        if hidden || (game.home.score == nil && game.away.score == nil) { return ("–", "–") }
+        return (game.home.score ?? "–", game.away.score ?? "–")
+    }
+
+    /// Which side lost a finished game (by score), for dimming; nil while live, level or unknown (rule 52).
+    static func loser(_ game: FixtureLeague.Game, hidden: Bool) -> Int? {
+        guard game.status == "done", !suspended(game), !hidden, let home = game.home.score.flatMap(Double.init),
+              let away = game.away.score.flatMap(Double.init), home != away else { return nil }
+        return home < away ? 0 : 1
+    }
+}
+
+extension SportSkeletonRowText {
+    /// M8: a game row as VoiceOver reads it: each side with its score when shown, then the status and its detail.
+    nonisolated static func spoken(_ game: FixtureLeague.Game, awayFirst: Bool, hidden: Bool, missing: Bool, now: Date, channel: String?,
+                       calendar: Calendar = .current) -> String {
+        let drawn = Self.scores(game, hidden: hidden, missing: missing)
+        let sides = awayFirst ? [(game.away, drawn.1), (game.home, drawn.0)] : [(game.home, drawn.0), (game.away, drawn.1)]
+        let state = Self.status(game, now: now, channel: channel, hidden: hidden, missing: missing, calendar: calendar)
+        let named = sides.map { side, score in
+            guard let score else { return side.name }
+            return score == "–" ? "\(side.name), score hidden" : "\(side.name) \(score)"
+        }
+        return (named + [state.text, state.detail].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
+    }
+}
+
 // MARK: The iPhone's sport pages
 
 #if os(iOS)
@@ -224,83 +301,6 @@ struct SportStripChip: View {
         .contentShape(Rectangle())
     }
 
-}
-
-/// Rule 3 for a fixture game: live, its clock in red ("62′", "Q2 4:51") and its channel; finished, "Finished" and its
-/// day; postponed or cancelled, the word and its day; before, its start (rule 17) and its channel.
-nonisolated enum SportSkeletonRowText {
-    /// M3: a row's results are hidden by the account's switch, the page's `spoilerFree` or `unknown`, or (`unwatched`)
-    /// only when this game is itself unwatched or partly watched: the other games keep their scores.
-    static func hidden(_ game: FixtureLeague.Game, accountHidden: Bool, spoiler: SportSkeletonFields.Spoiler?) -> Bool {
-        if accountHidden { return true }
-        guard let spoiler, spoiler.hidden else { return false }
-        if spoiler.reason == "unwatched" { return game.rec == .unwatched || game.rec == .partial }
-        return true
-    }
-
-    /// Round 2 M8: a game stopped without a result (C-T `done` with detail "Suspended", or the status itself): never
-    /// "Finished", no result placeholders, no loser.
-    static func suspended(_ game: FixtureLeague.Game) -> Bool {
-        game.status == "suspended"
-            || (["done", "break", "live"].contains(game.status) && game.detail?.lowercased().hasPrefix("suspend") == true)
-    }
-
-    /// Hidden or the scores feed missing: neutral words, no live detail or situation (it would be stale or a spoiler).
-    static func status(_ game: FixtureLeague.Game, now: Date, channel: String?, hidden: Bool, missing: Bool = false,
-                       calendar: Calendar = .current) -> SportSkeletonStatus {
-        if suspended(game) {
-            return SportSkeletonStatus(text: "Suspended", tone: .finished, detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
-        }
-        if game.ongoing {
-            let neutral = hidden || missing
-            return SportSkeletonStatus(text: neutral ? "Live" : (game.detail ?? "Live"), tone: .live,
-                                       detail: neutral ? channel : game.situation ?? channel)
-        }
-        switch game.status {
-        case "done":
-            return SportSkeletonStatus(text: "Finished", tone: .finished, detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
-        case "postponed", "cancelled":
-            return SportSkeletonStatus(text: game.status == "postponed" ? "Postponed" : "Cancelled", tone: .finished,
-                                       detail: SportSkeletonText.day(game.start, now: now, calendar: calendar))
-        default:
-            return SportSkeletonStatus(text: SportSkeletonText.when(game.start, now: now, calendar: calendar), tone: .upcoming,
-                                       detail: channel)
-        }
-    }
-
-    /// The scores as drawn: hidden, "–" for a game under way or over (rule 6); missing (the scores feed is down) or to
-    /// come, none (blank, never "–"); else each side's.
-    static func scores(_ game: FixtureLeague.Game, hidden: Bool, missing: Bool) -> (String?, String?) {
-        // M8: suspended: the score when it stopped, if shown and sent; never dashes as if a result were hidden.
-        if suspended(game) { return hidden || missing ? (nil, nil) : (game.home.score, game.away.score) }
-        let played = game.ongoing || game.status == "done"
-        if missing || !played { return (nil, nil) }
-        // Hidden, or redacted by the server (a played game without its scores): dashes (M3).
-        if hidden || (game.home.score == nil && game.away.score == nil) { return ("–", "–") }
-        return (game.home.score ?? "–", game.away.score ?? "–")
-    }
-
-    /// Which side lost a finished game (by score), for dimming; nil while live, level or unknown (rule 52).
-    static func loser(_ game: FixtureLeague.Game, hidden: Bool) -> Int? {
-        guard game.status == "done", !suspended(game), !hidden, let home = game.home.score.flatMap(Double.init),
-              let away = game.away.score.flatMap(Double.init), home != away else { return nil }
-        return home < away ? 0 : 1
-    }
-}
-
-extension SportSkeletonRowText {
-    /// M8: a game row as VoiceOver reads it: each side with its score when shown, then the status and its detail.
-    nonisolated static func spoken(_ game: FixtureLeague.Game, awayFirst: Bool, hidden: Bool, missing: Bool, now: Date, channel: String?,
-                       calendar: Calendar = .current) -> String {
-        let drawn = Self.scores(game, hidden: hidden, missing: missing)
-        let sides = awayFirst ? [(game.away, drawn.1), (game.home, drawn.0)] : [(game.home, drawn.0), (game.away, drawn.1)]
-        let state = Self.status(game, now: now, channel: channel, hidden: hidden, missing: missing, calendar: calendar)
-        let named = sides.map { side, score in
-            guard let score else { return side.name }
-            return score == "–" ? "\(side.name), score hidden" : "\(side.name) \(score)"
-        }
-        return (named + [state.text, state.detail].compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
-    }
 }
 
 /// The "All N … ›" row (rule 8): one row slot, quiet words and a chevron.
