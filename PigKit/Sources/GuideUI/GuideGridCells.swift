@@ -71,10 +71,10 @@ struct GuideGridProgrammeView: View {
             .offset(x: shift)
             .padding(.horizontal, PigSpacing.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            #if os(tvOS)
-            // Round 53: the on-air programme's elapsed part is darker (in place of the progress bar), above the cell fill and under the words.
+            // Round 53: the on-air programme's elapsed part is darker (in place of the progress bar), above the cell fill and
+            // under the words; on the iPhone too (its design spec, section 4). The iPad's cells are plain.
             .background(alignment: .leading) {
-                if let progress = info.progress, !focused {
+                if Self.shadesElapsed, let progress = info.progress, !focused {
                     GeometryReader { geometry in
                         Rectangle().fill(Color.pigCanvas.opacity(GuideGridProgrammeInfo.elapsedShade))
                             .frame(width: geometry.size.width * progress)
@@ -83,7 +83,6 @@ struct GuideGridProgrammeView: View {
                     .allowsHitTesting(false)
                 }
             }
-            #endif
             .background(focused ? PigFocus.fill : Color.guideCell(scheme), in: shape)
             #if os(tvOS)
             .clipShape(Rectangle())
@@ -96,6 +95,14 @@ struct GuideGridProgrammeView: View {
             .clipShape(Rectangle())
             .opacity(finished ? 0.4 : 1)
             #endif
+    }
+
+    static var shadesElapsed: Bool {
+        #if os(tvOS)
+        true
+        #else
+        !PadIdiom.isPad
+        #endif
     }
 
     @ViewBuilder private var content: some View {
@@ -130,36 +137,8 @@ struct GuideGridProgrammeView: View {
                 .fixedSize()
         }
         #else
-        if PadIdiom.isPad, let programme = info.programme {
-            padContent(programme)
-        } else if let programme = info.programme {
-            VStack(alignment: .leading, spacing: GuideGridMetrics.cellLineSpacing) {
-                HStack(spacing: PigSpacing.s) {
-                    if let caption = info.caption { Text(caption).lineLimit(1).layoutPriority(1) }
-                    Text(programme.start, style: .time)
-                    if let mark = info.recordingMark {
-                        // D-85 (rules 14, 41): rose, a ring until it records, filled only while it captures.
-                        PigRecordingMark(state: mark)
-                    } else if info.scheduleStatus == "waiting" {
-                        Text(PigScheduleMark.waitingWords).lineLimit(1)
-                    }
-                    // #56: Live / New and the episode, after the time (the title keeps its lines).
-                    let tags = ProgrammeTags(programme, onAir: info.progress != nil)
-                    ForEach(tags.badges, id: \.self) { ProgrammeTagBadge(badge: $0, onAir: tags.onAir) }
-                    if let episode = tags.episodeLine(title: programme.title) {
-                        Text(episode).lineLimit(1).truncationMode(.tail)
-                    }
-                }
-                .font(GuideTypography.small).foregroundStyle(.secondary).lineLimit(1)
-                Text(programme.title).font(GuideTypography.body).lineLimit(GuideGridMetrics.titleLines(caption: info.caption != nil))
-                    .truncationMode(.tail)
-                    .foregroundStyle(.primary)
-                if let progress = info.progress {
-                    ProgressView(value: progress)
-                        .tint(.pigAccent).scaleEffect(x: 1, y: 0.4).frame(height: 4)
-                        .accessibilityHidden(true)
-                }
-            }
+        if let programme = info.programme {
+            if PadIdiom.isPad { padContent(programme) } else { phoneContent(programme) }
         } else {
             Text("No programme information — watch live")
                 .font(GuideTypography.body).foregroundStyle(.primary).lineLimit(1)
@@ -276,6 +255,24 @@ extension GuideGridProgrammeView {
                 if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
             }
             .font(.system(size: CGFloat(GuidePadLayout.lineSize))).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .topTrailing) {
+            if let mark = info.recordingMark { PigRecordingMark(state: mark).padding(.top, PigSpacing.xs) }
+        }
+    }
+
+    /// The iPhone's (its design spec, section 4): the title, then when it starts; the rose recording mark top-right.
+    func phoneContent(_ programme: GuideProgramme) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(programme.title).font(.system(size: GuidePhoneLayout.titleSize, weight: .bold)).foregroundStyle(.primary)
+                .lineLimit(1).truncationMode(.tail)
+                .padding(.trailing, info.recordingMark == nil ? 0 : PigSpacing.l)
+            HStack(spacing: PigSpacing.xs) {
+                Text(GuideDayStrip.time(programme.start, calendar: .current)).pigFigures()
+                if info.scheduleStatus == "waiting" { Text("·"); Text(PigScheduleMark.waitingWords) }
+            }
+            .font(.system(size: GuidePhoneLayout.lineSize)).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
@@ -523,8 +520,8 @@ final class GuideGridTimeHeader: UIView {
         strip.frame = CGRect(x: -offsetX, y: 0, width: 1, height: bounds.height)
     }
 
-    /// 1.9.0 (SPEC-1.9.0, iPad): the current time as a rose pill over its place in the header (the now line runs down from
-    /// it, behind the cells). Nothing on the TV or the iPhone.
+    /// 1.9.0 (SPEC-1.9.0): on touch the current time as a rose pill over its place in the header (the now line runs down
+    /// from it). Nothing on the TV. The iPhone's reads as its half hours do, "2:40 pm" (its design spec, section 4).
     private var nowPill: UILabel?
     private static let pillFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -533,11 +530,15 @@ final class GuideGridTimeHeader: UIView {
     }()
 
     func showNow(_ now: Date, origin: Date, metrics: GuideGridMetrics) {
-        guard PadIdiom.isPad else { return }
+        #if os(tvOS)
+        return
+        #else
+        let phone = !PadIdiom.isPad
         let pill = nowPill ?? {
             let label = UILabel()
             label.font = Self.roundedMonospacedDigits(ofSize: CGFloat(GuidePadLayout.lineSize))
             label.textColor = .white
+            if phone { label.textColor = UIColor(Color.pigOnAccent) }
             label.textAlignment = .center
             label.backgroundColor = UIColor(named: "AccentColor") ?? .systemPink
             label.layer.masksToBounds = true
@@ -545,7 +546,7 @@ final class GuideGridTimeHeader: UIView {
             nowPill = label
             return label
         }()
-        pill.text = Self.pillFormatter.string(from: now)
+        pill.text = (phone ? Self.formatter : Self.pillFormatter).string(from: now)
         let size = pill.sizeThatFits(CGSize(width: 200, height: metrics.headerHeight))
         let height = min(metrics.headerHeight - 4, size.height + 6)
         let width = size.width + 16
@@ -553,6 +554,7 @@ final class GuideGridTimeHeader: UIView {
         pill.frame = CGRect(x: x - width / 2, y: (metrics.headerHeight - height) / 2, width: width, height: height)
         pill.layer.cornerRadius = height / 2
         strip.addSubview(pill) // last, so it sits over the half-hour label it meets
+        #endif
     }
 }
 
