@@ -997,3 +997,12 @@ nonisolated package struct RecordingTimeline: Equatable, Sendable {
             : String(format: "%d:%02d", total / 60, total % 60)
     }
 }
+
+nonisolated extension RecordingRule {
+    /// #540: the game a `game` rule will record: on, and waiting for its listing (an older server does not say) or with
+    /// something scheduled; nil for any other rule.
+    package var recordsGame: String? {
+        guard kind == "game", isOn, waiting != false || (upcoming ?? 0) > 0 else { return nil }
+        return gameId
+    }
+}
