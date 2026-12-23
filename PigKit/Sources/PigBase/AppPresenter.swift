@@ -81,16 +81,6 @@ package enum AppPresentation: Identifiable {
         #endif
     }
 
-    /// 1.12.0 (item 8): a programme opens its card (a pop-up) rather than its page: on the Apple TV and the iPad. The
-    /// iPhone keeps the pages.
-    package static var programmesOpenCards: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
-        #endif
-    }
-
     /// Shown full screen on every platform (a player), not as a page.
     package var isPlayer: Bool {
         switch self {

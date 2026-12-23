@@ -28,12 +28,12 @@ import UIKit
 //
 // Build 29, iPad (touch): the horizontal offset is not locked. A pan moves
 // the grid freely under the finger (a normal UIScrollView pan with
-// deceleration and a directional lock), and the gesture's end snaps to the
+// deceleration and, on the iPad, a directional lock), and there the gesture's end snaps to the
 // nearest half hour (`GuideGridMath.snappedOffsetX`); the viewport is
 // committed when scrolling stops. The channel column stays pinned and the
 // time header follows, exactly as on the TV. Taps: a live programme plays,
-// others open details, the tile or placeholder plays; touch and hold opens
-// the same menu as the TV's long press. Focus claims are TV-only.
+// others open their card, the tile its channel's; touch and hold opens the
+// programme's card. Focus claims are TV-only.
 
 struct GuideGridActions {
     var select: (GuideChannel, GuideProgramme) -> Void
@@ -51,10 +51,10 @@ struct GuideGridActions {
     /// D-44 (Apple 107): a long press (Select held on the TV, touch and hold on the iPad) on a programme (nil: the
     /// channel tile), with its visible frame in window coordinates: GuideView opens the menu card beside it.
     var menu: (GuideChannel, GuideProgramme?, CGRect) -> Void = { _, _, _ in }
-    /// 1.9.0 (iPad, G2): a tap on a channel cell opens the channel card; nil (the TV, the iPhone) plays the channel.
+    /// 1.9.0 (iPad, G2): a tap on a channel cell opens the channel card; nil (the TV) plays the channel.
     var openChannel: ((GuideChannel) -> Void)? = nil
-    /// 1.11.1 (item 11, iPad): the half hour at the left edge changed while the grid is still scrolling, so the day chips
-    /// can follow it. nil (the TV, the iPhone): the grid reports only when scrolling stops, and does no work per scroll.
+    /// 1.11.1 (item 11, touch): the half hour at the left edge changed while the grid is still scrolling, so the day chips
+    /// can follow it. nil (the TV): the grid reports only when scrolling stops, and does no work per scroll.
     var edgeMoved: ((Date) -> Void)? = nil
     /// maroge1990/PigTV#393: the time the grid shows at its left edge once a move is made (`GuideGridMath.shownStart`):
     /// the committed viewport, or short of it while the loaded data does not reach it. The day chips follow this, not the
@@ -85,8 +85,10 @@ struct GuideGridView: UIViewControllerRepresentable {
     var focusRestoreToken = 0
     /// D-44 (Apple 107): the menu card is open: no cell takes focus, so focus stays in the card.
     var menuOpen = false
-    /// 1.9.0 (iPad): what the timeline shows across (two hours in landscape, ninety minutes in portrait); nil keeps two hours.
+    /// Touch: what the timeline shows across (`GuidePadLayout`, `GuidePhoneLayout`); nil keeps two hours.
     var visibleDuration: TimeInterval? = nil
+    /// Room under the last row (the iPhone's grid runs behind the home indicator).
+    var footRoom: CGFloat = 0
     let actions: GuideGridActions
 
     func makeUIViewController(context: Context) -> GuideGridViewController {
@@ -181,7 +183,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         collectionView.register(GuideGridHeadingCell.self, forCellWithReuseIdentifier: GuideGridHeadingCell.reuseID)
         if touchScrolling {
             collectionView.locksX = false
-            collectionView.isDirectionalLockEnabled = true
+            // The iPhone's drags freely in every direction (its design spec, section 4).
+            collectionView.isDirectionalLockEnabled = PadIdiom.isPad
             collectionView.showsVerticalScrollIndicator = true
         }
         view.addSubview(timeHeader)
@@ -264,7 +267,16 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         loadViewIfNeeded()
         var needsLayout = false
         let originChanged = layout.origin != view.origin
+        // The iPhone's grid rests where it was let go, up to a quarter of an hour from the committed viewport: a new day of
+        // data leaves it there.
+        var rested: Date?
         if originChanged {
+            #if os(iOS)
+            if !PadIdiom.isPad, !store.rows.isEmpty, pendingJump == nil {
+                let edge = GuideGridMath.viewport(forOffsetX: collectionView.contentOffset.x, origin: layout.origin, metrics: layout.metrics)
+                if abs(edge.timeIntervalSince(viewport)) <= GuideNavigation.step / 2 + 1 { rested = edge }
+            }
+            #endif
             layout.origin = view.origin
             needsLayout = true
         }
@@ -287,6 +299,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             lastWidth = 0
             self.view.setNeedsLayout()
         }
+        if collectionView.contentInset.bottom != view.footRoom { collectionView.contentInset.bottom = view.footRoom }
         if view.clock != clock {
             clockChanged(to: view.clock)
             needsLayout = true
@@ -301,7 +314,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             // A new day of data: keep showing the same time.
             collectionView.layoutIfNeeded()
             rebuildTimeHeader()
-            setOffset(for: viewport, animated: false)
+            setOffset(for: rested ?? viewport, animated: false)
         } else if durationChanged {
             // Wider content only: the time header's own width follows, but
             // scroll position and focus are left exactly where they were.
@@ -730,8 +743,8 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     /// horizontally (GuideGridCollectionView ignores the focus engine's own
     /// horizontal scrolling); vertical scrolling stays the system's.
     /// 1.11.1 (item 11): a chip jump or category reset (the user's tap) over a scroll that may still be decelerating: the live
-    /// edge is ignored and the interrupted scroll's end does not commit, until a finger takes over. Only where the iPad asked
-    /// for live edges: the iPhone and the TV never set it. Rotation, resize and day-origin changes (also `setOffset`) do not.
+    /// edge is ignored and the interrupted scroll's end does not commit, until a finger takes over. Only where touch asked
+    /// for live edges: the TV never does. Rotation, resize and day-origin changes (also `setOffset`) do not.
     private func beginUserJump() {
         #if !os(tvOS)
         guard GuidePadDays.suppressesLiveEdge(userJump: true, edgeEnabled: actions?.edgeMoved != nil) else { return }
@@ -848,10 +861,11 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     // tvOS: focus-driven vertical scrolling. tvOS asks for the final offset
     // of every scroll the focus engine starts. The focused row is kept wholly
     // inside the grid; the horizontal part is the grid's own (locked).
-    // Touch: a pan ends on the nearest half hour; vertical is left alone.
+    // Touch: a pan ends on the nearest half hour (on the iPhone where it was let go); vertical is left alone.
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                    targetContentOffset: UnsafeMutablePointer<CGPoint>) {
         if touchScrolling {
+            guard PadIdiom.isPad else { return }
             targetContentOffset.pointee.x = GuideGridMath.snappedOffsetX(targetContentOffset.pointee.x, origin: layout.origin,
                                                                         duration: layout.loadedDuration, metrics: layout.metrics)
             return
