@@ -166,51 +166,6 @@ struct RecordingDownloadButton: View {
     }
 }
 
-/// The same choices as RecordingDownloadButton, as menu items: a recording card's long-press menu on the Recordings screen
-/// (Mark, 9 Dec 2026).
-struct RecordingDownloadMenuItems: View {
-    let recording: Recording
-    let client: APIClient
-    private var downloads: RecordingDownloads { .shared }
-
-    var body: some View {
-        if RecordingDownloadRules.canDownload(recording) {
-            let item = downloads.item(recording, client: client)
-            switch item?.state {
-            case nil:
-                Button("Download") { downloads.download(recording, client: client) }
-                    .disabled(downloads.manifestUnreadable)
-            case .preparing, .downloading:
-                Button("Stop downloading") { if let item { downloads.remove(item) } }
-            case .failed:
-                Button(item?.resumable == true ? "Resume download" : "Download again") {
-                    downloads.download(recording, client: client)
-                }
-            case .done:
-                Button("Remove download", role: .destructive) { if let item { downloads.remove(item) } }
-            }
-        }
-    }
-}
-
-/// A recording card's corner mark once it is downloaded or downloading on this device (nothing otherwise).
-struct RecordingDownloadMark: View {
-    let recording: Recording
-    let client: APIClient
-
-    var body: some View {
-        if let item = RecordingDownloads.shared.item(recording, client: client) {
-            Image(systemName: RecordingDownloadsText.symbol(item))
-                .font(.caption.weight(.bold))
-                .foregroundStyle(item.state == .failed ? Color.pigDanger : Color.pigAccentText)
-                .padding(PigSpacing.xs)
-                .background(Color.pigCanvas, in: Circle())
-                .accessibilityLabel(RecordingDownloadRules.status(item))
-                .accessibilityIdentifier("recordings.card.download")
-        }
-    }
-}
-
 /// Words and symbols for the downloads (pure, `RecordingDownloadsTests`).
 nonisolated enum RecordingDownloadsText {
     /// The downloads list on this device could not be read (Codex round 7 of #374): kept as it is, nothing deleted.

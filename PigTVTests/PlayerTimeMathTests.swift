@@ -1,4 +1,5 @@
 import XCTest
+@testable import PigBase
 @testable import SportCore
 
 // C-E: Start over and the programme timeline under an hours-long window.

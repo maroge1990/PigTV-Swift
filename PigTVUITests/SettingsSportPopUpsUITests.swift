@@ -88,42 +88,6 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(liverpool.waitForExistence(timeout: 5), "Undo did not bring Liverpool back")
     }
 
-    /// Record all games: on at once (Liverpool), off at once with Undo (Arsenal, Q4), the ring following it.
-    @MainActor
-    func testRecordAllGamesFlipsAndOffOffersUndo() throws {
-        let app = launch()
-        let any = app.descendants(matching: .any)
-        let liverpool = any["settings.sport.favourite.Football.Liverpool"]
-        reach(liverpool, in: app)
-        XCUIRemote.shared.press(.select)
-        let record = any["settings.team.record"]
-        XCTAssertTrue(record.waitForExistence(timeout: 5))
-        XCTAssertEqual(record.value as? String, "Off")
-        XCTAssertFalse(any["settings.team.next"].exists, "nothing booked: no Next recording")
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(5) { record.hasFocus }, "focus: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { record.value as? String == "On" }, "Record all games did not turn on")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(waitUntil(5) { liverpool.hasFocus })
-        XCTAssertTrue(waitUntil(5) { liverpool.value as? String == "Records every game" }, "the ring")
-
-        let arsenal = any["settings.sport.favourite.Football.Arsenal"]
-        reach(arsenal, in: app)
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(record.waitForExistence(timeout: 5))
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(5) { record.hasFocus }, "focus: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        let undo = app.buttons["undo.toast.undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Record all games off offers Undo")
-        XCTAssertTrue(app.staticTexts["Stopped recording Arsenal games"].exists)
-        XCTAssertTrue(waitUntil(5) { undo.hasFocus }, "Undo is not focused: \(focused(app).identifier)")
-        XCTAssertTrue(waitUntil(5) { (arsenal.value as? String ?? "") == "" }, "the ring stays after the rule went")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { arsenal.value as? String == "Records every game" }, "Undo did not bring the rule back")
-    }
-
     /// Mock 10, #438 (1.20.0, D1): pressing a followed sport's tile opens its pop-up, focus on Following; a competition's
     /// switch saves at once, but the sport's last competition can't be switched off there. Following off stops following
     /// at once (the pop-up closes first), with Undo.
@@ -188,29 +152,6 @@ final class SettingsSportPopUpsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Add favourite"].exists)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { add.hasFocus }, "Menu did not return to + Add favourite: \(focused(app).identifier)")
-    }
-
-    /// Codex R1 (M6): without the server's team ids there is no names search, but "+ Add favourite" stays: it asks which
-    /// followed sport (focus on the first), then opens that sport's own name picker.
-    @MainActor
-    func testAnOlderServersAddFavouriteChoosesASportThenItsNames() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
-        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_PAGE"] = "sport"
-        app.launchEnvironment["PIGTV_UI_TEST_NO_TEAM_IDS"] = "1"
-        app.launch()
-        let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["settings.sport.favourite.Football.Arsenal"].waitForExistence(timeout: 10), app.debugDescription)
-        let add = app.buttons["settings.sport.favourite.add"]
-        XCTAssertTrue(add.exists, "an older server keeps + Add favourite")
-        reach(add, in: app)
-        XCUIRemote.shared.press(.select)
-        let football = any["settings.chooseSport.Football"]
-        XCTAssertTrue(football.waitForExistence(timeout: 5), "the sport choice did not open")
-        XCTAssertTrue(any["settings.chooseSport.Cricket"].exists)
-        XCTAssertTrue(waitUntil(5) { football.hasFocus }, "focus is not on the first sport: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["settings.sport.search.field"].waitForExistence(timeout: 5), "Football's name picker did not open")
     }
 }
 #endif

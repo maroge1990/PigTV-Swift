@@ -1,5 +1,6 @@
 import XCTest
 import CoreMedia
+@testable import PigBase
 @testable import PlayerCore
 
 // A4.2: naming and formatting for the Labs stream info line.

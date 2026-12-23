@@ -1,6 +1,5 @@
 import XCTest
 @testable import PigBase
-@testable import PigState
 @testable import SettingsUI
 @testable import SportCore
 

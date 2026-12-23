@@ -211,7 +211,5 @@ nonisolated package enum PigPadType {
     package static let rowTitle: CGFloat = 17
     package static let cardTitle: CGFloat = 20
     package static let heading: CGFloat = 22
-    /// The banner and page titles: 30 on the 13-inch (and every sport page), 26 on the 11-inch banner (B5, C1).
-    package static let titleSmall: CGFloat = 26
     package static let title: CGFloat = 30
 }

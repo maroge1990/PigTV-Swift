@@ -367,25 +367,12 @@ package struct RecordingView: View {
             }
             // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes.
             // 1.17.0 (Codex R2 high): one still recording asks first (its capture stops and is erased).
-            Button {
-                if deleteAsksFirst { askingStop = true; return }
-                model.deleteWithUndo(item, presenter: presenter)
-                dismiss()
-            } label: { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }
+            Button(action: delete) { PigOneWidthLabel("Delete", colour: Color.pigDangerText) }
             .pigSecondaryButton()
             .disabled(model.mutationBusy)
             .accessibilityLabel("Delete \(item.title)")
             .accessibilityIdentifier("recording.delete")
-            .confirmationDialog(RecordedRules.stopAndDeleteTitle(.init(id: "r:\(item.id)", kind: .single, parts: [item])),
-                                isPresented: $askingStop, titleVisibility: .visible) {
-                Button(RecordedRules.stopAndDelete, role: .destructive) {
-                    model.deleteWithUndo(item, presenter: presenter)
-                    dismiss()
-                }
-                .accessibilityIdentifier("recording.stopAndDelete")
-            } message: {
-                Text(RecordedRules.stopAndDeleteMessage(.init(id: "r:\(item.id)", kind: .single, parts: [item])))
-            }
+            .stopAndDeleteQuestion(item, isPresented: $askingStop, delete: deleteNow)
         }
     }
 
@@ -438,17 +425,23 @@ package struct RecordingView: View {
         RecordingDownloadButton(recording: item, client: model.client, fills: compact)
         #endif
         // 1.5.0 (R2): no Find breaks on any platform (`detectAds` stays for Settings' ad detection, off by default).
-        // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes. The server stops a recording still
-        // being made before deleting it.
-        Button(role: .destructive) {
-            model.deleteWithUndo(item, presenter: presenter)
-            dismiss()
-        } label: {
+        // Apple 122 (D-44 point 9): at once, with the 10 s Undo; the page closes. One still recording asks first (B2).
+        Button(role: .destructive, action: delete) {
             Text("Delete").foregroundStyle(Color.pigDanger).frame(maxWidth: compact ? .infinity : nil)
         }
         .disabled(model.mutationBusy)
         .accessibilityLabel("Delete \(item.title)")
         .accessibilityIdentifier("recording.delete")
+        .stopAndDeleteQuestion(item, isPresented: $askingStop, delete: deleteNow)
+    }
+
+    private func delete() {
+        if deleteAsksFirst { askingStop = true } else { deleteNow() }
+    }
+
+    private func deleteNow() {
+        model.deleteWithUndo(item, presenter: presenter)
+        dismiss()
     }
 
     @ViewBuilder

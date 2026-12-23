@@ -35,6 +35,8 @@ package struct RecordPage: View {
     @State private var airingIndex = 0
     @State private var error: String?
     @State private var busy = false
+    /// B2: the recording in progress whose Stop is being confirmed.
+    @State private var stopping: ScheduledRecording?
     /// #452 (Codex R2, high): the presenter's presentation this card is (`AppPresenter.generation` as it first drew).
     @State private var shownAs: Int
     private enum Focus: Hashable { case primary, cancel, channelRow, extraRow, channel(Int), before, after }
@@ -121,6 +123,7 @@ package struct RecordPage: View {
         .pigPopUpDismissDisabled(busy)
         .defaultFocus($focus, .primary)
         .accessibilityIdentifier("record.page")
+        .stopRecordingQuestion($stopping, stop: stop)
         // Codex 5a round 1: once it records, Start early shows (and keeps) the schedule's own value, never an edit that
         // the server would refuse; the list is refreshed while Change recording is open.
         // Codex sign-off of #347: a card listing cancellations waits for a newer scheduled-list read; while open, every
@@ -949,7 +952,8 @@ package struct RecordPage: View {
             let stopping = live?.status == "recording"
             let button = Button {
                 guard let live else { return }
-                if model.stillBinds(live, request) { cancel(live) } else { error = PageWords.bindingChangedText }
+                guard model.stillBinds(live, request) else { error = PageWords.bindingChangedText; return }
+                if live.status == "recording" { stopping = live } else { cancel(live) }
             } label: {
                 Text(stopping ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)
@@ -1007,7 +1011,7 @@ package struct RecordPage: View {
                 }
                 listing.answered(rule)
             case .cancel(let id):
-                guard await model.deleteRule(id: id) else { error = model.actionError ?? "It couldn't be changed. Try again."; return }
+                guard await model.deleteRule(id: id, game: listing.game.id) else { error = model.actionError ?? "It couldn't be changed. Try again."; return }
                 listing.answered(nil)
             }
             closeAfterSave()
@@ -1037,6 +1041,17 @@ package struct RecordPage: View {
         let presenter = self.presenter
         close()
         model.cancelWithUndo(schedule, presenter: presenter)
+    }
+
+    /// B2: Stop recording, answered: the page stays, busy, until the server has stopped it, and says why when it has not
+    /// (Codex round 2, medium: it closed first, so a stop that failed looked like one that worked).
+    private func stop(_ schedule: ScheduledRecording) {
+        busy = true
+        Task {
+            let failure = await model.cancelCommitted(schedule)
+            busy = false
+            if let failure { error = failure } else { closeAfterSave() }
+        }
     }
 
     /// iPhone (#358, Mark's iPhone design): a half-height sheet for the main and Extra time pages, the full height for the

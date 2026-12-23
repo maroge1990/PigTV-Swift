@@ -3,10 +3,10 @@ import XCTest
 @testable import GuideCore
 @testable import GuideUI
 @testable import PigBase
+@testable import PigShared
 @testable import PigState
 @testable import PlayerUI
 @testable import SearchCore
-@testable import PigShared
 
 /// maroge1990/PigTV#372: divider channels (a decorated name, programmes titled with symbols) are drawn as slim section
 /// headings in the TV Guide (Mark's option A), never take focus or play, and are left out of every channel list built from

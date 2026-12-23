@@ -1,4 +1,5 @@
 import XCTest
+@testable import PigBase
 @testable import PigState
 @testable import PlayerUI
 

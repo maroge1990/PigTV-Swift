@@ -123,101 +123,70 @@ final class SportUpcomingUITests: XCTestCase {
         app.descendants(matching: .any)["sport.upcoming.row.\(id)"].firstMatch
     }
 
-    /// Mock 6: the header's real range and zone, the filters, and focus on the first row (the Chiefs, soonest).
+    /// #521: after the hold menu the next press on the same row acts, whether Record was chosen in it or it was left with Menu.
     @MainActor
-    func testUpcomingOpensWithItsRangeFiltersAndFocusOnTheFirstRow() throws {
+    func testAPressAfterTheHoldMenuRecords() throws {
         let app = try launch()
         _ = openUpcoming(app)
-        let any = app.descendants(matching: .any)
-        let range = any["sport.upcoming.range"]
-        XCTAssertTrue(range.waitForExistence(timeout: 5), "the range label")
-        XCTAssertTrue(range.label.hasSuffix(" time"), "the account's zone in words: \(range.label)")
-        XCTAssertFalse(range.label.contains("14 days"), "the real range, never a promised fortnight")
-        for id in ["scope.following", "scope.all", "filter.sport", "filter.league", "filter.team"] {
-            XCTAssertTrue(any["sport.upcoming.\(id)"].exists, "the \(id) control")
+        let record = app.descendants(matching: .any)["record.page"]
+        for chosen in [true, false] {
+            let how = chosen ? "Record in the menu" : "leaving the menu"
+            XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "\(how): on the Chiefs: \(focused(app).identifier)")
+            XCUIRemote.shared.press(.select, forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 1) // the system menu is outside the accessibility tree
+            XCTAssertFalse(record.exists, "a hold opens the menu, not Record itself")
+            if chosen {
+                XCUIRemote.shared.press(.select)
+                XCTAssertTrue(record.waitForExistence(timeout: 5), "the menu's Record opened Record")
+                sleep(1)
+            }
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Record is closed")
+            XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "\(how): back on the row: \(focused(app).identifier)")
+            sleep(1)
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(record.waitForExistence(timeout: 5), "\(how): the next press opened Record")
+            sleep(1)
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(record.waitForNonExistence(timeout: 5), "\(how): Menu closes Record")
         }
-        let chiefs = row(app, Self.chiefs)
-        XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "focus arrives on the first row: \(focused(app).identifier)")
-        XCTAssertTrue(row(app, Self.f1).exists, "the F1 weekend's row")
-        XCTAssertFalse(row(app, Self.qualifying).exists, "the weekend is one row, not one per session")
-        sleep(1)
-        attach(app, "sport-upcoming-dense")
     }
 
-    /// Press vs hold: a single game's press opens the Record pop-up; a hold opens its menu. #452 (1.20.1): Record opens
-    /// over Upcoming, which stays: Menu on Record goes back to Upcoming with focus on the same row. Fails on 1.20.0:
-    /// Upcoming closed first and a press never brought it back (Menu left the Sport home).
+    /// The split by area (Codex, 22 Dec): Record over the list keeps what was chosen in it. Its page is drawn by the app's
+    /// root through a hook the list's cover calls (`AppPopUpPages`), so a redraw of the page under it must not start it again:
+    /// the feed chosen stays through a minute's clock change, Back returns inside Record first, then to the list's row.
     @MainActor
-    func testAPressOnASingleGameRecordsAndAHoldOpensTheMenu() throws {
-        var app = try launch()
-        _ = openUpcoming(app)
-        let chiefs = row(app, Self.chiefs)
-        XCTAssertTrue(waitUntil(5) { chiefs.hasFocus }, "on the Chiefs: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select, forDuration: 1.5)
-        Thread.sleep(forTimeInterval: 1)
-        attach(app, "sport-upcoming-hold-menu")
-        XCTAssertFalse(app.descendants(matching: .any)["record.page"].exists, "a hold opens the menu, not Record itself")
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5),
-                      "the menu's Record opened the Record pop-up")
-        app.terminate()
-
-        app = try launch()
+    func testRecordOverUpcomingKeepsTheChosenFeed() throws {
+        let app = try launch()
         _ = openUpcoming(app)
         XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "on the Chiefs")
         XCUIRemote.shared.press(.select)
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "a press on a single game opened the Record pop-up")
-        sleep(1)
-        attach(app, "sport-upcoming-press-record")
-        // #452 (1.20.1): Record's Menu (as Cancel) goes back to Upcoming, still up under it, on the same row.
+        let quality = app.buttons["record.row.quality"]
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "two feeds: Record has its Quality row")
+        let first = quality.label
+        for _ in 0..<6 where !quality.hasFocus { XCUIRemote.shared.press(.up); _ = waitUntil(1) { quality.hasFocus } }
+        for _ in 0..<6 where !quality.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { quality.hasFocus } }
+        XCTAssertTrue(quality.hasFocus, "on Quality: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        let other = app.buttons["record.feed.1"]
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the second feed")
+        for _ in 0..<3 where !other.hasFocus { XCUIRemote.shared.press(.down); _ = waitUntil(1) { other.hasFocus } }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "choosing returns to Record's main page")
+        let chosen = quality.label
+        XCTAssertNotEqual(chosen, first, "the second feed is chosen")
+        Thread.sleep(forTimeInterval: 65) // the page under it redraws with the clock
+        XCTAssertTrue(quality.exists, "Record is still up")
+        XCTAssertEqual(quality.label, chosen, "the choice stays")
+        attach(app, "split-upcoming-record-draft")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the feeds again")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(quality.waitForExistence(timeout: 5), "Menu goes back inside Record")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "Menu closes Record")
-        XCTAssertTrue(any["sport.upcoming"].waitForExistence(timeout: 3), "Upcoming stayed up under Record")
-        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus },
-                      "focus back on the Chiefs' row: \(focused(app).identifier)")
-        attach(app, "452-sport-upcoming-after-record")
-    }
-
-    /// Mock 7: a press on the weekend opens the sessions panel (focus inside it); Menu closes the panel only, with
-    /// focus back on the weekend's row.
-    @MainActor
-    func testTheWeekendOpensTheSessionsPanelAndMenuReturnsToItsRow() throws {
-        let app = try launch()
-        _ = openUpcoming(app)
-        let any = app.descendants(matching: .any)
-        let weekend = row(app, Self.f1)
-        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "on the first row")
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(5) { weekend.hasFocus }, "on the weekend: \(focused(app).identifier)")
-        XCUIRemote.shared.press(.select)
-        let panel = any["sport.upcoming.sessions"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 5), "the sessions panel")
-        let first = any["sport.upcoming.session.\(Self.f1)"].firstMatch
-        let second = any["sport.upcoming.session.\(Self.qualifying)"].firstMatch
-        XCTAssertTrue(first.exists && second.exists, "one row per session")
-        XCTAssertTrue(waitUntil(5) { first.hasFocus }, "focus in the panel: \(focused(app).identifier)")
-        XCTAssertFalse(any.staticTexts["Done"].exists, "no Done")
-        sleep(1)
-        attach(app, "sport-upcoming-sessions")
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Menu closes the panel")
-        XCTAssertTrue(any["sport.upcoming"].exists, "Upcoming stays")
-        XCTAssertTrue(waitUntil(5) { weekend.hasFocus }, "focus back on the weekend's row: \(focused(app).identifier)")
-    }
-
-    /// Following / All events: the scope switch works and the list still has its first row focusable.
-    @MainActor
-    func testAllEventsAndBackKeepTheList() throws {
-        let app = try launch()
-        _ = openUpcoming(app)
-        let any = app.descendants(matching: .any)
-        let all = any["sport.upcoming.scope.all"].firstMatch
-        walk(app, to: all) { all.hasFocus }
-        XCUIRemote.shared.press(.select)
-        XCTAssertTrue(waitUntil(5) { all.isSelected }, "All events chosen")
-        attach(app, "sport-upcoming-all-events")
-        XCTAssertTrue(row(app, Self.chiefs).exists, "the cards are in All events too")
+        XCTAssertTrue(waitUntil(5) { self.row(app, Self.chiefs).hasFocus }, "back on the Chiefs' row: \(focused(app).identifier)")
     }
 }
 

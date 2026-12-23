@@ -1,4 +1,5 @@
 import XCTest
+@testable import PigBase
 @testable import SportCore
 
 final class F1CircuitInfoTests: XCTestCase {

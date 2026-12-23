@@ -8,7 +8,7 @@ import PigBase
 // driver's or player's series or tour calendar (`calendar` cards: the event's name and dates). The pop-up loads the next
 // page (`nextCursor`) as the list's end comes near and stops at null; the team filter asks the server (`team=`) for every
 // remaining game of a followed team. A server without the flag, or one that answers 404, keeps today's Upcoming built
-// from `/front`. The Sport home's Coming up lane is unchanged (its near window from `/front`).
+// from `/front`. The Sport home's Coming up takes its near window from `/front`, then the next later games (#489, `SportHomeTopUp`).
 
 /// One item of `GET sports/upcoming`: a C-O card and what C-AC adds (`source`, `listed`, `timeValid`).
 nonisolated package struct SportUpcomingItem: Decodable, Equatable, Identifiable, Sendable {
@@ -26,8 +26,8 @@ nonisolated package struct SportUpcomingItem: Decodable, Equatable, Identifiable
 
     package var id: String { game.id }
 
-    /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false), no record or watch
-    /// action, until listings exist.
+    /// A season-schedule or calendar card: date and time only (date only when `timeValid` is false). #540: a season game
+    /// can be set to record once it is listed; nothing plays.
     package var planned: Bool { source != .scoreboard }
 
     package init(game: SportsGame, source: Source = .scoreboard, listed: Bool? = nil, timeValid: Bool = true) {
@@ -141,7 +141,7 @@ nonisolated package struct SportUpcomingPage: Decodable, Equatable, Sendable {
 nonisolated package struct SportUpcomingQuery: Equatable, Hashable, Sendable {
     package var scope: SportScheduleRules.Scope
     package var team: String? = nil
-    /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home's probe asks for 1.
+    /// #437 (Codex R1, high): `limit=` (1–100); nil asks for the server's default (40). The Sport home asks for `SportHomeTopUp.query`.
     package var limit: Int? = nil
     /// #437 (Codex R1, medium): `league=`, the canonical league (C-U) of the team's follow, when the league filter names
     /// one (`SportUpcomingPaging.teamQuery`).
@@ -173,25 +173,7 @@ nonisolated package enum SportUpcomingPaging {
     /// The quiet line under the list when `complete` is false.
     package static let incompleteWords = "Some games could not be loaded"
 
-    /// #437 (Codex R1, high): the Sport home's question when its near window has nothing coming up (`comingUp`, the
-    /// Coming up lane's count from `/front`): Following's first page, one item, so an account with nothing in the next
-    /// 72 hours but games or race weekends later in the season (F1 between race weekends) keeps the Coming up lane and
-    /// its button into Upcoming. Nil when the lane has cards (its button is there already).
-    package static func probe(comingUp: Int) -> SportUpcomingQuery? {
-        comingUp == 0 ? SportUpcomingQuery(scope: .following, limit: 1) : nil
-    }
-
-    /// The probe's answer: Upcoming holds something later in the season.
-    package static func holdsLater(_ page: SportUpcomingPage) -> Bool { !page.items.isEmpty }
-
-    /// #437 (Codex R2, high): the probe's identity: its query and the `/front` answer it was asked for (`updatedAt`, set
-    /// by each successful refresh), so every refresh while the near window stays empty asks again (a probe that failed
-    /// is never the last word). Nil when the lane has cards.
-    package static func probe(comingUp: Int, refreshedAt: Date?) -> SportUpcomingProbe? {
-        probe(comingUp: comingUp).map { SportUpcomingProbe(query: $0, refreshedAt: refreshedAt) }
-    }
-
-    /// #437 (Codex R2, high): what the Sport home's probe heard.
+    /// #437 (Codex R2, high): what the Sport home heard when it asked for later games (`SportHomeTopUp`).
     package enum ProbeAnswer: Equatable, Sendable {
         /// A page came (its items and `complete` decide).
         case page(SportUpcomingPage)
@@ -199,17 +181,6 @@ nonisolated package enum SportUpcomingPaging {
         case missing
         /// Any other failure (a timeout, a 503): nothing is known.
         case failed
-    }
-
-    /// #437 (Codex R2, high): on a server with `sportUpcoming`, Upcoming's entry (Coming up and its "All coming up"
-    /// button) stays unless the server said for certain there is nothing: a page with no items that is complete, or a
-    /// 404. A failure, or an empty page with `complete: false` (a season could not be read), keeps it.
-    package static func keepsEntry(_ answer: ProbeAnswer) -> Bool {
-        switch answer {
-        case .page(let page): return holdsLater(page) || !page.complete
-        case .missing: return false
-        case .failed: return true
-        }
     }
 
     /// A later page's items after the earlier ones, each id once (the first seen stays: a card that moved between pages
@@ -256,6 +227,17 @@ nonisolated package enum SportUpcomingPaging {
         guard let followed = follow(team: team, games: within.compactMap(\.game), follows: follows) else { return nil }
         return SportUpcomingQuery(scope: scope, team: followed.name, league: filter.league == nil ? nil : followed.league)
     }
+
+    /// #544: All events' query when the league filter names a followed competition: the server lists its whole season
+    /// then, and 14 days without `league=`. Nil in Following (its rows reach the season's end already), with no league
+    /// chosen, or when the words fit two competitions (the filter then works on the loaded pages).
+    package static func leagueQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter,
+                                    offered: [SportScheduleRules.Competition]) -> SportUpcomingQuery? {
+        guard scope == .all, let name = filter.league else { return nil }
+        let named = offered.filter { $0.name == name && (filter.sport == nil || $0.sport == filter.sport) }
+        guard named.count == 1 else { return nil }
+        return SportUpcomingQuery(scope: scope, league: named[0].league)
+    }
 }
 
 extension SportUpcomingPaging {
@@ -272,8 +254,8 @@ extension SportUpcomingPaging {
         return false
     }
 
-    /// #437 (Codex R2, high): asks the probe's page and says what was heard; nil when the ask was cancelled (a newer
-    /// probe has the answer).
+    /// #437 (Codex R2, high): asks one page and says what was heard; nil when the ask was cancelled (a newer one has
+    /// the answer).
     @MainActor package static func probeAnswer(_ query: SportUpcomingQuery, fetch: SportUpcomingLoader.Fetch) async -> ProbeAnswer? {
         do {
             return .page(try await fetch(query, nil))
@@ -282,13 +264,6 @@ extension SportUpcomingPaging {
             return isMissing(error) ? .missing : .failed
         }
     }
-}
-
-/// #437 (Codex R2, high): the Sport home's probe task identity (`SportUpcomingPaging.probe(comingUp:refreshedAt:)`).
-nonisolated package struct SportUpcomingProbe: Hashable, Sendable {
-    package let query: SportUpcomingQuery
-    /// When the `/front` answer on screen arrived (`SportFrontModel.updatedAt`).
-    package let refreshedAt: Date?
 }
 
 /// #437 (Codex R1, medium): what the list's load-more trigger is keyed by: the query and the cursor it asks for next, so
@@ -328,6 +303,8 @@ final package class SportUpcomingLoader: ObservableObject {
     private var restartedForCursor = false
     /// #437 (Codex R2, medium): the refused cursor's restart, owned by the loader (`restartFromFirstPage`), while it runs.
     private(set) package var restart: Task<Void, Never>?
+    /// The first page's request, owned by the loader (`firstPage`); a newer one cancels it.
+    private var first: Task<Void, Never>?
     /// The restart failed: Try again restarts again.
     private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
@@ -338,6 +315,12 @@ final package class SportUpcomingLoader: ObservableObject {
     package init(fetch: Fetch?) {
         self.fetch = fetch
         phase = fetch == nil ? .fallback : .idle
+    }
+
+    /// #544: `query`'s first page is still to come (not asked for yet, or on its way).
+    package func awaits(_ query: SportUpcomingQuery) -> Bool {
+        guard phase != .fallback else { return false }
+        return self.query != query || phase == .idle || phase == .loading
     }
 
     /// The server's pages are what Upcoming shows.
@@ -381,6 +364,12 @@ final package class SportUpcomingLoader: ObservableObject {
         let mine = generation
         loadingMore = true
         asked.insert(cursor)
+        // #544 (Codex round 2, high): the loader owns this request too. It ran in the footer's task: a competition cleared
+        // and chosen again cancelled it, and the new footer, which had found it on its way, was never asked again.
+        await Task { await self.runMore(query, cursor: cursor, fetch: fetch, generation: mine) }.value
+    }
+
+    private func runMore(_ query: SportUpcomingQuery, cursor: String, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, cursor)
             guard mine == generation else { return }
@@ -499,6 +488,16 @@ final package class SportUpcomingLoader: ObservableObject {
         loadingMore = false
         moreFailed = false
         asked = []
+        // #544 (Codex, high): the loader owns the request, as it owns a restart. It ran in the view's task: a filter cleared
+        // and chosen again before the cancelled one had unwound found it still loading, then it reset to `.idle` with
+        // nothing left to ask again (the spinner stayed).
+        first?.cancel()
+        let task = Task { await self.runFirstPage(query, fetch: fetch, generation: mine) }
+        first = task
+        await task.value
+    }
+
+    private func runFirstPage(_ query: SportUpcomingQuery, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, nil)
             guard mine == generation else { return }
@@ -524,11 +523,11 @@ final package class SportUpcomingLoader: ObservableObject {
 
 nonisolated extension SportScheduleRules {
     /// Upcoming from the server's pages: the near window's cards as `rows(_:cards:…)` lists them (the front page's own
-    /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row; All events'
-    /// guide events), then each season-schedule and calendar card as a planned row. Soonest first.
-    package static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame], events: [SportEvent],
+    /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row),
+    /// then each season-schedule and calendar card as a planned row. Soonest first.
+    package static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame],
                      context: Context, mark: (SportsGame) -> PigRecordingState?,
-                     eventMark: (SportEvent) -> PigRecordingState?) -> [Row] {
+                     plannedMark: (SportsGame) -> PigRecordingState? = { _ in nil }) -> [Row] {
         let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // Codex R2 (medium): every item is resolved against the front page's cards first (ids match by contract:
         // `espn:<path>:<eventId>`): a season-schedule card that has since come into the near window, with its channels,
@@ -547,17 +546,17 @@ nonisolated extension SportScheduleRules {
         }
         let near = resolved.filter { !$0.planned }.map { byID[$0.id] ?? $0.game }
             .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) }
-        var out = rows(scope, cards: near, allCards: frontGames, events: events, context: context, mark: mark,
-                       eventMark: eventMark)
+        var out = rows(scope, cards: near, context: context, mark: mark)
         let shown = Set(out.map(\.id) + out.flatMap { $0.sessions.compactMap { $0.game?.id } })
-        out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context) }
+        out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context, mark: plannedMark) }
         return out.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
     /// A season-schedule card (the day and its time, the day alone when the time is to be decided) or a calendar card
-    /// (the event's name, its first day, its dates under the title). No sessions, no mark: nothing to record until it is
-    /// listed.
-    package static func plannedRow(_ item: SportUpcomingItem, context: Context) -> Row? {
+    /// (the event's name, its first day, its dates under the title). No sessions. `mark` (#540): a game already set to
+    /// record once it is listed.
+    package static func plannedRow(_ item: SportUpcomingItem, context: Context,
+                                   mark: (SportsGame) -> PigRecordingState? = { _ in nil }) -> Row? {
         guard item.planned, let base = row([item.game], context: context, mark: { _ in nil }) else { return nil }
         let game = item.game
         let when = SportHomeRules.when(game.start, calendar: context.calendar)
@@ -573,8 +572,8 @@ nonisolated extension SportScheduleRules {
         }
         return Row(id: game.id, start: game.start, day: when.day, time: time, live: false, art: base.art,
                    title: base.title, subtitle: subtitle?.isEmpty == false ? subtitle : nil, followed: base.followed,
-                   competition: base.competition, league: base.league, sport: base.sport, teams: base.teams, mark: nil,
-                   sessions: [], game: game, event: nil, planned: kind)
+                   competition: base.competition, league: base.league, sport: base.sport, teams: base.teams,
+                   mark: kind == .schedule ? mark(game) : nil, sessions: [], game: game, event: nil, planned: kind)
     }
 }
 

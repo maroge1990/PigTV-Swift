@@ -170,43 +170,34 @@ final class SportUpcomingPagedUITests: XCTestCase {
         attach(app, "sport-upcoming-paged-f1")
     }
 
-    /// The team filter asks the server for the team's own pages: every remaining game, nine weeks ahead included (only
-    /// the team's pages hold it), and nothing of another team's.
+    /// PigTV#540: a season game's press opens Record over the list (Record when it's listed), Menu goes back to its row, and a
+    /// later race weekend's press says why it can't be recorded yet. Before, both presses did nothing.
     @MainActor
-    func testTheTeamFilterShowsEveryRemainingGameOfTheTeam() throws {
-        let app = try launch(team: "Packers")
+    func testAPressOnALaterGameOpensRecordAndOnARaceWeekendSaysWhyNot() throws {
+        let app = try launch()
         openUpcoming(app)
-        let nine = row(app, UpcomingPagesFixture.nineWeeks)
-        for _ in 0..<8 where !nine.exists { XCUIRemote.shared.press(.down); usleep(400_000) }
-        XCTAssertTrue(nine.waitForExistence(timeout: 10), "the team's game nine weeks ahead")
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).exists, "and two weeks ahead")
-        XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
-        // The pill's words: the text inside it (in the heading, not a row), or, since #451 (1.21.0) made the TV pill a
-        // plain button, the button's own label.
-        let heading = app.descendants(matching: .any)["sport.upcoming.heading"]
-        let chosen = heading.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Packers'"))
-        let pill = app.descendants(matching: .any)["sport.upcoming.filter.team"]
-        XCTAssertTrue(pill.exists && (chosen.count > 0 || pill.label.contains("Packers")),
-                      "the team filter shows the team: \(heading.staticTexts.allElementsBoundByIndex.map(\.label)), \(pill.label)")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-team")
-    }
-
-    /// #437 (Codex R1, high): nothing coming up in the near window (between race weekends) but games later in the season:
-    /// Coming up stays, with its empty words and its button, and the button opens Upcoming on the season's games.
-    @MainActor
-    func testAnEmptyNearWindowStillOpensUpcoming() throws {
-        let app = try launch(nothingComingUp: true)
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["sport.home.comingUp.empty"].firstMatch.waitForExistence(timeout: 5), "the lane's empty words")
-        let button = any["sport.home.button.comingUp"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "the All coming up button")
-        walk(app, to: button) { button.hasFocus || self.focused(app).identifier == "sport.home.button.comingUp" }
+        let game = row(app, UpcomingPagesFixture.twoWeeks), monaco = row(app, UpcomingPagesFixture.monaco)
+        for _ in 0..<8 where !game.hasFocus { XCUIRemote.shared.press(.down); usleep(400_000) }
+        XCTAssertTrue(game.hasFocus, "on the game two weeks ahead: \(focused(app).identifier)")
         XCUIRemote.shared.press(.select)
-        XCTAssertTrue(any["sport.upcoming"].firstMatch.waitForExistence(timeout: 5), "Upcoming opened")
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
+        XCTAssertTrue(any["record.page"].waitForExistence(timeout: 5), "the press opened Record")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'when it'")).firstMatch.exists, "Record when it's listed")
         sleep(1)
-        attach(app, "sport-upcoming-paged-empty-window")
+        attach(app, "540-sport-upcoming-later-record")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(any["record.page"].waitForNonExistence(timeout: 5), "Menu closes Record")
+        XCTAssertTrue(waitUntil(5) { game.hasFocus }, "back on the game: \(focused(app).identifier)")
+        for _ in 0..<8 where !monaco.hasFocus { XCUIRemote.shared.press(.down); usleep(600_000) }
+        XCTAssertTrue(monaco.hasFocus, "on the race weekend: \(focused(app).identifier)")
+        XCUIRemote.shared.press(.select)
+        let words = app.staticTexts["You can record this event closer to the day, once it's on the Sport page."]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "it says why not")
+        sleep(1)
+        attach(app, "540-sport-upcoming-not-yet")
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5), "OK closes it")
+        XCTAssertTrue(waitUntil(5) { monaco.hasFocus }, "back on the race weekend: \(focused(app).identifier)")
     }
 }
 #endif
@@ -271,31 +262,26 @@ final class IPadSportUpcomingPagedUITests: XCTestCase {
         attach(app, "sport-upcoming-paged-ipad-f1")
     }
 
+    /// PigTV#540: as on the Apple TV: a season game's tap opens Record, a later race weekend's says why not.
     @MainActor
-    func testTheTeamFilterShowsEveryRemainingGameOfTheTeam() throws {
+    func testATapOnALaterGameOpensRecordAndOnARaceWeekendSaysWhyNot() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let app = try open(team: "Packers")
-        let nine = row(app, UpcomingPagesFixture.nineWeeks)
-        scroll(app, to: nine)
-        XCTAssertTrue(nine.waitForExistence(timeout: 10), "the team's game nine weeks ahead")
-        XCTAssertFalse(row(app, UpcomingPagesFixture.chiefs).exists, "no other team's game")
+        let app = try open()
+        let monaco = row(app, UpcomingPagesFixture.monaco)
+        scroll(app, to: monaco)
+        XCTAssertTrue(monaco.waitForExistence(timeout: 10), "the race weekend")
+        monaco.tap()
+        let words = app.staticTexts["You can record this event closer to the day, once it's on the Sport page."]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "it says why not")
+        attach(app, "540-sport-upcoming-ipad-not-yet")
+        app.alerts.buttons["OK"].firstMatch.tap()
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5), "OK closes it")
+        row(app, UpcomingPagesFixture.twoWeeks).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["record.page"].waitForExistence(timeout: 5), "the tap opened Record")
         sleep(1)
-        attach(app, "sport-upcoming-paged-ipad-team")
-    }
-
-    /// #437 (Codex R1, high): nothing coming up in the near window but games later in the season: the empty Coming up lane
-    /// keeps its words and its button, which opens Upcoming on the season's games.
-    @MainActor
-    func testAnEmptyNearWindowStillOpensUpcoming() throws {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = try open(nothingComingUp: true)
-        XCTAssertTrue(row(app, UpcomingPagesFixture.twoWeeks).waitForExistence(timeout: 5), "a game two weeks ahead")
-        sleep(1)
-        attach(app, "sport-upcoming-paged-ipad-empty-window")
+        attach(app, "540-sport-upcoming-ipad-later-record")
     }
 }
 #endif

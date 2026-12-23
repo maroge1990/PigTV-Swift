@@ -1,4 +1,5 @@
 import XCTest
+@testable import PigBase
 @testable import SettingsUI
 
 /// D-44 batch 6 (Apple 131): Sign in is the server first, then the two tiles.

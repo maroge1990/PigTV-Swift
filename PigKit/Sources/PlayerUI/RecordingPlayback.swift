@@ -24,7 +24,14 @@ final class RecordingPlayerModel: ObservableObject {
     /// The player has really begun playing (`timeControlStatus == .playing`
     /// once). Stays true through pauses and stalls; `ready` only means the
     /// item was handed to the player, so the spinner waits for this.
-    @Published private(set) var hasPlayed = false { didSet { if hasPlayed { playedOnce = true } } }
+    @Published private(set) var hasPlayed = false {
+        didSet {
+            guard hasPlayed else { return }
+            playedOnce = true
+            startChoice = nil // carried out
+            liveJoinPending = false
+        }
+    }
     @Published private(set) var error: String?
     @Published private(set) var preparing = false
     @Published private(set) var canRetry = false
@@ -67,8 +74,9 @@ final class RecordingPlayerModel: ObservableObject {
     /// Codex round 1 (medium): the card's position holds until the recording has played; a Retry after that carries on
     /// as any play does (from the position its last save left), never back at the card's.
     private var playedOnce = false
-    /// #17 (Apple 150 Codex round 1, medium): true until the live-edge join has happened, through a slow first load and
-    /// the restarts after an initial failure (which would otherwise carry on at 0, the start).
+    /// #17 (Apple 150 Codex round 1, medium): true until the recording has played from its live edge, through a slow first
+    /// load, the restarts after an initial failure (which would otherwise carry on at 0, the start) and Try again, which
+    /// finds the edge anew (#541: the one found before is behind by then).
     private var liveJoinPending: Bool
     /// Playing the in-progress recording's live playlist (not its file).
     @Published private(set) var watchingLive = false
@@ -78,6 +86,14 @@ final class RecordingPlayerModel: ObservableObject {
     /// Where to carry on after a switch (live playlist ended → the file); no
     /// resume question is asked then.
     private var continueAt: Double?
+    /// PigTV #541: nothing playing this long after the recording was handed to the player is a failed start, with Try
+    /// again. Longer than live's 20 s: the server itself gives a silent recordings folder 20 s before it answers.
+    var startTimeout: TimeInterval = 30
+    private var startTimer: Task<Void, Never>?
+    /// Where the viewer chose to begin (Resume or Start over, a place carried on from, or a seek made before the first
+    /// picture), kept until the recording plays: every Try again goes there and asks nothing. nil: nothing chosen, so a
+    /// start finds its own place. Never a position they have watched to.
+    private var startChoice: Double?
     private var liveRestarts = 0
     private var liveEndObserver: NSObjectProtocol?
     static let maxLiveRestarts = 3
@@ -205,7 +221,8 @@ final class RecordingPlayerModel: ObservableObject {
         let download = download
         let watchLive = (fromStart || fromLive) && download == nil
         startupTask = Task { [self] in
-            defer { preparing = false; startupTask = nil }
+            // Only while this is the start under way: one that `clearPlayer` ended must not clear its replacement's.
+            defer { if self.generation == generation { preparing = false; startupTask = nil } }
             do {
                 if let download { breaks = RecordingDownloadRules.adBreaks(download.markers) } else { loadMarkers(generation: generation) }
                 if watchLive {
@@ -268,6 +285,7 @@ final class RecordingPlayerModel: ObservableObject {
                 if let at = continueAt {
                     // Carrying on from the live playlist (or "from start"): no question.
                     continueAt = nil
+                    startChoice = at
                     await beginPlayback(resumeAt: at > 1 ? at : nil, generation: generation)
                     return
                 }
@@ -332,6 +350,8 @@ final class RecordingPlayerModel: ObservableObject {
         PigTVSignpost.eventWhenPlaying("RecordingPlaying", player)
         let at = continueAt
         continueAt = nil
+        startChoice = at
+        armStartTimer(generation: generation) // one wait for the live point, the seek to it and the first picture
         if liveJoinPending {
             // #17: once the playlist is loaded, near its end (where the live player holds), never before its start. One
             // that never says where its end is is an error with Retry, never a silent start from the beginning.
@@ -343,7 +363,6 @@ final class RecordingPlayerModel: ObservableObject {
                 canRetry = true
                 return
             }
-            liveJoinPending = false
             await beginPlayback(resumeAt: edge, generation: generation)
             return
         }
@@ -372,8 +391,10 @@ final class RecordingPlayerModel: ObservableObject {
     /// at the same position, which plays the file once the server says it has
     /// finished. A few times at most, then an error with Retry.
     private func liveEnded(generation: UUID) {
-        guard watchingLive, !stopped, self.generation == generation else { return }
-        let position = clearPlayer()
+        guard watchingLive, !stopped, error == nil, self.generation == generation else { return }
+        let position = clearPlayer() ?? startChoice ?? 0
+        // #17: a live join that has not happened yet is tried again at the edge, not carried on at the start.
+        startChoice = liveJoinPending ? nil : position
         watchingLive = false
         liveRestarts += 1
         guard liveRestarts <= Self.maxLiveRestarts else {
@@ -381,8 +402,7 @@ final class RecordingPlayerModel: ObservableObject {
             canRetry = true
             return
         }
-        // #17: a live join that has not happened yet is tried again at the edge, not carried on at the start.
-        continueAt = liveJoinPending ? nil : position ?? 0
+        continueAt = startChoice
         started = false
         start()
     }
@@ -391,6 +411,7 @@ final class RecordingPlayerModel: ObservableObject {
     func chooseResume(_ resume: Bool) {
         guard let at = resumePrompt, !stopped else { return }
         resumePrompt = nil
+        startChoice = resume ? at : 0
         let generation = generation
         Task { await beginPlayback(resumeAt: resume ? at : nil, generation: generation) }
     }
@@ -398,6 +419,8 @@ final class RecordingPlayerModel: ObservableObject {
     /// Seeks (when resuming), watches the clock and the play state, and plays.
     private func beginPlayback(resumeAt: Double?, generation: UUID) async {
         guard !stopped, self.generation == generation, player.currentItem != nil else { return }
+        // Before the seek: that waits for the media too. The live playlist's wait is already running.
+        if startTimer == nil { armStartTimer(generation: generation) }
         if let resumeAt { await player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600)) }
         guard !stopped, self.generation == generation, error == nil else { return }
         // Delivered on the main queue (queue: .main), so the main
@@ -410,11 +433,11 @@ final class RecordingPlayerModel: ObservableObject {
         }
         rateObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { @Sendable [weak self] player, _ in
             let status = player.timeControlStatus
-            guard status != .waitingToPlayAtSpecifiedRate else { return }
             Task { @MainActor [weak self] in
                 guard let self, !self.stopped, self.generation == generation else { return }
                 if status == .playing { self.hasPlayed = true }
-                else if self.hasPlayed { self.savePositionNow() } // paused
+                else if status == .paused, self.hasPlayed { self.savePositionNow() }
+                self.updateStartTimer(generation: generation)
             }
         }
         ready = true
@@ -425,6 +448,47 @@ final class RecordingPlayerModel: ObservableObject {
             guard let self, !self.stopped, self.generation == generation else { return }
             await self.loadTracks()
         }
+    }
+
+    private func armStartTimer(generation: UUID) {
+        startTimer?.cancel()
+        let limit = startTimeout
+        startTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(limit))
+            guard !Task.isCancelled, let self, !self.stopped, self.generation == generation else { return }
+            self.startTimer = nil
+            self.startRanOutOfTime()
+        }
+    }
+
+    /// The start's wait follows the player: over once it plays, not running while the viewer has paused it, and begun
+    /// again when they play on. Read now, not when the change was seen (the report hops to the main actor).
+    private func updateStartTimer(generation: UUID) {
+        if hasPlayed || error != nil || player.timeControlStatus == .paused {
+            startTimer?.cancel()
+            startTimer = nil
+        } else if startTimer == nil {
+            armStartTimer(generation: generation)
+        }
+    }
+
+    /// Nothing played in time and the player reported no error: this start is over (its seek, its item and its late
+    /// failures with it, so nothing of it can act beneath the error or hold up Try again). Say so and offer Try again.
+    private func startRanOutOfTime() {
+        guard !hasPlayed, error == nil, player.timeControlStatus != .playing else { return }
+        // Paused by the viewer, and not reported yet: playing on begins the wait again. Only once it was asked to play
+        // (`rateObservation`, not `ready`, which the resume question sets before its seek): until then it is still starting.
+        if rateObservation != nil, paused { return }
+        clearPlayer()
+        error = "This recording couldn’t start playing. Try again in a moment."
+        canRetry = true
+    }
+
+    /// A seek the viewer makes before the first picture is where the recording is to begin from then on.
+    private func aimStart(at seconds: Double) {
+        guard !hasPlayed, seconds.isFinite else { return }
+        startChoice = max(0, seconds)
+        liveJoinPending = false
     }
 
     /// Saves the current time (local key and the server). Never 0.
@@ -466,6 +530,8 @@ final class RecordingPlayerModel: ObservableObject {
         // Codex validate of round 1 (medium): one resumed from the card carries on where it was, never from the
         // server's answer (which may say watched, and start it again).
         if resumeAt != nil, playedOnce, let final, final > 1 { continueAt = final }
+        // #541: one that never played goes where the viewer chose, with no second Resume question.
+        if let startChoice { continueAt = startChoice }
         started = false
         lastSkipped = nil
         start()
@@ -473,8 +539,9 @@ final class RecordingPlayerModel: ObservableObject {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        if Int(seconds) % 5 == 0 { saveLocal(seconds) }
-        if savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
+        // Before the first picture the clock only says where a seek went, not what was watched (#541).
+        if hasPlayed, Int(seconds) % 5 == 0 { saveLocal(seconds) }
+        if hasPlayed, savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
             lastServerSave = seconds
             sendPosition(seconds)
         }
@@ -509,6 +576,7 @@ final class RecordingPlayerModel: ObservableObject {
 
     func seek(toFraction fraction: Double) {
         guard let timeline = timeline() else { return }
+        aimStart(at: timeline.end * min(1, max(0, fraction)))
         player.seek(to: CMTime(seconds: timeline.end * min(1, max(0, fraction)), preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -516,6 +584,7 @@ final class RecordingPlayerModel: ObservableObject {
     func skip(_ seconds: Double) {
         guard let timeline = timeline() else { return }
         let target = RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end)
+        aimStart(at: target)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -533,6 +602,7 @@ final class RecordingPlayerModel: ObservableObject {
     func seek(toTime time: Double, exact: Bool = true) {
         guard let timeline = timeline(), time.isFinite else { return }
         let target = min(max(0, time), timeline.end)
+        aimStart(at: target)
         guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendSeek(send)
     }
@@ -602,6 +672,10 @@ final class RecordingPlayerModel: ObservableObject {
                                                   noLive: noLive) else {
             return
         }
+        if !hasPlayed { // Go to live before the first picture: the start is a live join from then on
+            startChoice = nil
+            liveJoinPending = true
+        }
         let undo = RecordingGoLive.undo(from: current, at: now)
         goLiveUndo = undo
         goLiveUndoTask?.cancel()
@@ -618,6 +692,7 @@ final class RecordingPlayerModel: ObservableObject {
         let position = RecordingGoLive.back(goLiveUndo, at: now)
         clearGoLiveUndo()
         guard let position else { return }
+        aimStart(at: position)
         player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -702,11 +777,15 @@ final class RecordingPlayerModel: ObservableObject {
         trackOptions.removeAll()
     }
 
-    /// Releases the item. Returns the position it was at (never 0 or junk),
-    /// which is also saved to the local key.
+    /// Ends the start under way and releases the item. Returns the position it was at (never 0 or junk), which is also
+    /// saved to the local key; nil when it never played (#541: a seek alone is not something watched).
     @discardableResult
     private func clearPlayer() -> Double? {
         generation = UUID()
+        let played = hasPlayed
+        startupTask?.cancel()
+        startupTask = nil
+        preparing = false
         // Codex round 2: a scan cut short by a restart or rollover must not leave auto-skip held for the next item.
         transportActive = false
         seekQueue.reset()
@@ -721,17 +800,20 @@ final class RecordingPlayerModel: ObservableObject {
         markersTask?.cancel()
         markersTask = nil
         rateObservation = nil
+        startTimer?.cancel()
+        startTimer = nil
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
         statusObservation = nil
         if let liveEndObserver { NotificationCenter.default.removeObserver(liveEndObserver) }
         liveEndObserver = nil
         var final: Double?
-        if let time = player.currentItem?.currentTime().seconds, RecordingResume.shouldSave(time) {
+        if played, let time = player.currentItem?.currentTime().seconds, RecordingResume.shouldSave(time) {
             saveLocal(time)
             final = time
         }
         player.pause()
+        player.currentItem?.cancelPendingSeeks()
         player.replaceCurrentItem(with: nil)
         return final
     }

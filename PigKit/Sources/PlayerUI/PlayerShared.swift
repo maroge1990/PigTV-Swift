@@ -682,6 +682,35 @@ extension AppModel {
     }
 }
 
+/// What a live play has on screen (Mark, 22 Dec 2026: every device as the iPad): once behind live the card names the
+/// programme of the picture, not the one on air, and Record, which takes the programme on air, waits until the picture is
+/// back in it. Pure (tests `LiveViewingTests`).
+nonisolated enum LiveViewing {
+    /// Record's look while it waits.
+    static let waitingOpacity: Double = 0.4
+
+    /// The picture's time: now at the live edge (or with nothing to rewind), else as far back as the play is.
+    static func date(now: Date, window: PlayerSeekWindow?) -> Date {
+        guard let window, !window.isLive(at: window.fraction) else { return now }
+        return now.addingTimeInterval(-window.behindLive(at: window.fraction))
+    }
+
+    /// Whether the picture is in the programme on air (or neither is known: Record then says so).
+    static func isInProgrammeOnAir(_ programmes: [GuideProgramme], now: Date, window: PlayerSeekWindow?) -> Bool {
+        GuideNavigation.programme(in: programmes, at: date(now: now, window: window))?.start
+            == GuideNavigation.programme(in: programmes, at: now)?.start
+    }
+}
+
+extension PlaybackModel {
+    /// The time on screen (`LiveViewing.date`).
+    func viewing(_ now: Date) -> Date { LiveViewing.date(now: now, window: seekWindow()) }
+    /// Record is offered: the picture is in the programme on air.
+    func canRecord(at now: Date = Date()) -> Bool {
+        LiveViewing.isInProgrammeOnAir(programmes, now: now, window: seekWindow())
+    }
+}
+
 /// iOS/iPadOS player chrome visibility (build 31: PigTV's controls are the
 /// only ones; AVKit's are off). A tap on the picture toggles the controls;
 /// they hide after 4 idle seconds unless playback is paused or a panel (the

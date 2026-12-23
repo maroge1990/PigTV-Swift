@@ -5,7 +5,7 @@ import PlayerCore
 import SportCore
 
 // D-44 (#177, #186): a league's own page on the iPhone: "‹ Sport", the title and whether scores show, then the league's
-// content in one column. The Apple TV and the iPad draw `SportPageView`.
+// content in one column.
 
 #if os(iOS)
 
@@ -94,7 +94,6 @@ struct SportPhoneLeaguePage: View {
                             }
                         }
                     }
-                    .environment(\.sportNarrow, true)
                     .padding(.horizontal, SportPhoneMetrics.edge)
                 }
                 .padding(.bottom, PigSpacing.section)

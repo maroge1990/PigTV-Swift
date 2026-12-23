@@ -31,7 +31,8 @@ final class RecordingCancelCommittedTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "nothing is sent while the other change runs")
         model.mutationBusy = false
-        await committed.value
+        let refusal = await committed.value
+        XCTAssertNil(refusal)
         XCTAssertTrue(log.value.contains("POST /api/recordings/scheduled/9/cancel"), "the cancel is sent once it is free: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.mutationBusy)
@@ -77,11 +78,42 @@ final class RecordingCancelCommittedTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertFalse(log.value.contains("POST /api/recordings/scheduled/95/cancel"), "waits for the change in flight")
         model.mutationBusy = false
-        await confirmed.value
+        _ = await confirmed.value
         XCTAssertEqual(log.value.filter { $0 == "POST /api/recordings/scheduled/95/cancel" }.count, 1, "\(log.value)")
         XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "never the DELETE: \(log.value)")
         XCTAssertNil(model.actionError)
         XCTAssertFalse(model.schedules.contains { $0.id == 95 }, "gone once read again")
         XCTAssertNil(presenter.pendingUndo, "no Undo")
+    }
+
+    /// Codex fix check (medium): a stop answers for itself. Fails before: the page read the shared `actionError`, so another
+    /// action failing while the lists were read again made a stop that worked look refused.
+    func testAStopAnswersForItselfWhateverElseFails() async throws {
+        let accepts = Locked(true), sent = Locked(0)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("POST", "/api/recordings/scheduled/95/cancel"):
+                sent.value += 1
+                return accepts.value ? .json(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"cancelled"}"#) : .notFound
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"):
+                Thread.sleep(forTimeInterval: 0.3)
+                return .json("[]")
+            default:
+                return .notFound
+            }
+        }
+        defer { http.stop() }
+        let model = BrowseModel(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1), accountID: 1)
+        let live = try JSONDecoder().decode(ScheduledRecording.self,
+            from: Data(#"{"id":95,"title":"News","program_start":1,"program_end":2,"status":"recording"}"#.utf8))
+        let stop = Task { await model.cancelCommitted(live) }
+        while sent.value == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(100))
+        model.actionError = "Watched could not be saved."
+        let worked = await stop.value
+        XCTAssertNil(worked, "the stop worked")
+        accepts.value = false
+        let refused = await model.cancelCommitted(live)
+        XCTAssertNotNil(refused, "a refused stop says so")
     }
 }

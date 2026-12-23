@@ -479,25 +479,27 @@ package struct TouchPlayerChrome: View {
     // MARK: Bottom panel
 
     private func bottomPanel(now: Date, window: PlayerSeekWindow?) -> some View {
-        let programme = playback.programme(at: now)
-        let next = playback.nextProgramme(after: now)
+        // Once rewound, what is on screen, not what is live (as the Apple TV and the iPad).
+        let watched = LiveViewing.date(now: now, window: window)
+        let programme = playback.programme(at: watched)
+        let next = playback.nextProgramme(after: watched)
         return VStack(alignment: .leading, spacing: regular ? PigSpacing.m : PigSpacing.s) {
             // iPad landscape: the actions beside the programme; otherwise
             // (iPad upright, iPhone) on their own row below it.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: PigSpacing.l) {
-                    programmeInfo(programme: programme, next: next, watching: now)
+                    programmeInfo(programme: programme, next: next, watching: watched)
                     Spacer(minLength: 12)
-                    if regular { actions }
+                    if regular { actions(now: now) }
                 }
                 VStack(alignment: .leading, spacing: regular ? PigSpacing.m : PigSpacing.s) {
-                    programmeInfo(programme: programme, next: next, watching: now)
-                    if regular { ScrollView(.horizontal) { actions }.scrollIndicators(.hidden) }
+                    programmeInfo(programme: programme, next: next, watching: watched)
+                    if regular { ScrollView(.horizontal) { actions(now: now) }.scrollIndicators(.hidden) }
                 }
             }
-            scrubRow(now: now, window: window, programme: programme, watching: now)
+            scrubRow(now: now, window: window, programme: programme, watching: watched)
             if !regular {
-                ScrollView(.horizontal) { actions }.scrollIndicators(.hidden)
+                ScrollView(.horizontal) { actions(now: now) }.scrollIndicators(.hidden)
             }
             if let notice {
                 Text(notice).font(.footnote.weight(.semibold)).foregroundStyle(Color.pigMediaAccent)
@@ -595,8 +597,9 @@ package struct TouchPlayerChrome: View {
         }
     }
 
-    private var actions: some View {
+    private func actions(now: Date) -> some View {
         let favourite = browse.isFavourite(playback.channel)
+        let canRecord = playback.canRecord(at: now)
         return HStack(spacing: PigSpacing.m) {
             PlayerPillButton(title: favourite ? "In favourites" : "Favourite", icon: favourite ? "star.fill" : "star",
                              iconOnly: !regular, accessibility: favourite ? "Remove from favourites" : "Add to favourites") {
@@ -608,12 +611,17 @@ package struct TouchPlayerChrome: View {
                 }
             }
             PlayerPillButton(title: "Record", icon: "record.circle", iconOnly: !regular, accessibility: "Record this programme") {
-                touch(); busy = true
+                touch()
+                guard playback.canRecord() else { return }
+                busy = true
                 Task {
                     notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
                     busy = false
                 }
             }
+            // Record takes the programme on air; rewound into an earlier one, it waits (`LiveViewing`).
+            .disabled(!canRecord)
+            .opacity(canRecord ? 1 : LiveViewing.waitingOpacity)
             if let previous = app.previousChannel, previous.id != playback.channel.id {
                 PlayerPillButton(title: "Last channel", icon: "arrow.uturn.backward", iconOnly: !regular,
                                  accessibility: "Last channel, \(previous.name)") {

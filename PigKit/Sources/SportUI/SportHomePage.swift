@@ -217,6 +217,44 @@ nonisolated struct SportListAutoClose: Equatable, Sendable {
     mutating func reset() { waiting = false }
 }
 
+/// #489: the later games are asked for after each `/front` answer.
+private struct SportHomeLaterAsk: Hashable {
+    let answered: Bool
+    let at: Date?
+}
+
+/// #489: what the columns' pause is timed for: a new share-out, another shape or a new move starts it again.
+private struct SportHomeHold: Hashable {
+    let wanted: [SportHomeRules.Lane]
+    let shape: SportHomeSteady.Shape
+    let moved: Date?
+}
+
+/// #489: a lane's cards, all one size, in rows of `across` (`SportHomeRules.cell`). A layout, not nested stacks: a card
+/// stays the same view when its lane goes from one across to two, so it keeps focus and slides to its new place.
+struct SportLaneCards: Layout {
+    let across: Int
+    let gap: CGFloat
+    let rowGap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let card = subviews.first?.sizeThatFits(.unspecified) else { return .zero }
+        let columns = CGFloat(min(max(1, across), subviews.count))
+        let rows = CGFloat(SportHomeRules.cell(subviews.count - 1, across: across).row + 1)
+        return CGSize(width: columns * card.width + (columns - 1) * gap, height: rows * card.height + (rows - 1) * rowGap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let card = subviews.first?.sizeThatFits(.unspecified) else { return }
+        for index in subviews.indices {
+            let cell = SportHomeRules.cell(index, across: across)
+            subviews[index].place(at: CGPoint(x: bounds.minX + CGFloat(cell.column) * (card.width + gap),
+                                              y: bounds.minY + CGFloat(cell.row) * (card.height + rowGap)),
+                                  proposal: ProposedViewSize(card))
+        }
+    }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
@@ -229,6 +267,8 @@ struct SportHomePage: View {
     @State private var order: SportHomeRules.Order = .followingFirst
     /// A game pressed in the list: pressed once the list has gone (never a second card over it).
     @State private var chosen: SportsGame?
+    /// B2: Catch up's recording in progress whose Stop and delete is being confirmed.
+    @State private var deleting: Recording?
     /// An action run once the list has gone (a play from it: the player replaces everything).
     /// #452 (1.20.1): a hold-menu action no longer waits here: its pop-up (Record, Choose quality) opens over the list,
     /// which stays; 1.19.0's return of the list afterwards (#429, `SportListReturn`) went with that.
@@ -239,9 +279,19 @@ struct SportHomePage: View {
     @State private var arrival: SportsGame.ID?
     /// Codex 1.14.0 R2 (medium): bumped by each opening, so a list already open (or closing) is a new presentation.
     @State private var generation = 0
-    /// #437 (1.20.0 Codex R1, high): with nothing coming up in the near window, Upcoming (C-AC) still holds games or race
-    /// weekends later in the season: Coming up stays, with its button (`SportUpcomingPaging.probe`).
-    @State private var laterUpcoming = false
+    /// #489: the followed teams' games past the near window (C-AC), which fill Coming up when it is short.
+    @State private var topUp = SportHomeTopUp()
+    /// #489: the columns on screen hold while the page is in use (`SportHomeSteady`).
+    @State private var steady = SportHomeSteady()
+    /// The last focus move (Apple TV); on an iPad a card's touch is `cardPress`.
+    @State private var moved: Date?
+    /// Focus this page is moving itself (the first arrival, a card that has gone): not a use of the page.
+    @State private var steered: String?
+    @State private var cardPress = SportListPress()
+    /// #489: the first columns wait until the recordings (and the later games, with none near) are known, or `settleTime`.
+    @State private var settled = false
+    private static let settleTime: Duration = .seconds(3)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// #452 (Codex R2, high): All live games emptied by a refresh while a pop-up is over it closes once that has gone.
     @State private var autoClose = SportListAutoClose()
     @Environment(\.sportPresenter) private var presenter
@@ -265,26 +315,25 @@ struct SportHomePage: View {
         SportSpoilers.hidden(preference: preference, answer: front?.spoilerFree, page: false)
     }
 
-    /// #437 (1.20.0 Codex R1, high): Upcoming's one-item question while the front page's near window has nothing coming
-    /// up; nil before the first answer or while Coming up has cards. Codex R2 (high): keyed by the `/front` answer too, so
-    /// each successful refresh while the window stays empty asks again.
-    private var upcomingProbe: SportUpcomingProbe? {
-        guard let front = model.front else { return nil }
-        return SportUpcomingPaging.probe(comingUp: SportHomeRules.comingUp(front).count, refreshedAt: model.updatedAt)
-    }
-
-    /// Asks Upcoming (C-AC) for its first item. A server without `sportUpcoming` (no fetch): nothing later (the lane as
-    /// before). Codex R2 (high): the entry goes only on a definite "nothing" (an empty complete page, or a 404); a failed
-    /// ask or an incomplete empty page keeps it (`SportUpcomingPaging.keepsEntry`). A cancelled ask (the window changed
-    /// again) leaves the answer to the next one; with cards in Coming up the answer is not used and is left as it was.
-    private func probeUpcoming(_ probe: SportUpcomingProbe?) async {
+    /// Asks Upcoming (C-AC) for the later games when the near window leaves slots free (#489, `SportHomeTopUp`), after
+    /// each `/front` answer. A cancelled ask leaves the answer to the next one.
+    private func loadLater() async {
+        guard let front = model.front else { return }
         guard let fetch = SportUpcomingLoader.fetch(for: browse.client) else {
-            laterUpcoming = false
+            topUp.unavailable()
             return
         }
-        guard let probe else { return }
-        guard let answer = await SportUpcomingPaging.probeAnswer(probe.query, fetch: fetch) else { return }
-        laterUpcoming = SportUpcomingPaging.keepsEntry(answer)
+        guard topUp.due(near: SportHomeRules.comingUp(front).count, follows: front.follows, now: Date()),
+              let answer = await SportUpcomingPaging.probeAnswer(SportHomeTopUp.query, fetch: fetch) else { return }
+        topUp.hear(answer, follows: front.follows, now: Date())
+    }
+
+    /// #489: every column's content is known: the recordings have come (or failed), and with nothing in the near window
+    /// so have the later games. Until then the placeholders stay, so the columns do not move a moment after they show.
+    private var known: Bool {
+        guard let front = model.front else { return false }
+        let recordings = browse.isFixture || browse.recordingStore.loaded || browse.recordingsError != nil
+        return recordings && (topUp.heard || !SportHomeRules.comingUp(front).isEmpty)
     }
 
     var body: some View {
@@ -301,15 +350,24 @@ struct SportHomePage: View {
         #endif
         .whileVisible { await model.keepFresh(preferences: f1) }
         // #342: the splash lands once the first answer (or error) is in, never on the placeholders.
-        .splashPageReady("Sport", when: model.state != .loading)
+        .splashPageReady("Sport", when: model.state != .loading && (model.front == nil || settled || known))
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
         // Catch up is this login's recordings: read when the page appears (the shared list, if not fresh).
         .task { await browse.loadRecordingsIfStale(quietly: true) }
         .onChange(of: f1.hidesSpoilers) { Task { await model.load() } }
-        // #437 (Codex R1, high): asked again whenever the near window empties (or fills: then nothing is asked); Codex R2
-        // (high): and on each successful /front refresh while it stays empty.
-        .task(id: upcomingProbe) { await probeUpcoming(upcomingProbe) }
+        // #489: Coming up's later games, asked after each `/front` answer (only when due).
+        .task(id: SportHomeLaterAsk(answered: model.front != nil, at: model.updatedAt)) { await loadLater() }
+        .onChange(of: known, initial: true) { _, now in if now { settled = true } }
+        .task(id: model.front != nil) {
+            guard model.front != nil, !settled else { return }
+            try? await Task.sleep(for: Self.settleTime)
+            if !Task.isCancelled { settled = true }
+        }
         .sportRecordFlow(flow, app: app)
+        .stopAndDeleteQuestion($deleting) { recording in
+            SportGamePress.recordingAction(.delete, gameId: recording.gameId ?? "", recordingId: recording.id, app: app,
+                                           confirmedLive: true)
+        }
         // #452 (1.20.1): the list stays under the pop-ups opened from it (Record, Choose quality): one level over it.
         .pigPopUp(item: $list, afterClose: afterListClosed, staysUnder: true) { shown in
             #if os(tvOS)
@@ -411,7 +469,9 @@ struct SportHomePage: View {
                     PigStaleNotice(since: model.state.staleSince, retry: { await model.load() }, identifier: "sport.front.stale")
                         .frame(height: SportHomeLayout.notice, alignment: .center)
                 }
-                if let front = model.front {
+                if model.front != nil, !settled, !known {
+                    SportHomePlaceholder(layout: layout)
+                } else if let front = model.front {
                     // #448 (Codex R1, medium): cards at their least height in a short window: the page scrolls.
                     if layout.scrolls {
                         ScrollView(.vertical) { columns(front, layout: layout, now: now) }
@@ -431,17 +491,22 @@ struct SportHomePage: View {
     private func columns(_ front: SportFront, layout: SportHomeLayout, now: Date) -> some View {
         let catchUp = SportHomeRules.catchUp(browse.recordings) { browse.isBeingRemoved($0) }
         let live = SportHomeRules.live(front)
-        let comingUp = SportHomeRules.comingUp(front)
-        // #437 (Codex R1, high): Upcoming's later games keep the lanes (Coming up's button into Upcoming).
-        let later = comingUp.isEmpty && laterUpcoming
-        if SportHomeRules.pageEmpty(frontEmpty: front.isEmpty, catchUp: catchUp.count, live: live.count,
-                                    comingUp: comingUp.count, later: later) {
-            SportFollowEmpty(app: app, settings: browse.sportFollowsEnabled)
+        let near = SportHomeRules.comingUp(front)
+        let comingUp = topUp.comingUp(near: near, front: front)
+        // #437 (Codex R2, high): a failed ask never hides the way into Upcoming.
+        let unknown = comingUp.isEmpty && topUp.unsure
+        // #489: no empty columns; the ones on screen hold while the page is in use.
+        let wanted = SportHomeRules.lanes(catchUp: catchUp.count, live: live.count, comingUp: comingUp.count,
+                                          rows: layout.rows, stacked: layout.stacked, unknown: unknown)
+        let shape = SportHomeSteady.Shape(rows: layout.rows, stacked: layout.stacked)
+        if wanted.isEmpty {
+            // Nothing in any column: one message, never three (with nothing followed, how to start).
+            SportFollowEmpty(app: app, settings: browse.sportFollowsEnabled,
+                             title: front.isEmpty ? PageWords.followTitle : PageWords.nothingOnTitle)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { steady.release() }
         } else {
-            // #426 item 7: the sparse home's lanes (no Catch up: Live now or Coming up takes two).
-            let lanes = SportHomeRules.lanes(catchUp: catchUp.count, live: live.count, comingUp: comingUp.count,
-                                             rows: layout.rows, later: later)
+            let lanes = steady.lanes(wanted, shape: shape)
             let limit = { (column: SportHomeRules.Column) in lanes.first { $0.column == column }?.limit ?? 0 }
             let sections = ForEach(lanes, id: \.column) { lane in
                 switch lane.column {
@@ -458,7 +523,8 @@ struct SportHomePage: View {
                         }
                     }
                 case .comingUp:
-                    section(lane, count: comingUp.count, layout: layout, front: front, later: later) {
+                    section(lane, count: SportHomeTopUp.count(near: near.count, total: comingUp.count, limit: lane.limit),
+                            layout: layout, front: front, unknown: unknown) {
                         laneCards(comingUp, lane: lane, layout: layout) { game in
                             gameCard(game, kind: .comingUp, front: front, layout: layout, now: now)
                         }
@@ -472,16 +538,24 @@ struct SportHomePage: View {
                     HStack(alignment: .top, spacing: CGFloat(layout.gap)) { sections }
                 }
             }
+            .task(id: SportHomeHold(wanted: wanted, shape: shape, moved: lastMove)) { await settleColumns(wanted, shape: shape) }
+            .onDisappear { steady.release() }
             #if os(tvOS)
+            // #489: a card that has gone (its game went live, or ended) hands focus to where it went, or its neighbour.
+            .onChange(of: drawn(lanes, catchUp: catchUp, live: live, comingUp: comingUp, unknown: unknown)) { old, new in
+                if let target = SportHomeRules.focusAfter(focus, before: old, after: new) { steer(to: target) }
+            }
             .defaultFocus($focus, SportHomeRules.firstFocus(catchUp: catchUp, live: live, comingUp: comingUp))
             // Codex 1.14.0 R2 (high): the tab bar hands focus to the nearest card below it; the first arrival goes on to
             // the first live game (SportHomeRules.arrivalFocus), as the spec's entry point says.
             .onChange(of: focus) { old, new in
+                if old != nil, new != nil, new != steered { moved = Date() }
+                if new == steered { steered = nil }
                 guard !arrived, new != nil else { return }
                 arrived = true
                 if let target = SportHomeRules.arrivalFocus(from: old, to: new,
                                                             first: SportHomeRules.firstFocus(catchUp: catchUp, live: live, comingUp: comingUp)) {
-                    Task { focus = target }
+                    steer(to: target)
                 }
             }
             .onDisappear { arrived = false }
@@ -522,23 +596,62 @@ struct SportHomePage: View {
         model.revealed()
     }
 
-    /// A lane's cards in rows (`SportHomeRules.grid`): one a row in a column, two in a two-lane column (#426), three
-    /// across in portrait.
+    /// #489: when the page was last used: the last focus move, or a card's touch.
+    private var lastMove: Date? { [moved, cardPress.began, cardPress.ended].compactMap { $0 }.max() }
+
+    /// #489: takes the columns wanted now, once nothing has moved for `SportHomeSteady.quiet` (at once when they are
+    /// already on screen, or on the Apple TV while no card has focus).
+    private func settleColumns(_ wanted: [SportHomeRules.Lane], shape: SportHomeSteady.Shape) async {
+        guard steady.waits(wanted, shape: shape) else {
+            steady.take(wanted, shape: shape)
+            return
+        }
+        var wait = SportHomeSteady.wait(since: lastMove, now: Date())
+        #if os(tvOS)
+        if focus == nil { wait = 0 }
+        #endif
+        if wait > 0 {
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+        }
+        withAnimation(reduceMotion ? nil : PigMotion.reorder) { steady.take(wanted, shape: shape) }
+    }
+
+    #if os(tvOS)
+    private func steer(to target: String) {
+        steered = target
+        Task { focus = target }
+    }
+
+    /// The columns as drawn, for `SportHomeRules.focusAfter`.
+    private func drawn(_ lanes: [SportHomeRules.Lane], catchUp: [Recording], live: [SportsGame], comingUp: [SportsGame],
+                       unknown: Bool) -> [SportHomeRules.Drawn] {
+        lanes.map { lane in
+            let ids: [String]
+            switch lane.column {
+            case .catchUp: ids = SportHomeRules.shown(catchUp, limit: lane.limit).map { String($0.id) }
+            case .liveNow: ids = SportHomeRules.shown(live, limit: lane.limit).map(\.id)
+            case .comingUp: ids = SportHomeRules.shown(comingUp, limit: lane.limit).map(\.id)
+            }
+            return SportHomeRules.Drawn(column: lane.column, ids: ids,
+                                        button: SportHomeRules.opens(lane.column, count: ids.count, unknown: unknown))
+        }
+    }
+    #endif
+
+    /// A lane's cards in rows: one a row in a column, two in a two-lane column (#426), three across in portrait. #489: one
+    /// flat list placed by `SportLaneCards`, so a card keeps its identity (and focus) when its lane changes width.
     private func laneCards<Item: Identifiable, Card: View>(_ items: [Item], lane: SportHomeRules.Lane,
                                                            layout: SportHomeLayout,
                                                            @ViewBuilder card: @escaping (Item) -> Card) -> some View {
-        let rows = SportHomeRules.grid(items, limit: lane.limit, across: layout.across(span: lane.span))
-        return VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
-            ForEach(rows.indices, id: \.self) { index in
-                HStack(alignment: .top, spacing: CGFloat(layout.gap)) {
-                    ForEach(rows[index]) { item in card(item) }
-                }
-            }
+        SportLaneCards(across: layout.across(span: lane.span), gap: CGFloat(layout.gap),
+                       rowGap: CGFloat(SportHomeLayout.cardGap)) {
+            ForEach(SportHomeRules.shown(items, limit: lane.limit)) { item in card(item) }
         }
     }
 
     private func section<Cards: View>(_ lane: SportHomeRules.Lane, count: Int, layout: SportHomeLayout,
-                                      front: SportFront, later: Bool = false,
+                                      front: SportFront, unknown: Bool = false,
                                       @ViewBuilder cards: () -> Cards) -> some View {
         let column = lane.column
         let width = CGFloat(layout.laneWidth(span: lane.span))
@@ -546,15 +659,15 @@ struct SportHomePage: View {
             heading(column, count: count, note: column == .liveNow && front.scoresUnavailable)
                 .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
             if count == 0 {
-                Text(column.emptyWords).font(.system(size: layout.metrics.name)).foregroundStyle(Color.pigSecondary)
+                Text(unknown ? SportUpcomingPaging.incompleteWords : column.emptyWords).font(.system(size: layout.metrics.name)).foregroundStyle(Color.pigSecondary)
                     .frame(width: width, alignment: .topLeading)
                     .accessibilityIdentifier("sport.home.\(column.rawValue).empty")
             } else {
                 cards()
             }
-            // #432 (A2, B2): the lane's button under its cards, at the lane's width; an empty lane has none (its words),
-            // except an empty Coming up while Upcoming holds later games (#437 Codex R1: its words, then the button).
-            if SportHomeRules.opens(column, count: count, later: later) { laneButton(column) }
+            // #432 (A2, B2): the lane's button under its cards, at the lane's width; a lane that has just
+            // emptied has none (its words), except Coming up while its later games could not be read (#437 Codex R2).
+            if SportHomeRules.opens(column, count: count, unknown: unknown) { laneButton(column) }
         }
         .frame(width: layout.stacked ? nil : width, alignment: .topLeading)
         #if os(tvOS)
@@ -598,8 +711,15 @@ struct SportHomePage: View {
         switch column {
         case .catchUp: app.requestedTab = "recordings"
         case .liveNow: sport = nil; order = .followingFirst; arrival = nil; openList(.live)
-        case .comingUp: sport = nil; order = .followingFirst; arrival = nil; openList(.comingUp)
+        case .comingUp: openUpcoming(at: nil)
         }
+    }
+
+    private func openUpcoming(at game: SportsGame.ID?) {
+        sport = nil
+        order = .followingFirst
+        arrival = game
+        openList(.comingUp)
     }
 
     // MARK: Cards
@@ -611,20 +731,27 @@ struct SportHomePage: View {
     private func gameCard(_ game: SportsGame, kind: SportHomeGameCard.Kind, front: SportFront, layout: SportHomeLayout,
                           now: Date) -> some View {
         let column: SportHomeRules.Column = kind == .live ? .liveNow : .comingUp
-        let mark = mark(game)
+        // #489: a later game from the season's schedule has nothing to record or watch yet (no listing): no mark, no menu,
+        // and a press shows it in All coming up.
+        let near = front.game(game.id).map { $0.nextRound != true } ?? false
+        let planned = kind == .comingUp && !near ? topUp.planned(game.id) : nil
+        let timed = planned?.timeValid ?? true
+        let mark = planned == nil ? mark(game) : nil
         let top = SportHomeRules.topLine(game, labels: model.labels)
         let scores = kind == .live ? SportHomeRules.scores(game, in: front, hidden: hidden) : nil
         let status = kind == .live ? SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now)
-            : { let when = SportHomeRules.when(game.start); return "\(when.day) \(when.time)" }()
-        return Button { SportGamePress.select(game, app: app, presenter: presenter) } label: {
+            : { let when = SportHomeRules.when(game.start, timed: timed); return timed ? "\(when.day) \(when.time)" : when.day }()
+        return Button {
+            if planned != nil { openUpcoming(at: game.id) } else { SportGamePress.select(game, app: app, presenter: presenter) }
+        } label: {
             SportHomeGameCard(kind: kind, game: game, front: front, labels: model.labels, hidden: hidden, now: now,
-                              client: browse.client, metrics: layout.metrics, mark: mark)
+                              client: browse.client, metrics: layout.metrics, mark: mark, timed: timed)
         }
-        .buttonStyle(SportGameTileStyle())
+        .buttonStyle(SportGameTileStyle(press: $cardPress))
         #if os(tvOS)
         .focused($focus, equals: SportHomeRules.cardID(column, game.id))
         #endif
-        .contextMenu { SportCardMenu(flow: flow, game: game) }
+        .contextMenu { if planned == nil { SportCardMenu(flow: flow, game: game) } }
         .accessibilityLabel(SportHomeSpeech.game(game, competition: top.competition, status: status, scores: scores,
                                                  mark: mark, followed: game.followed == true))
         .accessibilityIdentifier("sport.front.game.\(game.id)")
@@ -646,7 +773,7 @@ struct SportHomePage: View {
                                                              sport: card.sport ?? card.league.map { SportFrontLayout.sport(of: $0, in: front) },
                                                              compact: false))
         }
-        .buttonStyle(SportGameTileStyle())
+        .buttonStyle(SportGameTileStyle(press: $cardPress))
         #if os(tvOS)
         .focused($focus, equals: SportHomeRules.cardID(.catchUp, String(recording.id)))
         #endif
@@ -661,7 +788,8 @@ struct SportHomePage: View {
             }
             .accessibilityIdentifier("menu.watched")
             Button("Delete", role: .destructive) {
-                SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app)
+                SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app,
+                                               asksFirst: { deleting = $0 })
             }
             .accessibilityIdentifier("menu.delete")
         }

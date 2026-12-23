@@ -1,6 +1,7 @@
 import XCTest
 @testable import PigBase
 @testable import PigState
+@testable import RecordingsCore
 @testable import SportCore
 
 // D-65 (#266): an F1 race listed Sky Sports F1 about a dozen times. The pickers (the Sport event page's channel list,

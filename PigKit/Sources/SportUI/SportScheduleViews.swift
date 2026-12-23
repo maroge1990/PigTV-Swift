@@ -191,7 +191,6 @@ struct SportUpcomingCard: View {
     /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
     /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
     var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
-    @ObservedObject private var events: SportModel
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
     /// hold-menu action where it was).
@@ -201,16 +200,22 @@ struct SportUpcomingCard: View {
     @State private var panel: String?
     /// Sessions whose Record has been sent and not yet answered (a repeat press waits).
     @State private var busy: Set<String> = []
+    /// B2: the recording in progress whose Stop is being confirmed.
+    @State private var stopping: ScheduledRecording?
     /// #429: the rows' press as their style saw it (a hold never also presses a row).
     @State private var rowPress = SportListPress()
     /// #429 (Codex R1): the iPad has scrolled the arrival row into view (once per opening).
     @State private var scrolledToArrival = false
+    /// #540: why a planned row cannot be recorded yet, or what records it already (shown over the list).
+    @State private var notice: PlannedNotice?
     @FocusState private var focus: String?
     /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
     /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
     /// both stay `fallback` and the rows come from the front page's cards, as before.
     @StateObject private var pages: SportUpcomingLoader
     @StateObject private var teamPages: SportUpcomingLoader
+    /// #544: All events' pages of the competition the league filter names (`league=`): its whole season.
+    @StateObject private var leaguePages: SportUpcomingLoader
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
@@ -236,10 +241,10 @@ struct SportUpcomingCard: View {
         let opening = resume?.filter ?? SportScheduleRules.Filter()
         #endif
         _filter = State(initialValue: opening)
-        _events = ObservedObject(wrappedValue: browse.sport)
         let fetch = SportUpcomingLoader.fetch(for: browse.client)
         _pages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
         _teamPages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
+        _leaguePages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
     }
 
     private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
@@ -247,33 +252,32 @@ struct SportUpcomingCard: View {
     private var context: SportScheduleRules.Context {
         let front = front
         return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
-                                          sport: { SportFrontLayout.sport(of: $0, in: front) },
-                                          followedLeagues: Set(front.sports.map(\.league)))
+                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
     }
 
     private func mark(_ game: SportsGame) -> PigRecordingState? {
         SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
     }
 
-    /// A guide event's mark: its bound schedule's (recording now: the dot; else the ring).
-    private func eventMark(_ event: SportEvent) -> PigRecordingState? {
-        guard let schedule = browse.recordRequest(event: event)?.schedule else { return nil }
-        return PigScheduleMark.state(status: schedule.status) ?? .willRecord
+    /// #540: what the rules and schedules held here say of the season's games.
+    private var plannedRecord: SportPlannedRecord {
+        let store = browse.recordingStore
+        return SportPlannedRecord(rules: store.rules, schedules: store.schedules,
+                                  hidden: store.pendingRemovals.union(store.tombstones.keys))
     }
 
     /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
     /// of `sports/upcoming` has come.
     private var frontRows: [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), allCards: front.games,
-                                events: scope == .all ? events.events : [], context: context,
-                                mark: { mark($0) }, eventMark: { eventMark($0) })
+        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), context: context, mark: { mark($0) })
     }
 
     /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
     private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games,
-                                events: scope == .all ? events.events : [], context: context,
-                                mark: { mark($0) }, eventMark: { eventMark($0) })
+        let planned = plannedRecord
+        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
+                                       mark: { mark($0) },
+                                       plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
     }
 
     /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
@@ -288,23 +292,45 @@ struct SportUpcomingCard: View {
     /// #437: the team filter's query when it names a followed team (the server's `team=` takes the follow's name); nil
     /// otherwise (the filter then works on the scope's pages, as before). Codex R1 (medium): resolved within the chosen
     /// sport and league, whose league goes with it (`league=`) when one is chosen.
-    private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row]) -> SportUpcomingQuery? {
-        guard pages.paged else { return nil }
+    private func teamQuery(_ chosen: SportScheduleRules.Filter, all: [SportScheduleRules.Row], paged: Bool) -> SportUpcomingQuery? {
+        guard paged else { return nil }
         return SportUpcomingPaging.teamQuery(scope: scope, filter: chosen, rows: all, follows: front.follows)
+    }
+
+    /// #544: the followed competitions All events' menus offer before their rows have loaded: whenever the server has the
+    /// pages, whether or not the scope's own first page has come (Codex, high: a slow or failed one held them back). Without
+    /// the route the front page's cards are all there is.
+    private var offered: [SportScheduleRules.Competition] {
+        guard scope == .all, pages.phase != .fallback, leaguePages.phase != .fallback else { return [] }
+        return SportScheduleRules.competitions(front, labels: labels)
     }
 
     var body: some View {
         let all = allRows
-        let chosen = SportScheduleRules.normalized(filter, rows: all)
-        let team = teamQuery(chosen, all: all)
+        let competitions = offered
+        // #544: a competition chosen in All events has pages of its own; until they have come, the scope's rows of it.
+        let league = SportUpcomingPaging.leagueQuery(scope: scope, filter: SportScheduleRules.normalized(filter, rows: all, offered: competitions),
+                                                     offered: competitions)
+        let byLeague = league != nil && leaguePages.paged && leaguePages.query == league
+        let within = byLeague ? pagedRows(leaguePages) : all
+        let chosen = SportScheduleRules.normalized(filter, rows: within, offered: competitions)
+        let team = teamQuery(chosen, all: within, paged: byLeague || pages.paged)
         // #437: a followed team's own pages once they have come (every remaining game of its season); until then, or
         // when they hold nothing, the scope's rows filtered here.
         let byTeam = team != nil && teamPages.paged && teamPages.query == team && !teamPages.items.isEmpty
-        let paging: SportUpcomingLoader? = byTeam ? teamPages : (pages.paged ? pages : nil)
-        let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : all, chosen)
+        // #544 (Codex): a chosen competition owns the list's paging and its Try again, never the scope's pages under it.
+        let owner = league == nil ? pages : leaguePages
+        let paging: SportUpcomingLoader? = byTeam ? teamPages : owner.paged && (league == nil || byLeague) ? owner : nil
+        let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : within, chosen)
         let open = panel.flatMap { id in rows.first { $0.id == id } }
-        content(all: all, rows: rows, chosen: chosen, open: open, paging: paging)
+        content(all: all, within: within, rows: rows, chosen: chosen, open: open, paging: paging,
+                waiting: league.map { leaguePages.awaits($0) } ?? false,
+                failed: owner.firstPageFailed && (league == nil || owner.query == league) ? owner : nil)
             .task(id: pagesQuery) { await pages.start(pagesQuery) }
+            .task(id: league) {
+                guard let league else { return }
+                await leaguePages.start(league)
+            }
             .task(id: team) {
                 guard let team else { return }
                 await teamPages.start(team)
@@ -315,25 +341,33 @@ struct SportUpcomingCard: View {
                 #endif
                 if let panel, !new.contains(panel) { self.panel = nil }
             }
-            .onChange(of: scope) { _, value in
-                guard value == .all, browse.sportEnabled else { return }
-                Task { await events.loadIfStale() }
+            .task { await SportPresenter.keepReadingRules(presenter, browse: browse) }
+            .background {
+                if let presenter { SportAnswersReader(presenter: presenter) { Task { await presenter.readRules(browse) } } }
             }
-            .task {
-                // #429: back on All events after a hold-menu action.
-                guard scope == .all, browse.sportEnabled else { return }
-                await events.loadIfStale()
-            }
+            .alert(notice?.title ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+                   presenting: notice) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0.words) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("sport.upcoming")
+            .stopRecordingQuestion($stopping, stop: stop)
+    }
+
+    /// B2: answered, the recording stops now. A stop that failed (or came after its end) says so here (Codex, medium).
+    private func stop(_ item: ScheduledRecording) {
+        Task {
+            if let error = await browse.cancelCommitted(item) { notice = PlannedNotice(title: ScheduledRules.stopFailedTitle, words: error) }
+        }
     }
 
     @ViewBuilder
-    private func content(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
-                         open: SportScheduleRules.Row?, paging: SportUpcomingLoader?) -> some View {
+    private func content(all: [SportScheduleRules.Row], within: [SportScheduleRules.Row], rows: [SportScheduleRules.Row],
+                         chosen: SportScheduleRules.Filter, open: SportScheduleRules.Row?, paging: SportUpcomingLoader?,
+                         waiting: Bool, failed: SportUpcomingLoader?) -> some View {
         #if os(tvOS)
         ZStack(alignment: .trailing) {
-            list(all: all, rows: rows, chosen: chosen, paging: paging)
+            list(all: all, within: within, rows: rows, chosen: chosen, paging: paging, waiting: waiting, failed: failed)
                 .opacity(open == nil ? 1 : 0.45)
                 .disabled(open != nil)
             if let open {
@@ -352,14 +386,14 @@ struct SportUpcomingCard: View {
         .focusSection()
         .defaultFocus($focus, arrival(rows))
         .task {
-            // Once the card is up, if the default focus lost the race with the cover's own (as SportTVListCard).
+            // Once the card is up, if the default focus lost the race with the cover's own.
             try? await Task.sleep(for: .milliseconds(250))
             if focus == nil { focus = arrival(rows) }
         }
         #else
         GeometryReader { proxy in
             ZStack(alignment: .trailing) {
-                list(all: all, rows: rows, chosen: chosen, paging: paging)
+                list(all: all, within: within, rows: rows, chosen: chosen, paging: paging, waiting: waiting, failed: failed)
                     .opacity(open == nil ? 1 : 0.45)
                     .allowsHitTesting(open == nil)
                 if let open {
@@ -376,18 +410,26 @@ struct SportUpcomingCard: View {
         #endif
     }
 
-    private func list(all: [SportScheduleRules.Row], rows: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter,
-                      paging: SportUpcomingLoader?) -> some View {
+    /// `all`: the scope's rows (the sport and league menus); `within`: the chosen competition's own once they have come (the
+    /// team menu and the range); `waiting`: those are on their way; `failed`: the pages whose first one failed.
+    private func list(all: [SportScheduleRules.Row], within: [SportScheduleRules.Row], rows: [SportScheduleRules.Row],
+                      chosen: SportScheduleRules.Filter, paging: SportUpcomingLoader?, waiting: Bool,
+                      failed: SportUpcomingLoader?) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
-            header(all: all, chosen: chosen)
-            if rows.isEmpty, let paging, paging.hasMore {
-                // #437: nothing passes the filters yet, but later pages may hold some: they load while this shows.
-                moreLoader(paging, identifier: "sport.upcoming.loading")
+            header(all: all, within: within, chosen: chosen)
+            if rows.isEmpty, waiting {
+                // #544: never "Nothing coming up", nor the scope's later pages, while the competition's own are on their way.
+                ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if rows.isEmpty, pages.firstPageFailed {
+                    .accessibilityIdentifier("sport.upcoming.loading")
+            } else if rows.isEmpty, let failed {
                 // #437 (Codex R2, high): the first page failed and the near window has nothing to show: the quiet line
                 // and Try again (never "Nothing coming up" when nothing is known).
-                firstPageRetry
+                firstPageRetry(failed)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if rows.isEmpty, let paging, paging.hasMore {
+                // #437: nothing passes the filters yet, but later pages may hold some: they load while this shows.
+                moreLoader(paging, identifier: "sport.upcoming.loading")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if rows.isEmpty {
                 // Words only, no hint line (the empty-states standard).
@@ -396,10 +438,10 @@ struct SportUpcomingCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("sport.upcoming.empty")
             } else {
-                if pages.firstPageFailed {
+                if let failed {
                     // Codex fix check (medium): the season's pages failed while the near window still has rows: say so,
                     // with Try again, above them.
-                    firstPageRetry
+                    firstPageRetry(failed)
                 }
                 columnHeadings
                 ScrollViewReader { proxy in
@@ -422,8 +464,8 @@ struct SportUpcomingCard: View {
                     .accessibilityIdentifier("sport.upcoming.scroll")
                     #if os(iOS)
                     // #429 (1.19.0 Codex R1, medium): back after a hold-menu action (or from a Top Shelf link), the iPad
-                    // scrolls the held row into view once the list has laid out; on All events its row may come only
-                    // with the events' answer, so a later list scrolls once too.
+                    // scrolls the held row into view once the list has laid out; its row may come only
+                    // with a later page, so a later list scrolls once too.
                     .onAppear { scrollToArrival(rows, proxy: proxy) }
                     .onChange(of: rows.map(\.id)) { _, _ in scrollToArrival(rows, proxy: proxy) }
                     #endif
@@ -434,8 +476,8 @@ struct SportUpcomingCard: View {
 
     // MARK: Header
 
-    private func header(all: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter) -> some View {
-        let range = SportScheduleRules.horizon(all, now: Date(), timeZone: timeZone)
+    private func header(all: [SportScheduleRules.Row], within: [SportScheduleRules.Row], chosen: SportScheduleRules.Filter) -> some View {
+        let range = SportScheduleRules.horizon(within, now: Date(), timeZone: timeZone)
         let zone = SportScheduleRules.zoneWords(timeZone)
         let title = HStack(alignment: .firstTextBaseline, spacing: PigSpacing.m) {
             Text(SportScheduleRules.title).font(.system(size: SportUpcomingMetrics.title, weight: .heavy)).lineLimit(1)
@@ -445,13 +487,13 @@ struct SportUpcomingCard: View {
                 .accessibilityIdentifier("sport.upcoming.range")
         }
         let filters = HStack(spacing: SportUpcomingMetrics.controlGap) {
-            filterMenu(.sport, value: chosen.sport, choices: SportScheduleRules.sports(all)) {
+            filterMenu(.sport, value: chosen.sport, choices: SportScheduleRules.sports(all, offered: offered)) {
                 filter.sport = $0
             }
-            filterMenu(.league, value: chosen.league, choices: SportScheduleRules.leagues(all, chosen)) {
+            filterMenu(.league, value: chosen.league, choices: SportScheduleRules.leagues(all, chosen, offered: offered)) {
                 filter.league = $0
             }
-            filterMenu(.team, value: chosen.team, choices: SportScheduleRules.teams(all, chosen)) {
+            filterMenu(.team, value: chosen.team, choices: SportScheduleRules.teams(within, chosen)) {
                 filter.team = $0
             }
         }
@@ -570,13 +612,13 @@ struct SportUpcomingCard: View {
 
     /// #437 (Codex R2, high): the first page failed with no rows to show: the R1 quiet line and Try again, which asks for
     /// the first page again.
-    private var firstPageRetry: some View {
+    private func firstPageRetry(_ failed: SportUpcomingLoader) -> some View {
         HStack(spacing: PigSpacing.m) {
             Text(SportUpcomingPaging.incompleteWords)
                 .font(.system(size: SportScheduleRowMetrics.detail))
                 .foregroundStyle(Color.pigSecondary)
                 .lineLimit(1)
-            Button(PageWords.tryAgain) { Task { await pages.retryFirstPage() } }
+            Button(PageWords.tryAgain) { Task { await failed.retryFirstPage() } }
                 .buttonStyle(PigPrimaryButtonStyle())
                 .accessibilityIdentifier("sport.upcoming.retry")
         }
@@ -601,8 +643,16 @@ struct SportUpcomingCard: View {
         .focused($focus, equals: row.id)
         #endif
         .contextMenu {
-            // #437: a planned row (no listing yet) has no record or watch action, so no menu.
-            if row.planned == nil { SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil) }
+            if row.planned == nil {
+                SportCardMenu(flow: flow, game: row.game, event: row.game == nil ? row.event : nil)
+            } else if case .ask(_, let offer) = plannedPress(row) {
+                // #540: a planned row's menu is Record alone, and only when the press would record.
+                let item: SportHoldMenu.Row = offer == .record ? .record : .changeRecording
+                Button(item.title, systemImage: item.systemImage) {
+                    if let menuThen { menuThen(place) { pressPlanned(row) } } else { closeThen { pressPlanned(row) } }
+                }
+                .accessibilityIdentifier("menu.\(item.id)")
+            }
         }
         .environment(\.sportMenuGate) { action in
             if let menuThen { menuThen(place, action) } else { closeThen(action) }
@@ -633,8 +683,7 @@ struct SportUpcomingCard: View {
     #endif
 
     private func press(_ row: SportScheduleRules.Row) {
-        // #437 (C-AC): a season-schedule or calendar row shows its date and time only; nothing to record or watch yet.
-        guard row.planned == nil else { return }
+        guard row.planned == nil else { return pressPlanned(row) }
         if row.multiSession {
             withAnimation(PigMotion.standard) { panel = row.id }
             return
@@ -653,6 +702,31 @@ struct SportUpcomingCard: View {
             } else {
                 closeThen { SportCardActions.select(card: nil, event: event, app: app, presenter: presenter) }
             }
+        }
+    }
+
+    private func plannedPress(_ row: SportScheduleRules.Row) -> SportPlannedRecord.Press? {
+        guard let planned = row.planned, let game = row.game else { return nil }
+        return plannedRecord.press(game, planned: planned, answered: presenter?.futureAnswer(game), now: Date())
+    }
+
+    /// #540: a planned row's press, over the list, which stays.
+    private func pressPlanned(_ row: SportScheduleRules.Row) {
+        switch plannedPress(row) {
+        case .ask(let card, _):
+            let presenter = presenter
+            // A schedule row with no time shown has its day alone (`timeValid`).
+            guard let request = browse.recordRequest(listing: card, answered: plannedRecord.current(presenter?.futureAnswer(card)), timeKnown: !row.time.isEmpty,
+                                                     timeZone: timeZone,
+                                                     note: { [weak presenter] rule in presenter?.noteFuture(card, rule: rule, planned: true) })
+            else { return }
+            app.presenter.present(.record(request))
+        case .booked(let channel):
+            notice = PlannedNotice(title: SportPlannedRecord.bookedTitle, words: SportPlannedRecord.bookedWords(channel: channel))
+        case .notYet(let words):
+            notice = PlannedNotice(title: SportPlannedRecord.notYetTitle, words: words)
+        case nil:
+            break
         }
     }
 
@@ -719,6 +793,7 @@ struct SportUpcomingCard: View {
         }
         if let schedule = found.schedule {
             guard !schedule.isCancelling else { return }
+            if schedule.status == "recording" { stopping = schedule; return } // B2: it asks first
             // Codex 1.15.0 R1 (high): the Undo toast lives on the page under the pop-up, so the pop-up closes first and
             // the cancel (with its 10 s Undo) starts once it has gone: the Undo is always on screen while it can act.
             closeThen { browse.cancelWithUndo(schedule, presenter: app.presenter) }
@@ -738,6 +813,23 @@ struct SportUpcomingCard: View {
             // come after the viewer closed Upcoming and opened another Record card, which it must never close.
             failureThen? { app.record(event, game: game, error: error) }
         }
+    }
+}
+
+/// #540: what a planned row's press says when there is nothing to open.
+private struct PlannedNotice {
+    let title: String
+    let words: String
+}
+
+/// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
+private struct SportAnswersReader: View {
+    @ObservedObject var presenter: SportPresenter
+    let changed: () -> Void
+
+    var body: some View {
+        Color.clear.accessibilityHidden(true)
+            .onChange(of: presenter.futureAnswers) { _, _ in changed() }
     }
 }
 

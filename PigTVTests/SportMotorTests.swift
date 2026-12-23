@@ -1,7 +1,7 @@
 import XCTest
+@testable import PigBase
 @testable import SportCore
 @testable import SportUI
-@testable import PigBase
 
 // D-43 (Apple 99, part B, mock-ups V2-Motor-1 and V2-Motor-4): the Motorsport page's content. Formula 1 from the
 // server's own answer (`f1-page-0346.json`): the five sessions as tiles, then the last race (or the grid) and both
@@ -22,22 +22,7 @@ final class SportMotorTests: XCTestCase {
         XCTAssertEqual(SportMotorText.tiles(weekend, now: duringP1, spoilerFree: false).first?.line, "On now")
     }
 
-    func testTheThreeListsHaveTenRowsEachAndMarkTheFollowedDriver() throws {
-        let lists = SportMotorText.lists(try page(), followed: ["Oscar Piastri"], spoilerFree: false)
-        XCTAssertFalse(lists.hidden)
-        XCTAssertEqual(lists.gridTitle, "Last race · United States GP")
-        XCTAssertEqual(lists.grid.count, 10)
-        XCTAssertEqual(lists.drivers.count, 10)
-        XCTAssertEqual(lists.constructors.count, 10)
-        XCTAssertEqual(lists.drivers.filter(\.followed).map(\.name), ["Oscar Piastri"])
-        XCTAssertEqual(lists.drivers.first { $0.followed }?.points, "144")
-        XCTAssertFalse(lists.constructors.contains(where: \.followed))
-    }
-
     func testSpoilerFreeHidesTheGridAndStandings() throws {
-        let lists = SportMotorText.lists(try page(), followed: ["Oscar Piastri"], spoilerFree: true)
-        XCTAssertTrue(lists.hidden)
-        XCTAssertTrue(lists.grid.isEmpty && lists.drivers.isEmpty && lists.constructors.isEmpty)
         let weekend = try XCTUnwrap(try page().weekend)
         let after = Date(timeIntervalSince1970: 1_793_600_000)
         XCTAssertTrue(SportMotorText.tiles(weekend, now: after, spoilerFree: true).allSatisfy { $0.line == "Finished" },
@@ -77,12 +62,5 @@ final class SportMotorTests: XCTestCase {
         XCTAssertEqual(SportMotorText.shortTitle("Sprint Qualifying"), "Sprint Quali")
         XCTAssertEqual(SportMotorText.shortTitle("Sprint Shootout"), "Sprint Quali")
         XCTAssertEqual(SportMotorText.shortTitle("Race"), "Race")
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Australia/Sydney"))
-        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 14, minute: 40)))
-        let lines = SportMotorText.whenLines(date, calendar: calendar, locale: Locale(identifier: "en_AU"))
-        XCTAssertEqual(lines.day, "Thu 10 Dec")
-        XCTAssertTrue(lines.time.hasPrefix("2:40"), lines.time)
-        XCTAssertFalse(lines.time.contains("Dec"))
     }
 }

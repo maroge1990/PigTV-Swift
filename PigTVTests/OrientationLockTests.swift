@@ -1,5 +1,6 @@
 #if os(iOS)
 import XCTest
+@testable import PigBase
 @testable import PlayerUI
 @testable import RecordingsUI
 

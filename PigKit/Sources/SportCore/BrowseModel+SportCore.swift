@@ -46,3 +46,12 @@ nonisolated package struct RuleAnswered: Sendable {
         self.rule = rule
     }
 }
+
+extension RecordingRuleOwner {
+    /// An owner that answers no rule (a test's): the list decides.
+    package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered {
+        RuleAnswered(sent: try await changeRule(choose))
+    }
+    /// An owner with no Undo (a test's) offers none.
+    package func removeRuleWithUndo(_ rule: RecordingRule, message: String, presenter: AppPresenter) -> Bool { false }
+}

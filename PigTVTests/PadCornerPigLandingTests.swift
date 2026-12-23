@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import XCTest
 @testable import GuideCore
+@testable import PigBase
 @testable import SportUI
 
 /// 1.12.1 (FIXES.md item C, Mark 16 Dec): on the iPad the splash's pig flew to the window's very top corner, not onto the

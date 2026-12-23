@@ -5,11 +5,6 @@ import SportCore
 private nonisolated struct PositionBody: Encodable { let position_sec: Double }
 
 extension APIClient {
-    package func recordingPosition(id: Int) async -> RecordingPosition? {
-        guard let reply = try? await response("recordings/\(id)/position", timeout: 5) else { return nil }
-        return try? JSONDecoder().decode(RecordingPosition.self, from: reply.data)
-    }
-
     /// #374 (Codex sign-off of 412, M6): the same save, saying whether the server took it (2xx).
     package func sendRecordingPosition(id: Int, seconds: Double) async -> Bool {
         guard RecordingResume.shouldSave(seconds),
