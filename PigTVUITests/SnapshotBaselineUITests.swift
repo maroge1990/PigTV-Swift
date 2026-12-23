@@ -40,13 +40,20 @@ final class SnapshotBaselineUITests: XCTestCase {
 
     /// A shot once two in a row are the same (up to `timeout`); `moving` holds the last few before it when the screen
     /// kept changing: one other picture can show a spinner at the same moment of its turn, and so not that it turns.
-    private func settledShot(timeout: TimeInterval = 12) -> (XCUIScreenshot, moving: [XCUIScreenshot]) {
-        var last = XCUIScreen.main.screenshot(), earlier: [XCUIScreenshot] = []
+    /// `caret`: a text cursor may be blinking, and two shots can catch it in the same state: seven in a row then, at uneven steps.
+    private func settledShot(timeout: TimeInterval = 12, caret: Bool = false) -> (XCUIScreenshot, moving: [XCUIScreenshot]) {
+        var last = XCUIScreen.main.screenshot(), earlier: [XCUIScreenshot] = [], same = 0, step = 0
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.8)
+            Thread.sleep(forTimeInterval: caret ? [0.1, 0.1, 0.5][step % 3] : 0.8)
+            step += 1
             let next = XCUIScreen.main.screenshot()
-            if next.pngRepresentation == last.pngRepresentation { return (next, []) }
+            if next.pngRepresentation == last.pngRepresentation {
+                same += 1
+                if same >= (caret ? 6 : 1) { return (next, []) }
+            } else {
+                same = 0
+            }
             earlier = (earlier + [last]).suffix(6)
             last = next
         }
@@ -62,7 +69,7 @@ final class SnapshotBaselineUITests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "\(screen) did not launch")
         Thread.sleep(forTimeInterval: 1.5)
         if landscape { XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(screen) is not in landscape") }
-        let (shot, moving) = settledShot()
+        let (shot, moving) = settledShot(caret: screen.contains("search"))
         let plain = "\(device)-\(screen)-\(landscape ? "landscape-" : "")\(appearance)"
         let name = plain + (moving.isEmpty ? "" : "-unsettled")
         attach(shot, name)

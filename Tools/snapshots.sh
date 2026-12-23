@@ -76,6 +76,23 @@ import json, sys
 for f in json.load(sys.stdin).get("testFailures", [])[:20]: print("   FAILED %s: %s" % (f.get("testName"), f.get("failureText", "")[:500]))' || true
 }
 
+# Why the app crashed, if it did since the file $1 was written: its reports' reason and the crashed thread's first frames.
+crashes() {
+    find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'PigTV-*.ips' -newer "$1" 2>/dev/null | head -5 | while read -r report; do
+        /usr/bin/python3 - "$report" <<'PY' || true
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    f.readline()
+    r = json.load(f)
+print("   CRASHED %s: %s %s" % (sys.argv[1], r.get("exception"), r.get("asi", "")))
+images = r.get("usedImages", [])
+for t in r.get("threads", []):
+    for frame in t.get("frames", [])[:15] if t.get("triggered") else []:
+        print("      %s %s" % (images[frame["imageIndex"]].get("name"), frame.get("symbol", frame.get("imageOffset"))))
+PY
+    done
+}
+
 # This checkout's own products, so a picture can only be of the app just built.
 DERIVED="$(pwd)/$ROOT/derived"
 
@@ -83,7 +100,7 @@ DERIVED="$(pwd)/$ROOT/derived"
 # file each launch writes the time it read to.
 clocked_run() {
     products="$DERIVED/Build/Products"
-    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v /pictures-)"
+    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v '/pictures-[^/]*$' || true)"
     [ "$(echo "$built" | grep -c .)" = 1 ] || { echo "snapshots: not one .xctestrun for $1 in $products: $built" >&2; return 1; }
     lib="$(pwd)/$ROOT/clock-$1.dylib"
     case "$1" in appletvsimulator) os=tvos ;; *) os=ios ;; esac
@@ -142,6 +159,7 @@ capture() {
         set --
         for s in $visual; do set -- "$@" "-only-testing:PigTVUITests/$s"; done
         if [ -n "${LANDSCAPE:-}" ] && [ "$device" = ipad13 ]; then set -- "$@" "-only-testing:PigTVUITests/$LANDSCAPE"; fi
+        : > "$out/$device.began"
         result="$out/$device.xcresult"; proof="$(pwd)/$out/$device.clock"
         if [ "$CLOCK" = fixed ]; then
             case " $ready " in *" $sdk "*) ;; *)
@@ -169,6 +187,7 @@ capture() {
         fi
         ended="$(date +%s)"
         failures "$result"
+        crashes "$out/$device.began"
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         mkdir -p "$out/$device/raw"
         xcrun xcresulttool export attachments --path "$result" --output-path "$out/$device/raw" >/dev/null || status=1
