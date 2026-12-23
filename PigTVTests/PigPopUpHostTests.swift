@@ -580,20 +580,21 @@ final class PigPopUpHostTests: XCTestCase {
         XCTAssertFalse(AppPresentation.search(from: "Sport").isPadPopUp, "a page")
         let savedIdiom = PadIdiom.isPad
         defer { PadIdiom.isPad = savedIdiom }
-        PadIdiom.isPad = true
-        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).hostedPopUp)
-        PadIdiom.isPad = false
-        XCTAssertFalse(AppPresentation.watchAsk(recording, position: 30).hostedPopUp, "the iPhone and the TV keep theirs")
-        // 1.12.0 (item 3): the TV presents Record and the Watch card through pigPopUp (its cover with the fade and grow);
-        // the iPhone keeps its pages.
+        let ask = AppPresentation.watchAsk(recording, position: 30), live = AppPresentation.watchLiveAsk(recording)
         #if os(tvOS)
-        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp)
+        // 1.12.0 (item 3): the TV presents Record and the Watch card through pigPopUp (its cover with the fade and grow).
+        XCTAssertFalse(ask.hostedPopUp, "the TV's are covers")
+        XCTAssertTrue(ask.presentsAsPopUp)
         XCTAssertFalse(AppPresentation.recording(recording).presentsAsPopUp, "a page")
         XCTAssertFalse(AppPresentation.playRecording(recording).presentsAsPopUp, "a player")
         #else
-        XCTAssertFalse(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp, "the iPhone keeps its pages")
-        PadIdiom.isPad = true
-        XCTAssertTrue(AppPresentation.watchAsk(recording, position: 30).presentsAsPopUp)
+        // The iPad's cards and the iPhone's sheets are the same host's.
+        for pad in [true, false] {
+            PadIdiom.isPad = pad
+            XCTAssertTrue(ask.hostedPopUp && ask.presentsAsPopUp && live.presentsAsPopUp, "iPad \(pad)")
+            XCTAssertFalse(AppPresentation.recording(recording).presentsAsPopUp, "a page")
+            XCTAssertFalse(AppPresentation.playRecording(recording).presentsAsPopUp, "a player")
+        }
         #endif
     }
 }

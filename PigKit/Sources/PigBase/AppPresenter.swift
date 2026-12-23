@@ -61,12 +61,18 @@ package enum AppPresentation: Identifiable {
         }
     }
 
-    /// Shown by the iPad's pop-up host on this device: a pop-up, on an iPad.
-    package var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
+    /// Shown by the touch pop-up host (`PigPopUpHost`) on this device: every pop-up on an iPad; on the iPhone, where it
+    /// comes up from the bottom, Record and the Watch card (the programme and channel are still pages there).
+    package var hostedPopUp: Bool {
+        #if os(tvOS)
+        false
+        #else
+        isPadPopUp && (PadIdiom.isPad || !isPadCard)
+        #endif
+    }
 
-    /// Presented through `pigPopUp`: the iPad's host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
-    /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them). The iPhone keeps
-    /// its pages.
+    /// Presented through `pigPopUp`: the touch host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
+    /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them).
     package var presentsAsPopUp: Bool {
         #if os(tvOS)
         isPadPopUp

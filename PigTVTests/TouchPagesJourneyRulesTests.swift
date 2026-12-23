@@ -207,37 +207,75 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
             request = game
         }
         app.presenter.present(.record(request))
-        try await screen.find("record.schedule", "no record page")
+        let phoneScheduled = !isPad && kind == .scheduled // no Done on the iPhone: Cancel recording alone
+        try await screen.find(phoneScheduled ? "record.cancelRecording" : "record.schedule", "no record page")
         try await Task.sleep(for: .milliseconds(500)) // the pop-up's or the sheet's opening
         return screen
     }
 
-    /// TouchLayoutUITests.testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime.
-    func testTheIPhonesRecordSheetStacksItsActionsAndSaysItsExtraTime() async throws {
+    /// The iPhone's Record: a sheet from the bottom edge, its rows then its one action the full width of it, no Cancel or
+    /// Done (iPhone design spec, section 6; `7-popups/B1`).
+    func testTheIPhonesRecordIsASheetWithItsActionAtTheFoot() async throws {
         try only(.phone)
-        for (kind, second, words) in [(Kind.scheduled, "record.cancelRecording", "2 min early, 15 min late"), (.programme, "record.close", "Usual")] {
+        for (kind, action, title, extraWords) in [(Kind.programme, "record.schedule", "Record programme", "Usual"),
+                                                  (.game, "record.schedule", "Record game", "Usual"),
+                                                  (.scheduled, "record.cancelRecording", "Cancel recording", "2 min early, 15 min late")] {
             let screen = try await openRecord(kind)
             let width = screen.window.bounds.width
-            let primary = try await screen.find("record.schedule").frame, other = try await screen.find(second).frame
-            XCTAssertGreaterThan(primary.width, width * 0.7, "\(kind): the primary is \(primary.width) wide of \(width)")
-            XCTAssertGreaterThan(other.minY, primary.maxY - 1, "\(kind): the actions are stacked")
-            XCTAssertLessThan(other.height, primary.height * 1.5, "\(kind): the second action wraps")
-            let extra = try await screen.find("record.row.extra")
-            XCTAssertLessThanOrEqual(extra.frame.maxX, width + 1, "\(kind): Extra time runs off the sheet")
-            XCTAssertTrue(extra.label.hasSuffix(words), extra.label)
+            let sheet = try await screen.find("record.page").frame, button = try await screen.find(action)
+            let quality = try await screen.find("record.row.quality").frame, extra = try await screen.find("record.row.extra")
+            XCTAssertEqual(sheet.width, width, accuracy: 1, "\(kind): the full width")
+            XCTAssertLessThanOrEqual(sheet.height, screen.window.bounds.height * 0.62, "\(kind): as tall as what it holds")
+            XCTAssertEqual(button.label, title)
+            XCTAssertEqual(button.frame.width, width - 32, accuracy: 1, "\(kind)")
+            XCTAssertEqual(button.frame.height, 50, accuracy: 1, "\(kind)")
+            for row in [quality, extra.frame] {
+                XCTAssertEqual(row.width, width - 32, accuracy: 1, "\(kind)")
+                XCTAssertEqual(row.height, 52, accuracy: 1, "\(kind)")
+                XCTAssertLessThan(row.maxY, button.frame.minY, "\(kind): the action is the last thing")
+            }
+            XCTAssertGreaterThan(extra.frame.minY, quality.maxY, "\(kind): a row each")
+            XCTAssertTrue(extra.label.hasSuffix(extraWords), extra.label)
+            XCTAssertFalse(screen.exists("record.close"), "\(kind): no Cancel")
             screen.close()
+        }
+    }
+
+    /// Set to record has no Done: Save comes under Cancel recording once something has changed.
+    func testTheIPhoneOffersSaveOnlyOnceSomethingHasChanged() async throws {
+        try only(.phone)
+        let screen = try await openRecord(.scheduled)
+        XCTAssertFalse(screen.exists("record.schedule"), "nothing to save yet")
+        try await press(screen, "record.row.extra")
+        try await press(screen, "record.after.more")
+        try await press(screen, "record.back")
+        let save = try await screen.find("record.schedule")
+        XCTAssertEqual(save.label, "Save")
+        let cancel = try await screen.find("record.cancelRecording")
+        XCTAssertGreaterThan(save.frame.minY, cancel.frame.maxY)
+    }
+
+    /// Resume or Start again (Sport's Catch up) comes up from the bottom too.
+    func testTheIPhonesWatchCardIsASheetOfRows() async throws {
+        try only(.phone)
+        let (screen, app, browse) = try await open("guide", sportFollows: true)
+        let recording = try XCTUnwrap(browse.recordings.first { $0.status == "completed" })
+        app.presenter.present(.watchAsk(recording, position: 90))
+        let resume = try await screen.find("watch.ask.resume"), again = try await screen.find("watch.ask.startAgain")
+        XCTAssertTrue(screen.exists("pop.sheet"))
+        for row in [resume.frame, again.frame] {
+            XCTAssertEqual(row.width, screen.window.bounds.width - 32, accuracy: 1)
+            XCTAssertEqual(row.height, 52, accuracy: 1)
         }
     }
 
     /// TouchLayoutUITests.testTouchRecordSheetPages: a game's card, its feeds and its extra time.
     func testAGamesRecordPagesOnTouch() async throws {
         let screen = try await openRecord(.game)
-        if isPad {
-            XCTAssertTrue(screen.exists("record.row.quality"), "Quality, not Channel")
-            XCTAssertFalse(screen.exists("record.what.this"), "a game has no plan pills")
-            XCTAssertFalse(screen.exists("record.close"), "no Cancel: a tap outside closes it")
-            XCTAssertEqual(label(screen, "record.schedule"), "Record game")
-        }
+        XCTAssertTrue(screen.exists("record.row.quality"), "Quality, not Channel")
+        XCTAssertFalse(screen.exists("record.what.this"), "a game has no plan pills")
+        XCTAssertFalse(screen.exists("record.close"), "no Cancel: a tap outside closes it")
+        XCTAssertEqual(label(screen, "record.schedule"), "Record game")
         try await press(screen, "record.row.extra")
         try await screen.find("record.after.value")
         XCTAssertEqual(label(screen, "record.after.value"), "0 min", "a game ESPN follows: Finish late 0")

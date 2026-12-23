@@ -62,6 +62,7 @@ final class RecordPageTests: XCTestCase {
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: game()), "Record game", "one Record button")
         XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.tv.gamePlanPills), [])
         XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.pad.gamePlanPills), [], "1.12.1: the iPad too")
+        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.phone.gamePlanPills), [], "and the iPhone")
     }
 
     /// 1.12.0 (item 12, S17, Q6 A): the TV's Quality list is one row per feed, quality first, the channel's name under

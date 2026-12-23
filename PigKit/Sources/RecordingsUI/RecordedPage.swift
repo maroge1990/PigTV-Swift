@@ -129,6 +129,8 @@ struct RecordedLook {
     var league: String?
     var followed = false
     var isSport = false
+    /// The two teams' colours (the iPhone's sheets draw them; the iPad's and the Apple TV's headers the competition's).
+    var fill: SportCardTint.Fill = .league
 }
 
 /// A play choice asked (Mock 14).
@@ -302,6 +304,7 @@ struct RecordedPage<Other: View>: View {
         if facts.isSport {
             look.competition = card.competition ?? facts.league
             look.sides = card.sides
+            look.fill = card.fill
             look.title = card.title
             look.subtitle = card.subtitle
             look.logo = game?.cachedCompetitionLogo
@@ -1183,8 +1186,39 @@ struct RecordedHeader: View {
     let meta: String
     let client: APIClient
     var art: Recording? = nil
+    @Environment(\.pigPopUpInSheet) private var inSheet
 
     var body: some View {
+        #if os(iOS)
+        if inSheet { sheet } else { card }
+        #else
+        card
+        #endif
+    }
+
+    private var name: String { look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title }
+
+    #if os(iOS)
+    private var sheet: some View {
+        SportSheetHeading(title: name, detail: meta, followed: look.followed, league: look.league, fill: look.fill) {
+            let badge = SportSheetHeadingMetrics.badge
+            if let art {
+                RecordingArt(item: art, teams: nil, client: client, badge: badge * 0.7)
+                    .frame(width: badge * 1.9, height: badge * 1.07)
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+            } else if look.sides.count == 2 {
+                ForEach(0..<2, id: \.self) { index in
+                    SportBadge(name: look.sides[index].name, logo: look.sides[index].cachedLogo, league: look.league ?? "",
+                               client: client, size: badge)
+                }
+            } else if let logo = look.logo {
+                SportCompetitionLogo(logo: logo, client: client, height: badge, maxWidth: badge * 2)
+            }
+        }
+    }
+    #endif
+
+    private var card: some View {
         HStack(spacing: PigSpacing.m) {
             if let art {
                 RecordingArt(item: art, teams: nil, client: client, badge: RecordedHeaderMetrics.badge)
@@ -1203,7 +1237,7 @@ struct RecordedHeader: View {
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 HStack(spacing: PigSpacing.xs) {
-                    Text(look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title)
+                    Text(name)
                         .font(.system(size: RecordedText.heading, weight: .heavy)).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
                     SportFollowStar(followed: look.followed)
