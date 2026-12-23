@@ -12,11 +12,11 @@ import AVFoundation
 // P2-P3: a play from Sport has Live games and Quality as two buttons, no Favourite and no Next. P4: back 10 s, Pause/Play,
 // forward 10 s as glass circles in the middle; Close and Picture in Picture top-left. P5: the TV's card at the iPad's
 // grid. P6: the lists open above their button. Removed on iPad (they stay on iPhone): the top bar's game-channels and
-// live-games pills, the side panel, Go to number, the previous/next chevrons, Start over and ±15 s. iPhone keeps
-// `TouchPlayerChrome` and `RecordingTouchPlayer`'s own controls; the rules are PadPlayerModel.swift.
+// live-games pills, the side panel, Go to number, the previous/next chevrons, Start over and ±15 s. The iPhone
+// draws the same players as a slim card (`slim`, PlayerPhone.swift); the rules are PadPlayerModel.swift.
 
-/// The iPad player when the window is regular both ways (an iPad full screen or in a wide split); a narrow split keeps
-/// the touch chrome.
+/// The iPad player when the window is regular both ways (an iPad full screen or in a wide split); a narrow split has
+/// the iPhone's slim card.
 package enum PadPlayerGate {
     @MainActor package static func applies(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Bool {
         UIDevice.current.userInterfaceIdiom == .pad && horizontal == .regular && vertical == .regular
@@ -24,9 +24,10 @@ package enum PadPlayerGate {
 }
 
 /// The screen the chrome lays out on: the full screen and the safe area's top (the pills sit 16 under it).
-private struct PadScreen {
+struct PadScreen {
     let size: CGSize
-    let safeTop: CGFloat
+    let safe: EdgeInsets
+    var safeTop: CGFloat { safe.top }
     var orientation: PadPlayerLayout.Orientation { PadPlayerLayout.orientation(size) }
     var card: CGRect { PadPlayerLayout.card(in: size) }
 }
@@ -39,16 +40,18 @@ package struct PadLivePlayerChrome: View {
     /// Not observed (audit R05), as `TouchPlayerChrome`'s.
     package let browse: BrowseModel
     package let pip: PiPHandle?
+    /// The iPhone's slim card (PlayerPhone.swift) in place of the iPad's card.
+    package let slim: Bool
     @Binding package var state: PadPlayerChromeState
     package let close: () -> Void
     /// Any interaction (keeps the chrome up).
     package let touch: () -> Void
-    @State private var dragFraction: Double?
+    @State var dragFraction: Double?
     @State private var busy = false
-    @State private var notice: String?
+    @State var notice: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// #268: Labs › Sync marker (the warning pill top-right).
-    @AppStorage(Labs.syncMarker) private var syncMarker = false
+    @AppStorage(Labs.syncMarker) var syncMarker = false
 
     /// A play from Sport (P2): Live games and Quality.
     private var sportMode: Bool { app.playerShowsGames }
@@ -57,14 +60,14 @@ package struct PadLivePlayerChrome: View {
         // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
         GeometryReader { safe in
             GeometryReader { geometry in
-                let screen = PadScreen(size: geometry.size, safeTop: safe.safeAreaInsets.top)
+                let screen = PadScreen(size: geometry.size, safe: safe.safeAreaInsets)
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     if sportMode {
                         PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
-                            layers(screen: screen, now: context.date, games: games)
+                            content(screen: screen, now: context.date, games: games)
                         }
                     } else {
-                        layers(screen: screen, now: context.date, games: [])
+                        content(screen: screen, now: context.date, games: [])
                     }
                 }
             }
@@ -97,6 +100,11 @@ package struct PadLivePlayerChrome: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player.pad")
+    }
+
+    @ViewBuilder
+    private func content(screen: PadScreen, now: Date, games: [PlayerGame]) -> some View {
+        if slim { phoneLayers(screen: screen, now: now, games: games) } else { layers(screen: screen, now: now, games: games) }
     }
 
     @ViewBuilder
@@ -179,16 +187,16 @@ package struct PadLivePlayerChrome: View {
 
     /// Codex 1.10.0 (C-E): the time on screen: once behind live, the playhead's, so a rewind across a programme boundary
     /// shows the programme being watched, its start and what follows it.
-    private func viewing(_ now: Date) -> Date { playback.viewing(now) }
+    func viewing(_ now: Date) -> Date { playback.viewing(now) }
 
     private var hasLastChannel: Bool { app.previousChannel.map { $0.id != playback.channel.id } ?? false }
 
-    private func cardButtons() -> [PadPlayerButton] {
+    func cardButtons() -> [PadPlayerButton] {
         sportMode ? PadPlayerButton.liveSport(tracks: playback.hasTrackChoice, lastChannel: hasLastChannel)
             : PadPlayerButton.liveGeneral(tracks: playback.hasTrackChoice, lastChannel: hasLastChannel)
     }
 
-    private func playingGame(_ games: [PlayerGame]) -> Int? {
+    func playingGame(_ games: [PlayerGame]) -> Int? {
         // Codex round 2: with the Sport event known, only that event (a channel match could pick another game on it).
         let event = app.sportPlay?.eventID
         return PlayerGames.playing(games, eventID: event, channelID: event == nil ? playback.channel.id : nil)
@@ -212,7 +220,7 @@ package struct PadLivePlayerChrome: View {
     }
 
     /// The game playing, when it is a play from Sport of a game with two sides: the sport identity.
-    private func sportGame(_ games: [PlayerGame]) -> PlayerGame? {
+    func sportGame(_ games: [PlayerGame]) -> PlayerGame? {
         guard sportMode, let at = playingGame(games), games[at].sides?.count == 2 else { return nil }
         return games[at]
     }
@@ -255,12 +263,12 @@ package struct PadLivePlayerChrome: View {
         }
     }
 
-    private func team(_ side: PlayerGame.Side) -> PadCardTeam {
+    func team(_ side: PlayerGame.Side) -> PadCardTeam {
         PadCardTeam(name: side.name, shortName: side.shortName, logo: side.logo, code: side.code)
     }
 
     @ViewBuilder
-    private func cardButton(_ button: PadPlayerButton, games: [PlayerGame], now: Date) -> some View {
+    func cardButton(_ button: PadPlayerButton, games: [PlayerGame], now: Date) -> some View {
         let open = state.list == button
         switch button {
         case .liveGames:
@@ -316,7 +324,11 @@ package struct PadLivePlayerChrome: View {
                 touch(); app.returnToPreviousChannelWithItsGame()
             }
         case .tracks:
-            PadCardButton(button: button) { touch(); state.openTracks() }
+            // On the iPhone the tracks open above the card like a list, so the button shows it and closes it.
+            PadCardButton(button: button, open: slim && state.tracks) {
+                touch()
+                if state.tracks { state.tracks = false } else { state.openTracks() }
+            }
         case .autoSkip:
             EmptyView() // a recording's
         }
@@ -375,7 +387,7 @@ package struct PadLivePlayerChrome: View {
     }
 
     /// The programme's start time; while the bar is dragged behind live, how far behind.
-    private func startText(programme: GuideProgramme?, window: PlayerSeekWindow?, fraction: Double?, now: Date) -> String {
+    func startText(programme: GuideProgramme?, window: PlayerSeekWindow?, fraction: Double?, now: Date) -> String {
         if let window, let fraction, dragFraction != nil, !window.isLive(at: fraction) {
             return "−\(PlayerTimeMath.behindText(window.behindLive(at: fraction)))"
         }
@@ -398,36 +410,44 @@ package struct PadLivePlayerChrome: View {
             let feeds = qualityFeeds
             placedList(title: "Quality", count: feeds.count, screen: screen, buttonX: buttonX,
                        scrollTo: feeds.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.quality") { index in
-                if feeds.indices.contains(index) {
-                    let feed = feeds[index]
-                    // 1.11.1 (item 16): the quality is the main line, the channel's name (no number, item 15) the sub text.
-                    let row = PadPlayerCard.qualityListRow(
-                        quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured,
-                                                          server: feed.serverQuality, channelName: feed.name),
-                        channelName: feed.name)
-                    channelRow(feed, title: row.title, detail: row.detail,
-                               identifier: "player.pad.feed.\(index)", feed: true)
-                }
+                qualityRow(feeds, index)
             }
         case .channels:
             let channels = app.playerChannels
             placedList(title: PlayerGames.channelsHeader, count: channels.count, screen: screen, buttonX: buttonX,
                        scrollTo: channels.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.channels") { index in
-                if channels.indices.contains(index) {
-                    let channel = channels[index]
-                    let row = PadPlayerCard.channelListRow(
-                        channelName: channel.name, programme: GuideNavigation.programme(in: browse.programmes(for: channel), at: now)?.title)
-                    channelRow(channel, title: row.title, detail: row.detail,
-                               identifier: "player.pad.channel.\(index)")
-                }
+                zapRow(channels, index, now: now)
             }
         default:
             EmptyView()
         }
     }
 
+    @ViewBuilder
+    func qualityRow(_ feeds: [Channel], _ index: Int) -> some View {
+        if feeds.indices.contains(index) {
+            let feed = feeds[index]
+            // 1.11.1 (item 16): the quality is the main line, the channel's name (no number, item 15) the sub text.
+            let row = PadPlayerCard.qualityListRow(
+                quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured,
+                                                  server: feed.serverQuality, channelName: feed.name),
+                channelName: feed.name)
+            channelRow(feed, title: row.title, detail: row.detail, identifier: "player.pad.feed.\(index)", feed: true)
+        }
+    }
+
+    @ViewBuilder
+    func zapRow(_ channels: [Channel], _ index: Int, now: Date) -> some View {
+        if channels.indices.contains(index) {
+            let channel = channels[index]
+            let row = PadPlayerCard.channelListRow(
+                channelName: channel.name, programme: GuideNavigation.programme(in: browse.programmes(for: channel), at: now)?.title)
+            channelRow(channel, title: row.title, detail: row.detail, identifier: "player.pad.channel.\(index)")
+        }
+    }
+
     /// P2: this match on its feeds (the one playing included, with the ring); without a list of them, the one playing.
-    private var qualityFeeds: [Channel] {
+    var qualityFeeds: [Channel] {
         let feeds = app.playerGameChannels
         // Codex 1.10.0: a server fallback can play a channel outside the game's list: it is listed (and ringed) first.
         return feeds.contains { $0.id == playback.channel.id } ? feeds : [playback.channel] + feeds
@@ -490,6 +510,7 @@ package struct PadLivePlayerChrome: View {
         app: AppModel,
         browse: BrowseModel,
         pip: PiPHandle?,
+        slim: Bool = false,
         state: Binding<PadPlayerChromeState>,
         close: @escaping () -> Void,
         touch: @escaping () -> Void
@@ -498,6 +519,7 @@ package struct PadLivePlayerChrome: View {
         self.app = app
         self.browse = browse
         self.pip = pip
+        self.slim = slim
         _state = state
         self.close = close
         self.touch = touch
@@ -513,19 +535,25 @@ package struct PadLivePlayerChrome: View {
 struct PadRecordingChrome: View {
     @ObservedObject var model: RecordingPlayerModel
     @ObservedObject var pip: PiPHandle
+    /// The iPhone's slim card (PlayerPhone.swift) in place of the iPad's card.
+    var slim = false
     @Binding var state: PadPlayerChromeState
     let close: () -> Void
     let touch: () -> Void
-    @State private var dragFraction: Double?
-    @Environment(\.pigRecordingSport) private var sport
+    @State var dragFraction: Double?
+    @Environment(\.pigRecordingSport) var sport
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { safe in
             GeometryReader { geometry in
-                let screen = PadScreen(size: geometry.size, safeTop: safe.safeAreaInsets.top)
+                let screen = PadScreen(size: geometry.size, safe: safe.safeAreaInsets)
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    layers(screen: screen, timeline: model.timeline())
+                    if slim {
+                        phoneLayers(screen: screen, timeline: model.timeline())
+                    } else {
+                        layers(screen: screen, timeline: model.timeline())
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -588,12 +616,12 @@ struct PadRecordingChrome: View {
         .frame(width: screen.size.width, height: screen.size.height, alignment: .topLeading)
     }
 
-    private var buttons: [PadPlayerButton] {
+    var buttons: [PadPlayerButton] {
         PadPlayerButton.recording(hasBreaks: !model.breaks.isEmpty, tracks: model.hasTrackChoice)
     }
 
     /// The fixed slots: Skip break's while the recording has breaks, Go to live's while it is still being made (#335).
-    private var slotKinds: [PlayerButton] {
+    var slotKinds: [PlayerButton] {
         (model.breaks.isEmpty ? [] : [.skipBreak]) + (model.holdsGoLive || model.canGoLive ? [.goLive] : [])
     }
 
@@ -643,7 +671,7 @@ struct PadRecordingChrome: View {
     }
 
     @ViewBuilder
-    private func cardButton(_ button: PadPlayerButton) -> some View {
+    func cardButton(_ button: PadPlayerButton) -> some View {
         switch button {
         case .autoSkip:
             // #369: the state in the icon; the spoken label keeps "Auto-skip breaks: On/Off".
@@ -652,7 +680,10 @@ struct PadRecordingChrome: View {
                 touch(); model.autoSkip.toggle()
             }
         case .tracks:
-            PadCardButton(button: button, identifier: "recording.tracks") { touch(); state.openTracks() }
+            PadCardButton(button: button, open: slim && state.tracks, identifier: "recording.tracks") {
+                touch()
+                if state.tracks { state.tracks = false } else { state.openTracks() }
+            }
         default:
             EmptyView()
         }
@@ -695,7 +726,7 @@ struct PadRecordingChrome: View {
     }
 
     @ViewBuilder
-    private func slotButton(_ kind: PlayerButton) -> some View {
+    func slotButton(_ kind: PlayerButton) -> some View {
         switch kind {
         case .skipBreak:
             if model.inBreak != nil {
@@ -715,7 +746,7 @@ struct PadRecordingChrome: View {
     }
 
     /// #335: "Jumped to live" and the way back to exactly where the viewer was, for 8 s.
-    private func undoNotice(_ undo: RecordingGoLive.Undo) -> some View {
+    func undoNotice(_ undo: RecordingGoLive.Undo) -> some View {
         HStack(spacing: PigSpacing.m) {
             Text(RecordingGoLive.notice).font(.system(size: PigType.secondary, weight: .semibold))
             Button { touch(); model.undoGoLive() } label: {
