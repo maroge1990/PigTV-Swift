@@ -248,7 +248,7 @@ final class RecordingUndoTests: XCTestCase {
     }
 
     /// Fails before the review's last check: at launch nothing has been read yet, so a delete left over from last time
-    /// stopped a recording that had begun again. With no answer it waits for the next return to the app.
+    /// stopped a recording that had begun again. With no answer nothing is sent, now or later.
     func testALeftOverDeleteNeverStopsARecordingInProgress() async throws {
         let log = Locked<[String]>([])
         let answers = Locked(false)
@@ -271,9 +271,11 @@ final class RecordingUndoTests: XCTestCase {
         model.removalLog.add(PendingRemoval(kind: .recording, id: 30, scope: scope))
         model.replayPendingRemovals()
         await waitUntil { log.value.contains("GET /api/recordings") && model.removalLog.inFlight.isEmpty }
-        XCTAssertEqual(model.removalLog.all().map(\.id), [30], "no answer: it waits")
-        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "and shows meanwhile")
+        XCTAssertTrue(model.removalLog.all().isEmpty, "no answer: nothing of it runs later")
+        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "it is back in the list")
+        XCTAssertNotNil(model.actionError, "and says why")
         answers.value = true
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 30, scope: scope))
         model.replayPendingRemovals()
         await waitUntil { model.removalLog.all().isEmpty }
         XCTAssertTrue(model.removalLog.all().isEmpty)

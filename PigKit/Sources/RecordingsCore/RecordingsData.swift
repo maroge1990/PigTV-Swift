@@ -1056,9 +1056,14 @@ final package class RecordingsData {
                 let answer = await self.isRecordingOnServer(id)
                 if !insideRecord { self.mutationBusy = false }
                 guard let answer else {
-                    // No answer: it shows again, and stays in the log for the next return to the app.
+                    // No answer: nothing was sent. As a delete that failed, it is back with the reason, and nothing of it
+                    // runs later without a new decision (but for one Sign out cut short, sent at the next sign-in).
+                    kept = self.signingOut && op != nil
+                    if let op, !kept { self.removalLog.remove(op) }
+                    self.actionError = PageWords.removeFailed
                     self.recordingStore.pendingRemovals.remove(key)
-                    self.answerRemovalWaiters(key, nil)
+                    self.answerRemovalWaiters(key, .failed(PageWords.removeFailed))
+                    reported?(.failed(PageWords.removeFailed))
                     return
                 }
                 live = answer
