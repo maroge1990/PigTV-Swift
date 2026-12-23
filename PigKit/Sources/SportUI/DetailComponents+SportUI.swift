@@ -240,7 +240,7 @@ extension View {
         fullScreenCover(item: item, content: page)
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #else
-        sheet(item: item, content: page)
+        sheet(item: item) { page($0).pigPopUpOverPage() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #endif
     }
@@ -254,7 +254,7 @@ extension View {
         fullScreenCover(item: item, onDismiss: onDismiss, content: page)
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #else
-        sheet(item: item, onDismiss: onDismiss, content: page)
+        sheet(item: item, onDismiss: onDismiss) { page($0).pigPopUpOverPage() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #endif
     }
@@ -266,7 +266,7 @@ extension View {
         fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: page)
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in isPresented.wrappedValue = false }
         #else
-        sheet(isPresented: isPresented, onDismiss: onDismiss, content: page)
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { page().pigPopUpOverPage() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in isPresented.wrappedValue = false }
         #endif
     }
