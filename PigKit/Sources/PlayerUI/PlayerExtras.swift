@@ -103,7 +103,11 @@ struct TouchScrubBar: View {
         }
         .frame(height: 44)
         .onChange(of: dragging) { _, down in hold?.set(down); if !down { released?() } }
-        .onDisappear { if dragging { hold?.set(false) } }
+        // A bar taken away mid-drag never says it let go: what the drag showed goes with it.
+        .onDisappear {
+            if dragging { hold?.set(false) }
+            released?()
+        }
         .accessibilityElement()
         .accessibilityAdjustableAction { direction in
             skip(direction == .increment ? 15 : -15)
