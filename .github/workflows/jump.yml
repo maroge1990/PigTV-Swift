@@ -1,0 +1,125 @@
+# Trial only, never merged.
+name: Guide day jump trial
+on:
+  push:
+    branches: ['claude/project-thread-0cgjse']
+permissions:
+  contents: read
+concurrency:
+  group: jump-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  fix1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+  fix2:
+    needs: fix1
+    if: always() && needs.fix1.result != 'skipped' && needs.fix1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+  fix3:
+    needs: fix2
+    if: always() && needs.fix2.result != 'skipped' && needs.fix2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+  fix4:
+    needs: fix3
+    if: always() && needs.fix3.result != 'skipped' && needs.fix3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+  old1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: bash .github/scripts/units.sh old
+  old2:
+    needs: old1
+    if: always() && needs.old1.result != 'skipped' && needs.old1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: bash .github/scripts/units.sh old
+  old3:
+    needs: old2
+    if: always() && needs.old2.result != 'skipped' && needs.old2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: bash .github/scripts/units.sh old
+  old4:
+    needs: old3
+    if: always() && needs.old3.result != 'skipped' && needs.old3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: bash .github/scripts/units.sh old
