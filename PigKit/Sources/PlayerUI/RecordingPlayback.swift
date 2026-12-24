@@ -841,7 +841,6 @@ package struct RecordingPlayerScreen: View {
     /// Runs after the player has stopped and saved its position (the caller
     /// refreshes its recordings list so tiles show the new progress).
     private let onClose: (() -> Void)?
-    @FocusState private var resumeFocused: Bool
 
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
@@ -865,17 +864,8 @@ package struct RecordingPlayerScreen: View {
                     }
                 }
             } else if let position = model.resumePrompt {
-                PlayerStateCard(title: model.recording.title, close: { dismiss() }) {
-                    Button { model.chooseResume(true) } label: { PigOneWidthLabel(RecordingActions.resume) }
-                        .pigPrimaryButton()
-                        .focused($resumeFocused)
-                        .accessibilityLabel("Resume from \(RecordingResume.clock(position))")
-                    Button { model.chooseResume(false) } label: { PigOneWidthLabel(RecordingActions.startAgain) }
-                        .pigSecondaryButton()
-                }
-                .tvFocusSection()
-                .defaultFocus($resumeFocused, true)
-                .onAppear { resumeFocused = true }
+                RecordingResumeCard(title: model.recording.title, position: position, choose: { model.chooseResume($0) },
+                                    close: { dismiss() })
             } else if model.ready {
                 #if os(tvOS)
                 RecordingPlayerView(model: model) { dismiss() }
@@ -930,6 +920,31 @@ package struct RecordingPlayerScreen: View {
         // While playing, the player handles Back itself (hide chrome first).
         .onExitCommand(perform: model.ready && model.error == nil && model.resumePrompt == nil ? nil : { dismiss() })
         #endif
+    }
+}
+
+/// Where to carry on: the time it stopped at is on the card, as on the Recordings pop-up's Resume (the button alone said it
+/// before 1.28.0, "Resume from 1:05:09").
+struct RecordingResumeCard: View {
+    let title: String
+    let position: Double
+    /// true: from `position`; false: from the start.
+    let choose: (Bool) -> Void
+    let close: () -> Void
+    @FocusState private var resumeFocused: Bool
+
+    var body: some View {
+        PlayerStateCard(title: title, message: "Stopped at \(RecordingResume.clock(position))", close: close) {
+            Button { choose(true) } label: { PigOneWidthLabel(RecordingActions.resume) }
+                .pigPrimaryButton()
+                .focused($resumeFocused)
+                .accessibilityLabel("Resume from \(RecordingResume.clock(position))")
+            Button { choose(false) } label: { PigOneWidthLabel(RecordingActions.startAgain) }
+                .pigSecondaryButton()
+        }
+        .tvFocusSection()
+        .defaultFocus($resumeFocused, true)
+        .onAppear { resumeFocused = true }
     }
 }
 
