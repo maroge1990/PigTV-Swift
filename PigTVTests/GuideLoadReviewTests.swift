@@ -553,7 +553,7 @@ final class GuideLoadReviewTests: XCTestCase {
         try await jump(m, to: today.addingTimeInterval(24 * 3600))
         try await Task.sleep(for: .seconds(2)) // a save of the later day would be written by now
         let next = try model()
-        await next.loadCachedGuide()
+        await next.guideData.loadCachedGuide()
         XCTAssertEqual(next.guide.count, 1250)
         XCTAssertEqual(next.window, today)
     }
