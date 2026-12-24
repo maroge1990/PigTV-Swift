@@ -309,12 +309,15 @@ nonisolated extension SportFrontText {
     /// as live, and with no score. `now`: ms, the front answer's own time (`SportFront.now`). Never a card the server made
     /// from the guide alone (`dataSource` "guide"): a programme's title is no fixture.
     package static func startedOnAir(_ game: SportsGame, at now: Double) -> Bool {
-        !showsLive(game) && game.dataSource != "guide" && game.start <= now && playable(game, at: date(now)) != nil
+        !SportStatus.underWay(game.status) && game.dataSource != "guide" && game.start <= now && playable(game, at: date(now)) != nil
     }
 
-    /// A game Live now lists: under way, on air before play, or started and on air (`startedOnAir`). Every other
-    /// fixture not over is in Coming up, so a game is always in one of the two.
-    package static func inLiveNow(_ game: SportsGame, at now: Double) -> Bool { showsLive(game) || startedOnAir(game, at: now) }
+    /// A game Live now lists: under way, on air before play, or started and on air (`startedOnAir`, which also decides
+    /// for one flagged on air before play once its start has passed). Every other fixture not over is in Coming up, so a
+    /// game is always in one of the two.
+    package static func inLiveNow(_ game: SportsGame, at now: Double) -> Bool {
+        SportStatus.underWay(game.status) || (game.isOnAir && game.start > now) || startedOnAir(game, at: now)
+    }
 
     /// TestFlight 504: a front page game row's status (its clock, "Live") is drawn in S1's live style, the red dot and
     /// red words, while the game shows live; a row with no status words has nothing to mark.
@@ -386,7 +389,7 @@ nonisolated extension SportFrontText {
         // 1.12.0 (fix 5): at a break the served words ("Half", "End Q1"), never the clock it stopped on ("Q2 0:00").
         if game.status == "break" { return game.statusLabel }
         // PigTV#621: once the listed start has passed, just "On air" ("starts 3:10 pm" would be wrong).
-        if startedOnAir(game, at: front.now) || (game.isOnAir && game.start <= front.now) { return "On air" }
+        if startedOnAir(game, at: front.now) { return "On air" }
         if game.isOnAir { return startShown ? "On air" : onAirLine(game, calendar: calendar) }
         guard !front.scoresUnavailable, game.freshness == "fresh", game.family != .motorsport else { return cardWord(game) }
         var parts: [String] = []
