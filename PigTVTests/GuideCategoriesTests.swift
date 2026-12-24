@@ -101,6 +101,24 @@ final class GuideCategoriesTests: XCTestCase {
         XCTAssertNil(empty.mark, "no programme: no mark")
     }
 
+    /// The panel is hidden while its title is empty (nothing focused): a programme sent without one still shows it.
+    func testAProgrammeWithoutATitleIsUnderItsChannelsName() {
+        let blank = GuideProgramme(title: " ", description: "Late news.", startTime: 0, endTime: 1)
+        let text = GuidePanelContent.make(channel: "ABC TV", number: 2, programme: blank)
+        XCTAssertEqual(text.title, "ABC TV")
+        XCTAssertEqual(text.line, "ABC TV 2")
+        XCTAssertEqual(text.description, "Late news.")
+        let empty = GuideProgramme(title: "", description: nil, startTime: 0, endTime: 1)
+        XCTAssertEqual(GuidePanelContent.make(channel: "ABC TV", number: 2, programme: empty).title, "ABC TV", "hidden before")
+        XCTAssertEqual(GuidePanelContent.make(channel: "", number: 2, programme: empty).title.trimmingCharacters(in: .whitespaces),
+                       "2", "a channel with no name either")
+        let episode = GuideProgramme(title: "", description: nil, startTime: 0, endTime: 1, subtitle: "The Star Beast")
+        let named = GuidePanelContent.make(channel: "ABC TV", number: 2, programme: episode)
+        XCTAssertEqual(named.title, "The Star Beast")
+        XCTAssertEqual(named.line, "ABC TV 2", "no stray dot before the channel")
+        XCTAssertEqual(GuidePanelContent.make(channel: nil, number: nil, programme: nil).title, "", "nothing focused: hidden")
+    }
+
     #if os(tvOS)
     func testTheBandAndCardKeepTheAgreedSizes() {
         XCTAssertEqual(GuideCategoryMetrics.halfWidth, 872)
