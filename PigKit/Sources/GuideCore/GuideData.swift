@@ -75,7 +75,18 @@ final package class GuideData {
         var whole: Bool
     }
     private var today: Today?
-    private var todayLoading: UUID?
+    /// Today being read again: what has come, so that a page that failed is asked for again alone.
+    private struct TodayRead {
+        let start = GuideNavigation.rounded(Date())
+        let asked = Date()
+        let version: String
+        var programmes: [String: [GuideProgramme]] = [:]
+        var cursor: String?
+    }
+    private var todayRead: TodayRead?
+    private var todayReading: UUID?
+    /// A failed read is not asked for again on every pass.
+    private var todayRetryAt = Date.distantPast
     /// The rows are every channel's (not the small page's, nor a load's that stopped part-way).
     private var rowsWhole = false
     private var guideExtending = false
@@ -278,7 +289,7 @@ final package class GuideData {
             if !guideHasMore {
                 guideCacheVersion = loadingVersion
                 saveCache()
-                if today != nil, needsToday() { Task { await refreshToday() } }
+                if today != nil, todayIsDue() { Task { await refreshToday() } }
             }
             // A4.1: the Top Shelf snapshot (first rows / favourites' now-next). C2: a swap exports once, at the swap (until
             // then the guide on screen is the one already exported).
@@ -526,6 +537,8 @@ final package class GuideData {
 
     /// How old the guide gets before a freshness pass asks about it.
     nonisolated package static let staleAfter: TimeInterval = 4 * 3600
+    /// How long a read of today that failed waits (#639).
+    nonisolated private static let todayRetry: TimeInterval = 5 * 60
 
     // Refresh in place when the loaded day is getting stale.
     // Review of 383-385 (medium): a load still paging (a staged refresh on a slow connection) is joined, never restarted;
@@ -533,7 +546,8 @@ final package class GuideData {
     // cursor is an offset into that query), and is committed only when its last page arrives.
     package func refreshGuideIfStale(maxAge: TimeInterval = GuideData.staleAfter) async {
         await refreshShownGuide(maxAge: maxAge)
-        if needsToday(maxAge: maxAge) { await refreshToday() }
+        // Not awaited: the pass has the recordings to read next. A later day whose load stopped part-way does not hold it up.
+        if !guideBusy, !guidePaging, Date() >= todayRetryAt, todayIsDue(maxAge: maxAge) { Task { await refreshToday() } }
     }
 
     private func refreshShownGuide(maxAge: TimeInterval) async {
@@ -563,20 +577,19 @@ final package class GuideData {
     }
     /// The channel's programmes as the player needs them: what is on now, whatever day the Guide shows (#639).
     package func programmes(for channel: Channel) -> [GuideProgramme] {
-        if let today = todays(channel.identityKey, stable: channel.stableId != nil) { return today }
+        if channel.stableId != nil, let today = todays(channel.identityKey) { return today }
         return guideChannel(id: channel.id).map(programmesNow(on:)) ?? []
     }
     /// #639: the row's own programmes, or today's while the rows are a later day's.
     package func programmesNow(on row: GuideChannel) -> [GuideProgramme] {
-        todays(row.identityKey, stable: row.stableId != nil) ?? row.programmes
+        row.stableId.flatMap { _ in todays(row.identityKey) } ?? row.programmes
     }
 
     // MARK: Today, while the rows are a later day's (#639)
 
-    /// Without a stable id a channel is its place in the playlist, which is the same channel's only in the same guide.
-    private func todays(_ identity: String, stable: Bool) -> [GuideProgramme]? {
+    /// By stable id only: without one a channel is its place in the playlist, which may be another channel's in the later guide.
+    private func todays(_ identity: String) -> [GuideProgramme]? {
         guard let today, window > Date() else { return nil }
-        guard stable || (today.version != nil && today.version == loadingVersion) else { return nil }
         return today.programmes[identity]
     }
 
@@ -592,44 +605,52 @@ final package class GuideData {
     }
 
     /// Today's programmes are to be read again: not every channel's, soon at their end, older than a changed guide the later
-    /// day came from, or as old as a guide on screen may get. Never while the later day itself is still loading.
-    private func needsToday(maxAge: TimeInterval = GuideData.staleAfter) -> Bool {
+    /// day came from, or as old as a guide on screen may get.
+    private func todayIsDue(maxAge: TimeInterval = GuideData.staleAfter) -> Bool {
         let now = Date()
-        guard window > now, !guide.isEmpty, !guideHasMore, stagedGuide == nil, guideAskedWindow == nil else { return false }
+        guard window > now, !guide.isEmpty else { return false }
         guard let today else { return true }
         return !today.whole || today.until < now.addingTimeInterval(Self.staleAfter)
-            || (today.loadedAt < guideLoadedAt ?? .distantPast && today.version != guideCacheVersion)
+            || (!guideHasMore && today.loadedAt < guideLoadedAt ?? .distantPast && today.version != guideCacheVersion)
             || now.timeIntervalSince(today.loadedAt) > maxAge
     }
 
-    /// Reads today's programmes beside the later day on screen, which stays as it is. A jump or a reload meanwhile drops the
-    /// answer; a failure leaves what was known, and the next freshness pass asks again.
+    /// Reads today's programmes beside the later day on screen, which stays as it is. A jump or a reload meanwhile takes over;
+    /// a failure leaves what was known, and a later pass carries on from the page that failed.
     private func refreshToday() async {
         let generation = guideGeneration
-        guard todayLoading != generation else { return }
-        todayLoading = generation
-        defer { if todayLoading == generation { todayLoading = nil } }
-        let asked = Date(), version = try? await client.guideVersion()
-        guard generation == guideGeneration, !isRetired else { return }
-        if let version, today?.whole == true, today?.version == version,
-           today?.until ?? asked > asked.addingTimeInterval(Self.staleAfter) {
-            today?.loadedAt = asked
+        guard todayReading != generation else { return }
+        todayReading = generation
+        defer { if todayReading == generation { todayReading = nil } }
+        todayRetryAt = Date().addingTimeInterval(Self.todayRetry)
+        guard let version = try? await client.guideVersion(), generation == guideGeneration, !isRetired else { return }
+        if let known = today, known.whole, known.version == version, known.until > Date().addingTimeInterval(Self.staleAfter) {
+            today?.loadedAt = Date()
+            todayRetryAt = .distantPast
             return
         }
-        let start = GuideNavigation.rounded(asked), end = start.addingTimeInterval(GuideNavigation.loadedDuration)
-        var programmes: [String: [GuideProgramme]] = [:]
-        var cursor: String?
+        // Only the same guide's, and asked for lately: a cursor is a place in that one answer.
+        var read = todayRead.flatMap { $0.version == version && $0.asked > Date().addingTimeInterval(-3600) ? $0 : nil } ?? TodayRead(version: version)
+        todayRead = nil
+        let end = read.start.addingTimeInterval(GuideNavigation.loadedDuration)
         repeat {
-            var query = [URLQueryItem(name: "start", value: String(Int64(start.timeIntervalSince1970 * 1000))),
+            var query = [URLQueryItem(name: "start", value: String(Int64(read.start.timeIntervalSince1970 * 1000))),
                          URLQueryItem(name: "end", value: String(Int64(end.timeIntervalSince1970 * 1000))),
                          URLQueryItem(name: "limit", value: "500")]
-            if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-            guard let page = try? await requestGuidePage(query, generation: generation).page,
-                  generation == guideGeneration, !isRetired else { return }
-            for row in page.channels where programmes[row.identityKey]?.isEmpty ?? true { programmes[row.identityKey] = row.programmes }
-            cursor = page.nextCursor
-        } while cursor != nil
-        today = Today(programmes: programmes, until: end, version: version, loadedAt: asked, whole: true)
+            if let cursor = read.cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+            let page = try? await requestGuidePage(query, generation: generation).page
+            guard !isRetired else { return }
+            guard let page, generation == guideGeneration else {
+                if read.cursor != nil { todayRead = read }
+                return
+            }
+            for row in page.channels where row.stableId != nil && read.programmes[row.identityKey]?.isEmpty ?? true {
+                read.programmes[row.identityKey] = row.programmes
+            }
+            read.cursor = page.nextCursor
+        } while read.cursor != nil
+        today = Today(programmes: read.programmes, until: end, version: version, loadedAt: read.asked, whole: true)
+        todayRetryAt = .distantPast
     }
 
     package func asChannel(_ channel: GuideChannel) -> Channel {

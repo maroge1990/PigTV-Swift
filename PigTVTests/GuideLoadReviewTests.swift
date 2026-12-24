@@ -455,6 +455,39 @@ final class GuideLoadReviewTests: XCTestCase {
         try await jump(cut, to: later)
         try await eventually { cut.guide.count == 1250 && known(cut, after: 0) }
         XCTAssertEqual(cut.window, later)
+
+        // The later day's own load stops too: the next pass still reads today (Codex, round 2).
+        let stopped = try model()
+        stopped.window = today
+        ReviewServer.failCursor = "500"
+        await stopped.loadGuide()
+        try await eventually { !stopped.guidePagingActive }
+        ReviewServer.failsOnlyLaterDays = true
+        await stopped.loadGuide(keepVisible: true, day: later)
+        try await eventually { !stopped.guidePagingActive }
+        XCTAssertTrue(stopped.guideHasMore)
+        let last = ProductionGuideFixture.channels(count: 1250, window: today)[1249]
+        await stopped.refreshGuideIfStale()
+        try await eventually { GuideNavigation.programme(in: stopped.programmes(for: stopped.asChannel(last)), at: Date()) != nil }
+        XCTAssertEqual(stopped.window, later)
+    }
+
+    /// A read of today that fails is not asked for again on every pass (Codex, round 2).
+    func testAFailedReadOfTodayIsNotRepeatedByEveryPass() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        ReviewServer.version = "review-2"
+        ReviewServer.failCursor = "500"
+        ReviewServer.failsOnlyToday = true
+        let asked = ReviewServer.guideRequests
+        try await jump(m, to: today.addingTimeInterval(27 * 3600))
+        try await eventually { ReviewServer.guideRequests == asked + 5 } // the later day's three, today's first two
+        for _ in 0..<3 { await m.refreshGuideIfStale() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 5, "not asked again by the next passes")
     }
 
     /// The later day was saved over today's guide, and the next launch could not use it.
@@ -528,6 +561,9 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
     /// The version request with this index (0 = the first since `reset`) is held until this is nil again.
     nonisolated(unsafe) static var holdVersionIndex: Int?
     nonisolated(unsafe) static var failCursor: String?
+    /// `failCursor` counts for a day that starts later than now alone, or for one that does not.
+    nonisolated(unsafe) static var failsOnlyLaterDays = false
+    nonisolated(unsafe) static var failsOnlyToday = false
     nonisolated(unsafe) static var holdCursor: String?
     nonisolated(unsafe) static var holdFullPages = false
     nonisolated(unsafe) static var failFullPages = false
@@ -538,7 +574,7 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
     static func reset() {
         lock.withLock { requests = 0; versionAsks = 0; holding = false }
         version = "review-1"; versions = []; holdFirstVersion = false; holdVersionIndex = nil; failCursor = nil; holdCursor = nil
-        holdFullPages = false; failFullPages = false
+        holdFullPages = false; failFullPages = false; failsOnlyLaterDays = false; failsOnlyToday = false
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -559,7 +595,8 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
             var query: [String: String] = [:]
             for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] { query[item.name] = item.value }
             let full = query["limit"] == "500"
-            if let fail = Self.failCursor, query["cursor"] == fail {
+            let later = (query["start"].flatMap(Double.init) ?? 0) > Date().timeIntervalSince1970 * 1000
+            if let fail = Self.failCursor, query["cursor"] == fail, later ? !Self.failsOnlyToday : !Self.failsOnlyLaterDays {
                 status = 500
                 body = Data(#"{"error":"down"}"#.utf8)
             } else if full && Self.failFullPages {

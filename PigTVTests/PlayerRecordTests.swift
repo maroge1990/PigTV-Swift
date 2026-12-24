@@ -154,8 +154,9 @@ final class PlayerRecordTests: XCTestCase {
     }
 
     /// The Guide opened on today, then moved to a later day, then the channel at its first place played and Record pressed.
-    /// `changed`: the guide changed before the move, and today cannot be read again.
-    private func recordAfterAJump(changed: Bool) async throws -> (notice: String, sent: [String: Any]?) {
+    /// `changed`: the guide changed before the move (its programmes' titles begin with its version), and Record waits until
+    /// today has been read again.
+    private func recordAfterAJump(stableId: String?, changed: Bool = false) async throws -> (notice: String, sent: [String: Any]?) {
         let made = #"{"id":9,"title":"P","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
         let moved = Locked(false)
         let http = try LocalHTTPServer { request in
@@ -163,12 +164,11 @@ final class PlayerRecordTests: XCTestCase {
             case ("GET", "/api/library/guide"):
                 let query = URLComponents(string: "?" + (request.query ?? ""))?.queryItems ?? []
                 let start = query.first { $0.name == "start" }?.value.flatMap(Double.init) ?? 0
-                if moved.value, start <= Date().timeIntervalSince1970 * 1000 { return .json(#"{"error":"down"}"#, status: 500) }
                 let programmes = (0..<24).map { hour in
                     let from = start + Double(hour) * 3_600_000
-                    return #"{"title":"\#(Int64(from))","startTime":\#(Int64(from)),"endTime":\#(Int64(from) + 3_600_000)}"#
+                    return #"{"title":"v\#(moved.value ? 2 : 1) \#(Int64(from))","startTime":\#(Int64(from)),"endTime":\#(Int64(from) + 3_600_000)}"#
                 }
-                return .json(#"{"total":1,"channels":[{"id":"11","sourceId":1,"name":"Fox Sports 506","programmes":[\#(programmes.joined(separator: ","))]}]}"#)
+                return .json(#"{"total":1,"channels":[{"id":"11","sourceId":1,"name":"Fox Sports 506"\#(stableId.map { #","stableId":"\#($0)""# } ?? ""),"programmes":[\#(programmes.joined(separator: ","))]}]}"#)
             case ("GET", "/api/library/guide/version"): return .json(#"{"version":"\#(moved.value ? 2 : 1)"}"#)
             case ("POST", "/api/recordings/schedule"): return .json(made, status: 201)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"): return .json("[]")
@@ -187,24 +187,31 @@ final class PlayerRecordTests: XCTestCase {
         await browse.loadGuide(keepVisible: true, day: browse.window.addingTimeInterval(27 * 3600))
         XCTAssertGreaterThan(browse.window, Date())
         let channel = browse.asChannel(try XCTUnwrap(browse.guide.first))
+        func onNow() -> GuideProgramme? { GuideNavigation.programme(in: browse.programmes(for: channel), at: Date()) }
+        if changed {
+            for _ in 0..<500 where onNow()?.title.hasPrefix("v2") != true { try await Task.sleep(for: .milliseconds(20)) }
+        }
         let playback = PlaybackModel(channel: channel, client: client, programmes: browse.programmes(for: channel))
         let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: nil)
         let request = http.requests(path: "/api/recordings/schedule").first
         return (notice, try request.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.body) as? [String: Any]) })
     }
 
-    /// #639: Record books what is on now, not nothing.
+    /// #639: Record books what is on now, not nothing; after a change of the guide, what the new one has.
     func testRecordAfterTheGuideMovedToALaterDay() async throws {
-        let pressed = try await recordAfterAJump(changed: false)
-        XCTAssertTrue(pressed.notice.hasPrefix("Recording "), pressed.notice)
-        let start = try XCTUnwrap(pressed.sent?["programStart"] as? Double)
-        XCTAssertLessThanOrEqual(start, Date().timeIntervalSince1970 * 1000, "the programme on now, not the later day's")
+        for changed in [false, true] {
+            let pressed = try await recordAfterAJump(stableId: "s1", changed: changed)
+            XCTAssertTrue(pressed.notice.hasPrefix("Recording "), pressed.notice)
+            let start = try XCTUnwrap(pressed.sent?["programStart"] as? Double)
+            XCTAssertLessThanOrEqual(start, Date().timeIntervalSince1970 * 1000, "the programme on now, not the later day's")
+            XCTAssertEqual((pressed.sent?["title"] as? String)?.hasPrefix(changed ? "v2" : "v1"), true)
+        }
     }
 
-    /// Codex (#639, high): without a stable id a channel is only its place in the playlist. In a changed guide that place may
-    /// be another channel's, so what was on it is never booked.
-    func testNothingOfAChangedGuideIsRecordedByPlaceAlone() async throws {
-        let pressed = try await recordAfterAJump(changed: true)
+    /// Codex (#639, high): without a stable id a channel is only its place in the playlist, which may be another channel's in
+    /// the later day's guide: what was on at that place is never booked.
+    func testNothingIsRecordedByPlaceAlone() async throws {
+        let pressed = try await recordAfterAJump(stableId: nil)
         XCTAssertEqual(pressed.notice, "No programme information to record")
         XCTAssertNil(pressed.sent)
     }
