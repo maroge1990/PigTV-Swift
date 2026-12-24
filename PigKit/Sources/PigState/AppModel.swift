@@ -139,6 +139,9 @@ final package class AppModel: ChangeSuppressing {
     // C-I: "Watch <channel> when it starts" on an upcoming sport event.
     private(set) package var pendingWatch: PendingWatch?
     @ObservationIgnored private var pendingWatchTask: Task<Void, Never>?
+    /// PigTV#626: a "Remind me" whose game is starting: the question on screen (`WatchReminderAlert`), until it is
+    /// answered, its airing ends, or the app goes to the background.
+    private(set) package var askedWatch: WatchReminder?
 
     /// R11: predictive channel warming (the policy lives in `ChannelWarmer`).
     @ObservationIgnored private(set) lazy package var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
@@ -1133,7 +1136,7 @@ final package class AppModel: ChangeSuppressing {
         #if os(tvOS)
         let before = currentPlayback // the step-down goes only on the play made below
         #endif
-        if pendingWatch?.eventID == event.id { cancelPendingWatch() }
+        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let shownPlayback, shownPlayback.channel.id != chosen.id {
             leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
@@ -1230,27 +1233,75 @@ final package class AppModel: ChangeSuppressing {
             playSportEvent(event, channel: chosen)
             return
         }
-        let pending = PendingWatch(eventID: event.id, title: event.title, channelName: chosen.name, at: start)
+        whenItStarts(event, on: chosen, at: start) { app in
+            app.pendingWatchTask = nil
+            app.playFromOutside(event, channel: chosen)
+        }
+    }
+
+    /// PigTV#626 (Mark, 24 Dec 2026: "Ask first"): "Remind me": at the start a question with a Watch button, never a
+    /// switch by itself, whatever is playing (before, it left a recording or another game for it). Nothing is asked when
+    /// that channel is already playing. As `watchWhenStarts`, one at a time and only while the app stays in the foreground.
+    package func remindWhenStarts(_ event: SportEvent, channel: SportEventChannel? = nil, now: Date = Date()) {
+        guard let chosen = channel ?? event.best else { return }
+        guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
+        cancelPendingWatch()
+        whenItStarts(event, on: chosen, at: event.start(on: chosen)) { app in
+            guard app.shownPlayback?.channel.id != chosen.id else { app.pendingWatchTask = nil; return }
+            let asked = WatchReminder(event: event, channel: chosen)
+            app.askedWatch = asked
+            // The question goes with the airing: Watch could no longer play it.
+            app.pendingWatchTask = Task { [weak app] in
+                do { try await Task.sleep(for: .seconds(max(0, asked.ends.timeIntervalSinceNow))) } catch { return }
+                guard let app, app.askedWatch == asked else { return }
+                app.cancelPendingWatch()
+            }
+        }
+    }
+
+    /// The question's answer. Watch plays the reminder's channel, only while it airs the game (`WatchOn.play`, checked
+    /// again just before its resolve); one that no longer does plays nothing and says so.
+    package func answerWatchReminder(_ asked: WatchReminder, watch: Bool, now: Date = Date()) {
+        guard askedWatch == asked else { return }
+        cancelPendingWatch()
+        guard watch else { return }
+        guard let current = WatchOn.play(asked.event, on: asked.channel, now: now) else {
+            let words = PlayerQualityList.notAiring(asked.channel.name)
+            if shownPlayback == nil { error = words } else { playerNotice = words }
+            return
+        }
+        playFromOutside(current, channel: asked.channel, withinAiring: true)
+    }
+
+    /// #14: a play not started from the page in front: a page may be open when it comes.
+    private func playFromOutside(_ event: SportEvent, channel: SportEventChannel, withinAiring: Bool = false) {
+        if shownPlayback == nil {
+            playOverCovers { $0.playSportEvent(event, channel: channel, withinAiring: withinAiring) }
+        } else {
+            playSportEvent(event, channel: channel, withinAiring: withinAiring)
+        }
+    }
+
+    /// Runs `then` at the event's start on the channel, unless cancelled first (`cancelPendingWatch`).
+    private func whenItStarts(_ event: SportEvent, on channel: SportEventChannel, at start: Date,
+                              then: @escaping @MainActor (AppModel) -> Void) {
+        let pending = PendingWatch(eventID: event.id, title: event.title, channelName: channel.name, at: start)
         pendingWatch = pending
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             guard let self, self.pendingWatch == pending else { return }
             self.pendingWatch = nil
-            self.pendingWatchTask = nil
-            // #14: a page may be open when the time comes.
-            if self.shownPlayback == nil {
-                self.playOverCovers { $0.playSportEvent(event, channel: chosen) }
-            } else {
-                self.playSportEvent(event, channel: chosen)
-            }
+            then(self)
         }
     }
 
+    /// Drops a watch or a reminder that is waiting, and a reminder's question on screen.
     package func cancelPendingWatch() {
         pendingWatchTask?.cancel()
         pendingWatchTask = nil
         pendingWatch = nil
+        askedWatch = nil
     }
 
     /// `reportingFailure` false (#54, a refused session's teardown): a release the server did not confirm is not shown.
@@ -1543,12 +1594,23 @@ nonisolated package struct FeedAiring: Equatable, Sendable {
     package let end: Date
 }
 
-/// An upcoming event the user asked to watch when it starts.
+/// An upcoming event the user asked to watch, or be reminded of, when it starts.
 nonisolated package struct PendingWatch: Equatable, Sendable {
     package let eventID: String
     package let title: String
     package let channelName: String
     package let at: Date
+}
+
+/// PigTV#626: the question a "Remind me" asks at the start: the game, on the channel it was set for.
+nonisolated package struct WatchReminder: Equatable, Sendable {
+    package let event: SportEvent
+    package let channel: SportEventChannel
+    package var title: String { event.title }
+    package var message: String { "Starting now on \(channel.name)" }
+    package var ends: Date { event.end(on: channel) }
+    package static let watch = "Watch"
+    package static let notNow = "Not now"
 }
 
 /// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.
