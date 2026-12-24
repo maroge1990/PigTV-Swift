@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-code, p: tvOS, m: Apple TV 4K, only: PlayerRecordTests RecordingClashTests RecordingAlreadyScheduledTests, old: '1' }
+          - { name: old-code, p: tvOS, m: Apple TV 4K, only: PlayerRecordTests, old: '1' }
           - { name: tv, p: tvOS, m: Apple TV 4K }
           - { name: pad, p: iOS, m: iPad Pro 13-inch }
           - { name: phone, p: iOS, m: iPhone 17, only: PlayerRecordTests RecordingClashTests RecordingAlreadyScheduledTests PlayerButtonsTests PlayerGamesTests }

@@ -25,7 +25,7 @@ final class PlayerRecordTests: XCTestCase {
         if let guideEnd { feed["guideEnd"] = now + guideEnd * hour }
         if let stableId { feed["stableId"] = stableId }
         var game: [String: Any] = ["id": id, "league": "F1", "title": "Mexico City GP", "start": now - hour, "status": status,
-                                   "freshness": "fresh", "availability": "matched", "broadcastStatus": "on-tv", "channels": [feed],
+                                   "freshness": "fresh", "progress": [:] as [String: Any], "availability": "matched", "broadcastStatus": "on-tv", "channels": [feed],
                                    "events": event.map { [["id": $0, "start": now + start * hour, "end": now + end * hour] as [String: Any]] } ?? [],
                                    "canWatch": true, "competitors": [] as [Any]]
         if let onAir { game["onAir"] = onAir }
@@ -38,7 +38,9 @@ final class PlayerRecordTests: XCTestCase {
     }
 
     private static func front(_ games: [[String: Any]]) throws -> SportFront {
-        try JSONDecoder().decode(SportFront.self, from: answer(games))
+        let front = try JSONDecoder().decode(SportFront.self, from: answer(games))
+        XCTAssertEqual(front.games.count, games.count, "a sample game the app cannot read would prove nothing")
+        return front
     }
 
     /// What pressing Record in the player sends to the server. `front`: the Sport front the server has at the press (nil: it
@@ -77,6 +79,7 @@ final class PlayerRecordTests: XCTestCase {
             }
         }
         delay.value = slow
+        _ = try Self.front((front ?? []) + (before ?? []))
         now.value = try front.map { String(decoding: try Self.answer($0), as: UTF8.self) }
         let row = playing ?? Self.row()
         let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: row.programmes)
