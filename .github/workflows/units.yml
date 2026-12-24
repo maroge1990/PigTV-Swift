@@ -1,0 +1,124 @@
+# Advisory, trial branches only (units/**, never merged, not a gate): compiles both platforms and runs the unit suite on ONE
+# GitHub Mac. GitHub cancels a job that waits 15 minutes for a Mac, so each try hands over to the next.
+name: Units
+on:
+  push:
+    branches: ['units/**']
+permissions:
+  contents: read
+concurrency:
+  group: units-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  try1:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try2:
+    needs: [try1]
+    if: always() && needs.try1.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try3:
+    needs: [try1, try2]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try4:
+    needs: [try1, try2, try3]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try5:
+    needs: [try1, try2, try3, try4]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try6:
+    needs: [try1, try2, try3, try4, try5]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try7:
+    needs: [try1, try2, try3, try4, try5, try6]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
+  try8:
+    needs: [try1, try2, try3, try4, try5, try6, try7]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes'
+    runs-on: xcode-27
+    timeout-minutes: 150
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh
