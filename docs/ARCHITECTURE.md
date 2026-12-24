@@ -577,7 +577,9 @@ controls are not used for live play.
   a side with no colour takes the league's (plum with no league). Neither side with a colour, a single event (F1, UFC,
   tennis, golf) and a Catch up card keep the league gradient (with the rose tint on a followed game); the line art
   (#424) draws over either. Catch up is built from the shared recordings list; Live now
-  and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
+  and Coming up from C-R: a fixture not over is always in one of the two (PigTV#621, `SportFrontText.inLiveNow`): past
+  its listed start with no word yet that play has begun, it is in Live now as "On air", with no score, while a channel
+  airs it, else in Coming up. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
   `exact`), hold is `SportCardMenu`. All live games and All coming up open centred pop-ups, one `SportHomeListRequest`
   per opening. All live games (1.20.0, L2b) draws each game as the Live now card (`SportLiveGridTile`: tints, line art,
   star) at fixed sizes, never from the card's or pop-up's size (badge / name / score: Apple TV 52 / 29 / 40, 13-inch

@@ -124,7 +124,7 @@ nonisolated package enum PlayerGames {
                      calendar: Calendar = .current, now: Date = Date()) -> [PlayerGame] {
         guard let front else { return [] }
         let live = front.games.filter {
-            SportFrontText.showsLive($0) && !$0.channels.isEmpty && SportFrontText.playable($0, at: now) != nil
+            SportFrontText.inLiveNow($0, at: front.now) && !$0.channels.isEmpty && SportFrontText.playable($0, at: now) != nil
         }
         let sportOf = Dictionary(front.sports.map { ($0.league, $0.sportName) }, uniquingKeysWith: { first, _ in first })
         let ordered = ordered(live.filter { $0.followed == true }, sportOrder: sportOrder, sportOf: sportOf)
@@ -166,7 +166,7 @@ nonisolated package enum PlayerGames {
         let followedSides = game.followedSides ?? []
         return PlayerGame(game: game, league: labels[game.league] ?? game.league,
                           clock: clock(game, in: front, hidden: withheld, calendar: calendar),
-                          sides: sides, recording: recording, live: !game.isOnAir,
+                          sides: sides, recording: recording, live: SportStatus.underWay(game.status),
                           followedSides: followedSides,
                           channel: SportFrontText.playable(game, at: now)?.channels.first?.name ?? game.channels.first?.name,
                           recordingStatus: game.recording.map { $0.status ?? "scheduled" },

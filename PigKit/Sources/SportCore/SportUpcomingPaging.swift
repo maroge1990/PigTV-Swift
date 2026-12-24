@@ -490,8 +490,9 @@ nonisolated extension SportScheduleRules {
     /// Upcoming from the server's pages: the near window's cards as `rows(_:cards:…)` lists them (the front page's own
     /// copy when it has the card, which is kept fresh, never one now live or over; an F1 weekend one row),
     /// then each season-schedule and calendar card as a planned row. Soonest first.
+    /// `asOf`: the front answer's own time, so the list and Live now divide the games alike; nil: the context's.
     package static func rows(_ scope: Scope, upcoming items: [SportUpcomingItem], frontGames: [SportsGame],
-                     context: Context, mark: (SportsGame) -> PigRecordingState?,
+                     asOf now: Double? = nil, context: Context, mark: (SportsGame) -> PigRecordingState?,
                      plannedMark: (SportsGame) -> PigRecordingState? = { _ in nil }) -> [Row] {
         let byID = Dictionary(frontGames.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // Codex R2 (medium): every item is resolved against the front page's cards first (ids match by contract:
@@ -509,8 +510,9 @@ nonisolated extension SportScheduleRules {
             return SportUpcomingItem(game: item.game, source: .schedule, listed: item.listed,
                                      timeValid: item.timeValid && original.timeValid)
         }
+        let now = now ?? context.now.timeIntervalSince1970 * 1000
         let near = resolved.filter { !$0.planned }.map { byID[$0.id] ?? $0.game }
-            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) }
+            .filter { !$0.terminal && !SportFrontText.inLiveNow($0, at: now) && SportFrontBannerRules.inRow($0) }
         var out = rows(scope, cards: near, context: context, mark: mark)
         let shown = Set(out.map(\.id) + out.flatMap { $0.sessions.compactMap { $0.game?.id } })
         out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context, mark: plannedMark) }
