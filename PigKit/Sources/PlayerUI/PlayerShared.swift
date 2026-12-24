@@ -657,12 +657,12 @@ enum PlayerCommands {
 
     /// The game `programme` on `channel` shows, for its recording (#617): one, not over, whose airing the Sport front lists there
     /// in this very guide slot, start and end (`guideEndTime`: never an overrun's rolled-on end). An answer read before the
-    /// guide changed, or before the previous game ran over, names none. Stable ids decide when both sides have one. A game
-    /// not live yet counts: the answer may be from before the start (its card records it then too). The game the play
-    /// began with (`eventID`) when several match, else the only one; nil when that would be a guess.
+    /// guide changed, or before the previous game ran over, names none. Every airing its card records is looked at
+    /// (`recordSlots`). Stable ids decide when both sides have one. A game not live yet counts, as on its card. The game the
+    /// play began with (`eventID`) when several match, else the only one; nil when that would be a guess.
     static func recordedGame(_ front: SportFront?, eventID: String?, channel: GuideChannel, programme: GuideProgramme) -> String? {
         let shown = (front?.games ?? []).compactMap { game -> (game: String, event: String)? in
-            guard !game.terminal, let event = SportFrontText.event(game), event.channels.contains(where: { feed in
+            guard !game.terminal, let event = SportFrontText.event(game), game.recordSlots.contains(where: { feed in
                 guard feed.sourceId == channel.sourceId else { return false }
                 guard feed.stableId != nil && channel.stableId != nil ? feed.stableId == channel.stableId : feed.rawID == channel.rawID
                 else { return false }
@@ -676,19 +676,48 @@ enum PlayerCommands {
         return shown.count == 1 ? shown[0].game : nil
     }
 
+    /// The guide's row of the channel playing: by its stable id when it has one, so a playlist position another channel has
+    /// taken since the play began is never recorded in its place.
+    private static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
+        let there = browse.guideChannel(id: playing.id)
+        guard playing.stableId != nil, there?.identityKey != playing.identityKey else { return there }
+        return browse.guide.first { $0.identityKey == playing.identityKey } ?? (there?.stableId == nil ? there : nil)
+    }
+
+    /// How long Record waits for the Sport front before it goes without a game.
+    static let frontWait: Duration = .seconds(4)
+
+    /// The Sport front read at the press, from the server's guide as it is now: one read earlier may name the game a changed
+    /// guide has replaced. Nil without the feature, or with no answer in time: the recording is never held up by it.
+    private static func frontNow(_ browse: BrowseModel) async -> SportFront? {
+        guard browse.client.info?.features.sportFront == true else { return nil }
+        let pressed = Date()
+        var answered = false
+        Task {
+            await browse.sportFront.refresh(preferences: browse.f1Page)
+            answered = true
+        }
+        let clock = ContinuousClock(), end = clock.now + frontWait
+        while !answered, clock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let received = browse.sportFront.receivedAt, received >= pressed else { return nil }
+        return browse.sportFront.front
+    }
+
     /// Records what is on now on the playing channel as every other Record does (#617): the server's own start-early and
-    /// finish-late minutes, and the game's id when the Sport front names it, so the recording ends with the game. Without it (Sport not
-    /// read yet, a league not followed) it is the Guide's Record: the programme and the minutes after.
+    /// finish-late minutes, and the game's id when the Sport front names it, so the recording ends with the game. Without it (no
+    /// answer, a league not followed) it is the Guide's Record: the programme and the minutes after.
     /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
     static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
-        guard let channel = browse.guideChannel(id: playback.channel.id), let programme = playback.programme() else {
+        guard let channel = guideRow(of: playback.channel, browse: browse),
+              let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) ?? playback.programme() else {
             return "No programme information to record"
         }
         if browse.scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: programme.startTime)) {
             return "Already scheduled — manage it in Recordings"
         }
+        let front = await frontNow(browse)
         let ok = await browse.schedule(channel: channel, programme: programme, before: nil, after: nil,
-                                       gameId: recordedGame(browse.sportFront.front, eventID: eventID, channel: channel, programme: programme))
+                                       gameId: recordedGame(front, eventID: eventID, channel: channel, programme: programme))
         guard ok else { return browse.actionError ?? "Couldn't schedule the recording" }
         if let already = browse.scheduleAlready { return already } // #329
         // #148 (D-28): a clash is said at once, in the player too.
