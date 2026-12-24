@@ -496,6 +496,15 @@
   "UIFixtureTests": {
    "areas": [],
    "asserts": "the UI tests' own helper"
+  },
+  "WatchReminderUITests": {
+   "areas": [
+    "SportCore",
+    "SportUI",
+    "PlayerCore",
+    "PlayerUI"
+   ],
+   "asserts": "Remind me asks at the start, over the tabs and the player"
   }
  }
 }
