@@ -13,6 +13,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | Pages' data, no page draws it since the sport pages went | `LeaguePageModel`, `NFLPageModel`, `F1PageModel` (also Hide scores), `CricketPageModel`, `SportEventsPageModel` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
 | Shared rows' words, line art, sizes | `SportSkeletonModels`, `SportPageParts`, `SportLineArt`, `SportMetrics` |
+| "Remind me" at the start | `AppModel.remindWhenStarts` (PigState), `WatchReminderAlert` (PigKit) |
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server
@@ -20,13 +21,14 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 C-P/C-Q/C-S/C-T/C-V pages.
 
 **Unit tests:**
-- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
+- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportStartGapTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
 - Banners: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
+- Remind me: `WatchReminderTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
 **Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`,
-`SportSettingsUITests`, `IPadSport*UITests`, `PhoneUprightUITests`.
+`SportSettingsUITests`, `IPadSport*UITests`, `PhoneUprightUITests`, `WatchReminderUITests`.
 
 **Watch for:** a score must never show where scores are hidden. Recording a game belongs to [Recordings](recordings.md).
