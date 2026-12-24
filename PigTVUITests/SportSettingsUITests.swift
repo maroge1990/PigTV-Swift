@@ -125,6 +125,51 @@ final class SportSettingsUITests: XCTestCase {
         return drawn ? pixels : nil
     }
 
+
+    // Trial only: where a control's frame is, and where its fill is on screen.
+    @MainActor private func probe(_ app: XCUIApplication, _ name: String) {
+        guard let cg = app.screenshot().image.cgImage else { return }
+        let scale = CGFloat(cg.width) / app.frame.width
+        var px = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        px.withUnsafeMutableBytes { b in
+            CGContext(data: b.baseAddress, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        }
+        print("EDGE \(name) focus=\(focused(app).identifier) scale=\(scale)")
+        for e in app.descendants(matching: .button).allElementsBoundByIndex.prefix(40) where e.exists {
+            let f = e.frame
+            guard f.minX > 40, f.minX < 120, f.minY > 0, f.maxY < app.frame.height else { continue }
+            let y = Int(f.midY * scale)
+            let row = stride(from: 68, through: 100, by: 2).map { x -> String in
+                let i = (y * cg.width + Int(CGFloat(x) * scale)) * 4
+                return "\(x):\(Int(px[i]) + Int(px[i + 1]) + Int(px[i + 2]))"
+            }
+            print("EDGE   \(e.identifier)|\(e.label.prefix(20)) focus=\(e.hasFocus) frame=\(f) px \(row.joined(separator: " "))")
+        }
+    }
+
+    @MainActor func testEdgeProbe() throws {
+        let app = launchOnTiles()
+        Thread.sleep(forTimeInterval: 2)
+        probe(app, "settings-start")
+        reachTile(app, "Football"); Thread.sleep(forTimeInterval: 1)
+        probe(app, "settings-in-page")
+        XCUIRemote.shared.press(.menu); Thread.sleep(forTimeInterval: 1.5)
+        probe(app, "settings-menu-focused")
+        app.terminate()
+        for screen in ["tab-guide", "tab-recordings", "front", "home"] {
+            let other = XCUIApplication()
+            other.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
+            other.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
+            other.launch(); Thread.sleep(forTimeInterval: 6)
+            probe(other, screen)
+            XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 1.5)
+            probe(other, screen + "-down")
+            other.terminate()
+        }
+    }
+
     // MARK: #436 (Board D2): the sport tiles (a press follows or stops, a hold opens a followed sport's competitions)
 
     @MainActor

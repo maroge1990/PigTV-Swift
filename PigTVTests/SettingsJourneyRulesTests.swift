@@ -79,6 +79,7 @@ final class SettingsJourneyRulesTests: XCTestCase {
         XCTAssertEqual(tops, tops.sorted(), "top to bottom")
         let menu = try await frame(screen, "settings.menu.sport"), tile = try await frame(screen, football)
         XCTAssertGreaterThan(tile.minX, menu.maxX, "the page is beside the menu, not below it")
+        print("EDGE unit menu=\(menu) tile=\(tile) safe=\(screen.window.safeAreaInsets) window=\(screen.window.frame) focus=\(String(describing: UIFocusSystem.focusSystem(for: screen.window)?.focusedItem))")
         try await reads(screen, "settings.menu.sport", "Selected")
         XCTAssertEqual(screen.element("settings.menu.appearance")?.value, "")
     }
