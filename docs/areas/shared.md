@@ -18,7 +18,7 @@ Used by every area, so a change here is tested everywhere. First ask whether it 
 Using the server contract · server [design guide](../../../PigTV/docs/DESIGN.md) for looks and words.
 
 **Unit tests:**
-- State: `AppModelObservationTests`, `ObservationTests`, `StoreObservationTests`, `BrowseModelCrossingTests`, `SharedFetchesTests`, `CacheTests`
+- State: `AppModelObservationTests`, `ObservationTests`, `StoreObservationTests`, `BrowseModelCrossingTests`, `SharedModelRedrawTests`, `SharedFetchesTests`, `CacheTests`
 - Presenting: `AppPresenterTests`, `LinkGateTests`, `PigPopUp*Tests`, `TabPushTests`
 - Looks: `BrandRulesTests` (large: `grep -n 'func test'` first), `Pig*Tests`, `PageState*Tests`, `AssetSymbolsTests`, `SplashTimelineTests`
 - Top Shelf: `TopShelf*Tests`; server shapes: `ContractChecks` (`sh Tools/test-contracts.sh`), `GoldenChecks`
