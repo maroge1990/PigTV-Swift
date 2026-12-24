@@ -26,11 +26,12 @@ extension BrowseModel {
             .map { SportEvent(id: event.id, title: event.title, league: event.league, startTime: event.startTime,
                               endTime: event.endTime, channels: $0, kind: event.kind, serverEventID: event.serverEventID) } ?? event
         let channels = SportFrontText.recordChoices(offered, now: now)
-        let airings = (channels.isEmpty ? offered.best.map { [$0] } ?? [] : channels).map { channel in
+        func airing(_ channel: SportEventChannel) -> RecordRequest.Airing {
             RecordRequest.Airing(channel: recordingRow(offered, on: channel), programme: offered.programme(on: channel),
                                  quality: channel.quality, measured: channel.measured, nameKey: channel.nameKey,
                                  guideEnd: channel.guideEndTime)
         }
+        let airings = (channels.isEmpty ? offered.best.map { [$0] } ?? [] : channels).map(airing)
         guard !airings.isEmpty else { return nil }
         let sides = recordSides(title: event.title, league: event.league, game: game, team: team)
         // A schedule whose cancellation is in progress is never bound as Change recording (the page waits with
@@ -44,6 +45,7 @@ extension BrowseModel {
                                     teams: sides.teams, followedTeam: sides.followed, followedTeams: sides.followedTeams,
                                     sport: sportFront.front?.sports.first { $0.league == event.league }?.sport, isGame: true,
                                     schedule: bound.schedule)
+        request.listedAirings = offered.channels.map(airing)
         request.preferredChannel = bound.channel
         // 1.12.0 (Codex R2 #10, Q6 A): a new recording (nothing bound, no channel asked for) opens on the best feed airing
         // the game now, else the first still to come, never a better feed starting later while the game is on.

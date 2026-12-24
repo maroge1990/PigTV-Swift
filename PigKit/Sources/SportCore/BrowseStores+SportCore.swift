@@ -40,6 +40,11 @@ final package class RecordingsStore: ChangeSuppressing {
     /// When the scheduled list on show was asked for (Codex review of #347: a card's `recordingCancelling` older than it
     /// is reconciled against it).
     @ObservationIgnored package var schedulesAskedAt: Date?
+    /// Bookings whose start a scheduled-list read found changed, with when it was read: the guide on show may be older than
+    /// the one that moved them (`activeSchedule`).
+    @ObservationIgnored package var movedStarts: [Int: Date] = [:]
+    /// The bookings of the first list read since sign-in, with when it was read: one moved before then left no start to compare.
+    @ObservationIgnored package var firstListed: [Int: Date] = [:]
     /// #450 (Codex R2, medium): a scheduled-list read has been accepted since sign-in. Observed, unlike `schedulesAskedAt`,
     /// and set once (never again on later reads, so a quiet refresh still publishes nothing): a view deciding from the list
     /// held here (the team rule's Next ring) is told of the first read even when its list equals the one stored (empty),

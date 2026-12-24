@@ -335,7 +335,7 @@ package struct RecordPage: View {
     }
 
     private func metaLine(now: Date) -> String? {
-        RecordPlan.when(request, airing: airing, now: now).map { Self.metaLine($0, league: leagueLabel ?? request.league) }
+        RecordPlan.when(request, airing: airing, live: live, now: now).map { Self.metaLine($0, league: leagueLabel ?? request.league) }
     }
 
     /// Set to record: its state where What is (Recording now, Waiting to record, Ended).
