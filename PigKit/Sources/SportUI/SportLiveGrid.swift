@@ -131,6 +131,8 @@ struct SportLiveGridTVCard<Tile: View>: View {
     let count: String
     let pills: SportHomeListPills
     let games: [SportsGame]
+    /// The front answer's own time (`SportFront.now`).
+    let now: Double
     let grid: SportLiveGridRules.Grid
     var arriveAt: SportsGame.ID? = nil
     @ViewBuilder let tile: (SportsGame) -> Tile
@@ -138,13 +140,13 @@ struct SportLiveGridTVCard<Tile: View>: View {
 
     private typealias R = SportListCardRules
 
-    private var ordered: [SportsGame] { R.ordered(games, live: { SportFrontText.showsLive($0) }) }
+    private var ordered: [SportsGame] { R.ordered(games, live: { SportFrontText.inLiveNow($0, at: now) }) }
 
     /// N4: the first live game, else the next to start, else the first.
     private var arrival: SportsGame.ID? {
         if let arriveAt, games.contains(where: { $0.id == arriveAt }) { return arriveAt }
         let list = ordered
-        return R.arrival(list, live: { SportFrontText.showsLive($0) }, upcoming: { !SportFrontText.showsLive($0) },
+        return R.arrival(list, live: { SportFrontText.inLiveNow($0, at: now) }, upcoming: { !SportFrontText.inLiveNow($0, at: now) },
                          start: { $0.start }).map { list[$0].id }
     }
 

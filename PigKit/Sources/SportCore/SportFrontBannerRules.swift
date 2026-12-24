@@ -780,8 +780,8 @@ nonisolated package enum SportFrontBannerRules {
     /// starting within 12 hours of the answer (a next round is left out), grouped by sport, soonest first.
     package static func liveRow(_ front: SportFront) -> [Group] {
         let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) && inRow($0) }
-        let live = open.filter(SportFrontText.showsLive).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
-        let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
+        let live = open.filter { SportFrontText.inLiveNow($0, at: front.now) }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        let soon = open.filter { !SportFrontText.inLiveNow($0, at: front.now) && $0.start <= front.now + soonWindow }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         // M11 (rule 48): with the server's sections, its priority order within live and within to come (the same order
         // as the chips); an older server's answer: the sports with most live first. D1: an empty list is still the
@@ -799,7 +799,7 @@ nonisolated package enum SportFrontBannerRules {
         return liveGroups + grouped(soon, front: front, live: false)
     }
 
-    /// Build 2 (D6, Q3 option B): the Apple TV's one game row: every live game, any sport, the most recent start first;
+    /// Build 2 (D6, Q3 option B): the Apple TV's one game row: every live game (`inLiveNow`), any sport, the most recent start first;
     /// then the games starting within 12 hours, by start. The same games as `liveRow`, not grouped by sport.
     package struct TVRow: Equatable, Sendable {
         package let live: [SportsGame]
@@ -809,9 +809,9 @@ nonisolated package enum SportFrontBannerRules {
 
     package static func tvRow(_ front: SportFront) -> TVRow {
         let open = front.games.filter { !$0.terminal && !SportFrontText.isNextRound($0) && inRow($0) }
-        let live = open.filter(SportFrontText.showsLive)
+        let live = open.filter { SportFrontText.inLiveNow($0, at: front.now) }
             .sorted { $0.start != $1.start ? $0.start > $1.start : $0.id < $1.id }
-        let soon = open.filter { !SportFrontText.showsLive($0) && $0.start <= front.now + soonWindow }
+        let soon = open.filter { !SportFrontText.inLiveNow($0, at: front.now) && $0.start <= front.now + soonWindow }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         return TVRow(live: live, soon: soon)
     }
@@ -852,6 +852,8 @@ nonisolated package enum SportFrontBannerRules {
     /// The short status an opened scoreboard adds: the live clock ("Q3 4:12", "2nd half 62'"), nothing more than LIVE
     /// without the scores feed, or the start ("7:15 pm", "Thu 7:00 am").
     package static func miniStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, calendar: Calendar = .current) -> String {
+        // PigTV#621: started, but no word that play has begun: "On air" (with no scores feed too), never "Live".
+        if SportFrontText.startedOnAir(game, at: front.now) { return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar) }
         if SportFrontText.showsLive(game) {
             if front.scoresUnavailable { return "" }
             return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
@@ -1013,7 +1015,7 @@ nonisolated package enum SportFrontBannerRules {
                     list = front.rails.filter { SportFrontLayout.sport(of: $0.league, railSport: $0.sport, in: front) == entry.sport }
                         .flatMap { front.games(in: $0) }
                 }
-                let count = live[entry.sport] ?? list.filter(SportFrontText.showsLive).count
+                let count = live[entry.sport] ?? list.filter { SportFrontText.inLiveNow($0, at: front.now) }.count
                 return Section(sport: entry.sport, live: count, games: Array(list.prefix(max(0, rows))))
             }
         }
