@@ -47,8 +47,7 @@ final class TestPlanTests: XCTestCase {
                                 "SourceFilesTests/testTheRealCheckoutIsFoundWhereItExists()"]
         let timingProbes: Set = ["GuidePerfUITests", "OutsidePlayUITests/testAPlayLinkClosesAnOpenGuidePageAndThePlayerAppears()",
                                  "PlayerSlowStartUITests/testTheTuningCardKeepsItsIdentityWhenThePlayerIsInstalled()",
-                                 "TabSwitchUITests/testSwitchingTabsOnAThousandChannelsIsQuick()",
-                                 "TouchLayoutUITests/testPhoneGuideMenuOffersWatchOnForALiveEventOnSeveralChannels()"]
+                                 "TabSwitchUITests/testSwitchingTabsOnAThousandChannelsIsQuick()"]
         // Codex review of 1.18.1 (medium, #411): only the cloud plan lets the source scans skip (SourceFiles.mayBeAbsent).
         let cloud = try text("XcodeCloud.xctestplan"), full = try text("PigTV.xctestplan")
         XCTAssertTrue(cloud.contains("\"key\": \"\(SourceFiles.absentKey)\"") && cloud.contains("\"value\": \"1\""),

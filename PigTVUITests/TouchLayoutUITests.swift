@@ -106,34 +106,25 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "it was kept")
     }
 
-    /// #255: in iPhone landscape a programme's or channel's menu ran off the bottom of the screen (its last rows could not
-    /// be reached). It is capped at the screen and its rows scroll.
+    /// #255: sideways on an iPhone a programme's sheet stays on the screen, down to its last action. A hold on the grid opens it.
     @MainActor
-    func testPhoneLandscapeGuideMenuReachesItsLastRow() throws {
+    func testPhoneLandscapeGuideSheetReachesItsLastAction() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(app.collectionViews.firstMatch.cells.firstMatch.waitForExistence(timeout: 15), "no guide")
+        XCTAssertTrue(app.collectionViews["guide.grid"].cells.firstMatch.waitForExistence(timeout: 15), "no guide")
         sleep(1)
-        // A programme in the grid (its menu has the Record section, the longest).
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).press(forDuration: 1.2)
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'"))
-        XCTAssertTrue(app.buttons["menu.recordThis"].waitForExistence(timeout: 5), "no programme menu")
+        let sheet = app.descendants(matching: .any)["guide.card.programme"].firstMatch, record = app.buttons["card.record"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5) && record.exists, "no programme sheet")
         let screen = app.windows.firstMatch.frame
-        func lastRowIsOnScreen(_ which: String) throws {
-            let last = try XCTUnwrap(rows.allElementsBoundByIndex.max { $0.frame.maxY < $1.frame.maxY })
-            let scroll = app.scrollViews["menu.scroll"]
-            if scroll.exists { scroll.swipeUp(); sleep(1) }
-            XCTAssertLessThanOrEqual(last.frame.maxY, screen.maxY, "\(which): \(last.identifier) runs off the screen: \(last.frame)")
-        }
-        try lastRowIsOnScreen("the programme's menu")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "iphone-landscape-menu"
-        shot.lifetime = .keepAlways
-        add(shot)
+        for _ in 0..<3 where !(record.isHittable && record.frame.maxY <= screen.maxY) { sheet.swipeUp(); sleep(1) }
+        XCTAssertTrue(record.isHittable, "Record can't be reached: \(record.frame)")
+        XCTAssertLessThanOrEqual(record.frame.maxY, screen.maxY, "Record runs off the screen: \(record.frame)")
+        attach(app, "iphone-landscape-sheet")
     }
 
     /// #317 (Mark, 14 Nov 2026): Settings › Sport's sports and a sport's leagues always show their reorder handles and are

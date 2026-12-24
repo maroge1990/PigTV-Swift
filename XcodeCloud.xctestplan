@@ -42,8 +42,7 @@
         "GuidePerfUITests",
         "OutsidePlayUITests\/testAPlayLinkClosesAnOpenGuidePageAndThePlayerAppears()",
         "PlayerSlowStartUITests\/testTheTuningCardKeepsItsIdentityWhenThePlayerIsInstalled()",
-        "TabSwitchUITests\/testSwitchingTabsOnAThousandChannelsIsQuick()",
-        "TouchLayoutUITests\/testPhoneGuideMenuOffersWatchOnForALiveEventOnSeveralChannels()"
+        "TabSwitchUITests\/testSwitchingTabsOnAThousandChannelsIsQuick()"
       ],
       "target": {
         "containerPath": "container:PigTV.xcodeproj",
