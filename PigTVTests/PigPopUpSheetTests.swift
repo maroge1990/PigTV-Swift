@@ -127,7 +127,10 @@ final class PigPopUpSheetHostedTests: XCTestCase {
         let (shown, _, _) = try await open(rows: 3)
         let sheet = try XCTUnwrap(shown.element("pop.sheet"))
         XCTAssertEqual(sheet.frame.width, phone.width, accuracy: 1, "a card's own width (500) gives way to the screen's")
-        XCTAssertEqual(sheet.frame.height, 150, accuracy: 1)
+        // Its three rows, and what the home indicator keeps under them: the whole 34 pt when the window fills the screen
+        // (iPhone 17e), less when it is shorter than the screen (iPhone 17).
+        let foot = shown.window.safeAreaInsets.bottom
+        XCTAssertEqual(sheet.frame.height, 150 + foot - PigSheetMetrics.footOverlap(foot), accuracy: 1, "home indicator \(foot)")
         XCTAssertGreaterThan(sheet.frame.minY, phone.height / 2)
     }
 
