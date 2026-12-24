@@ -28,11 +28,13 @@ final class WatchReminderUITests: XCTestCase {
 
     /// The Apple TV's remote moves to the button; a finger taps it.
     @MainActor private func choose(_ name: String, in alert: XCUIElement) {
-        let button = alert.buttons[name]
+        let button = alert.buttons.matching(identifier: name).firstMatch
         #if os(tvOS)
+        // The Apple TV's alert lists a button more than once (its label within it): the focus may be on either.
+        let focused = { alert.buttons.matching(identifier: name).allElementsBoundByIndex.contains { $0.hasFocus } }
         XCTAssertTrue(waitUntil(5) { alert.buttons.allElementsBoundByIndex.contains { $0.hasFocus } }, "the question has the focus")
-        for way in [XCUIRemote.Button.down, .down, .up, .up, .right, .left] where !button.hasFocus { XCUIRemote.shared.press(way) }
-        XCTAssertTrue(button.hasFocus, name)
+        for way in [XCUIRemote.Button.down, .down, .up, .up, .right, .left] where !focused() { XCUIRemote.shared.press(way) }
+        XCTAssertTrue(focused(), name)
         XCUIRemote.shared.press(.select)
         #else
         button.tap()
