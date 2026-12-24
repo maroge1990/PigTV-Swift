@@ -441,7 +441,9 @@ controls are not used for live play.
   hands iOS's completion to the session (`handleEventsForBackgroundURLSession`) and reconnects it at launch. An
   interruption keeps the system's resume data (the server's `ETag`/`If-Range`), so "Resume download" carries on. The
   manifest and files live in Application Support/Downloads (excluded from backups; file names are hashes); each download is
-  scoped to its server and account, and Sign out deletes them all. Play on a downloaded recording (Recordings, its page, a
+  scoped to its server and account, and Sign out deletes them all. The server is known at any address by its `serverId`
+  (#645, `RecordingDownloadRules.kinship`): the same account's downloads stay, another account's or server's go, and where
+  either id is not known they are kept but not shown. An id never decides where a saved sign-in goes. Play on a downloaded recording (Recordings, its page, a
   Sport card) plays the file (`RecordingOfflineMedia`): no preparation, the saved breaks, positions still to the server.
   **Downloads** in the Recordings header lists them (`RecordingDownloadsPage`). The Offline screen offers **Watch
   downloads** when the saved server has any; that play asks the server nothing (this device's saved position only), and

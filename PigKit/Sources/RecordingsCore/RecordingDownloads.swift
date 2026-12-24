@@ -10,7 +10,9 @@ import SportCore
 // network. Downloads go on over Wi-Fi only, carry on while the app is in the background or suspended, and resume after an
 // interruption (the server answers with a strong ETag and honours If-Range). Each download belongs to one server and
 // account (its scope); only the signed-in account's are shown, offline too (the owner, kept beside the saved sign-in), a
-// different account signing in removes the others', and Sign out deletes everything. The files live in Application
+// different account signing in removes the others', and Sign out deletes everything. The same server at another address
+// (#645, `ServerInfo.serverId`) is the same account's still; where the app cannot tell, the files are kept and not shown.
+// The files live in Application
 // Support (never purged by the system), excluded from backups.
 //
 // Every transfer is an attempt with its own id (in the task's description and the manifest) and its own file name, so a
@@ -69,6 +71,32 @@ nonisolated package enum RecordingDownloadRules {
     package static func scope(key: String) -> String? { key.lastIndex(of: "#").map { String(key[..<$0]) } }
     /// The account a scope names (the Offline screen's player keeps that account's saved positions).
     package static func accountID(scope: String) -> Int? { scope.split(separator: "|").last.flatMap { Int($0) } }
+    /// The server's address a scope names (everything before its last "|").
+    package static func address(scope: String) -> String? { scope.lastIndex(of: "|").map { String(scope[..<$0]) } }
+
+    package enum Kinship: Equatable, Sendable {
+        /// The same account of the same server.
+        case same
+        /// Surely another account, or another server's.
+        case other
+        /// Another address, and at least one of the two servers has not given its id: kept, never shown.
+        case unknown
+    }
+
+    /// #645: how two scopes are related. `servers`: each address's server id, as far as it is known.
+    package static func kinship(_ a: String, _ b: String, servers: [String: String]) -> Kinship {
+        if a == b { return .same }
+        guard let here = address(scope: a), let there = address(scope: b) else { return .other }
+        if here == there { return .other }
+        guard let mine = servers[here], let theirs = servers[there] else { return .unknown }
+        return mine == theirs && accountID(scope: a) == accountID(scope: b) ? .same : .other
+    }
+
+    /// The same recording, not only the same number: a copy of a server has its id, and goes on to number its own.
+    package static func isSame(_ a: Recording, _ b: Recording) -> Bool {
+        a.id == b.id && a.title == b.title && a.started_at == b.started_at
+    }
+
     /// Is `scope` one of this server's accounts?
     package static func scope(_ scope: String, isOn address: ServerAddress) -> Bool { scope.hasPrefix("\(address.url.absoluteString)|") }
 
@@ -401,6 +429,8 @@ final package class RecordingDownloads {
     /// only downloads shown, offline only while the saved sign-in is still that one (Codex review of 412, H2).
     private(set) package var owner: String?
     @ObservationIgnored private var ownerCredential: String?
+    /// #645: the id each address's server gave at a sign-in there.
+    @ObservationIgnored private var servers: [String: String] = [:]
 
     @ObservationIgnored private let store: RecordingDownloadStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -426,12 +456,14 @@ final package class RecordingDownloads {
     @ObservationIgnored package var commitRetryDelay: Duration = .seconds(1)
     package static let ownerKey = "pigtv.downloads.owner"
     package static let ownerCredentialKey = "pigtv.downloads.owner.credential"
+    package static let serversKey = "pigtv.downloads.servers"
 
     package init(store: RecordingDownloadStore = .standard, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
         owner = defaults.string(forKey: Self.ownerKey)
         ownerCredential = defaults.string(forKey: Self.ownerCredentialKey)
+        servers = defaults.dictionary(forKey: Self.serversKey) as? [String: String] ?? [:]
         if !loadManifest() { retryManifestLater() }
     }
 
@@ -489,13 +521,21 @@ final package class RecordingDownloads {
     @ObservationIgnored private var purging = false
 
     /// Is this entry the signed-in account's (or nobody signed in yet)?
-    private func ours(_ item: RecordingDownload) -> Bool { owner == nil || item.scope == owner }
+    private func ours(_ item: RecordingDownload) -> Bool { owner == nil || kinship(item.scope) == .same }
 
-    /// Removes every entry of another account; false while any removal could not be saved.
+    /// How a scope is related to the signed-in account's.
+    private func kinship(_ scope: String) -> RecordingDownloadRules.Kinship {
+        guard let owner else { return .unknown }
+        return RecordingDownloadRules.kinship(scope, owner, servers: servers)
+    }
+
+    /// Removes every entry of another account; false while any removal could not be saved. #645: one that may be this
+    /// account's, reached at another address, is kept; only its transfer stops.
     @discardableResult
     package func purgeOthers() -> Bool {
         var all = true
         for item in Array(items.values) where !ours(item) {
+            let kept = kinship(item.scope) == .unknown
             // Its transfer stops at once, whether or not the removal can be saved yet (Codex round 13 of #374): it ran on
             // the other account's sign-in.
             let preparation = preparing.removeValue(forKey: item.id)
@@ -508,6 +548,10 @@ final package class RecordingDownloads {
                 items[item.id]?.state = .failed
                 items[item.id]?.resumable = false
                 items[item.id]?.problem = "The download was interrupted. Try again."
+            }
+            if kept {
+                if items[item.id] != item { commit(item.id) }
+                continue
             }
             if !remove(items[item.id] ?? item) { all = false }
         }
@@ -600,10 +644,13 @@ final package class RecordingDownloads {
         return URLSession(configuration: configuration, delegate: RecordingDownloadDelegate(owner: self), delegateQueue: nil)
     }
 
+    /// Does a key name the signed-in account?
+    private func isOurs(key: String) -> Bool { RecordingDownloadRules.scope(key: key).map { kinship($0) == .same } ?? false }
+
     package func reattach(_ running: [(String, String, URLSessionDownloadTask)]) {
         // Another account's transfer stops whatever the list says, even while it cannot be read (Codex round 14 of #374):
         // its key names its account, and it ran on that account's sign-in.
-        let theirs = { (key: String) in self.owner != nil && RecordingDownloadRules.scope(key: key) != self.owner }
+        let theirs = { (key: String) in self.owner != nil && !self.isOurs(key: key) }
         for (key, _, task) in running where theirs(key) { task.cancel() }
         guard !manifestUnreadable else { return } // its transfers, files and outcomes are left as they are
         for (key, attempt, task) in running where !theirs(key) {
@@ -630,7 +677,9 @@ final package class RecordingDownloads {
     // MARK: Reading
 
     package func list(scope: String) -> [RecordingDownload] {
-        RecordingDownloadRules.ordered(items.values.filter { $0.scope == scope && !removing.contains($0.id) })
+        RecordingDownloadRules.ordered(items.values.filter {
+            RecordingDownloadRules.kinship($0.scope, scope, servers: servers) == .same && !removing.contains($0.id)
+        })
     }
 
     /// The Offline screen: the downloads of the account signed in last, when it is on this server and the saved sign-in
@@ -641,9 +690,22 @@ final package class RecordingDownloads {
     }
 
     package func item(_ recording: Recording, client: APIClient) -> RecordingDownload? {
-        guard let scope = Self.scope(client) else { return nil }
-        let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
+        guard let key = key(recording, client: client) else { return nil }
         return removing.contains(key) ? nil : items[key]
+    }
+
+    /// The key a recording's download has, or would get. #645: one made at another address of this server is this
+    /// recording's too, unless this address has one of its own (a finished one counts first).
+    private func key(_ recording: Recording, client: APIClient) -> String? {
+        guard let scope = Self.scope(client) else { return nil }
+        let own = RecordingDownloadRules.key(scope: scope, id: recording.id)
+        if items[own]?.state == .done { return own }
+        let elsewhere = items.values.filter {
+            $0.scope != scope && RecordingDownloadRules.isSame($0.recording, recording)
+                && RecordingDownloadRules.kinship($0.scope, scope, servers: servers) == .same
+        }
+        if let done = elsewhere.first(where: { $0.state == .done }) { return done.id }
+        return items[own] == nil ? elsewhere.first?.id ?? own : own
     }
 
     /// The media for a finished download whose file is still there.
@@ -674,6 +736,10 @@ final package class RecordingDownloads {
     /// (the saved sign-in was replaced without Sign out) are removed.
     package func signedIn(_ client: APIClient) {
         guard let scope = Self.scope(client) else { return }
+        if let id = client.info?.serverId, !id.isEmpty, let address = RecordingDownloadRules.address(scope: scope), servers[address] != id {
+            servers[address] = id
+            defaults.set(servers, forKey: Self.serversKey)
+        }
         owner = scope
         ownerCredential = client.credentialFingerprint
         defaults.set(scope, forKey: Self.ownerKey)
@@ -694,12 +760,20 @@ final package class RecordingDownloads {
     /// Cancels the tasks that name another account than the one signed in now (Codex round 15 of #374: read when the scan
     /// is applied, so an older scan never cancels a newer account's download).
     package func cancelTheirs(_ all: [URLSessionTask]) {
-        guard let owner else { return }
+        guard owner != nil else { return }
         for task in all {
             guard let parsed = RecordingDownloadRules.parse(taskDescription: task.taskDescription),
-                  RecordingDownloadRules.scope(key: parsed.key) != owner else { continue }
+                  !isOurs(key: parsed.key) else { continue }
             task.cancel()
         }
+    }
+
+    /// May this recording's download start (or start again)? Not while it is there or on its way. #645: one that stopped at
+    /// this server's other address goes first, as its resume data asks there: it starts again at this one.
+    package func mayStart(_ recording: Recording, client: APIClient) -> Bool {
+        guard let key = key(recording, client: client), let existing = items[key] else { return true }
+        guard existing.state == .failed else { return false }
+        return existing.scope == Self.scope(client) || remove(existing)
     }
 
     /// Starts (or restarts) a download: the server prepares the file, then the transfer runs in the background.
@@ -708,8 +782,7 @@ final package class RecordingDownloads {
         guard !manifestUnreadable else { return }
         // 1.17.0 (Q4, Codex R1 medium): Download pressed while that download's Remove waits on its Undo is that Undo: the
         // copy on the device is kept (never deleted before a replacement exists) and the toast goes.
-        if let scope = Self.scope(client) {
-            let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
+        if let key = key(recording, client: client) {
             if removing.contains(key), items[key] != nil {
                 restore(key)
                 return
@@ -718,8 +791,8 @@ final package class RecordingDownloads {
         activate()
         guard RecordingDownloadRules.canDownload(recording), let scope = Self.scope(client), let session else { return }
         if owner != scope || ownerCredential != client.credentialFingerprint { signedIn(client) }
+        guard mayStart(recording, client: client) else { return }
         let key = RecordingDownloadRules.key(scope: scope, id: recording.id)
-        if let existing = items[key], existing.state != .failed { return }
         if let existing = items[key], existing.resumable, let data = store.resumeData(key: key) {
             // Room for the whole file (Codex round 6 of #374): a resume the server cannot honour starts again from zero.
             let left = max(0, existing.expected) + RecordingDownloadRules.committed(Array(items.values), excluding: key)
@@ -873,6 +946,8 @@ final package class RecordingDownloads {
         ownerCredential = nil
         defaults.removeObject(forKey: Self.ownerKey)
         defaults.removeObject(forKey: Self.ownerCredentialKey)
+        servers = [:]
+        defaults.removeObject(forKey: Self.serversKey)
     }
 
     /// The manifest saved; once it is, every outcome kept beside it is in it, and they go.
