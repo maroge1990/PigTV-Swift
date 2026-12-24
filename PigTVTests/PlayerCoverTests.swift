@@ -40,6 +40,45 @@ final class PlayerCoverTests: XCTestCase {
         XCTAssertTrue(app.pagesCovered)
     }
 
+    /// Codex review of #613: a play asked for while the closed player's cover is still moving away gets a player, whenever in
+    /// that movement it comes, and is not ended by the old cover's going. The real cover and player screen.
+    func testAPlayAskedForWhileTheCoverClosesGetsItsPlayer() async throws {
+        for wait in [0, 50, 200, 400, 600, 900] {
+            let server = try FakePigTVServer(resolve: { count, _ in
+                var answer = FakePigTVServer.decision(session: "s\(count)")
+                answer.delay = 2
+                return answer
+            })
+            defer { server.http.stop() }
+            let app = AppModel()
+            app.injectHomeFixture()
+            let browse = try XCTUnwrap(app.browse)
+            app.configureClientForTesting(try server.client(), browse: browse)
+            let window = try host(LivePlayerCover(app: app))
+            window.frame = window.windowScene?.screen.bounds ?? window.frame
+            defer { window.rootViewController = nil; window.isHidden = true }
+            app.beginPlayback(browse.asChannel(browse.guide[0]))
+            let first = try XCTUnwrap(app.playback)
+            try await until { app.playerShown }
+            XCTAssertTrue(app.playerShown, "control: the first player opened")
+            try await Task.sleep(for: .seconds(1)) // its cover has settled
+            app.playerPresented = false
+            if wait > 0 { try await Task.sleep(for: .milliseconds(wait)) }
+            app.beginPlayback(browse.asChannel(browse.guide[1]))
+            let second = try XCTUnwrap(app.playback)
+            XCTAssertFalse(first === second)
+            try await Task.sleep(for: .seconds(3))
+            XCTAssertTrue(app.playback === second, "\(wait) ms: still the play")
+            XCTAssertFalse(second.stopping, "\(wait) ms: not ended by the old cover's going")
+            XCTAssertTrue(app.playerShown, "\(wait) ms: its screen appeared")
+            XCTAssertTrue(app.playerPresented, "\(wait) ms")
+            XCTAssertNotNil(window.rootViewController?.presentedViewController, "\(wait) ms: a player is on screen")
+            app.playerPresented = false
+            if let left = app.playback { await app.endPlayback(left) }
+            try await Task.sleep(for: .seconds(1))
+        }
+    }
+
     /// The screen itself reports: presented on appear, not presented once it is gone.
     func testTheRecordingPlayerScreenReportsItsCover() async throws {
         final class Log: @unchecked Sendable { var events: [Bool] = [] }
@@ -227,5 +266,13 @@ private struct CoverProbe: View {
         Color.clear
             .onChange(of: covered, initial: true) { _, value in seen(value) }
             .onAppear { report(cover) }
+    }
+}
+
+/// ContentView's cover of the live player, over an empty page.
+private struct LivePlayerCover: View {
+    @Bindable var app: AppModel
+    var body: some View {
+        Color.black.fullScreenCover(isPresented: $app.playerPresented) { PlayerHost(app: app) }
     }
 }

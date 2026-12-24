@@ -1806,14 +1806,59 @@ final class RealPlaybackTests: XCTestCase {
         let first = try XCTUnwrap(app.playback)
         showPlayer(app, first)
         try await waitFor("the first resolve") { server.resolves.count == 1 }
+        app.playerPresented = false
+        XCTAssertTrue(app.zapList.isEmpty, "gone as the cover starts to close, before its onDisappear ends the play")
+        XCTAssertNil(app.sportPlay)
         let closed = closePlayer(app, first)
-        try await waitFor("the lists gone", timeout: 1) { app.zapList.isEmpty && app.sportPlay == nil }
         XCTAssertTrue(app.playback === first, "control: still being released")
         XCTAssertFalse(app.switchPlayback(to: channel()))
         XCTAssertTrue(app.playback === first)
         await closed.value
         XCTAssertNil(app.playback)
         XCTAssertFalse(app.playbackBusy)
+    }
+
+    /// Codex review of #613: a link that comes while a closed play is being released waits for the pages to close, and that
+    /// release can fail meanwhile. Its play then resolves nothing: it shows the failure, and Try again releases first.
+    func testALinkWhoseClosedPlayCannotBeReleasedResolvesNothingUntilItIs() async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            if count == 1 { answer.delay = 0.5 }
+            return answer
+        }, routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/s1" && refuse.value
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        defer { server.http.stop() }
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .seconds(3)
+        defer { AppModel.coverCloseDelay = delay }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let wanted = channel()
+        app.playOverCovers { $0.beginPlayback(wanted) }
+        await closed.value
+        XCTAssertNil(app.playback, "control: the closed play ended before the pages had closed")
+        XCTAssertNotNil(app.error, "control: its release failed")
+        try await waitFor("the link's play") { app.playback != nil }
+        let second = try XCTUnwrap(app.playback)
+        XCTAssertNil(app.error, "said in the player instead")
+        showPlayer(app, second)
+        try await waitFor("the release failure", timeout: 15) { second.error != nil }
+        XCTAssertEqual(server.resolves.count, 1, "no resolve while the first stream may still exist")
+        XCTAssertTrue(second.canRetry)
+        refuse.value = false
+        second.retry()
+        try await waitFor("the link's channel playing", timeout: 15) { isPlaying(second) }
+        XCTAssertEqual(server.resolves.count, 2)
+        await app.endPlayback(second)
     }
 
     /// 1.12.0 Codex R2 #6: a switch (the Quality list's among them) whose previous stream the server does not confirm

@@ -49,7 +49,11 @@ final package class AppModel: ChangeSuppressing {
     /// #50: whether a live play is on, changed only when that does (a channel change replaces `playback` and leaves this):
     /// what a page that only cares whether the player is up reads, so a zap does not re-evaluate it.
     private(set) package var hasPlayback = false
-    package var playerPresented = false
+    package var playerPresented = false {
+        // #613: what a play listed goes with its player, at once: a play that replaces it before its release, or before
+        // the cover has finished closing, never inherits its game or its channels.
+        didSet { if oldValue, !playerPresented { forgetPlayLists() } }
+    }
     /// #301: recording players on screen (each has its own cover); counted so one closing as another opens cannot clear it.
     private(set) package var recordingPlayers = 0
     /// True while any full-screen player (live or a recording) covers the pages: they ask for nothing then (#278, #301).
@@ -767,16 +771,22 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
+        let closing = closingPlayback
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         pendingHandoff = Task { [weak self] in
             do { try await Task.sleep(for: Self.coverCloseDelay) } catch { return }
             guard let self, self.handoffGeneration == generation, !Task.isCancelled else { return }
             self.pendingHandoff = nil
+            self.closedBeforeHandoff = closing
+            defer { self.closedBeforeHandoff = nil }
             start(self)
         }
     }
 
     @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
+    /// #613: the closed play that was still being released when the play now starting was asked for (`playOverCovers`). Its
+    /// release may have ended meanwhile, unconfirmed: the new play still answers for it before it resolves.
+    @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
     @ObservationIgnored private var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
@@ -832,15 +842,18 @@ final package class AppModel: ChangeSuppressing {
         if browse?.isGuideHeading(id: channel.id) == true { return }
         if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
-        let closing = closingPlayback
-        guard closing != nil || (!playbackBusy && currentPlayback == nil), !sessionEnding, let client else { return }
+        guard closingPlayback != nil || (!playbackBusy && currentPlayback == nil), !sessionEnding, let client else { return }
+        let closing = closingPlayback ?? closedBeforeHandoff
         let model = PlaybackModel(channel: channel, client: client, programmes: browse?.programmes(for: channel) ?? [],
                                   pressedAt: scopedPressedAt)
         model.origin = origin ?? scopedPlayOrigin
         if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         prepareFallback(model)
         // #613: the player opens at once; the closed play's stream is released before this one resolves, as in a switch.
-        if let closing { model.replacing(closing) }
+        if let closing {
+            model.replacing(closing)
+            if let shown = shownReleaseAlert, error == shown { error = nil } // the new player says it, with Try again
+        }
         currentPlayback = model
         playback = model
         playbackBusy = true
@@ -865,7 +878,9 @@ final package class AppModel: ChangeSuppressing {
         Task { [weak self] in
             try? await Task.sleep(for: deadline)
             guard let self, self.currentPlayback === model, !self.playerShown else { return }
+            self.playerPresented = false // #613: nothing is on screen, so a new play need not wait for this one's release
             await self.endPlayback(model)
+            guard self.currentPlayback == nil else { return } // one was asked for meanwhile
             self.error = "The player could not open. Try again."
         }
     }
@@ -1212,8 +1227,6 @@ final package class AppModel: ChangeSuppressing {
     /// 1.12.0 Codex V2 (R2 #6): returns whether the server confirmed the release (a switch waiting for it needs to know).
     @discardableResult
     package func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
-        // #613: its player has gone, so what it listed goes now: a play that replaces it before its release never inherits it.
-        if closingPlayback === model { forgetPlayLists() }
         let message = await model.stop()
         if currentPlayback === model {
             currentPlayback = nil
