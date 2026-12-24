@@ -911,7 +911,7 @@ struct SportHomePage: View {
             #if os(tvOS)
             let grid = SportLiveGridRules.tv(count: games.count)
             SportLiveGridTVCard(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
-                                grid: grid, arriveAt: arrival) { game in
+                                now: front.now, grid: grid, arriveAt: arrival) { game in
                 listTile(game, front: front, grid: grid)
             }
             #else

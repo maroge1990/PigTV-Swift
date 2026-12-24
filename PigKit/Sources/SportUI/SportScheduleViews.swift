@@ -272,7 +272,7 @@ struct SportUpcomingCard: View {
     /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
     private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
         let planned = plannedRecord
-        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
+        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, asOf: front.now, context: context,
                                        mark: { mark($0) },
                                        plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
     }
