@@ -678,7 +678,7 @@ enum PlayerCommands {
 
     /// The guide's row of the channel playing: by its stable id when it has one, so a playlist position another channel has
     /// taken since the play began is never recorded in its place.
-    private static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
+    static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
         let there = browse.guideChannel(id: playing.id)
         guard playing.stableId != nil, there?.identityKey != playing.identityKey else { return there }
         return browse.guide.first { $0.identityKey == playing.identityKey }

@@ -416,16 +416,45 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.programmes(for: channel), m.guide[1249].programmes, "back on today: the row's own")
     }
 
-    /// What was kept no longer reaches the next pass: the later day is not marked current, and the pass loads today.
-    func testALaterDayIsNotCurrentOnceTodayIsNoLongerKnown() async throws {
-        let m = try model()
-        m.window = today.addingTimeInterval(-19 * 3600) // loaded until 3 hours from now
-        await m.loadGuide()
-        try await eventually { !m.guidePagingActive && !m.guideHasMore }
-        try await jump(m, to: today.addingTimeInterval(24 * 3600))
-        await m.refreshGuideIfStale(maxAge: 0)
-        try await eventually { !m.guidePagingActive && !m.guideHasMore }
-        XCTAssertEqual(m.window, today)
+    /// Today is read again beside the later day, which stays on screen: when what was kept ends soon, when the later day came
+    /// from a changed guide, and when today's own load had stopped short (Codex, #639).
+    func testTodayIsReadAgainBesideTheLaterDay() async throws {
+        let later = today.addingTimeInterval(24 * 3600 + 3 * 3600)
+        func known(_ m: BrowseModel, after hours: Double) -> Bool {
+            GuideNavigation.programme(in: m.programmes(for: m.asChannel(m.guide[1249])), at: Date().addingTimeInterval(hours * 3600)) != nil
+        }
+        let ending = try model()
+        ending.window = today.addingTimeInterval(-19 * 3600) // loaded until 3 hours from now
+        await ending.loadGuide()
+        try await eventually { !ending.guidePagingActive && !ending.guideHasMore }
+        try await jump(ending, to: later)
+        try await eventually { known(ending, after: 10) }
+        XCTAssertEqual(ending.window, later)
+
+        let changed = try model()
+        changed.window = today
+        await changed.loadGuide()
+        try await eventually { !changed.guidePagingActive && !changed.guideHasMore }
+        ReviewServer.version = "review-2"
+        let asked = ReviewServer.guideRequests
+        try await jump(changed, to: later)
+        try await eventually { ReviewServer.guideRequests == asked + 6 }
+        try await Task.sleep(for: .milliseconds(300))
+        await changed.refreshGuideIfStale()
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 6, "the later day's three pages and today's, once")
+        XCTAssertEqual(changed.window, later)
+
+        let cut = try model()
+        cut.window = today
+        BrowseModel.guidePageRetryDelaysOverride = []
+        ReviewServer.failCursor = "500" // today's second page never came
+        await cut.loadGuide()
+        try await eventually { !cut.guidePagingActive }
+        XCTAssertEqual(cut.guide.count, 500)
+        ReviewServer.failCursor = nil
+        try await jump(cut, to: later)
+        try await eventually { cut.guide.count == 1250 && known(cut, after: 0) }
+        XCTAssertEqual(cut.window, later)
     }
 
     /// The later day was saved over today's guide, and the next launch could not use it.
