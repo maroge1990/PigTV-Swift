@@ -230,8 +230,9 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "other")).isEmpty,
                       "another saved sign-in (Codex sign-off of 412, H2: replaced before the owner was)")
         XCTAssertTrue(model.list(server: address, credential: nil).isEmpty, "no saved sign-in")
-        // Another owner's entry (here another server's) goes at launch, as a sign-in would have removed it (Codex round 12).
-        XCTAssertTrue(model.list(scope: other).isEmpty)
+        // #645: one from an address whose server is not known yet stays, and is not shown to this account.
+        XCTAssertEqual(model.items.count, 3)
+        XCTAssertNil(model.item(try recording(3), client: APIClient(address: address, token: "t", accountID: 1)))
 
         let client = APIClient(address: address, token: "t", accountID: 1)
         XCTAssertEqual(model.item(try recording(1), client: client)?.state, .done)
@@ -273,6 +274,222 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(model.items.isEmpty, "account 1's removed when account 2 signed in")
         XCTAssertTrue(model.list(server: address, credential: APIClient.fingerprint(token: "t")).isEmpty)
         XCTAssertEqual(defaults.string(forKey: RecordingDownloads.ownerKey), second)
+    }
+
+    // MARK: The same server at another address (#645)
+
+    private func info(_ id: String?) throws -> ServerInfo {
+        let id = id.map { ",\"serverId\":\"\($0)\"" } ?? ""
+        return try JSONDecoder().decode(ServerInfo.self, from: Data(#"{"name":"PigTV","apiVersion":1,"features":{}\#(id)}"#.utf8))
+    }
+
+    private func client(_ address: String, account: Int = 1, server: String?, token: String = "t") throws -> APIClient {
+        APIClient(address: try ServerAddress(address), token: token, info: try info(server), accountID: account)
+    }
+
+    private let atHome = "http://PigTV.local:3000"
+    private let away = "http://100.64.0.9:3000"
+
+    /// A finished download, its file on disk, made by the account signed in at `atHome`.
+    private func finished(_ id: Int, account: Int = 1, in store: RecordingDownloadStore) throws -> RecordingDownload {
+        let scope = RecordingDownloadRules.scope(address: try ServerAddress(atHome), accountID: account)
+        var item = RecordingDownload(recording: try recording(id), scope: scope, state: .done)
+        let name = RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("tmp-\(UUID().uuidString)")
+        try Data(repeating: 1, count: 10).write(to: source)
+        _ = try store.adopt(source, name: name)
+        item.fileName = name
+        return item
+    }
+
+    private func onDisk(_ item: RecordingDownload, in store: RecordingDownloadStore) -> Bool {
+        FileManager.default.fileExists(atPath: store.file(item.fileName ?? "none").path)
+    }
+
+    func testSigningInAtAnotherAddressOfTheSameServerKeepsAndShowsTheDownloads() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        store.save([film])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        model.signedIn(try client(atHome, server: "one"), username: "viewer")
+        let tailnet = try client(away, server: "one", token: "new")
+        model.signedIn(tailnet, username: "viewer")
+
+        XCTAssertTrue(onDisk(film, in: store))
+        XCTAssertEqual(model.list(scope: try XCTUnwrap(RecordingDownloads.scope(tailnet))).map(\.recording.id), [1])
+        XCTAssertEqual(model.item(try recording(1), client: tailnet)?.state, .done)
+        XCTAssertFalse(model.mayStart(try recording(1), client: tailnet), "it is here already")
+
+        // Offline after a relaunch, by the new sign-in at the new address only.
+        let again = RecordingDownloads(store: store, defaults: defaults)
+        again.reattach([])
+        let there = try ServerAddress(away)
+        XCTAssertEqual(again.list(server: there, credential: APIClient.fingerprint(token: "new")).map(\.recording.id), [1])
+        XCTAssertTrue(again.list(server: there, credential: APIClient.fingerprint(token: "t")).isEmpty)
+        XCTAssertTrue(onDisk(film, in: store))
+        // A copy of the server has its id but numbers its own recordings: the same number is not the same recording.
+        let other = try JSONDecoder().decode(Recording.self, from: Data(
+            #"{"id":1,"title":"Another","started_at":1766000000000,"status":"completed","file_size_bytes":5}"#.utf8))
+        XCTAssertNil(again.item(other, client: tailnet))
+        XCTAssertFalse(again.matches(film, client: tailnet, recordings: [other]), "its position never goes to that one")
+        XCTAssertTrue(again.matches(film, client: tailnet, recordings: [try recording(1)]))
+        XCTAssertFalse(again.matches(film, client: tailnet, recordings: []), "not until this server has shown it has it")
+        XCTAssertTrue(again.matches(film, client: try client(atHome, server: "one"), recordings: []), "its own address")
+    }
+
+    /// Until both addresses' servers have said who they are, nothing is deleted and nothing is shown.
+    func testDownloadsAreKeptUnseenUntilTheServerIsKnown() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        store.save([film])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        model.signedIn(try client(atHome, server: nil), username: "viewer") // an older server
+        let tailnet = try client(away, server: "one")
+        model.signedIn(tailnet, username: "viewer")
+        let shown = { model.list(scope: RecordingDownloads.scope(tailnet)!).map(\.recording.id) }
+        XCTAssertTrue(onDisk(film, in: store))
+        XCTAssertTrue(shown().isEmpty)
+        XCTAssertNil(model.item(try recording(1), client: tailnet))
+        XCTAssertTrue(model.purgeOthers(), "nothing left to try again")
+
+        let relaunched = RecordingDownloads(store: store, defaults: defaults)
+        relaunched.reattach([])
+        XCTAssertTrue(onDisk(film, in: store), "a relaunch keeps it too")
+
+        // Back home, the server has its id now: known at both addresses from here on.
+        model.signedIn(try client(atHome, server: "one"), username: "viewer")
+        model.signedIn(try client(atHome, server: nil), username: "viewer") // one answer without it does not forget it
+        model.signedIn(tailnet, username: "viewer")
+        XCTAssertEqual(shown(), [1])
+        XCTAssertTrue(onDisk(film, in: store))
+    }
+
+    /// Another account's go, whether or not the server gave its id.
+    func testAnotherAccountAtAnotherAddressStillRemovesTheDownloads() throws {
+        for server in ["one", "two", nil] {
+            let store = RecordingDownloadStore(folder: folder.appendingPathComponent(server ?? "none", isDirectory: true))
+            let film = try finished(1, in: store)
+            store.save([film])
+            let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+            model.signedIn(try client(atHome, server: "one"), username: "viewer")
+            let next = try client(away, account: 2, server: server)
+            model.signedIn(next, username: "viewer")
+            XCTAssertTrue(model.items.isEmpty, "server \(server ?? "unknown")")
+            XCTAssertFalse(onDisk(film, in: store))
+            XCTAssertNil(model.item(try recording(1), client: next))
+        }
+    }
+
+    /// Two copies of a server have one id, and can give the same account number to different people.
+    func testTheSameNumberWithAnotherUsernameIsNotTheSameAccount() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        store.save([film])
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.signedIn(try client(atHome, server: "one"), username: "viewer")
+        let copy = try client(away, server: "one")
+        for name in ["sam", nil] {
+            model.signedIn(copy, username: name)
+            XCTAssertNil(model.item(try recording(1), client: copy), "never shown to someone else")
+            XCTAssertTrue(model.list(scope: try XCTUnwrap(RecordingDownloads.scope(copy))).isEmpty)
+            XCTAssertTrue(onDisk(film, in: store))
+        }
+    }
+
+    /// A server that was given an older copy of its data makes a new id: until every address has said it, the old id kept for
+    /// one of them is no proof of another server (Opus review of #645).
+    func testAChangedServerIdDeletesNothing() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        store.save([film])
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.signedIn(try client(atHome, server: "one"), username: "viewer")
+        model.signedIn(try client(away, server: "one"), username: "viewer")
+        let tailnet = try client(away, server: "two")
+        model.signedIn(tailnet, username: "viewer")
+        XCTAssertTrue(onDisk(film, in: store))
+        XCTAssertNil(model.item(try recording(1), client: tailnet), "not known to be this server's")
+        model.signedIn(try client(atHome, server: "two"), username: "viewer")
+        model.signedIn(tailnet, username: "viewer")
+        XCTAssertEqual(model.item(try recording(1), client: tailnet)?.state, .done)
+    }
+
+    /// Finished at one address, stopped at the other: the list has the finished one only, and nothing starts again.
+    func testAFinishedDownloadStandsForAStoppedOneOfTheOtherAddress() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        let tailnet = try client(away, server: "one")
+        let scope = try XCTUnwrap(RecordingDownloads.scope(tailnet))
+        store.save([film, RecordingDownload(recording: try recording(1), scope: scope, state: .failed)])
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        model.signedIn(try client(atHome, server: "one"), username: "viewer")
+        model.signedIn(tailnet, username: "viewer")
+        XCTAssertEqual(model.list(scope: scope).map(\.id), [film.id])
+        XCTAssertFalse(model.mayStart(try recording(1), client: tailnet))
+    }
+
+    /// Sign out is as it was: everything goes, what is kept unseen too, and the accounts' identities are forgotten.
+    func testSignOutRemovesDownloadsKeptForAnotherAddressToo() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let film = try finished(1, in: store)
+        store.save([film])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)"))
+        let model = RecordingDownloads(store: store, defaults: defaults)
+        model.signedIn(try client(away, server: "one"), username: "viewer")
+        XCTAssertTrue(onDisk(film, in: store))
+        XCTAssertNotNil(defaults.dictionary(forKey: RecordingDownloads.identitiesKey))
+        model.removeAll()
+        XCTAssertFalse(onDisk(film, in: store))
+        XCTAssertTrue(store.load().isEmpty)
+        XCTAssertNil(defaults.dictionary(forKey: RecordingDownloads.identitiesKey))
+    }
+
+    /// A transfer on its way carries on for the same server, and stops (its entry kept) where the server is not known.
+    func testARunningTransferStopsOnlyWhereTheServerIsNotKnown() throws {
+        for known in [true, false] {
+            let store = RecordingDownloadStore(folder: folder.appendingPathComponent("\(known)", isDirectory: true))
+            let scope = RecordingDownloadRules.scope(address: try ServerAddress(atHome), accountID: 1)
+            var item = RecordingDownload(recording: try recording(1), scope: scope, state: .downloading)
+            item.attempt = "now"
+            store.save([item])
+            let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+            let home = try client(atHome, server: known ? "one" : nil)
+            model.signedIn(home, username: "viewer")
+            let task = URLSession.shared.downloadTask(with: try XCTUnwrap(URL(string: "https://example.invalid/media.mp4")))
+            task.taskDescription = RecordingDownloadRules.taskDescription(key: item.id, attempt: "now")
+            model.reattach([(item.id, "now", task)])
+            model.signedIn(try client(away, server: "one"), username: "viewer")
+            model.cancelTheirs([task])
+            XCTAssertEqual(task.state == .suspended, known, "stopped only where the server is not known")
+            XCTAssertEqual(model.items[item.id]?.state, known ? .downloading : .failed)
+            XCTAssertEqual(store.load().first?.state, known ? .downloading : .failed, "saved")
+            model.signedIn(home, username: "viewer")
+            XCTAssertEqual(model.item(try recording(1), client: home)?.state, known ? .downloading : .failed)
+            task.cancel()
+        }
+    }
+
+    /// One that stopped at the other address starts afresh at this one: its resume data asks the old address.
+    func testAStoppedDownloadFromTheOtherAddressStartsAfresh() throws {
+        let store = RecordingDownloadStore(folder: folder)
+        let scope = RecordingDownloadRules.scope(address: try ServerAddress(atHome), accountID: 1)
+        var item = RecordingDownload(recording: try recording(1), scope: scope, state: .failed)
+        item.resumable = true
+        store.save([item])
+        store.saveResumeData(Data([9]), key: item.id)
+        let model = RecordingDownloads(store: store, defaults: try XCTUnwrap(UserDefaults(suiteName: "downloads-\(UUID().uuidString)")))
+        let home = try client(atHome, server: "one")
+        model.signedIn(home, username: "viewer")
+        XCTAssertTrue(model.mayStart(try recording(1), client: home))
+        XCTAssertNotNil(store.resumeData(key: item.id), "at its own address it carries on")
+        let tailnet = try client(away, server: "one")
+        model.signedIn(tailnet, username: "viewer")
+        XCTAssertEqual(model.item(try recording(1), client: tailnet)?.state, .failed)
+        XCTAssertTrue(model.mayStart(try recording(1), client: tailnet))
+        XCTAssertNil(store.resumeData(key: item.id))
+        XCTAssertTrue(model.items.isEmpty)
     }
 
     /// Codex review of 412 (H1): a late callback of an attempt that is no longer current changes nothing, and its file goes.
