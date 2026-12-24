@@ -76,7 +76,7 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
       - run: bash .github/scripts/units.sh old
   old2:
     needs: old1
@@ -91,7 +91,7 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
       - run: bash .github/scripts/units.sh old
   old3:
     needs: old2
@@ -106,7 +106,7 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
       - run: bash .github/scripts/units.sh old
   old4:
     needs: old3
@@ -121,5 +121,5 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout HEAD~2 -- PigKit/Sources
+      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
       - run: bash .github/scripts/units.sh old
