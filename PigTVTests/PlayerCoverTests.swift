@@ -43,6 +43,15 @@ final class PlayerCoverTests: XCTestCase {
     /// Codex review of #613: a play asked for while the closed player's cover is still moving away gets a player, whenever in
     /// that movement it comes, and is not ended by the old cover's going. The real cover and player screen.
     func testAPlayAskedForWhileTheCoverClosesGetsItsPlayer() async throws {
+        try await assertThePlayGetsItsPlayer(switchedAfter: nil)
+    }
+
+    /// Codex's check of the second round: so does one switched to before the old cover has gone.
+    func testAPlaySwitchedToWhileTheCoverClosesGetsItsPlayer() async throws {
+        try await assertThePlayGetsItsPlayer(switchedAfter: 30)
+    }
+
+    private func assertThePlayGetsItsPlayer(switchedAfter: Int?) async throws {
         for wait in [0, 50, 200, 400, 600, 900] {
             let server = try FakePigTVServer(resolve: { count, _ in
                 var answer = FakePigTVServer.decision(session: "s\(count)")
@@ -65,8 +74,13 @@ final class PlayerCoverTests: XCTestCase {
             app.playerPresented = false
             if wait > 0 { try await Task.sleep(for: .milliseconds(wait)) }
             app.beginPlayback(browse.asChannel(browse.guide[1]))
+            if let switchedAfter {
+                try await Task.sleep(for: .milliseconds(switchedAfter))
+                app.switchPlayback(to: browse.asChannel(browse.guide[2]))
+            }
             let second = try XCTUnwrap(app.playback)
             XCTAssertFalse(first === second)
+            XCTAssertEqual(second.channel.id, browse.asChannel(browse.guide[switchedAfter == nil ? 1 : 2]).id)
             try await Task.sleep(for: .seconds(3))
             XCTAssertTrue(app.playback === second, "\(wait) ms: still the play")
             XCTAssertFalse(second.stopping, "\(wait) ms: not ended by the old cover's going")

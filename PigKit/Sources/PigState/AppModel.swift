@@ -801,13 +801,13 @@ final package class AppModel: ChangeSuppressing {
         if currentPlayback === model { playerShown = true }
     }
 
-    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends. Except once, for a play asked for
-    /// as the closed player's cover was still going (#613): that cover can show it for a moment before it goes, and its own
-    /// opens next. It is watched until that has appeared.
+    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends. Except once, after a play was asked
+    /// for as the closed player's cover was still going (#613): that cover can show the current play (that one, or one
+    /// switched to since) for a moment before it goes, and its own opens next. It is watched until that has appeared.
     package func playerDisappeared(_ model: PlaybackModel) {
         if currentPlayback == nil || currentPlayback === model { playerShown = false }
-        if let going = begunUnderGoingCover, going.play === model, playerPresented, currentPlayback === model,
-           going.at.duration(to: .now) < Self.goingCoverTime {
+        if let begun = begunUnderGoingCover, playerPresented, currentPlayback === model,
+           begun.duration(to: .now) < Self.goingCoverTime {
             begunUnderGoingCover = nil
             armPlayerWatchdog(model)
         } else {
@@ -815,8 +815,8 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// #613: the play begun while the last player's cover was still going, and when.
-    @ObservationIgnored private var begunUnderGoingCover: (play: PlaybackModel, at: ContinuousClock.Instant)?
+    /// #613: when the current play was begun, if the last player's cover was still going then.
+    @ObservationIgnored private var begunUnderGoingCover: ContinuousClock.Instant?
     /// Well over the time a cover takes to go (about half a second).
     private static let goingCoverTime: Duration = .seconds(3)
 
@@ -881,7 +881,7 @@ final package class AppModel: ChangeSuppressing {
         updateWarming(for: model, justSwitched: false)
         // #14: a player that never appears (something still covering the screen) does not leave the app "playing"
         // with no player, refusing every later Watch: the play is ended and the reason shown.
-        begunUnderGoingCover = playerShown ? (model, .now) : nil // the last player's screen has not gone yet
+        begunUnderGoingCover = playerShown ? .now : nil // the last player's screen has not gone yet
         playerShown = false
         armPlayerWatchdog(model)
     }
