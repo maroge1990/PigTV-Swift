@@ -76,9 +76,11 @@ package struct RecordPage: View {
     /// The primary button's words; nil: not drawn (the Apple TV, something set to record with nothing changed). While it
     /// saves it stays, whatever the list says meanwhile.
     private var primaryWords: String? {
-        if look == .tv, changing {
+        #if os(tvOS)
+        if changing {
             return RecordPlan.savingTitle(changed: saving || live.flatMap { draft.change($0) } != nil, gone: gone)
         }
+        #endif
         return RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel)
     }
     /// Where focus arrives: the primary button, else the row that can be changed, never Cancel recording.
