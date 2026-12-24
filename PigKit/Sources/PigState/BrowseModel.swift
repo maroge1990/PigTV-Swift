@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import GuideCore
 import PigBase
 import PigShared
@@ -8,7 +7,7 @@ import RecordingsCore
 import SportCore
 
 @MainActor
-final package class BrowseModel: ObservableObject {
+final package class BrowseModel {
     // Audit R05: the published state lives in small stores (BrowseStores.swift)
     // so a screen observes only what it draws. This model publishes nothing
     // itself; its old properties forward to the stores.
