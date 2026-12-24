@@ -42,16 +42,19 @@ final class PlayerRecordTests: XCTestCase {
     }
 
     /// What pressing Record in the player sends to the server. `front`: the Sport front the server has at the press (nil: it
-    /// fails); `before`: the one the app read earlier.
-    private func sent(front: [[String: Any]]?, before: [[String: Any]]? = nil, eventID: String? = nil, guide: [GuideChannel]? = nil,
-                      playing: GuideChannel? = nil) async throws -> [String: Any] {
+    /// fails), `slow` seconds late; `before`: the one the app read earlier, or (`crossing`) is still reading at the press.
+    private func sent(front: [[String: Any]]?, before: [[String: Any]]? = nil, crossing: Bool = false, slow: TimeInterval = 0,
+                      eventID: String? = nil, guide: [GuideChannel]? = nil, playing: GuideChannel? = nil) async throws -> [String: Any] {
         let made = #"{"id":9,"title":"Formula 1","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
-        let now = Locked<String?>(nil)
+        let now = Locked<String?>(nil), delay = Locked<TimeInterval>(0)
         let http = try LocalHTTPServer { request in
             switch (request.method, request.path) {
             case ("POST", "/api/recordings/schedule"): return .json(made, status: 201)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"): return .json("[]")
-            case ("GET", "/api/sports/front"): return now.value.map { .json($0) } ?? .json(#"{"error":"down"}"#, status: 500)
+            case ("GET", "/api/sports/front"):
+                var answer = now.value.map { LocalHTTPServer.Response.json($0) } ?? .json(#"{"error":"down"}"#, status: 500)
+                answer.delay = delay.value
+                return answer
             default: return .notFound
             }
         }
@@ -63,9 +66,17 @@ final class PlayerRecordTests: XCTestCase {
         browse.guide = guide ?? [Self.row()]
         if let before {
             now.value = String(decoding: try Self.answer(before), as: UTF8.self)
-            await browse.sportFront.load()
-            XCTAssertNotNil(browse.sportFront.front)
+            delay.value = crossing ? 1 : 0
+            let load = Task { await browse.sportFront.load() }
+            if crossing {
+                for _ in 0..<200 where http.requests(path: "/api/sports/front").isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertEqual(http.requests(path: "/api/sports/front").count, 1, "asked for before the press")
+            } else {
+                await load.value
+                XCTAssertNotNil(browse.sportFront.front)
+            }
         }
+        delay.value = slow
         now.value = try front.map { String(decoding: try Self.answer($0), as: UTF8.self) }
         let row = playing ?? Self.row()
         let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: row.programmes)
@@ -98,9 +109,18 @@ final class PlayerRecordTests: XCTestCase {
     func testAGameReadBeforeAGuideChangeIsNotNamed() async throws {
         let replaced = try await sent(front: [], before: [Self.game("old")], eventID: "old")
         XCTAssertNil(replaced["gameId"], "the server no longer lists it there")
+        let crossed = try await sent(front: [], before: [Self.game("old")], crossing: true, eventID: "old")
+        XCTAssertNil(crossed["gameId"], "asked for before the press, answered after it")
         let failed = try await sent(front: nil, before: [Self.game("old")], eventID: "old")
         XCTAssertNil(failed["gameId"], "no answer at the press: recorded as the Guide does")
         XCTAssertNil(failed["postBufferMin"])
+    }
+
+    func testASlowSportAnswerDoesNotHoldUpTheRecording() async throws {
+        let pressed = Date()
+        let body = try await sent(front: [Self.game("race")], slow: 8)
+        XCTAssertNil(body["gameId"])
+        XCTAssertLessThan(Date().timeIntervalSince(pressed), 7, "sent without waiting for it")
     }
 
     /// Codex round 2 (high): the playing channel moved in the playlist and another took its position.
@@ -111,6 +131,23 @@ final class PlayerRecordTests: XCTestCase {
                                   guide: [other, moved], playing: Self.row(stableId: "s1"))
         XCTAssertEqual(body["channelItemId"] as? String, "40")
         XCTAssertEqual(body["gameId"] as? String, "race")
+    }
+
+    /// Codex's fix check (high): nothing is recorded from a position or a programme that is not the playing channel's now.
+    func testNothingIsRecordedWithoutThePlayingChannelsOwnRow() async throws {
+        let http = try LocalHTTPServer { _ in .notFound }
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        let playing = Self.row(stableId: "s1")
+        let playback = PlaybackModel(channel: browse.asChannel(playing), client: client, programmes: playing.programmes)
+        let empty = GuideChannel(rawID: "40", sourceId: 1, name: "Fox Sports 506", logo: nil, category: nil, programmes: [], stableId: "s1")
+        for guide in [[Self.row()], [empty]] { // its old position, now a channel without a stable id; its row, with nothing on
+            browse.guide = guide
+            let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: nil)
+            XCTAssertEqual(notice, "No programme information to record")
+        }
+        XCTAssertTrue(http.requests(path: "/api/recordings/schedule").isEmpty)
     }
 
     func testOnlyTheGameOfThisProgrammeIsNamed() throws {
