@@ -234,7 +234,7 @@ final class AlertTests: XCTestCase {
         XCTAssertEqual(AlertTap(kind: "recordingReady", recordingID: 7, count: 2).destination, .tab("recordings"))
         XCTAssertEqual(AlertTap(kind: "gameStarting", count: 3).destination, .tab("sport"))
         XCTAssertEqual(AlertTap(kind: "diskLow").destination, .tab("settings"))
-        XCTAssertEqual(AlertTap(kind: "gameNoChannel", gameID: "g").destination, .game("g"))
+        XCTAssertEqual(AlertTap(kind: "gameNoChannel", gameID: "g").destination, .tab("recordings"))
         XCTAssertEqual(AlertTap(kind: "test").destination, .nowhere)
     }
 

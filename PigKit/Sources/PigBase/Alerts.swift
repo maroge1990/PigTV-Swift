@@ -171,7 +171,9 @@ nonisolated package struct AlertTap: Equatable, Sendable {
 
     package var destination: Destination {
         switch kind {
-        case "gameStarting", "gameReminder", "gameChanged", "gameNoChannel":
+        // A recording rule waiting for a channel: the Recordings tab lists it; Sport may not have the game at all.
+        case "gameNoChannel": return .tab("recordings")
+        case "gameStarting", "gameReminder", "gameChanged":
             if count <= 1, let gameID { return .game(gameID) }
             return .tab("sport")
         case "sportWeekend": return .tab("sport")
