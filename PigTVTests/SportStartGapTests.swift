@@ -59,6 +59,8 @@ final class SportStartGapTests: XCTestCase {
             })
             XCTAssertEqual(home(over), [0, 1], "\(status), its broadcast has ended")
         }
+        // The flag that it was on air before play says nothing of a channel after the start.
+        XCTAssertEqual(home(try front("scheduled", started: 9, channel: false, change: { $0["onAir"] = true })), [0, 1], "flagged")
     }
 
     /// A card the server made from the guide alone is a programme's title, not a fixture: in neither, as before.
@@ -82,6 +84,9 @@ final class SportStartGapTests: XCTestCase {
         // Coverage flagged on air before play, its start now past: no "starts 3:10 pm".
         let flagged = try front("scheduled", started: 2, change: { $0["onAir"] = true })
         XCTAssertEqual(SportFrontText.cardClock(try XCTUnwrap(flagged.games.first), in: flagged, hidden: false), "On air")
+        let noScores = try front("scheduled", started: 2, change: { $0["onAir"] = true }, answer: { $0["scores"] = "unavailable" })
+        XCTAssertEqual(SportHomeRules.liveStatus(try XCTUnwrap(noScores.games.first), in: noScores, hidden: false,
+                                                 now: SportFrontText.date(noScores.now)), "On air", "never Live")
     }
 
     func testThePlayersLiveGamesListItWithoutCountingItLive() throws {
@@ -99,14 +104,17 @@ final class SportStartGapTests: XCTestCase {
 
     /// All coming up (the server's pages) divides the games as the home does.
     func testAllComingUpHasTheSameGames() throws {
-        func rows(_ front: SportFront) -> Int {
-            SportScheduleRules.rows(.all, upcoming: front.games.map { SportUpcomingItem(game: $0, source: .scoreboard) },
+        func rows(_ front: SportFront, paged: Bool = true) -> Int {
+            SportScheduleRules.rows(.all, upcoming: paged ? front.games.map { SportUpcomingItem(game: $0, source: .scoreboard) } : [],
                                     frontGames: front.games, asOf: front.now,
                                     context: .init(now: SportFrontText.date(front.now)), mark: { _ in nil }).count
         }
         for status in ["scheduled", "unknown"] {
             XCTAssertEqual(rows(try front(status, started: 9)), 0, "\(status): in Live now")
             XCTAssertEqual(rows(try front(status, started: 9, channel: false)), 1, "\(status): not on a channel")
+            // The server's pages begin at now, so they do not have it.
+            XCTAssertEqual(rows(try front(status, started: 9, channel: false), paged: false), 1, "\(status): only on the front page")
+            XCTAssertEqual(rows(try front(status, started: 9), paged: false), 0, "\(status): only on the front page, in Live now")
         }
         XCTAssertEqual(rows(try front("scheduled", started: -9)), 1, "control: to come")
     }
