@@ -801,6 +801,18 @@ final package class AppModel: ChangeSuppressing {
         if currentPlayback === model { playerShown = true }
     }
 
+    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends, unless it is the current one and
+    /// its player is still wanted (#613). That is a play asked for as the closed player's cover had just begun to go: the
+    /// going cover showed it for a moment, and its own cover opens next. Watched again until it has.
+    package func playerDisappeared(_ model: PlaybackModel) {
+        if playerPresented, currentPlayback === model {
+            playerShown = false
+            armPlayerWatchdog(model)
+        } else {
+            Task { await endPlayback(model) }
+        }
+    }
+
     /// D-39: the origin of the plays started inside `withPlayOrigin` (a page's action that runs once its cover closed).
     @ObservationIgnored private var scopedPlayOrigin: String?
 
