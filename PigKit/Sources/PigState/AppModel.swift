@@ -426,6 +426,7 @@ final package class AppModel: ChangeSuppressing {
     private func watchRefusals(_ client: APIClient) {
         silencedPlaybacks = [] // a new session: the last one's plays are done with
         shownReleaseAlert = nil
+        closedBeforeHandoff = nil
         client.unauthorisedHandler = { [weak self] refused in self?.sessionRefused(by: refused) }
     }
 
@@ -771,21 +772,20 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
-        let closing = closingPlayback
+        if let closingPlayback { closedBeforeHandoff = closingPlayback }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         pendingHandoff = Task { [weak self] in
             do { try await Task.sleep(for: Self.coverCloseDelay) } catch { return }
             guard let self, self.handoffGeneration == generation, !Task.isCancelled else { return }
             self.pendingHandoff = nil
-            self.closedBeforeHandoff = closing
-            defer { self.closedBeforeHandoff = nil }
             start(self)
         }
     }
 
     @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
-    /// #613: the closed play that was still being released when the play now starting was asked for (`playOverCovers`). Its
-    /// release may have ended meanwhile, unconfirmed: the new play still answers for it before it resolves.
+    /// #613: the closed play that was still being released when a play was asked for that had to wait (`playOverCovers`).
+    /// Its release may end meanwhile, unconfirmed: the next play made, that one or a newer one that overtook it, answers for
+    /// it before it resolves. Kept until then, until the release is confirmed, or until the session changes.
     @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
     @ObservationIgnored private var handoffGeneration = 0
 
@@ -801,17 +801,24 @@ final package class AppModel: ChangeSuppressing {
         if currentPlayback === model { playerShown = true }
     }
 
-    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends, unless it is the current one and
-    /// its player is still wanted (#613). That is a play asked for as the closed player's cover had just begun to go: the
-    /// going cover showed it for a moment, and its own cover opens next. Watched again until it has.
+    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends. Except once, for a play asked for
+    /// as the closed player's cover was still going (#613): that cover can show it for a moment before it goes, and its own
+    /// opens next. It is watched until that has appeared.
     package func playerDisappeared(_ model: PlaybackModel) {
-        if playerPresented, currentPlayback === model {
-            playerShown = false
+        if currentPlayback == nil || currentPlayback === model { playerShown = false }
+        if let going = begunUnderGoingCover, going.play === model, playerPresented, currentPlayback === model,
+           going.at.duration(to: .now) < Self.goingCoverTime {
+            begunUnderGoingCover = nil
             armPlayerWatchdog(model)
         } else {
             Task { await endPlayback(model) }
         }
     }
+
+    /// #613: the play begun while the last player's cover was still going, and when.
+    @ObservationIgnored private var begunUnderGoingCover: (play: PlaybackModel, at: ContinuousClock.Instant)?
+    /// Well over the time a cover takes to go (about half a second).
+    private static let goingCoverTime: Duration = .seconds(3)
 
     /// D-39: the origin of the plays started inside `withPlayOrigin` (a page's action that runs once its cover closed).
     @ObservationIgnored private var scopedPlayOrigin: String?
@@ -864,6 +871,7 @@ final package class AppModel: ChangeSuppressing {
         // #613: the player opens at once; the closed play's stream is released before this one resolves, as in a switch.
         if let closing {
             model.replacing(closing)
+            closedBeforeHandoff = nil
             if let shown = shownReleaseAlert, error == shown { error = nil } // the new player says it, with Try again
         }
         currentPlayback = model
@@ -873,6 +881,7 @@ final package class AppModel: ChangeSuppressing {
         updateWarming(for: model, justSwitched: false)
         // #14: a player that never appears (something still covering the screen) does not leave the app "playing"
         // with no player, refusing every later Watch: the play is ended and the reason shown.
+        begunUnderGoingCover = playerShown ? (model, .now) : nil // the last player's screen has not gone yet
         playerShown = false
         armPlayerWatchdog(model)
     }
@@ -887,13 +896,13 @@ final package class AppModel: ChangeSuppressing {
     /// the replacement, so an unseen play is always ended.
     private func armPlayerWatchdog(_ model: PlaybackModel) {
         guard let deadline = Self.playerAppearDeadline else { return }
-        Task { [weak self] in
+        Task { // holds the app model until then: the play is ended even when its window has gone
             try? await Task.sleep(for: deadline)
-            guard let self, self.currentPlayback === model, !self.playerShown else { return }
-            self.playerPresented = false // #613: nothing is on screen, so a new play need not wait for this one's release
-            await self.endPlayback(model)
-            guard self.currentPlayback == nil else { return } // one was asked for meanwhile
-            self.error = "The player could not open. Try again."
+            guard currentPlayback === model, !playerShown else { return }
+            playerPresented = false // #613: nothing is on screen, so a new play need not wait for this one's release
+            await endPlayback(model)
+            guard currentPlayback == nil else { return } // one was asked for meanwhile
+            error = "The player could not open. Try again."
         }
     }
 
@@ -1240,6 +1249,7 @@ final package class AppModel: ChangeSuppressing {
     @discardableResult
     package func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
         let message = await model.stop()
+        if message == nil, closedBeforeHandoff === model { closedBeforeHandoff = nil }
         if currentPlayback === model {
             currentPlayback = nil
             playback = nil

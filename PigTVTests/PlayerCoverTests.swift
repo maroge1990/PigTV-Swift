@@ -79,6 +79,28 @@ final class PlayerCoverTests: XCTestCase {
         }
     }
 
+    /// Second Codex round of #613: a player whose window or page tree is taken away with the player still wanted ends its play
+    /// and releases its stream, as before.
+    func testAPlayerWhoseWindowGoesEndsItsPlay() async throws {
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        app.configureClientForTesting(try server.client(), browse: browse)
+        app.beginPlayback(browse.asChannel(browse.guide[0]))
+        let window = try host(PlayerHost(app: app))
+        try await until { app.playerShown && !server.resolves.isEmpty }
+        XCTAssertTrue(app.playerShown, "control: the player is on screen")
+        XCTAssertTrue(app.playerPresented)
+        window.rootViewController = nil
+        window.isHidden = true
+        try await until { app.playback == nil }
+        XCTAssertNil(app.playback)
+        XCTAssertFalse(app.playerPresented)
+        XCTAssertTrue(server.http.requests.contains { $0.method == "DELETE" && $0.path == "/api/playback/s1" })
+    }
+
     /// The screen itself reports: presented on appear, not presented once it is gone.
     func testTheRecordingPlayerScreenReportsItsCover() async throws {
         final class Log: @unchecked Sendable { var events: [Bool] = [] }

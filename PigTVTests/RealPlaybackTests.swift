@@ -1821,6 +1821,23 @@ final class RealPlaybackTests: XCTestCase {
     /// Codex review of #613: a link that comes while a closed play is being released waits for the pages to close, and that
     /// release can fail meanwhile. Its play then resolves nothing: it shows the failure, and Try again releases first.
     func testALinkWhoseClosedPlayCannotBeReleasedResolvesNothingUntilItIs() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { _, _ in }
+    }
+
+    /// Second Codex round: nor does a newer choice that overtakes the waiting link after that release failed.
+    func testAWatchThatOvertakesTheLinkAnswersForTheUnreleasedPlayToo() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { app, wanted in app.beginPlayback(wanted) }
+    }
+
+    func testANewerLinkThatOvertakesTheLinkAnswersForTheUnreleasedPlayToo() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { app, wanted in
+            AppModel.coverCloseDelay = .milliseconds(50)
+            app.playOverCovers { $0.beginPlayback(wanted) }
+        }
+    }
+
+    private func assertNothingResolvesBeforeTheClosedPlayIsReleased(
+        overtakenBy newer: (AppModel, Channel) -> Void) async throws {
         try requireFixture()
         let refuse = Locked(true)
         let server = try FakePigTVServer(resolve: { count, _ in
@@ -1842,11 +1859,12 @@ final class RealPlaybackTests: XCTestCase {
         showPlayer(app, first)
         try await waitFor("the first resolve") { server.resolves.count == 1 }
         let closed = closePlayer(app, first)
-        let wanted = channel()
-        app.playOverCovers { $0.beginPlayback(wanted) }
+        let linked = channel()
+        app.playOverCovers { $0.beginPlayback(linked) }
         await closed.value
         XCTAssertNil(app.playback, "control: the closed play ended before the pages had closed")
         XCTAssertNotNil(app.error, "control: its release failed")
+        newer(app, channel())
         try await waitFor("the link's play") { app.playback != nil }
         let second = try XCTUnwrap(app.playback)
         XCTAssertNil(app.error, "said in the player instead")
