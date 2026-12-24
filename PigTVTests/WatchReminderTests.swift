@@ -121,9 +121,10 @@ final class WatchReminderTests: XCTestCase {
         let app = try app()
         app.remindWhenStarts(event(from: 0.4))
         app.cancelPendingWatch()
-        app.beginPlayback(Channel(rawID: "w1", sourceId: 1, name: "Watch One", logo: nil, category: nil, now: nil, next: nil))
+        // Nothing plays yet: with its channel on, the question would stay away even if the cancel did nothing.
         try await Task.sleep(for: .milliseconds(800))
         XCTAssertNil(app.askedWatch, "cancelled")
+        app.beginPlayback(Channel(rawID: "w1", sourceId: 1, name: "Watch One", logo: nil, category: nil, now: nil, next: nil))
         app.remindWhenStarts(event(from: 0.3))
         try await wait { app.pendingWatch == nil }
         try await Task.sleep(for: .milliseconds(200))
@@ -134,11 +135,11 @@ final class WatchReminderTests: XCTestCase {
     /// old timer must not take the reminder for its own and play. The main thread is held while the old timer wakes.
     func testACancelledWatchNeverActsForTheReminderThatReplacedIt() async throws {
         let app = try app()
-        let game = event(from: 0.4)
+        let game = event(from: 1.5) // over a second to spare on a busy Mac before the hold
         app.watchWhenStarts(game, now: Date().addingTimeInterval(-600)) // not "within five minutes": it waits
         XCTAssertNotNil(app.pendingWatch)
         try await Task.sleep(for: .milliseconds(100))
-        holdTheMainThread(0.6)
+        holdTheMainThread(1.8)
         app.remindWhenStarts(game)
         try await wait { app.askedWatch != nil || app.playback != nil }
         try await Task.sleep(for: .milliseconds(300))
