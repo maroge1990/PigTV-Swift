@@ -1,4 +1,5 @@
 import XCTest
+@testable import GuideCore
 @testable import PigBase
 @testable import PigShared
 @testable import PigState
@@ -384,6 +385,179 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.guide[1249].programmes, ProductionGuideFixture.channels(count: 1250, window: jumpDay)[1249].programmes)
     }
 
+    // MARK: What is on now while the Guide shows a later day (PigTV #639)
+
+    private func jump(_ m: BrowseModel, to day: Date) async throws {
+        await m.loadGuide(keepVisible: true, day: day)
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.window, day)
+    }
+
+    /// The jump's rows took today's programmes away from the player as well as from the grid: a channel played after it had
+    /// nothing on now. Kept through a second jump, until the Guide is back on today.
+    func testAJumpToALaterDayKeepsWhatIsOnNow() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let channel = m.asChannel(m.guide[1249])
+        func onNow() -> GuideProgramme? { GuideNavigation.programme(in: m.programmes(for: channel), at: Date()) }
+        let expected = try XCTUnwrap(onNow())
+        for days in [1.0, 2.0] {
+            try await jump(m, to: today.addingTimeInterval(days * 24 * 3600 + 3 * 3600))
+            XCTAssertEqual(onNow(), expected, "\(days) days ahead")
+            XCTAssertNil(GuideNavigation.programme(in: m.guide[1249].programmes, at: Date()), "the grid has the asked day alone")
+        }
+        // A freshness pass with nothing new leaves the Guide on its day, and what is on now known.
+        let asked = ReviewServer.guideRequests
+        await m.refreshGuideIfStale(maxAge: 0)
+        XCTAssertEqual(ReviewServer.guideRequests, asked)
+        XCTAssertEqual(onNow(), expected)
+        try await jump(m, to: today)
+        XCTAssertEqual(m.programmes(for: channel), m.guide[1249].programmes, "back on today: the row's own")
+    }
+
+    /// Today is read again beside the later day, which stays on screen: when what was kept ends soon, when the later day came
+    /// from a changed guide, and when today's own load had stopped short (Codex, #639).
+    func testTodayIsReadAgainBesideTheLaterDay() async throws {
+        let later = today.addingTimeInterval(24 * 3600 + 3 * 3600)
+        func known(_ m: BrowseModel, after hours: Double) -> Bool {
+            GuideNavigation.programme(in: m.programmes(for: m.asChannel(m.guide[1249])), at: Date().addingTimeInterval(hours * 3600)) != nil
+        }
+        let ending = try model()
+        ending.window = today.addingTimeInterval(-19 * 3600) // loaded until 3 hours from now
+        await ending.loadGuide()
+        try await eventually { !ending.guidePagingActive && !ending.guideHasMore }
+        try await jump(ending, to: later)
+        try await eventually { known(ending, after: 10) }
+        XCTAssertEqual(ending.window, later)
+
+        let changed = try model()
+        changed.window = today
+        await changed.loadGuide()
+        try await eventually { !changed.guidePagingActive && !changed.guideHasMore }
+        ReviewServer.version = "review-2"
+        let asked = ReviewServer.guideRequests
+        try await jump(changed, to: later)
+        try await eventually { ReviewServer.guideRequests == asked + 6 }
+        try await Task.sleep(for: .milliseconds(300))
+        await changed.refreshGuideIfStale()
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 6, "the later day's three pages and today's, once")
+        XCTAssertEqual(changed.window, later)
+
+        let cut = try model()
+        cut.window = today
+        BrowseModel.guidePageRetryDelaysOverride = []
+        ReviewServer.failCursor = "500" // today's second page never came
+        await cut.loadGuide()
+        try await eventually { !cut.guidePagingActive }
+        XCTAssertEqual(cut.guide.count, 500)
+        ReviewServer.failCursor = nil
+        try await jump(cut, to: later)
+        try await eventually { cut.guide.count == 1250 && known(cut, after: 0) }
+        XCTAssertEqual(cut.window, later)
+
+        // The later day's own load stops too: the next pass still reads today (Codex, round 2).
+        let stopped = try model()
+        stopped.window = today
+        ReviewServer.failCursor = "500"
+        await stopped.loadGuide()
+        try await eventually { !stopped.guidePagingActive }
+        ReviewServer.failsOnlyLaterDays = true
+        await stopped.loadGuide(keepVisible: true, day: later)
+        try await eventually { !stopped.guidePagingActive }
+        XCTAssertTrue(stopped.guideHasMore)
+        let last = ProductionGuideFixture.channels(count: 1250, window: today)[1249]
+        await stopped.refreshGuideIfStale()
+        try await eventually { GuideNavigation.programme(in: stopped.programmes(for: stopped.asChannel(last)), at: Date()) != nil }
+        XCTAssertEqual(stopped.window, later)
+    }
+
+    /// A read of today that fails is not asked for again on every pass (Codex, round 2).
+    func testAFailedReadOfTodayIsNotRepeatedByEveryPass() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        ReviewServer.version = "review-2"
+        ReviewServer.failCursor = "500"
+        ReviewServer.failsOnlyToday = true
+        let asked = ReviewServer.guideRequests
+        try await jump(m, to: today.addingTimeInterval(27 * 3600))
+        try await eventually { ReviewServer.guideRequests == asked + 5 } // the later day's three, today's first two
+        for _ in 0..<3 { await m.refreshGuideIfStale() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 5, "not asked again by the next passes")
+        try await jump(m, to: today.addingTimeInterval(51 * 3600))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 8, "nor by another jump: its own three pages")
+        // Its wait over: from the page that failed.
+        GuideData.todayRetry = -1
+        defer { GuideData.todayRetry = 5 * 60 }
+        let again = try model()
+        again.window = today
+        ReviewServer.failCursor = nil
+        await again.loadGuide()
+        try await eventually { !again.guidePagingActive && !again.guideHasMore }
+        ReviewServer.version = "review-3"
+        ReviewServer.failCursor = "500"
+        let before = ReviewServer.guideRequests
+        try await jump(again, to: today.addingTimeInterval(27 * 3600))
+        try await eventually { ReviewServer.guideRequests == before + 5 }
+        try await Task.sleep(for: .milliseconds(300))
+        ReviewServer.failCursor = nil
+        await again.refreshGuideIfStale()
+        try await eventually { ReviewServer.guideRequests == before + 7 }
+        try await Task.sleep(for: .milliseconds(300))
+        await again.refreshGuideIfStale()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(ReviewServer.guideRequests, before + 7, "the page that failed and the last one, then nothing more")
+    }
+
+    /// A later day from a changed guide whose load stops part-way still has a whole but older today read again, also while the
+    /// version cannot be asked (Codex, the check after round 2).
+    func testAWholeTodayOlderThanAStoppedLaterDayIsReadAgain() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        for answers in [true, false] {
+            ReviewServer.reset()
+            let m = try model()
+            m.window = today
+            await m.loadGuide()
+            try await eventually { !m.guidePagingActive && !m.guideHasMore }
+            ReviewServer.version = "review-2"
+            ReviewServer.failCursor = "500"
+            ReviewServer.failsOnlyLaterDays = true
+            await m.loadGuide(keepVisible: true, day: today.addingTimeInterval(27 * 3600))
+            try await eventually { !m.guidePagingActive }
+            XCTAssertTrue(m.guideHasMore)
+            ReviewServer.failsVersion = !answers
+            let asked = ReviewServer.guideRequests
+            await m.refreshGuideIfStale()
+            try await eventually { ReviewServer.guideRequests == asked + 3 }
+            try await Task.sleep(for: .milliseconds(300))
+            await m.refreshGuideIfStale()
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(ReviewServer.guideRequests, asked + 3, "today's three pages, once")
+        }
+    }
+
+    /// The later day was saved over today's guide, and the next launch could not use it.
+    func testAJumpToALaterDayLeavesTheSavedGuide() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        // Written by a low-priority task, which a busy Mac can leave waiting past 15 s (#444).
+        try await eventually(60) { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
+        try await jump(m, to: today.addingTimeInterval(24 * 3600))
+        try await Task.sleep(for: .seconds(2)) // a save of the later day would be written by now
+        let next = try model()
+        await next.guideData.loadCachedGuide()
+        XCTAssertEqual(next.guide.count, 1250)
+        XCTAssertEqual(next.window, today)
+    }
+
     /// The Top Shelf's card logos during the launch's small first page: a favourite with a different logo from its preview
     /// row draws its own (the snapshot already uses its own slots). Fails on 386 (the preview row's logo).
     func testTopShelfLogosNeverComeFromTheSmallFirstPage() async throws {
@@ -439,6 +613,10 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
     /// The version request with this index (0 = the first since `reset`) is held until this is nil again.
     nonisolated(unsafe) static var holdVersionIndex: Int?
     nonisolated(unsafe) static var failCursor: String?
+    /// `failCursor` counts for a day that starts later than now alone, or for one that does not.
+    nonisolated(unsafe) static var failsOnlyLaterDays = false
+    nonisolated(unsafe) static var failsOnlyToday = false
+    nonisolated(unsafe) static var failsVersion = false
     nonisolated(unsafe) static var holdCursor: String?
     nonisolated(unsafe) static var holdFullPages = false
     nonisolated(unsafe) static var failFullPages = false
@@ -449,7 +627,7 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
     static func reset() {
         lock.withLock { requests = 0; versionAsks = 0; holding = false }
         version = "review-1"; versions = []; holdFirstVersion = false; holdVersionIndex = nil; failCursor = nil; holdCursor = nil
-        holdFullPages = false; failFullPages = false
+        holdFullPages = false; failFullPages = false; failsOnlyLaterDays = false; failsOnlyToday = false; failsVersion = false
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -463,6 +641,7 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
             let index = Self.lock.withLock { () -> Int in Self.versionAsks += 1; return Self.versionAsks - 1 }
             let answer = index < Self.versions.count ? Self.versions[index] : Self.version
             body = Data(#"{"version":"\#(answer)"}"#.utf8)
+            if Self.failsVersion { status = 500 }
             if index == 0 && !Self.versions.isEmpty { wait = { Self.holdFirstVersion } }
             if index == Self.holdVersionIndex { wait = { Self.holdVersionIndex != nil } }
         } else if url.path == "/api/library/guide" {
@@ -470,7 +649,8 @@ private final class ReviewServer: URLProtocol, @unchecked Sendable {
             var query: [String: String] = [:]
             for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] { query[item.name] = item.value }
             let full = query["limit"] == "500"
-            if let fail = Self.failCursor, query["cursor"] == fail {
+            let later = (query["start"].flatMap(Double.init) ?? 0) > Date().timeIntervalSince1970 * 1000
+            if let fail = Self.failCursor, query["cursor"] == fail, later ? !Self.failsOnlyToday : !Self.failsOnlyLaterDays {
                 status = 500
                 body = Data(#"{"error":"down"}"#.utf8)
             } else if full && Self.failFullPages {

@@ -572,7 +572,7 @@ enum PlayerCommands {
 
     /// The guide's row of the channel playing: by its stable id when it has one, so a playlist position another channel has
     /// taken since the play began is never recorded in its place.
-    private static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
+    static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
         let there = browse.guideChannel(id: playing.id)
         guard playing.stableId != nil, there?.identityKey != playing.identityKey else { return there }
         return browse.guide.first { $0.identityKey == playing.identityKey }
@@ -600,7 +600,8 @@ enum PlayerCommands {
     /// answer, a league not followed) it is the Guide's Record: the programme and the minutes after.
     /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
     static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
-        guard let channel = guideRow(of: playback.channel, browse: browse),
+        // The programmes on now, also while the Guide shows a later day (#639).
+        guard let channel = guideRow(of: playback.channel, browse: browse).map({ $0.withProgrammes(browse.programmesNow(on: $0, of: playback.channel)) }),
               let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) else {
             return "No programme information to record"
         }
