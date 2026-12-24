@@ -384,6 +384,7 @@ private struct HomeTestScreen: View {
             #endif
             // The Undo toast, as ContentView shows it over the tabs (Apple 122).
             .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
+            .watchReminderAlert(model)
             .task {
                 // The fixture's server search (PIGTV_UI_TEST_LIBRARY_SEARCH=1) with the account's follows, as the
                 // record screens have them: AFL and Collingwood followed (Following), so Carlton offers Follow.
@@ -398,6 +399,7 @@ private struct HomeTestScreen: View {
                 if Self.presentsPlayer, let address = try? ServerAddress("http://192.0.2.1:3000") {
                     model.configureClientForTesting(APIClient(address: address, token: "fixture", info: model.serverInfo))
                 }
+                WatchReminderFixture.start(model)
                 // #179: PIGTV_UI_TEST_OPEN_URL="<seconds>|<pigtv:// link>" delivers that link as a Top Shelf card does
                 // (ContentView's onOpenURL -> AppModel.open), after the test has opened a page (OutsidePlayUITests).
                 if let spec = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_OPEN_URL"],
@@ -429,6 +431,7 @@ private struct PlayerTestScreen: View {
             if model.playerPresented { PlayerHost(app: model) }
         }
         .tint(Color("AccentColor"))
+        .watchReminderAlert(model)
         .preferredColorScheme(fixtureScheme)
         .task {
             let media = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_MEDIA"].map { URL(fileURLWithPath: $0) }
@@ -467,6 +470,7 @@ private struct PlayerTestScreen: View {
                let playing = model.playback {
                 PlayerButtonsFixture.recordNow(playing.channel, in: browse)
             }
+            WatchReminderFixture.start(model)
             model.playback?.applyReviewState(screen ?? "")
             // #348: PIGTV_UI_TEST_PLAYED=1: the picture has shown (the list opens on the TV only then).
             if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_PLAYED"] == "1" { model.playback?.applyReviewState("player-played") }
