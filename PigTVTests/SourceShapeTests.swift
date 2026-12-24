@@ -58,7 +58,6 @@ final class SourceShapeTests: XCTestCase {
         "SportFrontModel",
         "SportModel",
         "SportNameSearchModel",
-        "SportNavigation",
         "SportPresenter",
         "SportQuestionPresenter",
         "SportRecordFlow",
