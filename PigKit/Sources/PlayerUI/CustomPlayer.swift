@@ -559,7 +559,7 @@ package struct CustomPlayerView: View {
             guard let browse, !busy else { notice = "No programme information to record"; return }
             busy = true
             Task {
-                notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
+                notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay?.eventID)
                 busy = false
                 touch()
             }
