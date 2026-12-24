@@ -615,7 +615,7 @@ package struct TouchPlayerChrome: View {
                 guard playback.canRecord() else { return }
                 busy = true
                 Task {
-                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
+                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay?.eventID)
                     busy = false
                 }
             }
