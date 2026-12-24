@@ -52,7 +52,11 @@ final package class AppModel: ChangeSuppressing {
     package var playerPresented = false {
         // #613: what a play listed goes with its player, at once: a play that replaces it before its release, or before
         // the cover has finished closing, never inherits its game or its channels.
-        didSet { if oldValue, !playerPresented { forgetPlayLists() } }
+        didSet {
+            guard oldValue, !playerPresented else { return }
+            forgetPlayLists()
+            coverClosedAt = .now
+        }
     }
     /// #301: recording players on screen (each has its own cover); counted so one closing as another opens cannot clear it.
     private(set) package var recordingPlayers = 0
@@ -805,18 +809,18 @@ final package class AppModel: ChangeSuppressing {
     /// for as the closed player's cover was still going (#613): that cover can show the current play (that one, or one
     /// switched to since) for a moment before it goes, and its own opens next. It is watched until that has appeared.
     package func playerDisappeared(_ model: PlaybackModel) {
-        if currentPlayback == nil || currentPlayback === model { playerShown = false }
-        if let begun = begunUnderGoingCover, playerPresented, currentPlayback === model,
-           begun.duration(to: .now) < Self.goingCoverTime {
-            begunUnderGoingCover = nil
+        if let closed = coverClosedAt, playerPresented, currentPlayback === model,
+           closed.duration(to: .now) < Self.goingCoverTime {
+            coverClosedAt = nil
+            playerShown = false
             armPlayerWatchdog(model)
         } else {
             Task { await endPlayback(model) }
         }
     }
 
-    /// #613: when the current play was begun, if the last player's cover was still going then.
-    @ObservationIgnored private var begunUnderGoingCover: ContinuousClock.Instant?
+    /// #613: when the last player's cover began to go.
+    @ObservationIgnored private var coverClosedAt: ContinuousClock.Instant?
     /// Well over the time a cover takes to go (about half a second).
     private static let goingCoverTime: Duration = .seconds(3)
 
@@ -881,7 +885,6 @@ final package class AppModel: ChangeSuppressing {
         updateWarming(for: model, justSwitched: false)
         // #14: a player that never appears (something still covering the screen) does not leave the app "playing"
         // with no player, refusing every later Watch: the play is ended and the reason shown.
-        begunUnderGoingCover = playerShown ? .now : nil // the last player's screen has not gone yet
         playerShown = false
         armPlayerWatchdog(model)
     }

@@ -51,11 +51,16 @@ final class PlayerCoverTests: XCTestCase {
         try await assertThePlayGetsItsPlayer(switchedAfter: 30)
     }
 
-    private func assertThePlayGetsItsPlayer(switchedAfter: Int?) async throws {
+    /// Opus review: and one asked for after the player's own Close, which ends the play before its cover goes.
+    func testAPlayAskedForAfterThePlayersOwnCloseGetsItsPlayer() async throws {
+        try await assertThePlayGetsItsPlayer(switchedAfter: nil, closedByThePlayer: true)
+    }
+
+    private func assertThePlayGetsItsPlayer(switchedAfter: Int?, closedByThePlayer: Bool = false) async throws {
         for wait in [0, 50, 200, 400, 600, 900] {
             let server = try FakePigTVServer(resolve: { count, _ in
                 var answer = FakePigTVServer.decision(session: "s\(count)")
-                answer.delay = 2
+                answer.delay = count == 1 && closedByThePlayer ? 0 : 2
                 return answer
             })
             defer { server.http.stop() }
@@ -71,7 +76,12 @@ final class PlayerCoverTests: XCTestCase {
             try await until { app.playerShown }
             XCTAssertTrue(app.playerShown, "control: the first player opened")
             try await Task.sleep(for: .seconds(1)) // its cover has settled
-            app.playerPresented = false
+            if closedByThePlayer {
+                await app.endPlayback(first)
+                XCTAssertFalse(app.playerPresented, "control: closed")
+            } else {
+                app.playerPresented = false
+            }
             if wait > 0 { try await Task.sleep(for: .milliseconds(wait)) }
             app.beginPlayback(browse.asChannel(browse.guide[1]))
             if let switchedAfter {
