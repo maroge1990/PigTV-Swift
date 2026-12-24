@@ -796,7 +796,7 @@ final package class AppModel: ChangeSuppressing {
     /// #613: the closed play that was still being released when a play was asked for that had to wait (`playOverCovers`).
     /// Its release may end meanwhile, unconfirmed: the next play made, that one or a newer one that overtook it, answers for
     /// it before it resolves. Kept until then, until the release is confirmed, or until the session changes.
-    @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
+    @ObservationIgnored var closedBeforeHandoff: PlaybackModel?
     @ObservationIgnored var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
@@ -896,10 +896,10 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// The play whose player is on screen (or opening). Nil while a closed player's play is only waiting for the server.
-    private var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
+    var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
     /// #613: a play whose player was closed and whose stream is not released yet: closed while tuning, it waits for its
     /// resolve to answer, up to half a minute. It is not a play to switch from; a new one opens the player and replaces it.
-    private var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
+    var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
 
     /// #14, #179: watches the play that is waiting for its player screen; a switch before it appears re-arms it for
     /// the replacement, so an unseen play is always ended.

@@ -30,7 +30,7 @@ extension AppModel {
         handoffGeneration == generation && !Task.isCancelled && !sessionEnding && self.browse === browse
     }
 
-    private func arrive(_ tap: AlertTap, in browse: BrowseModel, _ generation: Int) async {
+    func arrive(_ tap: AlertTap, in browse: BrowseModel, _ generation: Int) async {
         // What a button names is looked up first: a player that is up is closed only for something there is to show.
         var recording: Recording?
         if case .recording(let id) = tap.destination {
@@ -40,9 +40,9 @@ extension AppModel {
             if recording == nil, tap.action == .play { return }
         }
         // A button that names nothing (several in one alert) leaves it up too.
-        if case .tab = tap.destination, tap.action != .open, currentPlayback != nil { return }
+        if case .tab = tap.destination, tap.action != .open, shownPlayback != nil { return }
         // So is a game to be watched or recorded: a player that is up stays for one that is over or can't be found.
-        if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, currentPlayback != nil {
+        if case .game(let id) = tap.destination, tap.action == .watch || tap.action == .record, shownPlayback != nil {
             await browse.sportFront.load()
             guard arrivalStands(generation, browse), let game = browse.sportFront.front?.game(id),
                   let event = Self.eventToActOn(game, at: Date()) else { return }
@@ -54,16 +54,22 @@ extension AppModel {
         }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
-        if let currentPlayback { await endPlayback(currentPlayback) }
-        guard arrivalStands(generation, browse), currentPlayback == nil else { return }
+        // As `playOverCovers` (#613): a play already closed is not waited for; the next play answers for its release,
+        // as it does for one that could not be released here.
+        if let shownPlayback {
+            if await !endPlayback(shownPlayback) { closedBeforeHandoff = shownPlayback }
+        } else if let closingPlayback {
+            closedBeforeHandoff = closingPlayback
+        }
+        guard arrivalStands(generation, browse), shownPlayback == nil else { return }
         do { try await Task.sleep(for: Self.coverCloseDelay) } catch { return }
-        guard arrivalStands(generation, browse), currentPlayback == nil else { return }
+        guard arrivalStands(generation, browse), shownPlayback == nil else { return }
         switch tap.destination {
         case .game(let id):
             revealGame(id, in: browse)
             guard tap.action == .watch || tap.action == .record else { break }
             if browse.sportFront.front?.game(id) == nil { await browse.sportFront.load() }
-            guard arrivalStands(generation, browse), currentPlayback == nil,
+            guard arrivalStands(generation, browse), shownPlayback == nil,
                   let game = browse.sportFront.front?.game(id), let event = Self.eventToActOn(game, at: Date()) else { return }
             if tap.action == .record { record(event, game: game) }
             else if let onAir = SportFrontText.playable(game, at: Date()) { playSportEvent(onAir) }
