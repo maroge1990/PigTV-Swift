@@ -347,8 +347,8 @@ extension BrowseModel {
     /// #308: Start over on live TV: the recording being made of the programme on this channel at `now`, when it can be
     /// watched from its start (the Guide's Watch from start, `recordingInProgress`); nil otherwise.
     func startOverRecording(channel: Channel, at now: Date) -> Recording? {
-        guard let row = guideRow(id: channel.id, identityKey: channel.identityKey),
-              let programme = GuideNavigation.programme(in: row.programmes, at: now) else { return nil }
+        guard let row = PlayerCommands.guideRow(of: channel, browse: self),
+              let programme = GuideNavigation.programme(in: programmesNow(on: row, of: channel), at: now) else { return nil }
         return recordingInProgress(channel: row, programme: programme)
     }
 }
