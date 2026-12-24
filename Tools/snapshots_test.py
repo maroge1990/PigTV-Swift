@@ -27,6 +27,7 @@ if tool == "xcodebuild":
         with open("%s/PigTV_%s27.0.xctestrun" % (folder, sdk), "wb") as f:
             plistlib.dump({"TestConfigurations": [{"TestTargets": [{"UITargetAppPath": "x"}, {"BlueprintName": "units"}]}]}, f)
         sys.exit()
+    assert after("-derivedDataPath").endswith("/build/snapshots/derived"), "a folder of its own in the user's DerivedData for every run"
     with open(after("-xctestrun"), "rb") as f: app = plistlib.load(f)["TestConfigurations"][0]["TestTargets"][0]["UITargetAppEnvironmentVariables"]
     assert app["DYLD_INSERT_LIBRARIES"].endswith(".dylib")
     if env.get("FAKE_EDIT_DURING") and "again" in after("-resultBundlePath"):
@@ -38,14 +39,16 @@ if tool == "xcodebuild":
     screens = re.findall(r'"([\w-]+)"', re.search(r"static let screens = \[(.*?)\]", open("PigTVUITests/SnapshotBaselineUITests.swift").read(), re.S).group(1))
     chosen = [s for s in env.get("TEST_RUNNER_PIGTV_SNAPSHOT_SCREENS", "").split(",") if s] or screens
     result = after("-resultBundlePath"); os.makedirs(result)
+    look = env["TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES"]
+    assert any("Screen" + look.capitalize() in a for a in args), args
     for way in ["", "landscape-"][:1 + any("Landscape" in a for a in args)]:
         for s in chosen:
-            with open("%s/%s-%s-%sdark.png" % (result, device, s, way), "wb") as f:
+            with open("%s/%s-%s-%s%s.png" % (result, device, s, way, look), "wb") as f:
                 f.write(PNG + (open("PigKit/Sources/SettingsUI/SignInView.swift", "rb").read() if s == "onboarding" else b"same"))
             if s == "player":
-                for n in "12": open("%s/%s-player-%sdark-moving-%s.png" % (result, device, way, n), "wb").write(PNG + n.encode())
+                for n in "12": open("%s/%s-player-%s%s-moving-%s.png" % (result, device, way, look, n), "wb").write(PNG + n.encode())
             if s != env.get("FAKE_NO_CLOCK"):
-                with open(app["PIGTV_CLOCK_PROOF"], "a") as f: f.write("%s %s dark\n" % (app["PIGTV_CLOCK_AT"], s))
+                with open(app["PIGTV_CLOCK_PROOF"], "a") as f: f.write("%s %s %s\n" % (app["PIGTV_CLOCK_AT"], s, look))
     sys.exit()
 if args[0] == "simctl":
     if "--json" in args: print(json.dumps({"devices": {"SimRuntime." + r: [{"name": n, "udid": r}] for n, r in NAMES.items()}}))
@@ -69,7 +72,7 @@ if tool == "snapshot-diff":
     base, cand, again, only = read(args[0]), read(args[1]), read(after("--noise")) if "--noise" in args else {}, after("--screens").split(",") if "--screens" in args else None
     if env.get("FAKE_DIFF_FAILS"): sys.exit(2)
     if env.get("FAKE_RETAKEN"): open(sorted(glob.glob(args[0] + "/*.png"))[0], "ab").write(b"retaken")
-    screen = lambda k: re.sub(r"(-landscape)?-dark$", "", k.split("-", 1)[1])
+    screen = lambda k: re.sub(r"(-landscape)?-(dark|light)$", "", k.split("-", 1)[1])
     lines = []
     for k, v in base.items():
         if only and screen(k) not in only: continue
@@ -83,7 +86,7 @@ if tool == "snapshot-diff":
 class Snapshots(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.mkdtemp()
+        cls.folder = tempfile.mkdtemp(prefix="pictures-")  # a folder above may be called like the file the run adds
         cls.first = os.path.join(cls.folder, "first")
         repo, fakes = os.path.join(cls.first, "repo"), os.path.join(cls.folder, "bin")
         os.makedirs(fakes)
@@ -167,6 +170,18 @@ class Snapshots(unittest.TestCase):
         with open(self.stored("again/tv/tv-guide-dark.png"), "ab") as f:
             f.write(b"retaken")
         self.assertIn("run check again", self.expect(2, "accept"))
+
+    def test_light_mode_has_pictures_of_its_own(self):
+        light = {"PIGTV_SNAPSHOT_APPEARANCE": "light"}
+        self.assertIn("no pictures", self.expect(2, "check", **light))  # the dark ones are no answer
+        self.expect(0, "reference", **light)
+        self.edit()
+        self.expect(1, "check", **light)
+        self.expect(2, "accept")  # a light check is not accepted as a dark one
+        self.expect(0, "accept", **light)
+        self.assertEqual(len(glob.glob(self.at + "/store/light/*/shots/tv/*-light.png")), 78)
+        self.expect(1, "check")  # the dark reference is still the first commit's
+        self.expect(2, "check", PIGTV_SNAPSHOT_APPEARANCE="blue")
 
     def test_only_docs_take_nothing_and_say_so(self):
         self.edit("x\n", "Tools/notes.md")

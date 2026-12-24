@@ -162,7 +162,7 @@ final package class BrowseModel: ObservableObject {
     package func replayPendingRemovals() { recordingsData.replayPendingRemovals() }
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) { recordingsData.deleteWithUndo(item, presenter: presenter) }
     package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Set<Int> = []) { recordingsData.deleteSeveralWithUndo(items, presenter: presenter, confirmedLive: confirmedLive) }
-    package func markSigningOut() { recordingsData.markSigningOut() }
+    package func markSigningOut(_ on: Bool = true) { recordingsData.markSigningOut(on) }
     package static var keptForReplay: (@MainActor () -> Void)? { get { RecordingsData.keptForReplay } set { RecordingsData.keptForReplay = newValue } }
     package func cancelWithUndo(_ item: ScheduledRecording, presenter: AppPresenter) { recordingsData.cancelWithUndo(item, presenter: presenter) }
     @discardableResult package func cancelWithUndo(_ item: ScheduledRecording, message: String, presenter: AppPresenter) -> Bool { recordingsData.cancelWithUndo(item, message: message, presenter: presenter) }

@@ -23,6 +23,7 @@ extension BrowseModel {
             $0.isActive && Int64($0.program_start) == start && Self.sameChannel($0, channel)
                 && recordingStore.tombstones[PendingRemoval.key(.cancelSchedule, $0.id)] == nil
                 && !(gameId != nil && $0.game != nil && $0.game != gameId)
+                && ((gameId != nil && $0.game == gameId) || !isAheadOfTheGuide($0, channel: channel, programme: programme))
         }
         if let gameId, let named = matches.first(where: { $0.game == gameId }) { return named }
         if let identified = matches.first(where: { Self.identifiesChannel($0, channel) }) { return identified }
@@ -32,6 +33,44 @@ extension BrowseModel {
         }
         return namesake ? nil : byName
     }
+
+    /// A booking the server has moved with its programme, read before the guide that moved it (Codex round 1, high): this
+    /// slot still shows another programme, and the booking's own is still listed where it was. It is never this
+    /// programme's, or cancelling on this one's page would cancel the other.
+    private func isAheadOfTheGuide(_ schedule: ScheduledRecording, channel: GuideChannel, programme: GuideProgramme) -> Bool {
+        func plain(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
+        let title = plain(schedule.title)
+        // Another episode under the same title (Codex round 2, high): only when this guide can be older than the booking's
+        // time, or a show that is on every hour could never be changed from the Guide.
+        if title == plain(programme.title) {
+            // A card opened before the guide was read again shows the episode that was here (Codex, round 2's check, high).
+            // By the channel's own identity: a playlist put in another order gives it another id.
+            let current = guide.first { $0.identityKey == channel.identityKey } ?? guide.first { $0.id == channel.id }
+            if let now = current?.programmes
+                .first(where: { Int64($0.startTime) == Int64(programme.startTime) }), !Self.sameEpisode(now, programme) { return true }
+            // The first list has nothing to compare with: read well after the guide, any of its bookings may have moved since.
+            // At a launch the two come together, and that guide is as new as the list.
+            guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > guideLoadedAt ?? .distantPast }) == true
+                    || guideLoadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
+        }
+        let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
+        return listed.contains {
+            plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
+                && abs($0.startTime - programme.startTime) <= Self.followsWithin
+        }
+    }
+
+    /// Two listings of one start and title are the same episode unless something both carry says otherwise (a Search row and a
+    /// Sport event have no description): what the guide names it with, else its description.
+    private static func sameEpisode(_ a: GuideProgramme, _ b: GuideProgramme) -> Bool {
+        let named = [(a.episode, b.episode), (a.subtitle, b.subtitle)].filter { $0 != nil && $1 != nil }
+        if !named.isEmpty { return named.allSatisfy { $0 == $1 } }
+        guard let first = a.description, let second = b.description else { return true }
+        return first == second
+    }
+
+    /// How far the server lets a booking made by hand follow its programme (D-97), ms.
+    private static let followsWithin: Double = 6 * 3_600_000
 
     /// The schedule names its channel by the server's identity (stable id where both have one, else its item), not only
     /// by the display name (`sameChannel`'s last resort).
@@ -50,8 +89,21 @@ extension BrowseModel {
 
     /// A record page's bound schedule is still the one its airings bind to now (Codex sign-off of #347, high): checked
     /// again before Save changes or Cancel recording, so a binding made on a partial or since-changed guide is never acted on.
+    /// A booking made by hand can move with the guide while the page is open (Mark, 24 Dec 2026): it is then no longer at
+    /// its airing's start, and is still the one the page opened with by its id (`movedHere`).
     package func stillBinds(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
         request.airings.contains { activeSchedule(channel: $0.channel, programme: $0.programme, gameId: request.gameId)?.id == schedule.id }
+            || movedHere(schedule, request)
+    }
+
+    /// The page's own booking, whose start alone has changed since it opened: the same id, on the channel it was bound to by
+    /// the server's identity (never by a name), for no other game, and not one whose cancellation is confirmed.
+    private func movedHere(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
+        guard let opened = request.schedule, opened.id == schedule.id, opened.program_start != schedule.program_start,
+              schedules.contains(where: { $0.id == schedule.id && $0.isActive }),
+              recordingStore.tombstones[PendingRemoval.key(.cancelSchedule, schedule.id)] == nil,
+              !(request.gameId != nil && schedule.game != nil && schedule.game != request.gameId) else { return false }
+        return request.airings.contains { Self.identifiesChannel(opened, $0.channel) && Self.identifiesChannel(schedule, $0.channel) }
     }
 
     /// The active schedule a sport record request binds to (Change recording): never one whose cancellation is in

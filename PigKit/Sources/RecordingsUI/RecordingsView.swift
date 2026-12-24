@@ -180,7 +180,12 @@ package struct RecordingsView: View {
     }
 
     /// #280: what the page shows (the model's answer, not worked out here): the list is empty when nothing is recorded.
-    private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty) }
+    private var state: PageState { model.recordingsState(isEmpty: shelf.isEmpty && attention.isEmpty) }
+
+    /// #416: the missed and failed recordings Recorded shows in their place in the library.
+    private var attention: [AttentionItem] {
+        ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: store.pendingRemovals)
+    }
 
     // MARK: Recorded (1.17.0, Apple TV and iPad)
 
@@ -189,19 +194,6 @@ package struct RecordingsView: View {
         case .content, .stale: true
         default: false
         }
-    }
-
-    /// Nothing recorded, and the server has said so.
-    private var answered: Bool {
-        switch state {
-        case .empty, .emptyStale: true
-        default: false
-        }
-    }
-
-    /// The one column lists what was missed or failed among the recordings (the Apple TV and the iPad do not yet).
-    private var attention: [AttentionItem] {
-        compact ? ScheduledRows.attention(recordings: model.recordings, schedules: model.schedules, hidden: store.pendingRemovals) : []
     }
 
     /// Under the header when there is no library: the placeholder, the error, or the empty page (item 9: no hint line).
@@ -237,10 +229,10 @@ package struct RecordingsView: View {
     /// 1.18.0 (item 5): the strip's Scheduled and Recurring are sections of this page (ScheduledSection.swift), no longer
     /// the pages and card 1.17.0 opened.
     private func recordedPage(openDetails: @escaping (Recording) -> Void) -> some View {
-        RecordedPage(model: model, presenter: presenter, shelf: shelf, hasContent: hasContent || (answered && !attention.isEmpty),
+        RecordedPage(model: model, presenter: presenter, shelf: shelf, attention: attention, hasContent: hasContent,
                      openDetails: openDetails, play: { playing = $0 },
                      showsDownloads: recordedShowsDownloads, openDownloads: { path.append(.downloads) },
-                     phone: compact, attention: attention) {
+                     phone: compact) {
             recordedOther
         }
         .safeAreaInset(edge: .bottom) { recordedNotice } // the recordings and the bookings are one answer

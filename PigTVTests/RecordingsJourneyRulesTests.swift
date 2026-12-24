@@ -148,9 +148,9 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         let now = Date().timeIntervalSince1970 * 1000, hour = 3_600_000.0, key = "uitest:f1:1"
         let (screen, _) = try await open(Fixture(rows: [
             ["id": 960, "title": "F1: Test Grand Prix · Qualifying", "channel_name": "Sky Sports F1", "status": "completed",
-             "started_at": now - 50 * hour, "duration_sec": 5400, "gameId": key],
+             "started_at": now - 3 * hour, "duration_sec": 5400, "gameId": key],
             ["id": 961, "title": "F1: Test Grand Prix · Race", "channel_name": "Sky Sports F1", "status": "completed",
-             "started_at": now - 48 * hour, "duration_sec": 7200, "gameId": key]]))
+             "started_at": now - 1 * hour, "duration_sec": 7200, "gameId": key]]))
         let group = try await screen.find("recorded.card.l:e:g:\(key)", "the two parts are not one card")
         XCTAssertTrue(group.label.contains("2 parts"), group.label)
         XCTAssertFalse(screen.exists("recorded.card.l:r:960") || screen.exists("recorded.card.l:r:961"), "a part has a card of its own")
@@ -175,15 +175,16 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         try await screen.find("recorded.filter.row.watch", "back to the rows")
         XCTAssertTrue(label(screen, "recorded.filter.row.watch").hasSuffix("Unwatched"), label(screen, "recorded.filter.row.watch"))
         XCTAssertTrue(browse.recordingsNavigation.recordedFilter.isActive)
-        try await gone(screen, "recorded.card.l:r:28", "a watched card stays while filtered")
-        XCTAssertFalse(screen.exists("recorded.card.l:r:30"), "a partly watched card stays")
+        try await gone(screen, "recorded.card.l:r:30", "a partly watched card stays while filtered")
+        XCTAssertFalse(screen.exists("recorded.card.l:r:28"), "a watched card stays")
+        XCTAssertFalse(screen.identifiers(startingWith: "recorded.card.l:").contains { $0.hasPrefix("recorded.card.l:a:") }, "a failed one stays")
         XCTAssertTrue(screen.exists("recorded.card.l:r:24"), "an unwatched card goes")
         XCTAssertFalse(screen.exists("recorded.continue"), "Continue watching while filtered")
         XCTAssertEqual(label(screen, "recorded.filter"), "Unwatched · Filter")
         XCTAssertTrue(label(screen, "recorded.counts").contains("match"), label(screen, "recorded.counts"))
 
         try await press(screen, "recorded.filter.reset")
-        try await screen.find("recorded.card.l:r:28", "the watched card is back")
+        try await screen.find("recorded.card.l:r:30", "the partly watched card is back")
         XCTAssertEqual(label(screen, "recorded.filter"), "All · Filter")
         XCTAssertTrue(label(screen, "recorded.counts").contains("titles"), label(screen, "recorded.counts"))
     }
@@ -267,6 +268,9 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         XCTAssertTrue(label(screen, "scheduled.row.92").contains("this one records; Late Movie waits"), label(screen, "scheduled.row.92"))
         XCTAssertTrue(loser.press())
         try await screen.find("scheduled.option.cancel", "the pop-up's own action")
+        try await screen.until("what the choice can cost is said beside it") {
+            screen.says("If you record this one instead, you may lose Evening Match (Fox Footy 504).")
+        }
         try await press(screen, "scheduled.option.chooseInstead")
         try await screen.until("the choice is confirmed first") { screen.says("Record Late Movie instead?") }
         XCTAssertNotNil(screen.button("Record this one"))

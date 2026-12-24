@@ -185,14 +185,54 @@ nonisolated package enum RecordingTeams {
     }
 }
 
+/// What a cancel sent after its Undo (or at the next launch) asks of the server (C-M, the cancel's optional body; an older
+/// server ignores it): the booking has not started, and is still on the channel and at the time the viewer saw. The guide can
+/// move a booking earlier meanwhile, and it would be recording by then: it is kept (409), never stopped without a question.
+nonisolated package struct CancelCondition: Codable, Equatable, Sendable {
+    package struct Place: Codable, Equatable, Sendable {
+        package let sourceId: Int
+        package let channelItemId: String
+        package var stableId: String?
+        package let programStart: Double
+    }
+    package let notStarted: Bool
+    /// Nil for a row an older server gave no channel identity.
+    package var expect: Place?
+
+    /// For one logged by an earlier version, which kept no more than the id.
+    package static let notStartedYet = CancelCondition()
+    private init() { notStarted = true }
+
+    /// Nil once it records: stopping it was asked about.
+    package init?(_ item: ScheduledRecording) {
+        guard item.status != "recording" else { return nil }
+        notStarted = true
+        if let source = item.source_id, let channel = item.channel_item_id, !channel.isEmpty {
+            expect = Place(sourceId: source, channelItemId: channel, stableId: item.channel_stable_id, programStart: item.program_start)
+        }
+    }
+}
+
 /// A removal committed after its Undo (Apple 124): what to send, for which server and account (`CacheScope.digest`).
 nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
     package enum Kind: String, Codable, Sendable { case recording, cancelSchedule, deleteSchedule, rule }
     package let kind: Kind
     package let id: Int
     package let scope: String
-    /// A recording's delete that was asked about while it was being made, so it may stop it. nil: not (or an older version's).
+    /// Only while the server still lists it as failed or missed, asked again just before it is sent (nil: an operation
+    /// logged by an earlier version, or one that needs no such check).
+    package var onlyFailed: Bool?
+    /// A delete or cancel that was asked about while it was being recorded, so it may stop it. nil: not (or an older version's).
     package var stops: Bool? = nil
+    /// A cancel of a booking that had not started: only while that is still so, and it is still where the viewer saw it
+    /// (nil: a stop that was asked about, `stops`, another kind, or an earlier version's).
+    package var condition: CancelCondition? = nil
+
+    /// What it is sent with when it is replayed: an earlier version's cancel says neither what was seen nor that it may stop a
+    /// recording, so it never stops one (Codex, round 2's check, high): the booking is back, and stopping it is asked again.
+    package var replayCondition: CancelCondition? {
+        kind == .cancelSchedule && condition == nil && stops != true ? .notStartedYet : condition
+    }
 
     /// The key the lists hide it by (`RecordingsHome.key`).
     package var key: String { Self.key(kind, id) }
@@ -206,10 +246,13 @@ nonisolated package struct PendingRemoval: Codable, Equatable, Sendable {
         }
     }
 
-    package init(kind: Kind, id: Int, scope: String, stops: Bool = false) {
+    package init(kind: Kind, id: Int, scope: String, onlyFailed: Bool? = nil, stops: Bool = false,
+                 condition: CancelCondition? = nil) {
+        self.condition = condition
         self.stops = stops ? true : nil
         self.kind = kind
         self.id = id
         self.scope = scope
+        self.onlyFailed = onlyFailed
     }
 }

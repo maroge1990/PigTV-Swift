@@ -840,16 +840,16 @@ struct SportHomePage: View {
         .focused($focus, equals: SportHomeRules.cardID(.catchUp, String(recording.id)))
         #endif
         .pigHoldMenu(card.sides.count == 2 ? "\(card.sides[0].name) v \(card.sides[1].name)" : card.title) {
-            PigHoldButton("Start again", systemImage: "arrow.counterclockwise") {
+            PigHoldButton("Start again") {
                 SportGamePress.playRecording(.fromStart, gameId: gameId, recordingId: recording.id, exact: true, app: app)
             }
             .accessibilityIdentifier("menu.startAgain")
-            PigHoldButton("Watched", systemImage: "checkmark.circle") {
+            PigHoldButton(RecordingActions.watchedLabel(watched: false)) {
                 SportGamePress.recordingAction(.toggleWatched, gameId: gameId, recordingId: recording.id, app: app,
                                                watched: true)
             }
             .accessibilityIdentifier("menu.watched")
-            PigHoldButton("Delete", systemImage: "trash", role: .destructive) {
+            PigHoldButton("Delete", role: .destructive) {
                 SportGamePress.recordingAction(.delete, gameId: gameId, recordingId: recording.id, app: app,
                                                asksFirst: { deleting = $0 })
             }
@@ -1164,23 +1164,44 @@ struct SportHomeLaneButtonStyle: ButtonStyle {
     }
 }
 
-/// The page while its first answer comes: the three columns' card shapes.
+/// The page while its first answer comes: the card shapes of its three columns, or stacked on an upright iPad (it always
+/// drew columns, so the page jumped when it loaded).
 struct SportHomePlaceholder: View {
     let layout: SportHomeLayout
 
     var body: some View {
         PigLoadingPage(identifier: "sport.front.loading") {
-            HStack(alignment: .top, spacing: CGFloat(layout.gap)) {
-                ForEach(0..<3, id: \.self) { _ in
-                    VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
-                        PigPlaceholderBar(width: CGFloat(layout.cardWidth) * 0.4)
-                            .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
-                        ForEach(0..<layout.rows, id: \.self) { _ in
-                            PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(layout.cardHeight))
+            if layout.stacked {
+                VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
+                            PigPlaceholderBar(width: CGFloat(layout.cardWidth) * 0.4)
+                                .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
+                            HStack(spacing: CGFloat(layout.gap)) {
+                                ForEach(0..<layout.perRow, id: \.self) { _ in
+                                    PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(layout.cardHeight))
+                                }
+                            }
                         }
-                        // #432: the lane's button.
-                        PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(SportHomeLayout.button))
                     }
+                }
+            } else {
+                columns
+            }
+        }
+    }
+
+    private var columns: some View {
+        HStack(alignment: .top, spacing: CGFloat(layout.gap)) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: CGFloat(SportHomeLayout.cardGap)) {
+                    PigPlaceholderBar(width: CGFloat(layout.cardWidth) * 0.4)
+                        .frame(height: CGFloat(layout.headingHeight), alignment: .bottomLeading)
+                    ForEach(0..<layout.rows, id: \.self) { _ in
+                        PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(layout.cardHeight))
+                    }
+                    // #432: the lane's button.
+                    PigPlaceholderBlock(width: CGFloat(layout.cardWidth), height: CGFloat(SportHomeLayout.button))
                 }
             }
         }

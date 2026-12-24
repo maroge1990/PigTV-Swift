@@ -88,7 +88,8 @@ controls are not used for live play.
   draws `ProgrammeMenuOverlay`, a card beside it (`ProgrammeMenuPlacement`), the page dimmed. While it is open the
   grid's cells refuse focus (`menuOpen`) and the chrome is disabled, so focus stays in the card; Back closes it and the
   grid's restore token puts focus back on the programme. Items (`ProgrammeMenu.items`, pure): RECORD — Record this
-  programme (the server's own padding: the buffers are left out of the schedule), or Change recording (Apple 114: the
+  programme (the server's own padding: the buffers are left out of the schedule; the player's Record does the same and names
+  the game on air on the channel, `PlayerCommands.recordedGame`), or Change recording (Apple 114: the
   record page on its schedule); Record every new episode (a series rule, `newOnly`), or for a Sport card (`isGame`,
   Apple 115) Record this game / Record every <team> game; More options… (the record page through
   `AppPresenter.record`) — then Watch from start
@@ -339,6 +340,8 @@ controls are not used for live play.
 
 - **Player exit (58):** `PlaybackModel.stopping` is published before item teardown. `PlayerScreen` keeps its black
   background while `AppModel.endPlayback` awaits release; clearing `ready` during exit cannot show the tuning card again.
+  A player closed on the tuning card goes at once, while its play waits for its resolve and release: that play is closing,
+  not one to switch from. A new play opens the player at once and resolves after that release (PigTV #613).
 - **Player layering:** conflict/error/reconnecting states replace the player. **tvOS:** `CustomPlayerView` (`CustomPlayer.swift`) is the only player — `PlayerLayerView` video + one chrome layer switching between hidden / info / scrub / switcher (`channels`) / tracks, driven by in-view remote handlers and `PlayerRemoteInput` (1.3.0, above), no AVKit. **iOS/iPadOS:** `NativePlayer` (AVPlayerViewController with **`showsPlaybackControls = false`** since build 31, so it only draws the picture) + PigTV's touch controls (`PadLivePlayerChrome`, below). A1.2: the "Preparing…"/reconnecting states in `ContentView.swift`'s `PlayerScreen` show a `TuningCard` (channel `LogoTile`, name, current/next programme from cached guide data, a "Tuning…"/"Reconnecting…" spinner), not a bare `ProgressView` — **on iOS too since build 29**. Since 1.12.0 (item 4, T17, TC1-TC4; `TuningCardContent`, pure) the card has two contents with its rows in one order (identity, middle, timing, grey line, Tuning…, the slow-start line) and never "Next": a play from Sport whose game is in the cached Sport answer shows the competition badge and round, the teams' logos and names with the score (only where Live games would show it) or "v" (or an event and session), the live state in red (`TuningCardContent.isLive`: in play, at a break or on air before play) and the channel as the grey line; every other play shows the channel, the programme's art, title, start · bar · end and the episode. On the Apple TV nothing sits under the card: it holds the focus and Menu closes the player (`TuningCardContent.showsClose`); touch keeps Close. Tests `PlayerTuningCardTests`, `PlayerTuningUITests` (fixture `player-tuning` with `PIGTV_UI_TEST_TUNING_SPORT=1`).
 - **Shared player parts** (`PlayerShared.swift`, sizes in `PlayerMetrics`): `LogoTile`, `TuningCard`, `PlayerChannelRow`
   (the TV's rows), `PlayerCommands` (Favourite and Record now, with their notices), `PlayerInfoText`, `PlayerChromeTimer`
@@ -635,7 +638,7 @@ controls are not used for live play.
   tiles: Pair with browser (recommended, the one rose primary, focused) and
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
-  (`RetryCountdown`, pure; restarted after each attempt), "Trying again in N seconds", the reason, the address, Try now
+  (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
   (the rose primary) and Use a different server.
 
 ### Settings › Sport (C-U, #200)

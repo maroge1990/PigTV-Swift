@@ -57,7 +57,7 @@ struct GuidePadBand: View {
                 .padding(.horizontal, PigSpacing.l)
                 .frame(width: CGFloat(layout.categoryWidth), height: CGFloat(GuidePadLayout.bandHeight), alignment: .leading)
                 .foregroundStyle(Color.pigText)
-                .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
+                .background(Color.pigFillSecondary, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

@@ -345,7 +345,7 @@ nonisolated package enum RecordedRules {
         let lead = tile.lead
         let card = SportHomeRules.catchUpCard(lead, front: front, labels: labels)
         let sport = isSport || !card.sides.isEmpty || card.league != nil || card.sport != nil
-        let corner: SportHomeCorner = tile.isRecording ? .live(status: recordingWord, mark: .recording)
+        let corner: SportHomeCorner = tile.isRecording ? .live(status: recordingWord, mark: nil) // one dot, the red one
             : tile.isGroup ? .length(partsWords(tile)) : .length(card.length)
         let fraction = barFraction(tile, state: state, progress: progress)
         guard sport else {
@@ -407,6 +407,19 @@ nonisolated package enum RecordedRules {
         case .title:
             return tiles.sorted { (fold(title($0)), $0.id) < (fold(title($1)), $1.id) }
         }
+    }
+
+    /// #416: where in the library (sorted by `sort`) a missed or failed recording goes: the index of the tile it is drawn
+    /// before, `library.count` for the end. One recording now stays first.
+    package static func place(date: Date, title: String, in library: [Tile], by sort: Sort) -> Int {
+        let time = date.timeIntervalSince1970 * 1000
+        return library.firstIndex { tile in
+            switch sort {
+            case .newest: !tile.isRecording && tile.newest < time
+            case .oldest: tile.oldest > time
+            case .title: fold(Self.title(tile)) > fold(title)
+            }
+        } ?? library.count
     }
 
     package enum ContentType: String, CaseIterable, Identifiable, Sendable {
@@ -740,8 +753,8 @@ nonisolated package enum RecordedRules {
         package var title: String {
             switch self {
             case .startAgain: RecordingActions.startAgain
-            case .watched: RecordingActions.watchedTitle(watched: false)
-            case .unwatched: RecordingActions.watchedTitle(watched: true)
+            case .watched: RecordingActions.watchedLabel(watched: false)
+            case .unwatched: RecordingActions.watchedLabel(watched: true)
             case .delete: "Delete"
             case .selectSeveral: "Select several"
             }
@@ -812,13 +825,16 @@ nonisolated package enum RecordedRules {
 
     /// The words when a delete of several ends with some not deleted (each failure restores its recording): "1 of 3
     /// recordings not deleted: Day 2. They are back in the library." An answer that never came: "not confirmed".
-    package static func batchFailureWords(total: Int, failed: [String], unconfirmed: [String]) -> String? {
+    package static func batchFailureWords(total: Int, failed: [String], unconfirmed: [String], restarted: [String] = []) -> String? {
         var lines: [String] = []
         if !failed.isEmpty {
             lines.append("\(failed.count) of \(total) recordings not deleted: \(failed.joined(separator: ", ")). They are back in the library.")
         }
         if !unconfirmed.isEmpty {
             lines.append("\(unconfirmed.count) of \(total) not confirmed yet: \(unconfirmed.joined(separator: ", ")).")
+        }
+        if !restarted.isEmpty {
+            lines.append("\(restarted.count) of \(total) kept, recording again: \(restarted.joined(separator: ", ")).")
         }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }

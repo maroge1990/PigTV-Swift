@@ -18,33 +18,6 @@ final class RecordingsPhoneTests: XCTestCase {
         return .init(id: "r:\(id)", kind: .single, parts: [item])
     }
 
-    private func missed(_ id: Int, start: Double, status: String = "missed") throws -> AttentionItem {
-        let row: [String: Any] = ["id": id, "title": "S\(id)", "channel_name": "ABC TV", "program_start": start,
-                                  "program_end": start + 1000, "status": status]
-        return .schedule(try JSONDecoder().decode(ScheduledRecording.self, from: JSONSerialization.data(withJSONObject: row)))
-    }
-
-    func testAMissedRecordingTakesItsPlaceByDateBelowOneStillRecording() throws {
-        let library = [try tile(1, started: 500, status: "recording"), try tile(2, started: 400), try tile(3, started: 200)]
-        let problems = [try missed(8, start: 100), try missed(9, start: 900), try missed(7, start: 300, status: "failed")]
-        XCTAssertEqual(RecordedPhoneEntry.entries(library, attention: problems, filtered: false).map(\.id),
-                       ["l:r:1", "a:schedule-9", "l:r:2", "a:schedule-7", "l:r:3", "a:schedule-8"])
-        XCTAssertEqual(RecordedPhoneEntry.entries(library, attention: problems, filtered: true).map(\.id), ["l:r:1", "l:r:2", "l:r:3"],
-                       "a filter lists recordings only")
-        XCTAssertEqual(RecordedPhoneEntry.entries([], attention: problems, filtered: false).count, 3)
-        XCTAssertEqual(problems.map(\.word), ["Missed", "Missed", "Failed"])
-    }
-
-    /// Codex (medium): only another order keeps the amber cards, each in its place in that order.
-    func testTheSortAloneKeepsTheMissedOnesInItsOrder() throws {
-        let tiles = [try tile(3, started: 200), try tile(2, started: 400), try tile(1, started: 500)]
-        let problems = [try missed(8, start: 100), try missed(9, start: 900), try missed(7, start: 300, status: "failed")]
-        XCTAssertEqual(RecordedPhoneEntry.entries(RecordedRules.sorted(tiles, by: .oldest), attention: problems, sort: .oldest, filtered: false).map(\.id),
-                       ["a:schedule-8", "l:r:3", "a:schedule-7", "l:r:2", "l:r:1", "a:schedule-9"])
-        XCTAssertEqual(RecordedPhoneEntry.entries(RecordedRules.sorted(tiles, by: .title), attention: problems, sort: .title, filtered: false).map(\.id),
-                       ["l:r:1", "l:r:2", "l:r:3", "a:schedule-7", "a:schedule-8", "a:schedule-9"], "R before S")
-    }
-
     /// Codex (high): a menu opened on a finished recording that has started again since asks before it deletes.
     func testDeleteAsksAboutTheRecordingAsItIsNow() throws {
         let shown = try tile(1, started: 100), live = try tile(1, started: 100, status: "recording")
@@ -194,15 +167,15 @@ final class RecordingsPhoneHostedTests: XCTestCase {
 
     func testAMissedRecordingIsAnAmberCardWhoseDeleteCanBeUndone() async throws {
         let (screen, _) = try await open(problems: true)
-        let card = try await screen.find("recorded.card.a:schedule-801")
+        let card = try await screen.find("recorded.card.l:a:schedule-801")
         XCTAssertTrue(card.label.contains("Missed"), card.label)
         XCTAssertEqual(card.frame.width, 358, accuracy: 1)
         XCTAssertTrue(card.press())
-        try await press(screen, "recorded.attention.delete")
+        try await press(screen, "attention.delete")
         try await screen.find("undo.toast")
-        try await screen.until("it goes at once") { !screen.exists("recorded.card.a:schedule-801") }
+        try await screen.until("it goes at once") { !screen.exists("recorded.card.l:a:schedule-801") }
         try await press(screen, "undo.toast.undo")
-        try await screen.find("recorded.card.a:schedule-801", "Undo brings it back")
+        try await screen.find("recorded.card.l:a:schedule-801", "Undo brings it back")
     }
 
     func testScheduledAndRecurringFitTheScreen() async throws {

@@ -841,7 +841,6 @@ package struct RecordingPlayerScreen: View {
     /// Runs after the player has stopped and saved its position (the caller
     /// refreshes its recordings list so tiles show the new progress).
     private let onClose: (() -> Void)?
-    @FocusState private var resumeFocused: Bool
 
     /// `fromStart` (C-L): a recording still in progress, played from its start; `fromLive` (#17): near its live edge;
     /// `noLive` (#345): never Go to live (a finished game's recording opened from its Sport card).
@@ -858,25 +857,15 @@ package struct RecordingPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let error = model.error {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Unable to play \(model.recording.title)").font(.title2)
-                    Text(error)
-                    if model.canRetry { Button(PageWords.tryAgain) { model.retry() }.pigPrimaryButton() }
-                    Button(PageWords.closePlayer) { dismiss() }
-                }.padding(PigSpacing.section).foregroundStyle(.white)
-            } else if let position = model.resumePrompt {
-                VStack(spacing: PigSpacing.l) {
-                    Text(model.recording.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    Button("Resume from \(RecordingResume.clock(position))", systemImage: "play.fill") { model.chooseResume(true) }
-                        .pigPrimaryButton()
-                        .focused($resumeFocused)
-                    Button("Start over", systemImage: "arrow.counterclockwise") { model.chooseResume(false) }
-                    Button(PageWords.closePlayer) { dismiss() }
+                PlayerStateCard(title: "\(model.recording.title) can’t play", message: error, hasActions: model.canRetry,
+                                close: { dismiss() }) {
+                    if model.canRetry {
+                        Button { model.retry() } label: { PigOneWidthLabel(PageWords.tryAgain) }.pigPrimaryButton()
+                    }
                 }
-                .padding(PigSpacing.section).foregroundStyle(.white)
-                .tvFocusSection()
-                .defaultFocus($resumeFocused, true)
-                .onAppear { resumeFocused = true }
+            } else if let position = model.resumePrompt {
+                RecordingResumeCard(title: model.recording.title, position: position, choose: { model.chooseResume($0) },
+                                    close: { dismiss() })
             } else if model.ready {
                 #if os(tvOS)
                 RecordingPlayerView(model: model) { dismiss() }
@@ -886,8 +875,11 @@ package struct RecordingPlayerScreen: View {
             } else {
                 VStack(spacing: PigSpacing.l) {
                     ProgressView(model.preparing ? "Preparing recording…" : "Loading recording…")
-                    Button(PageWords.closePlayer) { dismiss() }
+                    if TuningCardContent.showsClose { Button(PageWords.closePlayer) { dismiss() } }
                 }.foregroundStyle(.white)
+                #if os(tvOS)
+                .modifier(HoldsFocus())
+                #endif
             }
         }
         .overlay {
@@ -928,6 +920,31 @@ package struct RecordingPlayerScreen: View {
         // While playing, the player handles Back itself (hide chrome first).
         .onExitCommand(perform: model.ready && model.error == nil && model.resumePrompt == nil ? nil : { dismiss() })
         #endif
+    }
+}
+
+/// Where to carry on: the time it stopped at is on the card, as on the Recordings pop-up's Resume (the button alone said it
+/// before 1.28.0, "Resume from 1:05:09").
+struct RecordingResumeCard: View {
+    let title: String
+    let position: Double
+    /// true: from `position`; false: from the start.
+    let choose: (Bool) -> Void
+    let close: () -> Void
+    @FocusState private var resumeFocused: Bool
+
+    var body: some View {
+        PlayerStateCard(title: title, message: "Stopped at \(RecordingResume.clock(position))", close: close) {
+            Button { choose(true) } label: { PigOneWidthLabel(RecordingActions.resume) }
+                .pigPrimaryButton()
+                .focused($resumeFocused)
+                .accessibilityLabel("Resume from \(RecordingResume.clock(position))")
+            Button { choose(false) } label: { PigOneWidthLabel(RecordingActions.startAgain) }
+                .pigSecondaryButton()
+        }
+        .tvFocusSection()
+        .defaultFocus($resumeFocused, true)
+        .onAppear { resumeFocused = true }
     }
 }
 

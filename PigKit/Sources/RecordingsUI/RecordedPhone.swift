@@ -10,95 +10,7 @@ import SportUI
 // The iPhone's Recordings (iPhone design spec, section 2; Mark, 22 Dec 2026): the iPad's page in one column. The switch
 // Recorded / Scheduled N / Recurring N on top, Continue watching (the two newest, then See all N), then the library with
 // Downloads and the filter. It is `RecordedPage` itself (the same rules, presses, hold menu and pop-ups); here are the
-// parts only the iPhone draws, and the amber card of a recording that was missed or failed.
-
-/// What the iPhone's library lists: the tiles, and what was missed or failed in its place among them.
-nonisolated enum RecordedPhoneEntry: Identifiable {
-    case tile(RecordedRules.Tile)
-    case attention(AttentionItem)
-
-    var id: String {
-        switch self {
-        case .tile(let tile): "l:" + tile.id
-        case .attention(let item): "a:" + item.id
-        }
-    }
-
-    /// In `library`'s own order: each problem goes before the first tile that sorts after it (newest first: never above one
-    /// still recording). A filter in use lists recordings only; the sort alone leaves nothing out.
-    static func entries(_ library: [RecordedRules.Tile], attention: [AttentionItem], sort: RecordedRules.Sort = .newest,
-                        filtered: Bool) -> [RecordedPhoneEntry] {
-        guard !filtered else { return library.map(Self.tile) }
-        let name = { (item: AttentionItem) in RecordedRules.fold(item.title) }
-        var waiting = attention.sorted { a, b -> Bool in
-            switch sort {
-            case .newest: (a.at, a.id) > (b.at, b.id)
-            case .oldest: (a.at, a.id) < (b.at, b.id)
-            case .title: (name(a), a.id) < (name(b), b.id)
-            }
-        }[...]
-        let goesBefore = { (item: AttentionItem, tile: RecordedRules.Tile) -> Bool in
-            switch sort {
-            case .newest: !tile.isRecording && item.at >= tile.newest
-            case .oldest: item.at <= tile.oldest
-            case .title: name(item) <= RecordedRules.fold(RecordedRules.title(tile))
-            }
-        }
-        var entries: [RecordedPhoneEntry] = []
-        for tile in library {
-            while let next = waiting.first, goesBefore(next, tile) {
-                entries.append(.attention(next))
-                waiting.removeFirst()
-            }
-            entries.append(.tile(tile))
-        }
-        return entries + waiting.map(Self.attention)
-    }
-}
-
-extension AttentionItem {
-    nonisolated var title: String {
-        switch self {
-        case .schedule(let item): item.title
-        case .recording(let item): item.title
-        }
-    }
-
-    nonisolated var channel: String? {
-        switch self {
-        case .schedule(let item): item.channel_name
-        case .recording(let item): item.channel_name
-        }
-    }
-
-    /// When it was to start (milliseconds, 0 when not known).
-    nonisolated var at: Double {
-        switch self {
-        case .schedule(let item): item.program_start
-        case .recording(let item): item.started_at ?? 0
-        }
-    }
-
-    nonisolated var gameID: String? {
-        switch self {
-        case .schedule(let item): item.game
-        case .recording(let item): item.gameId
-        }
-    }
-
-    nonisolated var image: String? {
-        switch self {
-        case .schedule(let item): item.image
-        case .recording(let item): item.image ?? item.channel_logo
-        }
-    }
-
-    /// The amber word in the card's corner.
-    nonisolated var word: String {
-        if case .schedule(let item) = self, item.status == "missed" { return "Missed" }
-        return "Failed"
-    }
-}
+// parts only the iPhone draws.
 
 extension View {
     /// A Recordings pop-up's own card: its padding, width and surface; the iPhone's sheet has those already.
@@ -219,68 +131,6 @@ struct RecordedPhoneButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: Missed and failed
-
-/// A missed or failed recording asked about: its header and Delete.
-struct AttentionRequest: Identifiable {
-    let item: AttentionItem
-    let look: RecordedLook
-    let meta: String
-    var id: String { item.id }
-}
-
-/// A recording that was missed or failed, in its place in the library (Mark, 22 Dec: "C"): the same card in amber, with
-/// the word where the length sits, no bar and no line art.
-struct RecordedAttentionCard: View {
-    let item: AttentionItem
-    let look: RecordedLook
-    let client: APIClient
-    let metrics: SportHomeCardMetrics
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
-        SportHomeCard(left: look.competition ?? item.channel, corner: .length(nil), content: content, league: nil, client: client,
-                      metrics: metrics,
-                      badgeFallback: look.isSport ? SportBadgeFallback(competitionLogo: look.logo, sport: nil) : nil)
-            .overlay { shape.fill(Color.pigWarning.opacity(0.2)).allowsHitTesting(false) }
-            .overlay(alignment: .topTrailing) {
-                Text(item.word).font(.system(size: SportLiveGridRules.phone.topLine, weight: .bold))
-                    .foregroundStyle(Color.pigWarning)
-                    .frame(height: metrics.topLineHeight)
-                    .padding(.top, metrics.padding).padding(.trailing, metrics.sidePadding)
-            }
-    }
-
-    private var content: SportHomeCard.Content {
-        guard look.sides.count == 2 else {
-            return .event(title: look.title, subtitle: look.subtitle, logo: look.logo, followed: look.followed)
-        }
-        return .sides(look.sides.indices.map { index in
-            SportHomeCard.Side(name: look.sides[index].name, logo: look.sides[index].cachedLogo,
-                               followed: look.followedSides.contains(index))
-        })
-    }
-}
-
-/// Its pop-up: the header and Delete, which acts at once with Undo.
-struct AttentionOptionsCard: View {
-    let request: AttentionRequest
-    let client: APIClient
-    let delete: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            RecordedHeader(look: request.look, meta: request.meta, client: client)
-            Button(action: delete) { Text("Delete").foregroundStyle(Color.pigDangerText).lineLimit(1) }
-                .buttonStyle(RecordedRowStyle())
-                .accessibilityIdentifier("recorded.attention.delete")
-        }
-        .recordedPopUp()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("recorded.attention")
-    }
-}
-
 // MARK: Rows of Scheduled and Recurring
 
 /// A booking or a rule on the iPhone: its art, what it is and its lines, then the time (or nothing) at the right.
@@ -312,7 +162,7 @@ struct RecordedPhoneRow<Art: View>: View {
                 }
                 ForEach(lines) { line in
                     Text(line.words).font(.system(size: M.rowDetail, weight: line.warning ? .semibold : .regular)).pigFigures()
-                        .foregroundStyle(line.warning ? Color.pigWarning : Color.pigSecondary)
+                        .foregroundStyle(line.warning ? Color.pigWarningText : Color.pigSecondary)
                         .lineLimit(line.warning ? 3 : 1).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(line.id)
                 }
@@ -325,7 +175,7 @@ struct RecordedPhoneRow<Art: View>: View {
                         Text(trailing).font(.system(size: M.rowTitle, weight: .semibold)).pigFigures().lineLimit(1)
                     }
                     if let trailingNote {
-                        Text(trailingNote).font(.system(size: M.rowDetail, weight: .semibold)).foregroundStyle(Color.pigWarning)
+                        Text(trailingNote).font(.system(size: M.rowDetail, weight: .semibold)).foregroundStyle(Color.pigWarningText)
                     }
                 }
                 .frame(width: M.rowTrailing, alignment: .trailing)

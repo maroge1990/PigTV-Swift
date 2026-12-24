@@ -252,7 +252,7 @@ struct SportCardMenu: View {
             let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
             let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: watching)
             ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
-                PigHoldButton(row.title, systemImage: row.systemImage) {
+                PigHoldButton(row.title) {
                     let open: @MainActor () -> Void
                     switch row {
                     case .record, .changeRecording:
@@ -265,7 +265,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                PigHoldButton("Remind me", systemImage: "bell") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
@@ -287,10 +287,9 @@ private struct SportListingMenu: View {
         if let presenter, let offer = presenter.futureOffer(game) {
             Section("Record") {
                 PigHoldButton(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
-                              systemImage: offer == .record ? "record.circle" : "xmark.circle",
                               role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
                     .accessibilityIdentifier("menu.recordWhenListed")
-                PigHoldButton(ProgrammeMenuItem.moreOptions.title, systemImage: ProgrammeMenuItem.moreOptions.systemImage) {
+                PigHoldButton(ProgrammeMenuItem.moreOptions.title) {
                     let open: @MainActor () -> Void = { flow.recordWhenListed(game, team: team, presenter: presenter) }
                     if let gate { gate(open) } else { open() }
                 }

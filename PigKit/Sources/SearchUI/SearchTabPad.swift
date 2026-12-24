@@ -153,6 +153,8 @@ package struct SearchTabPad: View {
             // The page lays itself out in the window's points (A3: the tab bar floats over its top); the keyboard too.
             .ignoresSafeArea()
         }
+        // The page every tab stands on (it had none: plain black, or white with the field lost on it).
+        .pigTabRootBackdrop()
         .ignoresSafeArea(.keyboard)
         .overlay(alignment: .topLeading) { SportPadPig() }
         .onAppear {
@@ -227,7 +229,8 @@ package struct SearchTabPad: View {
         .padding(.leading, PigSpacing.l)
         .frame(height: CGFloat(SearchPadLayout.fieldHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.pigSurface, in: Capsule())
+        // Raised: the surface is white on a light page that is nearly white.
+        .background(Color.pigRaised, in: Capsule())
     }
 
     /// Under the field: the recent searches before typing, else the search's state, else the pills and the list.
@@ -430,10 +433,10 @@ package struct SearchTabPad: View {
         .buttonStyle(.plain)
         .contextMenu {
             if SearchTabList.isLive(event, now: now) {
-                Button("Watch", systemImage: "play.fill") { search.perform(item, .watch) }
+                Button("Watch") { search.perform(item, .watch) }
             }
             if event.end > now {
-                Button("Record", systemImage: "record.circle") { search.perform(item, .record) }
+                Button("Record") { search.perform(item, .record) }
             }
         }
         .accessibilityLabel(SportScheduleRules.speech(row, search: true))

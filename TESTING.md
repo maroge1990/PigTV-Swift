@@ -103,7 +103,7 @@ every offline screen (`SnapshotBaselineUITests`, dark; the 13-inch iPad in lands
 set by commit in `~/pigtv-build/pictures`; `check` photographs a later build once and compares it with that set; `accept` makes the
 pictures that differed the stored ones when every difference is as intended, taking them a second time first. `check` takes only the screens the change can reach, by area
 (`Tools/snapshot-select.py`, `Tools/snapshot-areas.json`; tests, no Mac needed: `python3 Tools/snapshot_select_test.py`, `python3 Tools/snapshots_test.py`; on a Mac also `python3 Tools/snapshot_diff_test.py`: what a mask may hide), and a few key ones; shared code, assets and
-fixtures take every screen. **A new screen in the suite goes in that table.** It follows a file to the areas that name what it declares, one
+fixtures take every screen. Light mode is a run of its own with its own kept pictures: `PIGTV_SNAPSHOT_APPEARANCE=light` before the command. **A new screen in the suite goes in that table.** It follows a file to the areas that name what it declares, one
 step, so a change that reaches another area some other way is seen only when every screen is taken (`PIGTV_SNAPSHOT_ALL=1`).
 The app runs on a fixed clock and time zone (`Tools/snapshot-clock.c`, loaded into the simulator's app at launch, never linked), so the
 hour of the run changes nothing, and stands still, so a slow launch doesn't move the Guide or a countdown; where a spinner turns is left out
@@ -252,7 +252,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `SettingsUITests`, `SignInUITests`, `OfflineUITests` (push tier; D-44 batch 6, Apple 129–133): the Settings menu beside
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,
-  Username and password, Menu back); Offline's countdown, Try now focused, and Use a different server opening Sign in at
+  Username and password, Menu back); Offline's one line, Try again focused, and Use a different server opening Sign in at
   the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
 - `SportHomePhoneTests` (unit): the iPhone's one-column Sport home, its two full lists and a filter as sheets.

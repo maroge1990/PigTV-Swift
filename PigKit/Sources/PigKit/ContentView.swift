@@ -232,7 +232,7 @@ private extension View {
 }
 
 /// Offline (D-44 batch 6, R5-Offline-*): the pig inside a ring that empties over the 20 seconds to the next automatic
-/// retry, the server's address, Try now (the rose primary) and Use a different server.
+/// retry (the ring alone shows the wait, N11), the server's address, Try again (the rose primary) and Use a different server.
 /// The Downloads page opened from the Offline screen (iPad and iPhone).
 struct OfflineDownloadsSession: Identifiable {
     let id = UUID()
@@ -259,19 +259,14 @@ struct UnreachableView: View {
                 PigPageBackground()
                 VStack(spacing: OfflineMetrics.spacing) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        VStack(spacing: OfflineMetrics.spacing) {
-                            RetryRing(fraction: model.authBusy ? 1 : RetryCountdown.fraction(from: started, now: context.date))
-                            Text(notice.title).font(OfflineType.title).multilineTextAlignment(.center)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(model.authBusy ? "Trying again…" : RetryCountdown.text(RetryCountdown.remaining(from: started, now: context.date)))
-                                .font(OfflineType.countdown).pigFigures()
-                                .foregroundStyle(Color.pigSecondary)
-                                .accessibilityIdentifier("offline.countdown")
-                        }
+                        RetryRing(fraction: model.authBusy ? 1 : RetryCountdown.fraction(from: started, now: context.date))
                     }
+                    Text(notice.title).font(OfflineType.title).multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
                     Text(notice.message).font(OfflineType.message).multilineTextAlignment(.center).foregroundStyle(Color.pigSecondary)
                         .frame(maxWidth: OfflineMetrics.messageWidth)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("offline.message")
                     Text(model.serverText).font(OfflineType.address).fontDesign(.monospaced).foregroundStyle(Color.pigSecondary)
                         .lineLimit(1)
                         .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
@@ -290,11 +285,12 @@ struct UnreachableView: View {
 
     @ViewBuilder
     private var actions: some View {
-        let tryNow = Button(PageWords.tryAgain, systemImage: "arrow.clockwise") { Task { await attempt() } }
+        // The ring is hidden from VoiceOver, so the button says a try is under way (as `PigErrorState`).
+        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
-        let other = Button("Use a different server", systemImage: "server.rack") {
+        let other = Button("Use a different server") {
             model.signInAtServer = true
             showSignIn = true
         }
@@ -304,7 +300,7 @@ struct UnreachableView: View {
         let credential = model.savedCredentialFingerprint()
         let hasDownloads = RecordingDownloads.shared.manifestUnreadable
             || (address.map { !RecordingDownloads.shared.list(server: $0, credential: credential).isEmpty } ?? false)
-        let watch = Button("Watch downloads", systemImage: "arrow.down.circle") {
+        let watch = Button("Watch downloads") {
             guard let address else { return }
             // No token: the offline page asks the server nothing.
             offlineDownloads = OfflineDownloadsSession(client: APIClient(address: address), credential: model.savedCredentialFingerprint())
@@ -331,7 +327,11 @@ struct UnreachableView: View {
     }
 
     private func attempt() async {
-        if !model.authBusy { await model.restore() }
+        if !model.authBusy {
+            // The wait is a ring VoiceOver does not hear: each try is said, also the ones the page starts by itself.
+            AccessibilityNotification.Announcement(PageWords.tryingAgain).post()
+            await model.restore()
+        }
         started = Date()
     }
 }
@@ -339,12 +339,10 @@ struct UnreachableView: View {
 nonisolated enum OfflineType {
     #if os(tvOS)
     static let title: Font = .system(size: PigType.hero, weight: .heavy)
-    static let countdown: Font = .system(size: PigType.cardTitle, weight: .semibold)
     static let message: Font = .system(size: PigType.body)
     static let address: Font = .system(size: PigType.secondary)
     #else
     static let title: Font = .title.weight(.heavy)
-    static let countdown: Font = .headline
     static let message: Font = .subheadline
     static let address: Font = .footnote
     #endif
@@ -419,31 +417,29 @@ struct PlayerScreen: View {
                 // Keep the exit background instead of returning to tuning.
                 Color.clear
             } else if let message = playback.viewerConflict {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Another device is watching").font(.title2.bold())
-                    Text(message).multilineTextAlignment(.center)
-                    Button("Keep watching there") { dismiss() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                    Button("Stop the other stream and watch here", role: .destructive) { playback.confirmViewerStop() }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                PlayerStateCard(title: "Another device is watching", message: message, close: { dismiss() }) {
+                    Button { dismiss() } label: { PigOneWidthLabel("Keep watching there") }
+                        .pigPrimaryButton().playerStateFocus($stateFocus)
+                    Button(role: .destructive) { playback.confirmViewerStop() } label: { PigOneWidthLabel("Stop it and watch here") }
+                        .pigSecondaryButton()
+                }
             } else if let conflict = playback.recordingConflict {
-                VStack(spacing: PigSpacing.l) {
-                    Text("A recording is in progress").font(.title2.bold())
-                    Text("\(conflict.title) on \(conflict.channelName)")
-                    Text("Watching live TV will stop the recording. What has already been recorded will be kept.")
-                    Button("Keep recording") { dismiss() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                    Button("Stop recording and watch", role: .destructive) { playback.confirmRecordingStop() }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                PlayerStateCard(title: "A recording is in progress",
+                                message: "\(conflict.title) on \(conflict.channelName). Watching live TV stops it; what has been recorded is kept.",
+                                close: { dismiss() }) {
+                    Button { dismiss() } label: { PigOneWidthLabel("Keep recording") }
+                        .pigPrimaryButton().playerStateFocus($stateFocus)
+                    Button(role: .destructive) { playback.confirmRecordingStop() } label: { PigOneWidthLabel("Stop recording and watch") }
+                        .pigSecondaryButton()
+                }
             } else if let error = playback.error {
-                VStack(spacing: PigSpacing.l) {
-                    Text("Unable to play \(playback.channel.name)").font(.title2)
-                    Text(error)
+                PlayerStateCard(title: "\(playback.channel.name) can’t play", message: error, hasActions: playback.canRetry,
+                                close: { dismiss() }) {
                     if playback.canRetry {
-                        Button(PageWords.tryAgain) { playback.retry() }.pigPrimaryButton().playerStateFocus($stateFocus)
-                        Button(PageWords.closePlayer) { dismiss() }
-                    } else {
-                        Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
+                        Button { playback.retry() } label: { PigOneWidthLabel(PageWords.tryAgain) }
+                            .pigPrimaryButton().playerStateFocus($stateFocus)
                     }
-                }.padding(PigSpacing.section).foregroundStyle(Color.pigMediaText)
+                }
             } else if playback.reconnecting {
                 // Build 29: the tuning card on iOS too.
                 VStack(spacing: PigSpacing.l) {
@@ -552,7 +548,7 @@ struct PlayerScreen: View {
         }
         #endif
         .onAppear { app.playerAppeared(playback); playback.start() }
-        .onDisappear { Task { await app.endPlayback(playback) } }
+        .onDisappear { app.playerDisappeared(playback) }
 
     }
 

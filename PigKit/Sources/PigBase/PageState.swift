@@ -254,9 +254,9 @@ nonisolated package enum PageWords {
     /// The Favourites chip with none chosen.
     package static let noFavouritesTitle = "No favourites yet"
     #if os(tvOS)
-    package static let noFavouritesText = "Choose a channel, then Details to add it to favourites."
+    package static let noFavouritesText = "Hold Select on a channel in the guide, then add it to favourites."
     #else
-    package static let noFavouritesText = "Open a channel’s page, then add it to favourites."
+    package static let noFavouritesText = "Touch and hold a channel in the guide, then add it to favourites."
     #endif
     /// A category chip with no channels in it.
     package static let noMatchingTitle = "No channels in this category"
@@ -317,6 +317,8 @@ nonisolated package enum PageWords {
     package static let slotTakenText = "Another game’s recording is set for this channel and time, so this one wasn’t recorded. Refresh, then try again."
     /// Codex sign-off of #347: a record page's recording can no longer be told apart from another channel's (the guide
     /// changed, or is still loading): nothing is changed or cancelled.
+    /// The guide moved the booking while its page was open: the page's times are no longer the programme's.
+    package static let bookingMovedText = "This recording is set for a different time now. Open this again to see it, or cancel it in Recordings first."
     package static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
     package static let cancellingLabel = "Cancelling the earlier recording"
     package static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."

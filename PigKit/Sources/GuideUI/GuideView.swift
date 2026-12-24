@@ -333,10 +333,10 @@ package struct GuideView: View {
                     staleNotice(state)
                     // C8: the band's two halves: the Category button over the day strip, and the focused programme's panel
                     // (the category line under the tab bar is gone, C4).
-                    tvBand.padding(.horizontal, PigSpacing.l)
+                    tvBand
                 } else if state.failure == PageWords.favouritesFailed {
                     // #355: only the favourites failed: the band stays, so another category shows the channels.
-                    tvBand.padding(.horizontal, PigSpacing.l)
+                    tvBand
                 }
             }
             // The menu card and the category list card hold focus while they are open.
@@ -488,7 +488,6 @@ package struct GuideView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, across == nil ? PigSpacing.l : 0)
     }
 
     #if os(tvOS)

@@ -161,6 +161,92 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(presenter.pendingUndo?.message, "3 recordings deleted")
     }
 
+    private func row(_ status: String) -> String { #"{"id":40,"title":"Final","status":"\#(status)"}"# }
+    private func finalGame(_ status: String) throws -> Recording {
+        try JSONDecoder().decode(Recording.self, from: Data(row(status).utf8))
+    }
+
+    /// Codex on the look fixes (high): a failed recording's Delete never takes one that has started again, at the press or
+    /// while its Undo is open.
+    func testAFailedRecordingThatRecordsAgainIsKept() async throws {
+        let log = Locked<[String]>([])
+        let http = try server(log, listed: "[\(row("recording"))]")
+        defer { http.stop() }
+        let model = try model(http)
+        let failed = try finalGame("failed")
+        model.recordings = [failed]
+        let presenter = presenter()
+        model.recordingsData.deleteFailedWithUndo(failed, presenter: presenter)
+        XCTAssertEqual(presenter.pendingUndo?.message, "Final deleted")
+        model.recordings = [try finalGame("recording")]
+        presenter.commitPendingUndo()
+        XCTAssertEqual(shownIDs(model), [40], "it records again: kept, and back on the page")
+        XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed)
+        model.recordingsData.deleteFailedWithUndo(failed, presenter: presenter)
+        XCTAssertNil(presenter.pendingUndo, "an old card's Delete")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "\(log.value)")
+    }
+
+    /// Codex fix check (high): the page still says failed, but the server records it again by the time the delete is sent
+    /// (it waited for another change, or was logged and is sent at the next launch): kept. Still failed: deleted.
+    func testTheServerIsAskedJustBeforeAFailedRecordingIsDeleted() async throws {
+        for (listed, sent) in [("recording", 0), ("failed", 1)] {
+            for replayed in [false, true] {
+                let log = Locked<[String]>([])
+                let http = try server(log, listed: "[\(row(listed))]")
+                defer { http.stop() }
+                let model = try model(http)
+                model.recordings = [try finalGame("failed")]
+                if replayed {
+                    let scope = CacheScope(address: model.client.address, accountID: 1).digest
+                    model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: scope, onlyFailed: true))
+                    model.replayPendingRemovals()
+                } else {
+                    let presenter = presenter()
+                    model.mutationBusy = true
+                    model.recordingsData.deleteFailedWithUndo(model.recordings[0], presenter: presenter)
+                    presenter.commitPendingUndo()
+                    try await Task.sleep(for: .milliseconds(200))
+                    XCTAssertFalse(model.removalLog.all().isEmpty, "it waits for the other change")
+                    XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") })
+                    model.mutationBusy = false
+                }
+                await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
+                XCTAssertEqual(log.value.filter { $0 == "DELETE /api/recordings/40" }.count, sent, "\(listed), replayed \(replayed)")
+                XCTAssertTrue(model.removalLog.all().isEmpty, "decided: nothing runs later")
+                let kept = replayed ? "Final has started recording again, so it was kept." : RecordingsData.noLongerFailed
+                XCTAssertEqual(model.actionError, sent == 0 ? kept : nil)
+            }
+        }
+    }
+
+    func testAMissedScheduleThatRecordsAfterAllIsKept() async throws {
+        @Sendable func schedule(_ status: String) -> String {
+            #"{"id":7,"title":"Final","channel_name":"ABC TV","program_start":1000,"program_end":2000,"status":"\#(status)"}"#
+        }
+        let log = Locked<[String]>([])
+        let http = try LocalHTTPServer { request in
+            log.value.append("\(request.method) \(request.path)")
+            return .json(request.path == "/api/recordings/scheduled" ? "[\(schedule("recording"))]" : "[]")
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        let missed = try JSONDecoder().decode(ScheduledRecording.self, from: Data(schedule("missed").utf8))
+        model.schedules = [missed]
+        let presenter = presenter()
+        model.deleteScheduleWithUndo(missed, presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
+        XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed)
+        // Logged by an earlier version, with no mark: asked too.
+        let scope = CacheScope(address: model.client.address, accountID: 1).digest
+        model.removalLog.add(PendingRemoval(kind: .deleteSchedule, id: 7, scope: scope))
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
+        XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "\(log.value)")
+    }
+
     /// Codex on the iPhone's Recordings (high): a finished recording deleted alone, which records again before its Undo ends,
     /// is kept (nobody was asked to stop it); one deleted while it was recording had its question.
     func testOneThatRecordsAgainBeforeItsUndoEndsIsKept() async throws {
@@ -177,7 +263,10 @@ final class RecordedDeleteTests: XCTestCase {
             presenter.commitPendingUndo()
             await waitUntil { model.recordingStore.pendingRemovals.isEmpty && !model.mutationBusy }
             XCTAssertEqual(log.value.contains("DELETE /api/recordings/40"), asked, "asked \(asked)")
-            if !asked { XCTAssertEqual(shownIDs(model), [40], "it is back") }
+            if !asked {
+                XCTAssertEqual(shownIDs(model), [40], "it is back")
+                XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed, "and says why")
+            }
         }
     }
 
@@ -196,13 +285,15 @@ final class RecordedDeleteTests: XCTestCase {
         await waitUntil { log.value.contains("DELETE /api/recordings/42") && model.recordingStore.pendingRemovals.isEmpty }
         XCTAssertTrue(log.value.contains("DELETE /api/recordings/40"), "the one that was asked about")
         XCTAssertFalse(log.value.contains("DELETE /api/recordings/41"))
+        await waitUntil { model.actionError != nil }
+        XCTAssertEqual(model.actionError, "1 of 3 kept, recording again: Day 41.", "the one kept is named")
     }
 
     /// Fails before the review's second round: the check was made as the Undo ended, not once its turn came to be sent.
+    /// The server decides: this device's list still says finished (Codex on the joined change, high).
     func testOneThatRecordsAgainWhileItsDeleteWaitsIsKept() async throws {
-        let live = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Day 40","status":"recording"}"#.utf8))
         let log = Locked<[String]>([])
-        let http = try server(log)
+        let http = try server(log, listed: #"[{"id":40,"title":"Day 40","status":"recording"}]"#)
         defer { http.stop() }
         let model = try model(http)
         model.recordings = try [recording(40)]
@@ -210,11 +301,89 @@ final class RecordedDeleteTests: XCTestCase {
         model.mutationBusy = true // something else is being saved
         model.deleteWithUndo(model.recordings[0], presenter: presenter)
         presenter.commitPendingUndo()
-        model.recordings = [live]
         model.mutationBusy = false
         await waitUntil { model.recordingStore.pendingRemovals.isEmpty && !model.mutationBusy }
         XCTAssertFalse(log.value.contains("DELETE /api/recordings/40"))
         XCTAssertEqual(shownIDs(model), [40], "it is back")
+        XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed, "and says why")
+    }
+
+    /// Codex on the joined change (medium): this device's list still says it is recording, but it has finished on the server:
+    /// a delete left over from last time is made, not dropped.
+    func testALeftOverDeleteOfOneThatHasFinishedIsMade() async throws {
+        let log = Locked<[String]>([])
+        let http = try server(log, listed: #"[{"id":40,"title":"Day 40","status":"completed"}]"#)
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = [try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Day 40","status":"recording"}"#.utf8))]
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: try XCTUnwrap(model.removalScope)))
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy }
+        XCTAssertTrue(log.value.contains("DELETE /api/recordings/40"), "\(log.value)")
+        XCTAssertNil(model.actionError)
+    }
+
+    /// Codex's check of the fixes (medium): the next delete's success wiped the reason one was kept.
+    func testLeftOverDeletesStillSayWhichOneWasKept() async throws {
+        let log = Locked<[String]>([])
+        let http = try server(log, listed: #"[{"id":40,"title":"Day 40","status":"recording"},{"id":41,"title":"Day 41","status":"completed"}]"#)
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = try [40, 41].map(recording)
+        let scope = try XCTUnwrap(model.removalScope)
+        for id in [40, 41] { model.removalLog.add(PendingRemoval(kind: .recording, id: id, scope: scope)) }
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty && model.removalLog.inFlight.isEmpty && !model.mutationBusy }
+        XCTAssertEqual(log.value.filter { $0.hasPrefix("DELETE") }, ["DELETE /api/recordings/41"])
+        XCTAssertEqual(model.actionError, "Day 40 has started recording again, so it was kept.")
+    }
+
+    /// Codex's check of the fixes (medium): the library could not be read (404 or 503) before a delete: none is sent and it is
+    /// not counted as gone; while Sign out ends the session it stays logged for the next one.
+    func testADeleteWhoseCheckFailsIsNotCountedAsDone() async throws {
+        for status in [404, 503] {
+            for leaving in [false, true] {
+                let log = Locked<[String]>([])
+                let http = try LocalHTTPServer { request in
+                    log.value.append("\(request.method) \(request.path)")
+                    return .json(#"{"error":"Not now"}"#, status: status)
+                }
+                defer { http.stop() }
+                let model = try model(http)
+                model.recordings = try [recording(40)]
+                let presenter = presenter()
+                model.deleteWithUndo(model.recordings[0], presenter: presenter)
+                presenter.commitPendingUndo()
+                if leaving { model.markSigningOut() }
+                await waitUntil { model.removalLog.inFlight.isEmpty && model.recordingStore.pendingRemovals.isEmpty }
+                XCTAssertFalse(log.value.contains { $0.hasPrefix("DELETE") }, "\(status)")
+                XCTAssertEqual(shownIDs(model), [40], "it is back (\(status))")
+                XCTAssertNotNil(model.actionError)
+                XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty, "nothing was sent: nothing to settle")
+                XCTAssertEqual(model.removalLog.all().map(\.id), leaving ? [40] : [], "\(status), signing out \(leaving)")
+                if let scope = model.removalScope { model.removalLog.remove(scope: scope, key: PendingRemoval.key(.recording, 40)) }
+            }
+        }
+    }
+
+    /// Codex on the joined change (medium): Sign out that fails leaves the session as it was: a delete with no answer is not
+    /// kept for a next session (this one would send it again and again).
+    func testAFailedSignOutKeepsNothingForLater() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [NoAnswerProtocol.self]
+        let model = BrowseModel(client: APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
+                                                  session: URLSession(configuration: configuration), accountID: 1), accountID: 1)
+        model.removalLog = PendingRemovalLog(defaults: defaults)
+        let told = Locked(0)
+        BrowseModel.keptForReplay = { told.value += 1 }
+        defer { BrowseModel.keptForReplay = nil; model.retirePrivateCaches() }
+        model.markSigningOut()
+        model.markSigningOut(false)
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: try XCTUnwrap(model.removalScope)))
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty }
+        XCTAssertTrue(model.removalLog.all().isEmpty)
+        XCTAssertEqual(told.value, 0)
     }
 
     func testOneRecordingGoesTheSingleDeletesWay() throws {
@@ -225,17 +394,25 @@ final class RecordedDeleteTests: XCTestCase {
         model.recordings = try [40].map(recording)
         let presenter = presenter()
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
-        XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted with its file")
+        XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted")
     }
 }
 
-/// Every request is lost on its way: no answer (URLError), as a server that went away mid-request.
+/// Every request is lost on its way: no answer (URLError), as a server that went away mid-request. But for the library, which
+/// a delete reads first.
 private final class NoAnswerProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     static let lost = Locked<[String]>([])
     override func startLoading() {
         Self.lost.value.append("\(request.httpMethod ?? "") \(request.url?.path ?? "")")
+        if request.httpMethod == "GET", request.url?.path == "/api/recordings", let url = request.url,
+           let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("[]".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
     }
     override func stopLoading() {}

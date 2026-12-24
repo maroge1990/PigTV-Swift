@@ -96,6 +96,20 @@ nonisolated package enum SettingsPadButtons {
 
 /// R9: a text-only button of the iPad's Settings pages: the text colour on the neutral fill, `width` wide (nil: its words'
 /// width, for a button alone in its row).
+/// Two buttons side by side, one above the other where they don't fit (a half-width card).
+package struct SettingsPadPair<Content: View>: View {
+    @ViewBuilder package let content: Content
+
+    package var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PigSpacing.s) { content }
+            VStack(alignment: .leading, spacing: PigSpacing.s) { content }
+        }
+    }
+
+    package init(@ViewBuilder content: () -> Content) { self.content = content() }
+}
+
 package struct SettingsPadButtonStyle: ButtonStyle {
     package var width: CGFloat? = SettingsPadButtons.pair
     package var primary = false

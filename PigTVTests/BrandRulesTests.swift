@@ -709,7 +709,6 @@ final class BrandRulesTests: XCTestCase {
         ("PlayerPhone.swift", "Text(RecordingTimeline.clock(", 1),
         ("PlayerPhone.swift", "Text(\"−\" + RecordingTimeline.clock(", 1),
         ("DetailComponents.swift", "Text(verbatim: number)", 1), ("OnNowList.swift", "Text(time(next))", 1),
-        ("ContentView.swift", "RetryCountdown.text(", 2),
         ("RecordPage.swift", "let valueText = Text(words)", 1), ("RecordPage.swift", "Text(when).font(Metrics.meta)", 1),
         ("SportFollowSettingsView.swift", "Text(seconds.map(ScoreDelay.text)", 1),
         ("DetailScreens.swift", "Text(programme.durationText)", 1),

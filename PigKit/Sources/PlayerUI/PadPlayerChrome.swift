@@ -296,7 +296,7 @@ package struct PadLivePlayerChrome: View {
             PadCardButton(button: button, open: open, identifier: "player.channels") { touch(); state.tapListButton(button) }
         case .favourite:
             let favourite = browse.isFavourite(playback.channel)
-            PadCardButton(button: button, icon: favourite ? "heart.fill" : "heart", label: favourite ? "Unfavourite" : "Favourite",
+            PadCardButton(button: button, icon: favourite ? "star.fill" : "star", label: favourite ? "Unfavourite" : "Favourite",
                           accessibility: favourite ? "Remove from favourites" : "Add to favourites") {
                 touch(); busy = true
                 Task {
@@ -312,7 +312,7 @@ package struct PadLivePlayerChrome: View {
                 guard playback.canRecord() else { return }
                 busy = true
                 Task {
-                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
+                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay?.eventID)
                     busy = false
                 }
             }
@@ -371,7 +371,7 @@ package struct PadLivePlayerChrome: View {
                     PadLiveSlot(now: now)
                 } else {
                     // Go to live stays on the bar when behind live.
-                    PadBarPill(title: "Go to live", icon: "forward.end.fill") { touch(); playback.goToLive() }
+                    PadBarPill(title: "Go to live") { touch(); playback.goToLive() }
                         .accessibilityIdentifier("player.goToLive")
                 }
             }
@@ -732,14 +732,14 @@ struct PadRecordingChrome: View {
         switch kind {
         case .skipBreak:
             if model.inBreak != nil {
-                PadBarPill(title: PlayerButtonText.skipBreak, icon: PlayerButtonText.icon(.skipBreak), white: true) {
+                PadBarPill(title: PlayerButtonText.skipBreak, white: true) {
                     touch(); model.skipBreak()
                 }
                 .accessibilityIdentifier("recording.skipBreak")
             }
         case .goLive:
             if model.canGoLive {
-                PadBarPill(title: RecordingGoLive.label, icon: RecordingGoLive.icon, red: true) { touch(); model.goLive() }
+                PadBarPill(title: RecordingGoLive.label, red: true) { touch(); model.goLive() }
                     .accessibilityIdentifier("recording.goLive")
             }
         default:
@@ -752,7 +752,7 @@ struct PadRecordingChrome: View {
         HStack(spacing: PigSpacing.m) {
             Text(RecordingGoLive.notice).font(.system(size: PigType.secondary, weight: .semibold))
             Button { touch(); model.undoGoLive() } label: {
-                Label(RecordingGoLive.backLabel(undo), systemImage: "arrow.uturn.backward")
+                Text(RecordingGoLive.backLabel(undo))
                     .font(.system(size: PigType.secondary, weight: .semibold)).pigFigures().lineLimit(1).fixedSize()
                     .padding(.horizontal, PigSpacing.l).frame(minHeight: 44)
                     .background(Color.pigMediaText, in: Capsule())

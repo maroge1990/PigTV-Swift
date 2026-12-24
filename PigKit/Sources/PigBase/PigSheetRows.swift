@@ -37,14 +37,12 @@ extension View {
 /// that did it was passed by when VoiceOver pressed the row.
 package struct PigHoldButton: View {
     let title: String
-    let systemImage: String?
     let role: ButtonRole?
     let action: @MainActor () -> Void
     @Environment(\.pigHoldRun) private var run
 
-    package init(_ title: String, systemImage: String? = nil, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
+    package init(_ title: String, role: ButtonRole? = nil, action: @escaping @MainActor () -> Void) {
         self.title = title
-        self.systemImage = systemImage
         self.role = role
         self.action = action
     }
@@ -53,7 +51,7 @@ package struct PigHoldButton: View {
         Button(role: role) {
             if let run { run(action) } else { action() }
         } label: {
-            if let systemImage { Label(title, systemImage: systemImage) } else { Text(title) }
+            Text(title)
         }
     }
 }
@@ -127,7 +125,6 @@ struct PigHoldItems<Items: View>: View {
 
     var body: some View {
         items()
-            .labelStyle(.titleOnly)
             .buttonStyle(PigSheetRowStyle())
             .environment(\.pigHoldRun) { action in
                 guard host?.stage != .after else { return }

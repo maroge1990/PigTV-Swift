@@ -417,22 +417,33 @@ final class GuideQuietTests: XCTestCase {
         let nowLine = grid.subviews.first { $0 is GuideGridNowLine && !$0.isHidden }
         XCTAssertNotNil(nowLine, "\(label): the now line shows", file: file, line: line)
         XCTAssertEqual(nowLine?.frame.minY, grid.contentOffset.y, "\(label): the now line starts at the top", file: file, line: line)
-        XCTAssertEqual(nowLine?.frame.height, grid.bounds.height, "\(label): the now line spans the rows", file: file, line: line)
+        XCTAssertEqual(nowLine?.frame.height ?? 0, min(grid.bounds.height, layout.collectionViewContentSize.height - grid.contentOffset.y),
+                       accuracy: 0.5, "\(label): the now line spans the rows", file: file, line: line)
     }
 
-    /// 1.11.1 (item 12): the now line is drawn above the programme cells on the iPad as on the TV (it was -1 there, behind
-    /// them). Fails before: with `PadIdiom.isPad` set, the line's zIndex was -1, below every programme cell's 0.
-    func testTheNowLineIsDrawnAboveTheProgrammeCellsOnTheIPad() throws {
+    /// Look review: the line is one unbroken line down the rows (1.11.1, item 12) that never runs through a title: this
+    /// view fills the gaps behind the cells, and each cell the time falls in draws its own piece under its words, at the
+    /// same place. Fails before: the line's zIndex was 5, above every programme's words.
+    func testTheNowLineRunsUnderTheWordsAndMeetsEachCellsPiece() throws {
         let was = PadIdiom.isPad
         defer { PadIdiom.isPad = was }
-        PadIdiom.isPad = true
-        let (controller, layout) = try hostGrid(rows: 3, now: Date() + 3600)
-        let grid = try XCTUnwrap(controller.collectionView)
-        let line = try XCTUnwrap(layout.layoutAttributesForDecorationView(ofKind: GuideGridLayout.nowLineKind,
-                                                                           at: IndexPath(item: 0, section: 0)))
-        let cells = try XCTUnwrap(layout.layoutAttributesForElements(in: grid.bounds)).filter { $0.representedElementCategory == .cell && $0.indexPath.item > 0 }
-        XCTAssertFalse(cells.isEmpty)
-        for cell in cells { XCTAssertGreaterThan(line.zIndex, cell.zIndex, "\(cell.indexPath): the now line is above its cell") }
+        for pad in [false, true] {
+            PadIdiom.isPad = pad
+            let (controller, layout) = try hostGrid(rows: 3, now: Date() + 3600)
+            let grid = try XCTUnwrap(controller.collectionView)
+            let line = try XCTUnwrap(layout.layoutAttributesForDecorationView(ofKind: GuideGridLayout.nowLineKind,
+                                                                               at: IndexPath(item: 0, section: 0)))
+            let cells = grid.visibleCells.compactMap { $0 as? GuideGridProgrammeCell }
+            XCTAssertFalse(cells.isEmpty)
+            var pieces = 0
+            for cell in cells {
+                XCTAssertLessThan(line.zIndex, 0, "the line is behind the cells (theirs is 0)")
+                guard let inset = cell.info?.nowInset else { continue }
+                pieces += 1
+                XCTAssertEqual(cell.frame.maxX - inset, line.frame.midX, accuracy: 1, "the cell's piece is on the line")
+            }
+            XCTAssertGreaterThan(pieces, 0)
+        }
     }
 
     /// Every scroll step used to invalidate the whole layout (`shouldInvalidateLayout(forBoundsChange:)` true, the default

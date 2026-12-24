@@ -48,9 +48,22 @@ private enum ViewMetrics {
     static let phoneBadge: CGFloat = 120
 }
 
+/// A game's art in the TV banner: the two teams in the art's own frame, at the banner's trailing end. They stand clear of
+/// the wash that fades the art into the card and of the title (they were under both, the first one hardly readable in
+/// light). All of it is measured from the trailing edge, so it holds at any banner width.
+nonisolated enum RecordingBannerTeams {
+    static let artWidth: CGFloat = 900
+    static let badge: CGFloat = 200
+    /// The wash across the art: whole at its leading edge, gone before the first badge.
+    static let washFrom: CGFloat = 0.02
+    static let washTo: CGFloat = 0.17
+    /// What the title and its line leave free at the end of the words' column.
+    static let wordsInset: CGFloat = 720
+}
+
 /// What View recording says, as pure functions (RecordingsHomeTests).
 nonisolated enum RecordingFacts {
-    /// "SAT 1 NOV · 11:30 PM · OPTUS SPORT 1".
+    /// "Sat 1 Nov · 11:30 pm · Optus Sport 1" (N2: no capitals).
     static func eyebrow(_ item: Recording) -> String {
         var parts: [String] = []
         if let started = item.started {
@@ -58,7 +71,7 @@ nonisolated enum RecordingFacts {
             parts.append(started.formatted(date: .omitted, time: .shortened))
         }
         if let channel = item.channel_name { parts.append(channel) }
-        return parts.joined(separator: " · ").uppercased()
+        return parts.joined(separator: " · ")
     }
 
     /// Round 53 (R53TvRecording): the TV banner's kicker in sentence case: "Recording · Wed 9 Dec · 11:00 am" (or
@@ -178,6 +191,8 @@ package struct RecordingView: View {
     /// over the art at the trailing end; the facts under it.
     private var tvBanner: some View {
         let shape = RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous)
+        let game = teams?.count == 2
+        let inset = game ? RecordingBannerTeams.wordsInset : 0
         return VStack(alignment: .leading, spacing: PigSpacing.l) {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 HStack(spacing: PigSpacing.s) {
@@ -190,7 +205,9 @@ package struct RecordingView: View {
                 .accessibilityIdentifier("recording.state")
                 Text(item.title).font(ViewMetrics.title).lineLimit(1).pigMinimumScale(0.7, size: PigType.hero)
                     .accessibilityAddTraits(.isHeader)
+                    .padding(.trailing, inset)
                 Text(RecordingsHome.meta(item, progress: progress)).font(.system(size: PigType.body)).pigFigures().lineLimit(1)
+                    .padding(.trailing, inset)
                 // 1.6.2 (item 28): always there, so Watched / Unwatched never moves the banner.
                 PigProgressBar(fraction: progress.barFraction, height: 6).frame(width: 640)
                 if item.isPreparingForPlayback {
@@ -204,10 +221,18 @@ package struct RecordingView: View {
             .background {
                 ZStack(alignment: .trailing) {
                     Color.pigSurface
-                    art(badge: ViewMetrics.badge).frame(width: 900)
-                    LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45),
-                                           .init(color: Color.pigSurface.opacity(0), location: 0.85)],
-                                   startPoint: .leading, endPoint: .trailing)
+                    if game {
+                        art(badge: RecordingBannerTeams.badge).frame(width: RecordingBannerTeams.artWidth)
+                        LinearGradient(stops: [.init(color: Color.pigSurface, location: RecordingBannerTeams.washFrom),
+                                               .init(color: Color.pigSurface.opacity(0), location: RecordingBannerTeams.washTo)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: RecordingBannerTeams.artWidth)
+                    } else {
+                        art(badge: ViewMetrics.badge).frame(width: 900)
+                        LinearGradient(stops: [.init(color: Color.pigSurface, location: 0.45),
+                                               .init(color: Color.pigSurface.opacity(0), location: 0.85)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
                 }
                 .clipShape(shape)
                 .accessibilityHidden(true)
@@ -293,7 +318,7 @@ package struct RecordingView: View {
     private var header: some View {
         let eyebrow = RecordingFacts.eyebrow(item)
         if !eyebrow.isEmpty {
-            Text(eyebrow).font(ViewMetrics.eyebrow).tracking(1.2).foregroundStyle(.secondary)
+            Text(eyebrow).font(ViewMetrics.eyebrow).foregroundStyle(.secondary)
                 .pigFigures().lineLimit(2)
         }
         Text(item.title).font(ViewMetrics.title).lineLimit(2).pigMinimumScale(0.7, size: PigType.hero)
@@ -399,21 +424,21 @@ package struct RecordingView: View {
     private var primary: some View {
         if item.playLabel != nil {
             Button { playing = RecordingPlay(recording: item) } label: {
-                Label(progress.fraction == nil ? "Play" : "Resume", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                Text(progress.fraction == nil ? "Play" : "Resume").frame(maxWidth: compact ? .infinity : nil)
             }
             .pigPrimaryButton()
             .focused($playFocused)
             .accessibilityIdentifier("recording.play")
         } else if item.canWatchFromStart {
             Button { playing = RecordingPlay(recording: item, fromStart: true) } label: {
-                Label("Watch from start", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                Text("Watch from start").frame(maxWidth: compact ? .infinity : nil)
             }
             .pigPrimaryButton()
             .focused($playFocused)
             .accessibilityIdentifier("recording.watchFromStart")
             // #17: the same recording, joined near its live edge, with everything before it to rewind into.
             Button { playing = RecordingPlay(recording: item, fromLive: true) } label: {
-                Label(RecordingLiveEdge.title, systemImage: "dot.radiowaves.left.and.right").frame(maxWidth: compact ? .infinity : nil)
+                Text(RecordingLiveEdge.title).frame(maxWidth: compact ? .infinity : nil)
             }
             .accessibilityIdentifier("recording.playFromLive")
         }

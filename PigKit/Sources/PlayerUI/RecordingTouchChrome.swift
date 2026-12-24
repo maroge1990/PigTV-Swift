@@ -50,7 +50,7 @@ struct RecordingTouchPlayer: View {
                     if let undo = model.goLiveUndo { undoNotice(undo) }
                     if model.inBreak != nil {
                         Button { lastInput = Date(); model.skipBreak() } label: {
-                            Label("Skip break", systemImage: "forward.end.fill")
+                            Text("Skip break")
                                 .font(.headline).padding(.horizontal, PigSpacing.l).frame(minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent).tint(Color.pigAccent)

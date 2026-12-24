@@ -242,6 +242,13 @@ final class RecordSheetTests: XCTestCase {
                        "while it records only Finish late goes")
     }
 
+    /// Mark, 23 Dec 2026: on the Apple TV the button is there only when there is something to save.
+    func testTheTelevisionSavesOnlyAChange() {
+        XCTAssertNil(RecordPlan.savingTitle(changed: false, gone: false))
+        XCTAssertEqual(RecordPlan.savingTitle(changed: true, gone: false), "Save changes")
+        XCTAssertEqual(RecordPlan.savingTitle(changed: false, gone: true), "Done")
+    }
+
     /// Codex review of 366 (high): Set to record's draft was seeded from the schedule as the page opened. Another device
     /// then extended Finish late from 5 to 30; the open page's list refreshed, and Done with nothing touched sent 5 back
     /// (the server would cut the recording 25 minutes early). Now the draft holds only what the person changed.

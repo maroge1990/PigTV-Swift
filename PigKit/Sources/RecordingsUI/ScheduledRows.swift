@@ -49,7 +49,7 @@ extension ScheduledRows {
     @MainActor static func delete(_ item: AttentionItem, model: BrowseModel, presenter: AppPresenter) {
         switch item {
         case .schedule(let value): model.deleteScheduleWithUndo(value, presenter: presenter)
-        case .recording(let value): model.deleteWithUndo(value, presenter: presenter)
+        case .recording(let value): model.recordingsData.deleteFailedWithUndo(value, presenter: presenter)
         }
     }
 }

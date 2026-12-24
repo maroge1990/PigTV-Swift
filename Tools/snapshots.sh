@@ -23,6 +23,7 @@
 #                                                   this commit's pictures: those, and the stored pairs of all that matched
 # Every picture that should be there is accounted for, on both sides, before anything is compared or kept (Tools/snapshot-store.py).
 # PIGTV_SNAPSHOT_ALL=1: check takes every screen. The store: PIGTV_SNAPSHOT_STORE, default ~/pigtv-build/pictures.
+# PIGTV_SNAPSHOT_APPEARANCE=light: reference, check and accept in light mode, with pictures of their own (<store>/light); a run each.
 #
 # The app runs on a fixed clock and time zone (Tools/snapshot-clock.c), so a picture is the same at any hour; a run whose
 # app did not have that clock fails. PIGTV_SNAPSHOT_CLOCK=real turns it off (capture only).
@@ -76,6 +77,23 @@ import json, sys
 for f in json.load(sys.stdin).get("testFailures", [])[:20]: print("   FAILED %s: %s" % (f.get("testName"), f.get("failureText", "")[:500]))' || true
 }
 
+# Why the app crashed, if it did since the file $1 was written: its reports' reason and the crashed thread's first frames.
+crashes() {
+    find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'PigTV-*.ips' -newer "$1" 2>/dev/null | head -5 | while read -r report; do
+        /usr/bin/python3 - "$report" <<'PY' || true
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    f.readline()
+    r = json.load(f)
+print("   CRASHED %s: %s %s" % (sys.argv[1], r.get("exception"), r.get("asi", "")))
+images = r.get("usedImages", [])
+for t in r.get("threads", []):
+    for frame in t.get("frames", [])[:15] if t.get("triggered") else []:
+        print("      %s %s" % (images[frame["imageIndex"]].get("name"), frame.get("symbol", frame.get("imageOffset"))))
+PY
+    done
+}
+
 # This checkout's own products, so a picture can only be of the app just built.
 DERIVED="$(pwd)/$ROOT/derived"
 
@@ -83,7 +101,7 @@ DERIVED="$(pwd)/$ROOT/derived"
 # file each launch writes the time it read to.
 clocked_run() {
     products="$DERIVED/Build/Products"
-    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v /pictures-)"
+    built="$(ls "$products"/*"$1"*.xctestrun 2>/dev/null | grep -v '/pictures-[^/]*$' || true)"
     [ "$(echo "$built" | grep -c .)" = 1 ] || { echo "snapshots: not one .xctestrun for $1 in $products: $built" >&2; return 1; }
     lib="$(pwd)/$ROOT/clock-$1.dylib"
     case "$1" in appletvsimulator) os=tvos ;; *) os=ios ;; esac
@@ -142,6 +160,7 @@ capture() {
         set --
         for s in $visual; do set -- "$@" "-only-testing:PigTVUITests/$s"; done
         if [ -n "${LANDSCAPE:-}" ] && [ "$device" = ipad13 ]; then set -- "$@" "-only-testing:PigTVUITests/$LANDSCAPE"; fi
+        : > "$out/$device.began"
         result="$out/$device.xcresult"; proof="$(pwd)/$out/$device.clock"
         if [ "$CLOCK" = fixed ]; then
             case " $ready " in *" $sdk "*) ;; *)
@@ -158,7 +177,7 @@ capture() {
             [ "$device" = tv ] || xcrun simctl status_bar "$udid" override --time "$CLOCK_BAR" --batteryState charged --batteryLevel 100
             took="$(date +%s)"
             xcodebuild -quiet -xctestrun "$run" -destination "platform=$platform,id=$udid" -resultBundlePath "$result" \
-                test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
+                -derivedDataPath "$DERIVED" test-without-building "$@" || { echo "snapshots: some screenshot tests failed on $device (shots kept)"; status=1; }
             [ "$device" = tv ] || xcrun simctl status_bar "$udid" clear >/dev/null 2>&1 || true
             [ -s "$proof" ] || { echo "snapshots: the app did not have the fixed clock on $device" >&2; status=1; }
         else
@@ -169,6 +188,7 @@ capture() {
         fi
         ended="$(date +%s)"
         failures "$result"
+        crashes "$out/$device.began"
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         mkdir -p "$out/$device/raw"
         xcrun xcresulttool export attachments --path "$result" --output-path "$out/$device/raw" >/dev/null || status=1
@@ -252,6 +272,12 @@ compare() {
 
 # The store: <commit>/shots and <commit>/again (a pair of captures of one build for each picture), conditions.txt.
 STORE="${PIGTV_SNAPSHOT_STORE:-$HOME/pigtv-build/pictures}"
+export PIGTV_SNAPSHOT_APPEARANCE="${PIGTV_SNAPSHOT_APPEARANCE:-dark}"
+case "$PIGTV_SNAPSHOT_APPEARANCE" in
+    dark) SUITE_TEST=testEveryFixtureScreenDark ;;
+    light) SUITE_TEST=testEveryFixtureScreenLight; STORE="$STORE/light" ;;
+    *) echo "snapshots: PIGTV_SNAPSHOT_APPEARANCE is dark or light" >&2; exit 2 ;;
+esac
 store() { /usr/bin/python3 Tools/snapshot-store.py "$@"; }
 # The checkout is still exactly the commit the run began with (new files count: the package builds what it finds).
 unmoved() { [ "$(git rev-parse HEAD)" = "$HEAD" ] && changes="$(git status --porcelain --untracked-files=normal)" && [ -z "$changes" ]; }
@@ -263,9 +289,9 @@ standard() {
     [ "$CLOCK" = fixed ] || { echo "snapshots: only pictures on the fixed clock are kept" >&2; exit 2; }
     HEAD="$(git rev-parse HEAD)"
     unmoved || { echo "snapshots: commit first: pictures are kept by commit" >&2; exit 2; }
-    PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/testEveryFixtureScreenDark"
+    PIGTV_SNAPSHOT_ONLY="SnapshotBaselineUITests/$SUITE_TEST"
     LANDSCAPE="SnapshotBaselineUITests/testEveryFixtureScreenInLandscapeOnIPad"
-    export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES=dark
+    export TEST_RUNNER_PIGTV_SNAPSHOT_APPEARANCES="$PIGTV_SNAPSHOT_APPEARANCE"
     WHOLE=1
 }
 

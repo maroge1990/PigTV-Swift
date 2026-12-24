@@ -56,6 +56,40 @@ struct BookingLook {
     var followed: Bool { gameFollowed || !followedSides.isEmpty }
     /// Team badges only when the Sport data has a logo for a side (else the competition's logo, else the programme's art).
     var showsBadges: Bool { sides.count == 2 && sides.contains { $0.logo != nil } }
+
+    /// A booking as the Sport data shows it (the Scheduled rows, and #416: a missed one's card).
+    static func make(_ item: ScheduledRecording, front: SportFront?, labels: [String: String]) -> BookingLook {
+        let games = front?.games ?? []
+        let follows = front?.follows.map(\.name) ?? []
+        let known = RecordingTeams.known(games: games, follows: front?.follows ?? [])
+        let game = item.game.flatMap { id in games.first { $0.id == id } }
+        var look = BookingLook()
+        look.league = game?.league
+        look.competition = game.map { SportLabels.label($0.league, in: labels) }
+        look.competitionLogo = game?.cachedCompetitionLogo
+        look.image = item.image
+        look.gameFollowed = game?.followed == true
+        if let teams = RecordingTeams.match(title: item.title, games: games, gameId: item.game, known: known), teams.count == 2 {
+            look.sides = teams
+            look.followedSides = Set(teams.indices.filter { index in
+                follows.contains { RecordingTeams.same(teams[index].name, $0) || RecordingTeams.same($0, teams[index].name) }
+            })
+        }
+        return look
+    }
+
+    /// The pop-up's header.
+    func header(title: String) -> RecordedLook {
+        var header = RecordedLook(title: title)
+        header.sides = sides.map { RecordingSides.Side(name: $0.name, logo: $0.logo) }
+        header.followedSides = followedSides
+        header.followed = followed
+        header.league = league
+        header.logo = competitionLogo
+        header.competition = competition
+        header.isSport = !sides.isEmpty || league != nil
+        return header
+    }
 }
 
 /// The booking pop-up asked (Mock 21).
@@ -66,6 +100,8 @@ struct BookingRequest: Identifiable {
     let titles: [ScheduledRules.Action: String]
     let look: RecordedLook
     let meta: String
+    /// What "Record this one instead" can cost, under its button (Mark, 24 Dec 2026); nil when it is not offered.
+    var loss: String?
     /// Mark (SPEC Q4, 18 Dec): Stop on a recording in progress asks first: the card turns into the question.
     var confirming = false
 }
@@ -128,15 +164,18 @@ struct RecordingsScheduledSection: View {
             BookingOptionsCard(request: asked, client: model.client, pick: { picked($0, asked) }, close: { request = nil })
                 .pigPopUpPresentation(width: .narrow)
         }
-        .closesForOutsidePlay { request = nil }
-        .confirmationDialog(Text(choosing.map { "Record \($0.title) instead?" } ?? ""), isPresented: Binding(
-            get: { choosing != nil }, set: { if !$0 { choosing = nil } }
-        ), titleVisibility: .visible, presenting: choosing) { item in
-            Button("Record this one") { Task { await model.chooseWhenFree(item) } }
-                .accessibilityIdentifier("scheduled.choose.confirm")
-            Button("Cancel", role: .cancel) {}
-        } message: { item in
-            Text(item.chooseMessage(in: model.schedules))
+        // The page's own pop-up, as the booking's (it was the system's dialog).
+        .pigPopUp(item: $choosing) { item in
+            ChooseInsteadCard(title: "Record \(item.title) instead?", message: item.chooseMessage(in: model.schedules), choose: {
+                // At once, not after the close: an outside play drops what waits for it, and this was confirmed.
+                Task { await model.chooseWhenFree(item) }
+                choosing = nil
+            }, close: { choosing = nil })
+                .pigPopUpPresentation(width: .narrow)
+        }
+        .closesForOutsidePlay {
+            request = nil
+            choosing = nil
         }
         .task { await model.reloadRules() }
         .accessibilityElement(children: .contain)
@@ -175,24 +214,7 @@ struct RecordingsScheduledSection: View {
     // MARK: A row
 
     private func bookingLook(_ item: ScheduledRecording) -> BookingLook {
-        let front = sport.front
-        let games = front?.games ?? []
-        let follows = front?.follows.map(\.name) ?? []
-        let known = RecordingTeams.known(games: games, follows: front?.follows ?? [])
-        let game = item.game.flatMap { id in games.first { $0.id == id } }
-        var look = BookingLook()
-        look.league = game?.league
-        look.competition = game.map { SportLabels.label($0.league, in: sport.labels) }
-        look.competitionLogo = game?.cachedCompetitionLogo
-        look.image = item.image
-        look.gameFollowed = game?.followed == true
-        if let teams = RecordingTeams.match(title: item.title, games: games, gameId: item.game, known: known), teams.count == 2 {
-            look.sides = teams
-            look.followedSides = Set(teams.indices.filter { index in
-                follows.contains { RecordingTeams.same(teams[index].name, $0) || RecordingTeams.same($0, teams[index].name) }
-            })
-        }
-        return look
+        BookingLook.make(item, front: sport.front, labels: sport.labels)
     }
 
     private func row(_ item: ScheduledRecording) -> some View {
@@ -246,7 +268,7 @@ struct RecordingsScheduledSection: View {
                     Text(ScheduledRules.startTime(item.start)).fontWeight(.semibold).pigFigures().lineLimit(1)
                 }
                 if clash {
-                    Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarning).lineLimit(1)
+                    Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarningText).lineLimit(1)
                 }
             }
             .font(.system(size: RecordedText.row))
@@ -263,7 +285,7 @@ struct RecordingsScheduledSection: View {
                 }
                 if let status {
                     Text(status).font(.system(size: RecordedText.meta, weight: clash ? .semibold : .regular))
-                        .foregroundStyle(clash ? Color.pigWarning : Color.pigSecondary)
+                        .foregroundStyle(clash ? Color.pigWarningText : Color.pigSecondary)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(item.isBeaten ? "recordings.beaten.\(item.id)" : "scheduled.status.\(item.id)")
                 }
@@ -307,17 +329,11 @@ struct RecordingsScheduledSection: View {
         guard !actions.isEmpty else { return nil } // being cancelled: nothing to do
         var titles: [ScheduledRules.Action: String] = [:]
         for action in actions { titles[action] = ScheduledRules.actionTitle(action, item, rules: rules) }
-        var header = RecordedLook(title: item.title)
-        header.sides = look.sides.map { RecordingSides.Side(name: $0.name, logo: $0.logo) }
-        header.followedSides = look.followedSides
-        header.followed = look.followed
-        header.league = look.league
-        header.logo = look.competitionLogo
-        header.competition = look.competition
-        header.isSport = !look.sides.isEmpty || look.league != nil
+        let header = look.header(title: item.title)
         let meta = [RecordingsHome.when(item.start, now: Date()), item.isWaitingForChannel ? nil : item.channel_name,
                     ScheduledRules.scheduledBy(item, rules: rules)].compactMap { $0 }.joined(separator: " · ")
-        return BookingRequest(item: item, actions: actions, titles: titles, look: header, meta: meta)
+        return BookingRequest(item: item, actions: actions, titles: titles, look: header, meta: meta,
+                              loss: actions.contains(.chooseInstead) ? item.chooseLossText(in: model.schedules) : nil)
     }
 
     private func press(_ item: ScheduledRecording, look: BookingLook) {
@@ -330,7 +346,8 @@ struct RecordingsScheduledSection: View {
             request = nil
             return
         }
-        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions else {
+        guard ScheduledRules.actions(current, rules: store.rules) == asked.actions,
+              ScheduledRules.isAsShown(asked.item, loss: asked.loss, now: current, in: model.schedules) else {
             request = makeRequest(for: current, look: bookingLook(current))
             return
         }
@@ -433,7 +450,8 @@ struct BookingArt: View {
     }
 }
 
-/// The booking's pop-up (Mock 21): its header, then its one action (focused), and a clash's "Record this one instead".
+/// The booking's pop-up (Mock 21): its header, then its one action (focused), and a clash's "Record this one instead"
+/// with what it can cost.
 /// No confirmation and no explanation line; Back or a tap outside closes it.
 struct BookingOptionsCard: View {
     let request: BookingRequest
@@ -494,13 +512,54 @@ struct BookingOptionsCard: View {
                 ForEach(request.actions) { action in
                     Button { pick(action) } label: {
                         Text(request.titles[action] ?? "")
-                            .foregroundStyle(action == .chooseInstead ? Color.pigText : Color.pigDangerText).lineLimit(1)
+                            .foregroundStyle(action == .stop ? Color.pigDangerText : Color.pigText).lineLimit(1)
                     }
                     .buttonStyle(RecordedRowStyle())
                     .focused($focused, equals: action)
+                    .accessibilityHint(action == .chooseInstead ? request.loss ?? "" : "")
                     .accessibilityIdentifier("scheduled.option.\(action.rawValue)")
                 }
+                if let loss = request.loss {
+                    Text(loss).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("scheduled.option.loss")
+                }
             }
+    }
+}
+
+/// A clash's "Record this one instead" asks first (it makes another recording wait): the question and its one answer. Back
+/// or a tap outside leaves things as they are.
+private struct ChooseInsteadCard: View {
+    let title: String
+    let message: String
+    let choose: () -> Void
+    let close: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.pigPopUpCover) private var cover
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xs) {
+                Text(title).font(.system(size: RecordedText.title, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(message).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Button(action: choose) { Text("Record this one").foregroundStyle(Color.pigText).lineLimit(1) }
+                .buttonStyle(RecordedRowStyle())
+                .focused($focused)
+                .accessibilityIdentifier("scheduled.choose.confirm")
+        }
+        .recordedPopUp()
+        #if os(tvOS)
+        .focusSection()
+        .onExitCommand(perform: cover == nil ? close : nil)
+        #endif
+        .defaultFocus($focused, true)
+        .onAppear { focused = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("scheduled.choose")
     }
 }
 
@@ -532,7 +591,7 @@ struct RecordingsRecurringSection: View {
                     Text(error).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("rules.error")
-                    Button(PageWords.tryAgain, systemImage: "arrow.clockwise") { Task { await model.reloadRules() } }
+                    Button(PageWords.tryAgain) { Task { await model.reloadRules() } }
                         .pigSecondaryButton()
                         .accessibilityIdentifier("rules.retry")
                 }

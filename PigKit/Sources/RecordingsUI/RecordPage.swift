@@ -35,6 +35,8 @@ package struct RecordPage: View {
     @State private var airingIndex = 0
     @State private var error: String?
     @State private var busy = false
+    /// The primary button is at work (`busy` is on while a recording stops too).
+    @State private var saving = false
     /// B2: the recording in progress whose Stop is being confirmed.
     @State private var stopping: ScheduledRecording?
     /// #452 (Codex R2, high): the presenter's presentation this card is (`AppPresenter.generation` as it first drew).
@@ -71,6 +73,16 @@ package struct RecordPage: View {
     private var live: ScheduledRecording? { request.schedule.flatMap { RecordPlan.live($0, in: model.schedules) } }
     private var gone: Bool { changing && live == nil }
     private var primaryOff: Bool { busy }
+    /// The primary button's words; nil: not drawn (the Apple TV, something set to record with nothing changed). While it
+    /// saves it stays, whatever the list says meanwhile.
+    private var primaryWords: String? {
+        if look == .tv, changing {
+            return RecordPlan.savingTitle(changed: saving || live.flatMap { draft.change($0) } != nil, gone: gone)
+        }
+        return RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel)
+    }
+    /// Where focus arrives: the primary button, else the row that can be changed, never Cancel recording.
+    private var arrival: Focus { primaryWords == nil ? .extraRow : .primary }
     private var leagueLabel: String? { request.league.flatMap { model.sportFront.labels[$0] } }
     /// #345: "Don't record it" (a game set to record once listed): nothing to pad.
     private var stopsWaiting: Bool { what == .this && request.listing?.offer != nil && request.listing?.offer != .record }
@@ -101,7 +113,7 @@ package struct RecordPage: View {
         .interactiveDismissDisabled(busy)
         // 1.11.1 (item 13): the touch pop-up stays up while it saves.
         .pigPopUpDismissDisabled(busy)
-        .defaultFocus($focus, .primary)
+        .defaultFocus($focus, arrival)
         .accessibilityIdentifier("record.page")
         .stopRecordingQuestion($stopping, stop: stop)
         // Codex 5a round 1: once it records, Start early shows (and keeps) the schedule's own value, never an edit that
@@ -135,7 +147,7 @@ package struct RecordPage: View {
         screen = next
         let target: Focus?
         switch next {
-        case .main: target = from == .channel ? .channelRow : from == .extra ? .extraRow : .primary
+        case .main: target = from == .channel ? .channelRow : from == .extra ? .extraRow : arrival
         case .channel:
             // 1.12.0 (item 12): the ticked feed's row (a folded twin focuses the row it is in).
             let rows = RecordPlan.qualityRows(request)
@@ -269,7 +281,7 @@ package struct RecordPage: View {
             VStack(spacing: PigSheetRowMetrics.gap) {
                 if showsQuality, let shown = airing {
                     let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
-                    sheetRow("Quality", value: text.title, id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing),
+                    sheetRow("Quality", value: text.title == FeedQualityLabel.unknown ? text.detail : text.title, id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing),
                              label: "Quality, \(text.title), \(text.detail)") { show(.channel) }
                 }
                 if !stopsWaiting {
@@ -311,16 +323,16 @@ package struct RecordPage: View {
         VStack(spacing: PigSheetRowMetrics.gap) {
             if changing {
                 if let live {
-                    let words = live.status == "recording" ? "Stop recording" : "Cancel recording"
+                    let onAir = live.status == "recording"
                     Button { stopOrCancel(live) } label: {
-                        // A choice that takes something away, in the danger colour, not a recording mark.
-                        Text(words)
-                            .foregroundStyle(Color.pigDanger)
+                        // N7: red only while it is on air; cancelling a booking is an ordinary action.
+                        Text(onAir ? "Stop recording" : "Cancel recording")
+                            .foregroundStyle(onAir ? Color.pigDanger : Color.pigText)
                     }
                     .buttonStyle(PigSheetActionStyle(main: false))
                     .disabled(busy)
                     .accessibilityIdentifier("record.cancelRecording")
-                    if draft.change(live) != nil { sheetMain(RecordPlan.saveTitle) }
+                    if saving || draft.change(live) != nil { sheetMain(RecordPlan.saveTitle) }
                 }
             } else if cancelling {
                 Button {} label: { Text(PageWords.cancelling) }
@@ -354,7 +366,7 @@ package struct RecordPage: View {
     @ViewBuilder
     private var errorText: some View {
         if let error {
-            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarning)
+            Text(error).font(Metrics.note.weight(.semibold)).foregroundStyle(Color.pigWarningText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("record.error")
         }
@@ -408,7 +420,7 @@ package struct RecordPage: View {
     }
 
     private func metaLine(now: Date) -> String? {
-        RecordPlan.when(request, airing: airing, now: now).map { Self.metaLine($0, league: leagueLabel ?? request.league) }
+        RecordPlan.when(request, airing: airing, live: live, now: now).map { Self.metaLine($0, league: leagueLabel ?? request.league) }
     }
 
     /// Set to record: its state where What is (Recording now, Waiting to record, Ended).
@@ -492,9 +504,14 @@ package struct RecordPage: View {
                     let text = FeedQualityLabel.lines(measured: shown.measured, server: shown.quality, channelName: shown.channel.name)
                     row("Quality", id: "quality", opens: RecordPlan.qualityChoosable(opened, changing: changing), focus: .channelRow,
                         label: "Quality, \(text.title), \(text.detail)") {
-                        VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                            Text(text.title).font(Metrics.rowValue).lineLimit(1)
-                            Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                        // Look review: an unknown quality is left out of the row (the list, where it is a choice, still says it).
+                        if text.title == FeedQualityLabel.unknown {
+                            Text(text.detail).font(Metrics.rowValue).lineLimit(1)
+                        } else {
+                            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                                Text(text.title).font(Metrics.rowValue).lineLimit(1)
+                                Text(text.detail).font(Metrics.note).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                            }
                         }
                     } action: { show(.channel) }
                 }
@@ -772,12 +789,13 @@ package struct RecordPage: View {
 
     // MARK: Buttons
 
-    /// The television's and the iPad's: Record (Set to record: Done and Cancel recording), centred. The iPhone's:
-    /// `sheetButtons`.
+    /// The television's and the iPad's: Record (Set to record: Done, on the television Save changes, and Cancel recording),
+    /// centred. The iPhone's: `sheetButtons`.
     @ViewBuilder
     private var buttons: some View {
         #if os(tvOS)
-        // 1.5.0 (R5): one centred Record (no Cancel: Back); set to record, Done and Cancel recording of one width.
+        // 1.5.0 (R5): one centred Record (no Cancel: Back); set to record, Cancel recording, and Save changes beside it of
+        // one width once something has changed.
         HStack(spacing: PigSpacing.l) {
             PigOneWidthRow(spacing: PigSpacing.l) {
                 primaryButton
@@ -821,9 +839,9 @@ package struct RecordPage: View {
             #endif
             .accessibilityLabel(PageWords.cancellingLabel)
             .accessibilityIdentifier("record.cancelling")
-        } else {
+        } else if let words = primaryWords {
             Button { Task { await primary() } } label: {
-                PigOneWidthLabel(RecordPlan.primaryTitle(what, request: request, leagueLabel: leagueLabel))
+                PigOneWidthLabel(words)
             }
             .pigPrimaryButton()
             .disabled(primaryOff)
@@ -839,14 +857,16 @@ package struct RecordPage: View {
     @ViewBuilder
     private var secondaryButton: some View {
         if changing {
+            let onAir = live?.status == "recording"
             let button = Button {
                 if let live { stopOrCancel(live) }
             } label: {
-                Text(live?.status == "recording" ? "Stop recording" : "Cancel recording")
+                Text(onAir ? "Stop recording" : "Cancel recording")
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
             }
-            .foregroundStyle(Color.pigDanger)
+            // N7: red only while it is on air; cancelling a booking is an ordinary action.
+            .foregroundStyle(onAir ? Color.pigDanger : Color.pigText)
             .disabled(busy || gone)
             .opacity(gone ? 0.45 : 1)
             .focused($focus, equals: .cancel)
@@ -868,8 +888,9 @@ package struct RecordPage: View {
 
     private func primary() async {
         busy = true
+        saving = true
         error = nil
-        defer { busy = false }
+        defer { busy = false; saving = false }
         if changing {
             // Done: the change, when there is one; else (or once the schedule has gone) it only closes.
             guard let schedule = live, let change = draft.change(schedule) else {

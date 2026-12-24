@@ -397,4 +397,19 @@ final class ScheduledRulesTests: XCTestCase {
         XCTAssertEqual(ScheduledRules.outcome(.skip, later, confirming: false), .withUndo("The Movie skipped"))
         XCTAssertEqual(ScheduledRules.outcome(.chooseInstead, later, confirming: false), .chooseInstead)
     }
+
+    /// Codex round 1 (24 Dec 2026): a booking keeps its id when the guide moves it, and a pop-up opened before acted on it
+    /// while still showing the old time (or an old warning). It is shown again first.
+    func testAPopUpWhoseBookingHasChangedIsNotAsShown() {
+        let winner = booking(1, "Match", at: base, conflicts: [2])
+        let loser = booking(2, "Late Movie", at: base, conflicts: [1], beatenBy: [1])
+        let all = [winner, loser], loss = loser.chooseLossText(in: all)
+        XCTAssertNotNil(loss)
+        XCTAssertTrue(ScheduledRules.isAsShown(loser, loss: loss, now: loser, in: all))
+        let moved = booking(2, "Late Movie", at: base + 900_000, conflicts: [1], beatenBy: [1])
+        XCTAssertFalse(ScheduledRules.isAsShown(loser, loss: loss, now: moved, in: [winner, moved]), "its time")
+        let started = booking(1, "Match", at: base, status: "recording", conflicts: [2])
+        XCTAssertFalse(ScheduledRules.isAsShown(loser, loss: loss, now: loser, in: [started, loser]), "its winner records now")
+        XCTAssertTrue(ScheduledRules.isAsShown(winner, loss: nil, now: winner, in: all))
+    }
 }
