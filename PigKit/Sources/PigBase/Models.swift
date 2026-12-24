@@ -10,6 +10,9 @@ package struct ServerInfo: Decodable {
     package var identity: String { display ?? (version.map { "v\($0)" } ?? "PigTV") + (build.map { " · build \($0)" } ?? "") }
     package let apiVersion: Int
     package let features: Features
+    /// #645: the server's lasting id: the same data, whatever address it is reached at. Nil on an older server, or when it
+    /// could not say. Anyone can claim one, so it never decides where a saved sign-in is sent.
+    package var serverId: String? = nil
     /// Audit R11: the admin's "Warm the next channel" setting (absent reads as off).
     package var warmingEnabled: Bool? = nil
     /// Predictive warming runs only when the server's admin turned it on (it is off by default and costs a provider
