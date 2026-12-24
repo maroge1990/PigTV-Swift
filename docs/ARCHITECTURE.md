@@ -89,7 +89,8 @@ controls are not used for live play.
   draws `ProgrammeMenuOverlay`, a card beside it (`ProgrammeMenuPlacement`), the page dimmed. While it is open the
   grid's cells refuse focus (`menuOpen`) and the chrome is disabled, so focus stays in the card; Back closes it and the
   grid's restore token puts focus back on the programme. Items (`ProgrammeMenu.items`, pure): RECORD — Record this
-  programme (the server's own padding: the buffers are left out of the schedule), or Change recording (Apple 114: the
+  programme (the server's own padding: the buffers are left out of the schedule; the player's Record does the same and names
+  the game on air on the channel, `PlayerCommands.recordedGame`), or Change recording (Apple 114: the
   record page on its schedule); Record every new episode (a series rule, `newOnly`), or for a Sport card (`isGame`,
   Apple 115) Record this game / Record every <team> game; More options… (the record page through
   `AppPresenter.record`) — then Watch from start
