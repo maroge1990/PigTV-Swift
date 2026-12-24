@@ -9,13 +9,20 @@ final class PlayerLookTests: XCTestCase {
     private typealias RGB = PigLogoContrast.RGB
     private let white = RGB(red: 1, green: 1, blue: 1), black = RGB(red: 0, green: 0, blue: 0)
 
-    /// White words read over the brightest picture there is, on every plate. Before, the plate had no dark of its own
-    /// (white titles measured 3.48:1 over a bright test picture) and a pill had 20 % to 35 %.
-    func testWhiteWordsReadOnEveryPlateOverAWhitePicture() {
-        for (name, dark) in [("panel", PlayerPlate.panel), ("pill", PlayerPlate.pill), ("a peek", PlayerPlate.panel(dimming: 0))] {
-            let plate = PigLogoContrast.blend(black, over: white, amount: dark)
+    /// White words read over the brightest picture there is, on every plate, and so does the red clock on a panel. Before,
+    /// the plate had no dark of its own (the red clock measured 1.4:1 over snow) and a pill had 20 % to 35 %. A panel's
+    /// regular glass darkens the picture itself; a pill's clear glass is counted as nothing.
+    func testWordsReadOnEveryPlateOverAWhitePicture() {
+        let grey = 0.46 // what regular glass alone lets through over snow (measured 24 Dec 2026, tvOS 27 simulator)
+        let behindPanel = RGB(red: grey, green: grey, blue: grey)
+        for (name, dark, picture) in [("panel", PlayerPlate.panel, behindPanel), ("a peek", PlayerPlate.panel(dimming: 0), behindPanel),
+                                      ("pill", PlayerPlate.pill, white)] {
+            let plate = PigLogoContrast.blend(black, over: picture, amount: dark)
             XCTAssertGreaterThanOrEqual(PigLogoContrast.ratio(white, plate), 4.5, name)
         }
+        let panel = PigLogoContrast.blend(black, over: behindPanel, amount: PlayerPlate.panel)
+        let clock = RGB(red: 238.0 / 255, green: 95.0 / 255, blue: 85.0 / 255) // the live red as drawn on the card
+        XCTAssertGreaterThanOrEqual(PigLogoContrast.ratio(clock, panel), 3, "the red clock")
     }
 
     func testAPeekIsDarkerThanTheOpenRowAndNeverPastBlack() {
