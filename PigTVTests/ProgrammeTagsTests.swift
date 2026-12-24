@@ -48,6 +48,17 @@ final class ProgrammeTagsTests: XCTestCase {
         XCTAssertThrowsError(try decode(#"{"title":"No times"}"#), "the four original fields are still required")
     }
 
+    /// One programme a guide sends without a title used to fail the whole page.
+    func testAProgrammeWithoutATitleDoesNotFailThePage() throws {
+        let json = #"""
+        {"total":1,"channels":[{"id":"7","sourceId":1,"name":"Seven","logo":null,"category":null,
+          "programmes":[{"title":null,"startTime":1000,"endTime":2000},{"startTime":2000,"endTime":3000},
+                        {"title":"News","startTime":3000,"endTime":4000}]}]}
+        """#
+        let page = try JSONDecoder().decode(GuidePage.self, from: Data(json.utf8))
+        XCTAssertEqual(page.channels.first?.programmes.map(\.title), ["", "", "News"])
+    }
+
     func testAGuidePageStillDecodesAndRoundTrips() throws {
         let json = #"""
         {"total":1,"channels":[{"id":"7","sourceId":1,"name":"Seven","logo":null,"category":null,
