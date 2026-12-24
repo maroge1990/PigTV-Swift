@@ -44,7 +44,9 @@ final class WatchReminderUITests: XCTestCase {
 
     /// Over the player, itself a cover over the tabs: Not now leaves it as it was, with the remote's focus back on it.
     @MainActor func testItAsksOverThePlayerAndNotNowLeavesItPlaying() throws {
-        let app = launch("player-tuning", remind: 6)
+        // The link opens the player as the app does, in its full-screen cover.
+        let app = launch("tab-guide", remind: 14, ["PIGTV_UI_TEST_DASHBOARD_PLAY": "1",
+                                                   "PIGTV_UI_TEST_OPEN_URL": "3|pigtv://play?sourceId=1&id=ch4&name=Sky%20Sports%20F1"])
         let tuning = app.staticTexts["Tuning…"]
         XCTAssertTrue(tuning.waitForExistence(timeout: 15))
         choose("Not now", in: question(app))
@@ -53,6 +55,15 @@ final class WatchReminderUITests: XCTestCase {
         let card = app.descendants(matching: .any)["tuning.card"].firstMatch
         XCTAssertTrue(waitUntil(5) { card.hasFocus }, "the focus is back in the player")
         #endif
+    }
+
+    /// Over a recording's player: Not now leaves the recording open.
+    @MainActor func testItAsksOverARecordingAndNotNowLeavesItOpen() throws {
+        let app = launch("tab-guide", remind: 10, ["PIGTV_UI_TEST_REMIND_OVER": "recording"])
+        let grid = app.collectionViews["guide.grid"]
+        XCTAssertTrue(waitUntil(8) { !grid.isHittable }, "the recording's player covers the guide")
+        choose("Not now", in: question(app))
+        XCTAssertFalse(waitUntil(2) { grid.exists && grid.isHittable }, "the recording is still open")
     }
 
     /// Over the tabs, with nothing playing: nothing plays until Watch, which opens the player on the game's channel.
