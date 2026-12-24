@@ -513,7 +513,13 @@ nonisolated extension SportScheduleRules {
         let now = now ?? context.now.timeIntervalSince1970 * 1000
         let near = resolved.filter { !$0.planned }.map { byID[$0.id] ?? $0.game }
             .filter { !$0.terminal && !SportFrontText.inLiveNow($0, at: now) && SportFrontBannerRules.inRow($0) }
-        var out = rows(scope, cards: near, context: context, mark: mark)
+        // PigTV#621: the server's pages begin at now, so a started fixture that is not in Live now comes from the front page.
+        let paged = Set(items.map(\.id))
+        let started = frontGames.filter {
+            $0.start <= now && !paged.contains($0.id) && !$0.terminal && $0.nextRound != true
+                && !SportFrontText.inLiveNow($0, at: now) && SportFrontBannerRules.inRow($0)
+        }
+        var out = rows(scope, cards: started + near, context: context, mark: mark)
         let shown = Set(out.map(\.id) + out.flatMap { $0.sessions.compactMap { $0.game?.id } })
         out += resolved.filter { $0.planned && !shown.contains($0.id) }.compactMap { plannedRow($0, context: context, mark: plannedMark) }
         return out.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
