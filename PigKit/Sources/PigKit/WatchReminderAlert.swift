@@ -31,19 +31,26 @@ private struct WatchReminderAlert: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SceneView, context: Context) {
-        let coordinator = context.coordinator
-        // Not during the view update: a window's presentation runs layout.
-        Task { coordinator.show(asked, app: app, over: view) }
+        let coordinator = context.coordinator, app = app
+        view.attached = { [weak view] in if let view { coordinator.show(app.askedWatch, app: app, over: view) } }
+        // Not during the view update: a window's presentation runs layout. Read again then: it may have gone meanwhile.
+        Task { [weak view] in if let view { coordinator.show(app.askedWatch, app: app, over: view) } }
     }
 
-    static func dismantleUIView(_ view: SceneView, coordinator: Coordinator) { coordinator.close() }
+    static func dismantleUIView(_ view: SceneView, coordinator: Coordinator) {
+        view.attached = nil
+        coordinator.end()
+    }
 
     /// Remembers its window: a full-screen cover takes the page under it out of the window.
     final class SceneView: UIView {
         private(set) weak var lastWindow: UIWindow?
+        var attached: (() -> Void)?
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if let window { lastWindow = window }
+            guard let window, window !== lastWindow else { return }
+            lastWindow = window
+            Task { [weak self] in self?.attached?() }
         }
     }
 
@@ -51,9 +58,10 @@ private struct WatchReminderAlert: UIViewRepresentable {
         private var shown: WatchReminder?
         private var window: UIWindow?
         private weak var under: UIWindow?
+        private var ended = false
 
         func show(_ asked: WatchReminder?, app: AppModel, over view: SceneView) {
-            guard asked != shown else { return }
+            guard !ended, asked != shown else { return }
             close()
             guard let asked, let under = view.lastWindow, let scene = under.windowScene else { return }
             shown = asked
@@ -80,14 +88,21 @@ private struct WatchReminderAlert: UIViewRepresentable {
             window.rootViewController?.present(alert, animated: true)
         }
 
+        /// The view has gone: nothing asked later shows from it.
+        func end() {
+            ended = true
+            close()
+        }
+
         /// Takes the question off the screen and gives the keys (the Apple TV's focus) back to the app's window.
         func close() {
             shown = nil
             guard let window else { return }
             self.window = nil
+            let hadKeys = window.isKeyWindow
             window.isHidden = true
             window.windowScene = nil
-            under?.makeKey()
+            if hadKeys { under?.makeKey() }
         }
     }
 }
@@ -99,6 +114,11 @@ enum WatchReminderFixture {
         guard let seconds = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_REMIND"].flatMap(Double.init),
               let row = app.browse.flatMap({ $0.guide.count > 3 ? $0.guide[3] : nil }) else { return }
         let start = (Date().timeIntervalSince1970 + seconds) * 1000
+        // PIGTV_UI_TEST_REMIND_OVER=recording: with a recording's player open, as the app presents it.
+        if ProcessInfo.processInfo.environment["PIGTV_UI_TEST_REMIND_OVER"] == "recording",
+           let recording = app.browse?.recordings.first(where: { $0.status == "completed" }) {
+            app.presenter.present(.recordingPlayer(recording))
+        }
         app.remindWhenStarts(SportEvent(id: "reminder", title: "Packers v Bears", league: "NFL", startTime: start,
                                         endTime: start + 3 * 3_600_000,
                                         channels: [SportEventChannel(sourceId: row.sourceId, rawID: row.rawID, name: row.name)]))
