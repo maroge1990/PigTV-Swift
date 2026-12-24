@@ -587,7 +587,7 @@ final package class GuideData {
     /// #639: the row's own programmes, or today's while the rows are a later day's and the row is `channel`'s by stable id.
     /// Without one a channel is its place in the playlist, which may be another channel's in the later guide.
     package func programmesNow(on row: GuideChannel, of channel: Channel) -> [GuideProgramme] {
-        guard channel.stableId != nil else { return row.programmes }
+        guard channel.stableId != nil else { return window > Date() ? [] : row.programmes }
         return todays(channel.identityKey) ?? row.programmes
     }
 
