@@ -32,28 +32,43 @@ final class PlayerRecordTests: XCTestCase {
         return game
     }
 
-    private static func front(_ games: [[String: Any]]) throws -> SportFront {
+    private static func answer(_ games: [[String: Any]]) throws -> Data {
         let json: [String: Any] = ["now": now, "spoilerFree": false, "scores": "fresh", "sports": [], "follows": [], "rails": [], "games": games]
-        return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+        return try JSONSerialization.data(withJSONObject: json)
     }
 
-    /// What pressing Record in the player sends to the server.
-    private func sent(front: SportFront?, eventID: String? = nil) async throws -> [String: Any] {
+    private static func front(_ games: [[String: Any]]) throws -> SportFront {
+        try JSONDecoder().decode(SportFront.self, from: answer(games))
+    }
+
+    /// What pressing Record in the player sends to the server. `front`: the Sport front the server has at the press (nil: it
+    /// fails); `before`: the one the app read earlier.
+    private func sent(front: [[String: Any]]?, before: [[String: Any]]? = nil, eventID: String? = nil, guide: [GuideChannel]? = nil,
+                      playing: GuideChannel? = nil) async throws -> [String: Any] {
         let made = #"{"id":9,"title":"Formula 1","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
+        let now = Locked<String?>(nil)
         let http = try LocalHTTPServer { request in
             switch (request.method, request.path) {
             case ("POST", "/api/recordings/schedule"): return .json(made, status: 201)
             case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"): return .json("[]")
+            case ("GET", "/api/sports/front"): return now.value.map { .json($0) } ?? .json(#"{"error":"down"}"#, status: 500)
             default: return .notFound
             }
         }
         defer { http.stop() }
-        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
+            #"{"name":"PigTV","version":"4.0.0","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportFront":true}}"#.utf8))
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", info: info, accountID: 1)
         let browse = BrowseModel(client: client, accountID: 1)
-        let programme = Self.programme, row = Self.row()
-        browse.guide = [row]
-        if let front { browse.sportFront.setFixture(front) }
-        let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: [programme])
+        browse.guide = guide ?? [Self.row()]
+        if let before {
+            now.value = String(decoding: try Self.answer(before), as: UTF8.self)
+            await browse.sportFront.load()
+            XCTAssertNotNil(browse.sportFront.front)
+        }
+        now.value = try front.map { String(decoding: try Self.answer($0), as: UTF8.self) }
+        let row = playing ?? Self.row()
+        let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: row.programmes)
         let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: eventID)
         XCTAssertEqual(notice, "Recording Formula 1")
         let request = try XCTUnwrap(http.requests(path: "/api/recordings/schedule").first)
@@ -68,22 +83,34 @@ final class PlayerRecordTests: XCTestCase {
     }
 
     func testTheGamePlayedFromSportIsNamed() async throws {
-        let body = try await sent(front: try Self.front([Self.game("espn:f1:1", event: "ev1")]), eventID: "ev1")
+        let body = try await sent(front: [Self.game("espn:f1:1", event: "ev1")], eventID: "ev1")
         XCTAssertEqual(body["gameId"] as? String, "espn:f1:1", "the game's id, as its card sends, not the event's")
         XCTAssertNil(body["postBufferMin"])
     }
 
     func testAGameWatchedFromTheGuideIsNamedToo() async throws {
-        let body = try await sent(front: try Self.front([Self.game("espn:f1:1")]))
+        let body = try await sent(front: [Self.game("espn:f1:1")])
         XCTAssertEqual(body["gameId"] as? String, "espn:f1:1")
     }
 
-    /// Codex round 1 (high): an answer from before a guide change must not name the programme now in its place: the server
-    /// would answer with that game's booking and record nothing.
-    func testAnOldAnswerNeverNamesAnotherProgramme() async throws {
-        let body = try await sent(front: try Self.front([Self.game("old", start: -2, end: 0.5)]), eventID: "old")
-        XCTAssertNil(body["gameId"])
-        XCTAssertNil(body["postBufferMin"], "recorded as the Guide does")
+    /// Codex rounds 1 and 2 (high): a Sport answer from before a guide change must not name the game another programme has
+    /// replaced, in the same slot too: the server would answer with that game's booking and record nothing.
+    func testAGameReadBeforeAGuideChangeIsNotNamed() async throws {
+        let replaced = try await sent(front: [], before: [Self.game("old")], eventID: "old")
+        XCTAssertNil(replaced["gameId"], "the server no longer lists it there")
+        let failed = try await sent(front: nil, before: [Self.game("old")], eventID: "old")
+        XCTAssertNil(failed["gameId"], "no answer at the press: recorded as the Guide does")
+        XCTAssertNil(failed["postBufferMin"])
+    }
+
+    /// Codex round 2 (high): the playing channel moved in the playlist and another took its position.
+    func testThePlayingChannelIsRecordedNotTheOneInItsOldPosition() async throws {
+        let other = GuideChannel(rawID: "11", sourceId: 1, name: "Other", logo: nil, category: nil, programmes: [Self.programme], stableId: "s2")
+        let moved = GuideChannel(rawID: "40", sourceId: 1, name: "Fox Sports 506", logo: nil, category: nil, programmes: [Self.programme], stableId: "s1")
+        let body = try await sent(front: [Self.game("other", stableId: "s2"), Self.game("race", on: "40", stableId: "s1")],
+                                  guide: [other, moved], playing: Self.row(stableId: "s1"))
+        XCTAssertEqual(body["channelItemId"] as? String, "40")
+        XCTAssertEqual(body["gameId"] as? String, "race")
     }
 
     func testOnlyTheGameOfThisProgrammeIsNamed() throws {
@@ -94,6 +121,9 @@ final class PlayerRecordTests: XCTestCase {
         XCTAssertEqual(try named([Self.game("a", status: "scheduled")]), "a", "an answer read before the start")
         XCTAssertEqual(try named([Self.game("a", end: 2, guideEnd: 1)]), "a", "running over: by its guide end, not the rolled-on one")
         XCTAssertNil(try named([Self.game("a", start: -3, end: 1, guideEnd: -1)], eventID: "a"), "the game before it, still running over")
+        var test = Self.game("a", on: "12")
+        test["slots"] = Self.game("a")["channels"]
+        XCTAssertEqual(try named([test]), "a", "a Test's second day, listed in the card's later airings")
         XCTAssertNil(try named([Self.game("a", status: "finished")], eventID: "a"), "over")
         XCTAssertNil(try named([Self.game("a", on: "12")], eventID: "a"), "the play has moved to a channel without it")
         XCTAssertNil(try named([Self.game("a"), Self.game("b")]), "two on one channel, neither chosen: no guess")
