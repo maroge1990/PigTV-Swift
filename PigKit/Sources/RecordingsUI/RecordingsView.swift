@@ -114,7 +114,7 @@ package struct RecordingsView: View {
                     if let item = model.recordings.first(where: { $0.id == id }) { RecordingView(model: model, presenter: presenter, original: item) }
                 case .downloads:
                     #if os(iOS)
-                    RecordingDownloadsPage(client: model.client)
+                    RecordingDownloadsPage(client: model.client, recordings: model.recordings)
                     #else
                     EmptyView()
                     #endif

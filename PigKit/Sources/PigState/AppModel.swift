@@ -182,7 +182,7 @@ final package class AppModel: ChangeSuppressing {
             self.browse?.presenter = presenter
             self.user = user
             #if os(iOS)
-            RecordingDownloads.shared.signedIn(authenticated) // only this account's downloads, offline too
+            RecordingDownloads.shared.signedIn(authenticated, username: user.username) // only this account's downloads, offline too
             #endif
             canRestore = false
             unreachable = nil
@@ -294,7 +294,7 @@ final package class AppModel: ChangeSuppressing {
         self.browse?.presenter = presenter
         self.user = resolvedUser
         #if os(iOS)
-        RecordingDownloads.shared.signedIn(candidate) // a different account's downloads go
+        RecordingDownloads.shared.signedIn(candidate, username: resolvedUser.username) // a different account's downloads go
         #endif
         password = ""
         pairing = nil
