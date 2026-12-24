@@ -12,13 +12,18 @@ import XCTest
 final class PlayerRecordTests: XCTestCase {
     private static let hour = 3_600_000.0
     private static let now = Date().timeIntervalSince1970 * 1000
-    private static let channel = Channel(rawID: "11", sourceId: 1, name: "Fox Sports 506", logo: nil, category: nil, now: nil, next: nil)
+    private static let programme = GuideProgramme(title: "Formula 1", description: nil, startTime: now - hour, endTime: now + hour)
+
+    private static func row(stableId: String? = nil) -> GuideChannel {
+        GuideChannel(rawID: "11", sourceId: 1, name: "Fox Sports 506", logo: nil, category: nil, programmes: [programme], stableId: stableId)
+    }
 
     /// A game of the Sport front on the playing channel, its guide slot from an hour ago to an hour from now.
     private static func game(_ id: String, status: String = "live", onAir: Bool? = nil, on rawID: String = "11", start: Double = -1,
-                             end: Double = 1, guideEnd: Double? = nil, event: String? = nil) -> [String: Any] {
+                             end: Double = 1, guideEnd: Double? = nil, event: String? = nil, stableId: String? = nil) -> [String: Any] {
         var feed: [String: Any] = ["sourceId": 1, "id": rawID, "name": "Fox Sports 506", "start": now + start * hour, "end": now + end * hour]
         if let guideEnd { feed["guideEnd"] = now + guideEnd * hour }
+        if let stableId { feed["stableId"] = stableId }
         var game: [String: Any] = ["id": id, "league": "F1", "title": "Mexico City GP", "start": now - hour, "status": status,
                                    "freshness": "fresh", "availability": "matched", "broadcastStatus": "on-tv", "channels": [feed],
                                    "events": event.map { [["id": $0, "start": now + start * hour, "end": now + end * hour] as [String: Any]] } ?? [],
@@ -45,8 +50,7 @@ final class PlayerRecordTests: XCTestCase {
         defer { http.stop() }
         let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
         let browse = BrowseModel(client: client, accountID: 1)
-        let programme = GuideProgramme(title: "Formula 1", description: nil, startTime: Self.now - Self.hour, endTime: Self.now + Self.hour)
-        let row = GuideChannel(rawID: "11", sourceId: 1, name: "Fox Sports 506", logo: nil, category: nil, programmes: [programme])
+        let programme = Self.programme, row = Self.row()
         browse.guide = [row]
         if let front { browse.sportFront.setFixture(front) }
         let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: [programme])
@@ -74,18 +78,28 @@ final class PlayerRecordTests: XCTestCase {
         XCTAssertEqual(body["gameId"] as? String, "espn:f1:1")
     }
 
-    func testOnlyAGameOnAirOnThisChannelIsNamed() throws {
-        func named(_ games: [[String: Any]], eventID: String? = nil) throws -> String? {
-            PlayerCommands.recordedGame(try Self.front(games), eventID: eventID, channel: Self.channel, now: Date(timeIntervalSince1970: Self.now / 1000))
+    /// Codex round 1 (high): an answer from before a guide change must not name the programme now in its place: the server
+    /// would answer with that game's booking and record nothing.
+    func testAnOldAnswerNeverNamesAnotherProgramme() async throws {
+        let body = try await sent(front: try Self.front([Self.game("old", start: -2, end: 0.5)]), eventID: "old")
+        XCTAssertNil(body["gameId"])
+        XCTAssertNil(body["postBufferMin"], "recorded as the Guide does")
+    }
+
+    func testOnlyTheGameOfThisProgrammeIsNamed() throws {
+        func named(_ games: [[String: Any]], eventID: String? = nil, stableId: String? = nil) throws -> String? {
+            PlayerCommands.recordedGame(try Self.front(games), eventID: eventID, channel: Self.row(stableId: stableId), programme: Self.programme)
         }
         XCTAssertEqual(try named([Self.game("a", status: "scheduled", onAir: true)]), "a", "coverage on air before play")
-        XCTAssertEqual(try named([Self.game("a", status: "scheduled")]), "a", "an answer read before the start, its slot on now")
+        XCTAssertEqual(try named([Self.game("a", status: "scheduled")]), "a", "an answer read before the start")
+        XCTAssertEqual(try named([Self.game("a", end: 2, guideEnd: 1)]), "a", "running over: by its guide end, not the rolled-on one")
+        XCTAssertNil(try named([Self.game("a", start: -3, end: 1, guideEnd: -1)], eventID: "a"), "the game before it, still running over")
         XCTAssertNil(try named([Self.game("a", status: "finished")], eventID: "a"), "over")
         XCTAssertNil(try named([Self.game("a", on: "12")], eventID: "a"), "the play has moved to a channel without it")
-        XCTAssertNil(try named([Self.game("a", start: 0.5)]), "not on air here yet")
-        XCTAssertNil(try named([Self.game("a", end: 0.5, guideEnd: -0.1)], eventID: "a"), "past its guide slot: the programme on now is another")
-        XCTAssertNil(try named([Self.game("a"), Self.game("b")]), "two on one channel, neither named: no guess")
+        XCTAssertNil(try named([Self.game("a"), Self.game("b")]), "two on one channel, neither chosen: no guess")
         XCTAssertEqual(try named([Self.game("a"), Self.game("b")], eventID: "b"), "b")
-        XCTAssertNil(PlayerCommands.recordedGame(nil, eventID: "a", channel: Self.channel), "no answer yet")
+        XCTAssertNil(try named([Self.game("a", stableId: "s1")], stableId: "s2"), "a playlist position used again by another channel")
+        XCTAssertEqual(try named([Self.game("a", on: "99", stableId: "s1")], stableId: "s1"), "a", "the same channel, moved in the list")
+        XCTAssertNil(PlayerCommands.recordedGame(nil, eventID: "a", channel: Self.row(), programme: Self.programme), "no answer yet")
     }
 }
