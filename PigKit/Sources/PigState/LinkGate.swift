@@ -15,12 +15,28 @@ nonisolated package struct LinkGate: Sendable {
     private var waiting: [(url: URL, session: Int)] = []
     /// Links waiting, in order.
     package var held: [URL] { waiting.map { $0.url } }
+    /// A tapped alert waiting (the latest only). Alerts have an entrance of their own: no link can stand for one.
+    private var waitingTap: (tap: AlertTap, session: Int)?
 
     /// A link arrived (in `session`): true to open it now; false when it is held.
     mutating package func arrived(_ url: URL, session: Int = 0) -> Bool {
         if active && cleanups == 0 { return true }
         waiting.append((url, session))
         return false
+    }
+
+    /// A tapped alert arrived: true to open it now; false when it is held.
+    mutating package func arrived(_ tap: AlertTap, session: Int = 0) -> Bool {
+        if active && cleanups == 0 { return true }
+        waitingTap = (tap, session)
+        return false
+    }
+
+    /// The held alert to open now, by the same rules as the links.
+    mutating package func releaseTap(session: Int = 0) -> AlertTap? {
+        guard active, cleanups == 0, let waiting = waitingTap else { return nil }
+        waitingTap = nil
+        return waiting.session == session ? waiting.tap : nil
     }
 
     /// The scene phase changed: the held links to open now (none unless active with no clean-up running). #54: only
@@ -60,11 +76,18 @@ extension LinkGate {
         if arrived(url, session: model.sessionGeneration) { model.open(url) }
     }
 
+    mutating package func receive(_ tap: AlertTap, into model: AppModel) {
+        guard !model.sessionEnding else { return }
+        if arrived(tap, session: model.sessionGeneration) { model.open(tap) }
+    }
+
     mutating package func sceneChanged(active: Bool, into model: AppModel) {
         for url in sceneChanged(active: active, session: model.sessionGeneration) { model.open(url) }
+        if let tap = releaseTap(session: model.sessionGeneration) { model.open(tap) }
     }
 
     mutating package func cleanupFinished(into model: AppModel) {
         for url in cleanupFinished(session: model.sessionGeneration) { model.open(url) }
+        if let tap = releaseTap(session: model.sessionGeneration) { model.open(tap) }
     }
 }
