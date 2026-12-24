@@ -179,7 +179,7 @@ struct ContentView: View {
 /// overlay, not a cover, so it never joins the focus chain of a presentation;
 /// on tvOS it cannot take focus at all (it goes away by itself after 15 s).
 struct ProviderReminderBanner: View {
-    @ObservedObject var reminders: ProviderReminderModel
+    let reminders: ProviderReminderModel
 
     var body: some View {
         if let message = reminders.message {
