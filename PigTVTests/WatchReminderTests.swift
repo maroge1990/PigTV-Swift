@@ -130,6 +130,24 @@ final class WatchReminderTests: XCTestCase {
         XCTAssertNil(app.askedWatch, "already watching it")
     }
 
+    /// Codex: an auto-watch cancelled just as it woke, and a reminder set for the same game and channel in its place: the
+    /// old timer must not take the reminder for its own and play. The main thread is held while the old timer wakes.
+    func testACancelledWatchNeverActsForTheReminderThatReplacedIt() async throws {
+        let app = try app()
+        let game = event(from: 0.4)
+        app.watchWhenStarts(game, now: Date().addingTimeInterval(-600)) // not "within five minutes": it waits
+        XCTAssertNotNil(app.pendingWatch)
+        try await Task.sleep(for: .milliseconds(100))
+        holdTheMainThread(0.6)
+        app.remindWhenStarts(game)
+        try await wait { app.askedWatch != nil || app.playback != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(app.playback, "nothing plays without Watch")
+        XCTAssertNotNil(app.askedWatch)
+    }
+
+    private func holdTheMainThread(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
+
     func testTheBackgroundTakesTheQuestionAway() async throws {
         let app = try app()
         app.remindWhenStarts(event(from: 0.2))
