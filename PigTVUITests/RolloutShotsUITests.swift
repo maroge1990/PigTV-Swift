@@ -19,9 +19,9 @@ final class RolloutShotsUITests: XCTestCase {
         let today = "0.2"
         XCUIDevice.shared.orientation = .landscapeLeft
         #endif
-        for picture in ["bright", "ordinary"] {
+        for picture in ["snow", "bright"] {
             for (name, panel, pill) in [("today", "0", today), ("p30", "0.3", "0.35"), ("p45", "0.45", "0.45"),
-                                        ("p55", "0.55", "0.5"), ("p72", "0.72", "0.6")] {
+                                        ("p55", "0.55", "0.5"), ("p72", "0.72", "0.6")] where picture == "snow" || name == "today" {
                 let app = XCUIApplication()
                 app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "player-games"
                 app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
@@ -38,6 +38,13 @@ final class RolloutShotsUITests: XCTestCase {
                 sleep(4)
                 XCUIRemote.shared.press(.playPause)
                 sleep(2)
+                // The card may have hidden before the press: from the strip, back to the picture, then Down opens it.
+                for _ in 0..<3 where !(surface.value as? String ?? "").hasPrefix("info") {
+                    XCUIRemote.shared.press(.menu)
+                    sleep(1)
+                    XCUIRemote.shared.press(.down)
+                    sleep(2)
+                }
                 shoot("tv-\(tag)-card")
                 XCUIRemote.shared.press(.menu)
                 sleep(1)

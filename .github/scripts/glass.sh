@@ -4,8 +4,8 @@ set -uo pipefail
 D=/private/tmp/pig-glass; mkdir -p $D "$PWD/shots"
 command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg || exit 1
 B=https://open-images-dataset.s3.amazonaws.com/validation
-curl -sf -o $D/bright.jpg $B/b71cea8606ae7834.jpg && curl -sf -o $D/ordinary.jpg $B/5bf354dac89b06c7.jpg || exit 1
-for n in bright ordinary; do
+curl -sf -o $D/bright.jpg $B/b71cea8606ae7834.jpg && curl -sf -o $D/snow.jpg $B/ad73e2347ffd4af6.jpg || exit 1
+for n in bright snow; do
   ffmpeg -v error -y -loop 1 -framerate 25 -i $D/$n.jpg -f lavfi -i anullsrc=r=48000:cl=stereo -t 120 \
     -vf "scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,format=yuv420p" \
     -c:v libx264 -preset veryfast -tune stillimage -crf 16 -g 50 -c:a aac -movflags +faststart $D/$n.mp4 || exit 1
@@ -31,6 +31,4 @@ one() {
   ls shots
 }
 one tvOS "Apple TV 4K" || bad=1
-rm -rf build-tvOS
-one iOS "iPad Pro 13-inch" || bad=1
 exit $bad
