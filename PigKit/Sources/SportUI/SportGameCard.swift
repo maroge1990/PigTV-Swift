@@ -30,10 +30,10 @@ final package class SportRecordFlow: ObservableObject {
         app?.recordWhenListed(game, team: team, presenter: presenter)
     }
 
-    /// #345: the hold menu's Remind me: watch the preferred channel when it starts.
+    /// #345: the hold menu's Remind me: asks whether to watch the preferred channel when it starts (PigTV#626).
     package func remind(_ event: SportEvent, card: String? = nil) {
         app?.tellServer(reminder: event, on: true, card: card) // C-AD: asked for by name, so the server keeps it too
-        app?.watchWhenStarts(event, now: Date())
+        app?.remindWhenStarts(event, now: Date())
     }
 
     /// The menu's RECORD items for a card: the same items as the Guide's (`ProgrammeMenu`), for its best channel.
