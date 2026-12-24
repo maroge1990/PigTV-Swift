@@ -63,7 +63,7 @@ final class TouchJourneyRulesTests: XCTestCase {
         browse.nflPage.setFixture(NFLPage(available: false))
         let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
-        try await screen.find("sport.front", "the Sport home")
+        try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the Sport home")
         return screen
     }
 
@@ -180,15 +180,15 @@ final class TouchJourneyRulesTests: XCTestCase {
         try await screen.find("scheduled.row.90", "Undo brings it back")
     }
 
-    /// TouchColumnsUITests.testTheRecordingCardAndComingUpShareOneWidth, testTheIPhoneRecordingCardOffersDownload.
-    func testTheIPhonesRecordingCardAndComingUpShareTheHeadersEdges() async throws {
+    /// TouchColumnsUITests.testTheRecordingCardAndComingUpShareOneWidth, as the one column it is now.
+    func testTheIPhonesRecordingsShareTheHeadersEdges() async throws {
         try only(.phone)
         let (screen, _, _) = try await open("recordings")
-        let card = try await screen.find("recordings.stack.card").frame, coming = try await screen.find("recordings.comingUp.card").frame
-        XCTAssertEqual(card.minX, coming.minX, accuracy: 1)
-        XCTAssertEqual(card.maxX, coming.maxX, accuracy: 1)
-        XCTAssertEqual(card.minX, 16, accuracy: 1, "the header's edge")
-        try await screen.find("recording.download", "Download on the card")
+        let first = try await screen.find("recordings.section.recorded").frame, last = try await screen.find("recordings.section.recurring").frame
+        let card = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("recorded.card.l:") }, screen.summary).frame
+        XCTAssertEqual(first.minX, 16, accuracy: 1, "the header's edge")
+        XCTAssertEqual(card.minX, first.minX, accuracy: 1)
+        XCTAssertEqual(card.maxX, last.maxX, accuracy: 1)
     }
 
     // MARK: Guide
@@ -239,34 +239,14 @@ final class TouchJourneyRulesTests: XCTestCase {
         }
     }
 
-    /// SportPhoneFrontUITests.testTheCarouselAndOneCardPerSport.
-    func testTheIPhonesSportHomeHasItsFollowsAndACardPerSport() async throws {
+    /// The iPhone's Sport tab, with its header, draws the one-column home and nothing of the iPad's.
+    func testTheIPhonesSportHomeIsOneColumn() async throws {
         try only(.phone)
         let screen = try await openSportPages()
-                XCTAssertTrue(screen.exists("sport.front.follow.0"), "the first follow's card")
-        XCTAssertFalse(screen.exists("sport.front.scores"), "D7: no Scores chip")
-        XCTAssertFalse(screen.exists("sport.pad.pig") || screen.exists("sport.front.allGames"), "nothing of the iPad's")
-        XCTAssertGreaterThanOrEqual(screen.identifiers(startingWith: "sport.front.group.").count, 2, "a card per sport")
-        let header = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("sport.rail.header.") && $0.isButton })
-        XCTAssertTrue(header.press())
-        try await screen.find("sport.page.\(header.identifier.dropFirst("sport.rail.header.".count))", "the header opens its page")
-    }
-
-    /// SportPhoneFrontUITests.testASportPageShowsItsLeaguesRoundAndTableInline.
-    func testAnIPhoneSportPageHasItsRoundThenItsTable() async throws {
-        try only(.phone)
-        let screen = try await openSportPages()
-        try await press(screen, "sport.rail.header.Australian football")
-        try await screen.find("sport.page.Australian football")
-        for retired in ["sport.page.phone.carousel", "sport.page.more"] { XCTAssertFalse(screen.exists(retired), retired) }
-        try await screen.until("the round and the table inline") {
-            !screen.identifiers(startingWith: "sport.fixture.grid.").isEmpty && !screen.identifiers(startingWith: "sport.fixture.table.").isEmpty
-        }
-        let grid = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("sport.fixture.grid.") })
-        let table = try XCTUnwrap(screen.elements.first { $0.identifier.hasPrefix("sport.fixture.table.") })
-        XCTAssertGreaterThan(table.frame.minY, grid.frame.maxY - 1, "under the round's games")
-        try await press(screen, "sport.page.back")
-        try await screen.until("back on the front page") { !screen.exists("sport.page.Australian football") }
+        let live = try await screen.find("sport.home.liveNow").frame, coming = try await screen.find("sport.home.comingUp").frame
+        XCTAssertGreaterThanOrEqual(coming.minY, live.maxY, "Coming up under Live now")
+        XCTAssertFalse(screen.exists("sport.pad.pig"), "the page's own header has the pig")
+        XCTAssertTrue(screen.identifiers(startingWith: "sport.rail.").isEmpty, "no sport headings to open")
     }
 }
 #endif

@@ -122,6 +122,8 @@ struct RecordingsScheduledSection: View {
     @ObservedObject var sport: SportFrontModel
     /// The bookings, as the strip counts them (RecordedPage).
     let bookings: [ScheduledRecording]
+    /// The iPhone's rows: two lines and the time, no columns.
+    var phone = false
     @State private var request: BookingRequest?
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
     /// "Record this one instead" (#12): still asks, as today.
@@ -183,9 +185,11 @@ struct RecordingsScheduledSection: View {
     private func list(_ days: [ScheduledRules.Day]) -> some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: PigSpacing.l) {
-                ScheduledColumnHeads(titles: ["Start", "", "Programme", "Channel", "Scheduled by"],
-                                     widths: [ScheduledSectionMetrics.startWidth, ScheduledSectionMetrics.artWidth, nil,
-                                              ScheduledSectionMetrics.channelWidth, ScheduledSectionMetrics.byWidth])
+                if !phone {
+                    ScheduledColumnHeads(titles: ["Start", "", "Programme", "Channel", "Scheduled by"],
+                                         widths: [ScheduledSectionMetrics.startWidth, ScheduledSectionMetrics.artWidth, nil,
+                                                  ScheduledSectionMetrics.channelWidth, ScheduledSectionMetrics.byWidth])
+                }
                 ForEach(days) { day in
                     VStack(alignment: .leading, spacing: PigSpacing.s) {
                         Text(day.title).font(.system(size: RecordedText.heading, weight: .bold))
@@ -223,47 +227,17 @@ struct RecordingsScheduledSection: View {
         let channel = item.isWaitingForChannel ? nil : item.channel_name
         let id = "s:\(item.id)"
         return Button { press(item, look: look) } label: {
-            HStack(alignment: .center, spacing: ScheduledSectionMetrics.columnGap) {
-                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    HStack(spacing: PigSpacing.xs) {
-                        // "Will record" is the rose ring, recording the filled mark (red stays live-only).
-                        if let mark = PigScheduleMark.state(status: item.status) {
-                            PigRecordingMark(state: mark).accessibilityHidden(true)
-                        }
-                        Text(start).fontWeight(.semibold).pigFigures().lineLimit(1)
-                    }
-                    if clash {
-                        Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarningText).lineLimit(1)
-                    }
+            Group {
+                #if os(iOS)
+                if phone {
+                    phoneLabel(item, look: look, status: status, by: by, channel: channel, clash: clash)
+                } else {
+                    label(item, look: look, status: status, by: by, channel: channel, clash: clash)
                 }
-                .font(.system(size: RecordedText.row))
-                .frame(width: ScheduledSectionMetrics.startWidth, alignment: .leading)
-                BookingArt(look: look, client: model.client)
-                    .frame(width: ScheduledSectionMetrics.artWidth, height: ScheduledSectionMetrics.artHeight)
-                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    HStack(spacing: PigSpacing.xs) {
-                        Text(item.title).font(.system(size: RecordedText.row, weight: .bold)).lineLimit(1)
-                        SportFollowStar(followed: look.followed)
-                    }
-                    if let competition = look.competition {
-                        Text(competition).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                    }
-                    if let status {
-                        Text(status).font(.system(size: RecordedText.meta, weight: clash ? .semibold : .regular))
-                            .foregroundStyle(clash ? Color.pigWarningText : Color.pigSecondary)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier(item.isBeaten ? "recordings.beaten.\(item.id)" : "scheduled.status.\(item.id)")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(channel ?? "").font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(2)
-                    .frame(width: ScheduledSectionMetrics.channelWidth, alignment: .leading)
-                Text(by).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(2)
-                    .frame(width: ScheduledSectionMetrics.byWidth, alignment: .leading)
-                    .accessibilityIdentifier("scheduled.by.\(item.id)")
+                #else
+                label(item, look: look, status: status, by: by, channel: channel, clash: clash)
+                #endif
             }
-            .padding(ScheduledSectionMetrics.rowPadding)
-            .frame(maxWidth: .infinity, minHeight: ScheduledSectionMetrics.rowHeight, alignment: .leading)
             // S7 (D-85): a clash is the warning tint and its words; a followed team's game the selection tint (S4).
             .background(clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint) : look.followed ? Color.pigSelection : .clear,
                         in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
@@ -280,6 +254,72 @@ struct RecordingsScheduledSection: View {
         .accessibilityHint(ScheduledRules.actions(item, rules: rules).first.map { ScheduledRules.actionTitle($0, item, rules: rules) } ?? "")
         .accessibilityIdentifier("scheduled.row.\(item.id)")
     }
+
+    /// The row in columns (Apple TV, iPad).
+    private func label(_ item: ScheduledRecording, look: BookingLook, status: String?, by: String, channel: String?,
+                       clash: Bool) -> some View {
+        HStack(alignment: .center, spacing: ScheduledSectionMetrics.columnGap) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    // "Will record" is the rose ring, recording the filled mark (red stays live-only).
+                    if let mark = PigScheduleMark.state(status: item.status) {
+                        PigRecordingMark(state: mark).accessibilityHidden(true)
+                    }
+                    Text(ScheduledRules.startTime(item.start)).fontWeight(.semibold).pigFigures().lineLimit(1)
+                }
+                if clash {
+                    Text("Clash").fontWeight(.semibold).foregroundStyle(Color.pigWarningText).lineLimit(1)
+                }
+            }
+            .font(.system(size: RecordedText.row))
+            .frame(width: ScheduledSectionMetrics.startWidth, alignment: .leading)
+            BookingArt(look: look, client: model.client)
+                .frame(width: ScheduledSectionMetrics.artWidth, height: ScheduledSectionMetrics.artHeight)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    Text(item.title).font(.system(size: RecordedText.row, weight: .bold)).lineLimit(1)
+                    SportFollowStar(followed: look.followed)
+                }
+                if let competition = look.competition {
+                    Text(competition).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+                if let status {
+                    Text(status).font(.system(size: RecordedText.meta, weight: clash ? .semibold : .regular))
+                        .foregroundStyle(clash ? Color.pigWarningText : Color.pigSecondary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(item.isBeaten ? "recordings.beaten.\(item.id)" : "scheduled.status.\(item.id)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(channel ?? "").font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(2)
+                .frame(width: ScheduledSectionMetrics.channelWidth, alignment: .leading)
+            Text(by).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(2)
+                .frame(width: ScheduledSectionMetrics.byWidth, alignment: .leading)
+                .accessibilityIdentifier("scheduled.by.\(item.id)")
+        }
+        .padding(ScheduledSectionMetrics.rowPadding)
+        .frame(maxWidth: .infinity, minHeight: ScheduledSectionMetrics.rowHeight, alignment: .leading)
+    }
+
+    #if os(iOS)
+    /// The iPhone's: what records, its competition and channel, who scheduled it; the time at the right.
+    private func phoneLabel(_ item: ScheduledRecording, look: BookingLook, status: String?, by: String, channel: String?,
+                            clash: Bool) -> some View {
+        let place = [look.competition, channel].compactMap { $0 }.joined(separator: " · ")
+        var lines: [RecordedPhoneRow<BookingArt>.Line] = []
+        if !place.isEmpty { lines.append(.init(id: "scheduled.place.\(item.id)", words: place)) }
+        if !by.isEmpty { lines.append(.init(id: "scheduled.by.\(item.id)", words: by)) }
+        if let status {
+            lines.append(.init(id: item.isBeaten ? "recordings.beaten.\(item.id)" : "scheduled.status.\(item.id)", words: status,
+                               warning: clash))
+        }
+        return RecordedPhoneRow(title: item.title, followed: look.followed, lines: lines,
+                                trailing: ScheduledRules.startTime(item.start), trailingNote: clash ? "Clash" : nil,
+                                mark: PigScheduleMark.state(status: item.status), artWidth: ScheduledSectionMetrics.artWidth) {
+            BookingArt(look: look, client: model.client)
+        }
+    }
+    #endif
 
     // MARK: The pop-up (Mock 21)
 
@@ -430,9 +470,7 @@ struct BookingOptionsCard: View {
                 options
             }
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
@@ -513,9 +551,7 @@ private struct ChooseInsteadCard: View {
                 .focused($focused)
                 .accessibilityIdentifier("scheduled.choose.confirm")
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
@@ -533,6 +569,7 @@ struct RecordingsRecurringSection: View {
     let model: BrowseModel
     let presenter: AppPresenter
     @ObservedObject var sport: SportFrontModel
+    var phone = false
     @State private var request: RuleRequest?
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
     @State private var removing: String?
@@ -587,9 +624,11 @@ struct RecordingsRecurringSection: View {
                         Text(entry.group.title).font(.system(size: RecordedText.heading, weight: .bold))
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("recurring.group.\(entry.group.rawValue)")
-                        ScheduledColumnHeads(titles: ["Recording rule", "Coverage", "Next recording"],
-                                             widths: [nil, ScheduledSectionMetrics.coverageWidth, ScheduledSectionMetrics.nextWidth],
-                                             leading: ScheduledSectionMetrics.badge + ScheduledSectionMetrics.columnGap)
+                        if !phone {
+                            ScheduledColumnHeads(titles: ["Recording rule", "Coverage", "Next recording"],
+                                                 widths: [nil, ScheduledSectionMetrics.coverageWidth, ScheduledSectionMetrics.nextWidth],
+                                                 leading: ScheduledSectionMetrics.badge + ScheduledSectionMetrics.columnGap)
+                        }
                         ForEach(entry.rules) { rule in row(rule) }
                     }
                 }
@@ -632,40 +671,8 @@ struct RecordingsRecurringSection: View {
         let team = teamLook(rule)
         let id = "r:\(rule.id)"
         return Button { press(rule, coverage: coverage, next: nextWords, team: team) } label: {
-            HStack(alignment: .center, spacing: ScheduledSectionMetrics.columnGap) {
-                Group {
-                    if rule.kind == "team" || rule.kind == "sport" {
-                        SportBadge(name: rule.match, logo: team.logo, league: "", client: model.client,
-                                   size: ScheduledSectionMetrics.badge, monogram: RecordingsTV.monogram(rule.match))
-                    } else {
-                        Color.clear
-                    }
-                }
-                .frame(width: ScheduledSectionMetrics.badge, height: ScheduledSectionMetrics.badge)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    HStack(spacing: PigSpacing.xs) {
-                        Text(rule.match).font(.system(size: RecordedText.row, weight: .bold)).lineLimit(1)
-                        SportFollowStar(followed: team.followed)
-                    }
-                    if let detail {
-                        Text(detail).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(coverage).font(.system(size: RecordedText.meta)).lineLimit(2)
-                    .frame(width: ScheduledSectionMetrics.coverageWidth, alignment: .leading)
-                    .accessibilityIdentifier("recurring.coverage.\(rule.id)")
-                HStack(spacing: PigSpacing.xs) {
-                    if let nextMark { PigRecordingMark(state: nextMark).accessibilityHidden(true) }
-                    Text(nextWords).font(.system(size: RecordedText.meta)).foregroundStyle(hasNext ? Color.pigText : Color.pigSecondary)
-                        .pigFigures().lineLimit(1)
-                }
-                .frame(width: ScheduledSectionMetrics.nextWidth, alignment: .leading)
-                .accessibilityIdentifier("recurring.next.\(rule.id)")
-            }
-            .padding(ScheduledSectionMetrics.rowPadding)
-            .frame(maxWidth: .infinity, minHeight: ScheduledSectionMetrics.rowHeight, alignment: .leading)
+            RuleRowLabel(rule: rule, team: team, detail: detail, coverage: coverage, nextWords: nextWords, nextMark: nextMark, hasNext: hasNext,
+                         client: model.client, phone: phone)
             .background(team.followed ? Color.pigSelection : .clear,
                         in: RoundedRectangle(cornerRadius: PigRadius.compact, style: .continuous))
             .contentShape(Rectangle())
@@ -741,6 +748,94 @@ struct RecordingsRecurringSection: View {
     }
 }
 
+/// A rule's row: in columns; on the iPhone its coverage and its next recording under its name.
+private struct RuleRowLabel: View {
+    let rule: RecordingRule
+    let team: (logo: String?, followed: Bool)
+    let detail: String?
+    let coverage: String
+    let nextWords: String
+    let nextMark: PigRecordingState?
+    let hasNext: Bool
+    let client: APIClient
+    let phone: Bool
+
+    var body: some View {
+        #if os(iOS)
+        if phone { onPhone } else { columns }
+        #else
+        columns
+        #endif
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if rule.kind == "team" || rule.kind == "sport" {
+            SportBadge(name: rule.match, logo: team.logo, league: "", client: client,
+                       size: ScheduledSectionMetrics.badge, monogram: RecordingsTV.monogram(rule.match))
+        } else {
+            Color.clear
+        }
+    }
+
+    #if os(iOS)
+    private var onPhone: some View {
+        HStack(alignment: .center, spacing: PigSpacing.m) {
+            badge
+                .frame(width: ScheduledSectionMetrics.badge, height: ScheduledSectionMetrics.badge)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    Text(rule.match).font(.system(size: RecordedPhoneMetrics.rowTitle, weight: .bold)).lineLimit(1)
+                    SportFollowStar(followed: team.followed)
+                }
+                Text([detail, coverage].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(Color.pigSecondary).lineLimit(2)
+                    .accessibilityIdentifier("recurring.coverage.\(rule.id)")
+                HStack(spacing: PigSpacing.xs) {
+                    if let nextMark { PigRecordingMark(state: nextMark, size: 12).accessibilityHidden(true) }
+                    Text(nextWords).foregroundStyle(hasNext ? Color.pigText : Color.pigSecondary).pigFigures().lineLimit(1)
+                }
+                .accessibilityIdentifier("recurring.next.\(rule.id)")
+            }
+            .font(.system(size: RecordedPhoneMetrics.rowDetail))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(RecordedPhoneMetrics.rowPadding)
+        .frame(maxWidth: .infinity, minHeight: ScheduledSectionMetrics.rowHeight, alignment: .leading)
+    }
+    #endif
+
+    private var columns: some View {
+        HStack(alignment: .center, spacing: ScheduledSectionMetrics.columnGap) {
+            badge
+                .frame(width: ScheduledSectionMetrics.badge, height: ScheduledSectionMetrics.badge)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                HStack(spacing: PigSpacing.xs) {
+                    Text(rule.match).font(.system(size: RecordedText.row, weight: .bold)).lineLimit(1)
+                    SportFollowStar(followed: team.followed)
+                }
+                if let detail {
+                    Text(detail).font(.system(size: RecordedText.meta)).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(coverage).font(.system(size: RecordedText.meta)).lineLimit(2)
+                .frame(width: ScheduledSectionMetrics.coverageWidth, alignment: .leading)
+                .accessibilityIdentifier("recurring.coverage.\(rule.id)")
+            HStack(spacing: PigSpacing.xs) {
+                if let nextMark { PigRecordingMark(state: nextMark).accessibilityHidden(true) }
+                Text(nextWords).font(.system(size: RecordedText.meta)).foregroundStyle(hasNext ? Color.pigText : Color.pigSecondary)
+                    .pigFigures().lineLimit(1)
+            }
+            .frame(width: ScheduledSectionMetrics.nextWidth, alignment: .leading)
+            .accessibilityIdentifier("recurring.next.\(rule.id)")
+        }
+        .padding(ScheduledSectionMetrics.rowPadding)
+        .frame(maxWidth: .infinity, minHeight: ScheduledSectionMetrics.rowHeight, alignment: .leading)
+    }
+}
+
 /// The rule's pop-up (Mock 22): its header, then its one action, "Stop recording Arsenal games" (focused). No Keep button
 /// (Back or a tap outside closes it) and no confirmation.
 struct RuleOptionsCard: View {
@@ -761,9 +856,7 @@ struct RuleOptionsCard: View {
             .focused($focused)
             .accessibilityIdentifier("recurring.option.stop")
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)

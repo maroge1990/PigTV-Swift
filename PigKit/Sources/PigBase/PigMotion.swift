@@ -122,12 +122,6 @@ extension View {
     package func pigSlide(from edge: Edge) -> some View { modifier(PigSlideModifier(edge: edge)) }
 }
 
-/// `withAnimation` with a named animation, or none (`nil` under Reduce Motion for a change that moves).
-@MainActor package func pigWithAnimation<Result>(moves: Bool = false, momentum: Bool = false, reduceMotion: Bool,
-                                         _ body: () throws -> Result) rethrows -> Result {
-    try withAnimation(PigMotion.animation(moves: moves, momentum: momentum, reduceMotion: reduceMotion), body)
-}
-
 /// Apple's checklist (#280): a plain card or row on touch shows that it is pressed: it dims, and without Reduce Motion
 /// settles a little. Before Apple 206 the iPhone's plain cards (Sport, Recordings, Scheduled, On now) gave no sign.
 package struct PigPressStyle: ButtonStyle {

@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import GuideCore
 import PigBase
 import PigShared
@@ -8,7 +7,7 @@ import RecordingsCore
 import SportCore
 
 @MainActor
-final package class BrowseModel: ObservableObject {
+final package class BrowseModel {
     // Audit R05: the published state lives in small stores (BrowseStores.swift)
     // so a screen observes only what it draws. This model publishes nothing
     // itself; its old properties forward to the stores.
@@ -275,7 +274,6 @@ final package class BrowseModel: ObservableObject {
     package var eventPages: SportEventsPageModel { sportData.eventPages }
     package var eventPagesEnabled: Bool { sportData.eventPagesEnabled }
     package var sportFront: SportFrontModel { sportData.sportFront }
-    package var sportNavigation: SportNavigation { sportData.sportNavigation }
     package var sportFollows: SportFollowSettingsModel { sportData.sportFollows }
     package var sportFollowsEnabled: Bool { sportData.sportFollowsEnabled }
 

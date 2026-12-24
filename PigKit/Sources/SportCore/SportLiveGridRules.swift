@@ -121,6 +121,10 @@ nonisolated package enum SportLiveGridRules {
         }
     }
 
+    /// The iPhone's set (iPhone design spec, section 1): the same card, 124 high at the page's full width.
+    package static let phone = Sizes(badge: 34, name: 20, score: 28, topLine: 13.5, padding: 10, topGap: 0, sideGap: 0, side: 14,
+                                     bottom: 10, overs: 12, session: 13.5, bar: 4, height: 124, spread: true)
+
     /// The iPad's size from its window (`PadMetrics.size`: a longer side of 1300 pt or more is the 13-inch).
     package static func padDevice(width: Double, height: Double) -> Device {
         PadMetrics(width: width, height: height).size == .large ? .pad13 : .pad11

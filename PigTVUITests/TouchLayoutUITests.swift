@@ -41,37 +41,44 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertFalse(app.buttons["player.guide"].exists, "the player still has a TV Guide button")
     }
 
-    /// Apple 118 (Mark's check of 5a), remade for #358 (Mark's iPhone design): on an upright iPhone the record page is a
-    /// half-height sheet: the primary full width, the second action a line under it; the Extra time row says its value
-    /// on one line inside the sheet.
+    /// Apple 118, remade for the iPhone's new design: Record comes up from the bottom, its one action full width under the
+    /// rows; set to record, Save comes only once Extra time has changed, and a tap outside leaves the recording as it was.
     @MainActor
     func testPhoneRecordSheetStacksItsActionsAndSaysItsExtraTime() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         XCUIDevice.shared.orientation = .portrait
-        for screen in ["record-change", "record"] {
+        for (screen, action, words) in [("record-change", "record.cancelRecording", "2 min early, 15 min late"),
+                                        ("record", "record.schedule", "Usual")] {
             let app = XCUIApplication()
             app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = screen
             app.launch()
-            let primary = app.buttons["record.schedule"]
-            XCTAssertTrue(primary.waitForExistence(timeout: 15), "\(screen): no record page")
+            let button = app.buttons[action], extra = app.buttons["record.row.extra"], save = app.buttons["record.schedule"]
+            XCTAssertTrue(button.waitForExistence(timeout: 15), "\(screen): no record page")
             let width = app.windows.firstMatch.frame.width
-            XCTAssertGreaterThan(primary.frame.width, width * 0.7, "\(screen): the primary is \(primary.frame.width) wide of \(width)")
-            let second = app.buttons[screen == "record-change" ? "record.cancelRecording" : "record.close"]
-            XCTAssertTrue(second.exists, "\(screen): no second action")
-            XCTAssertGreaterThan(second.frame.minY, primary.frame.maxY - 1, "\(screen): the actions are not stacked")
-            XCTAssertLessThan(second.frame.height, primary.frame.height * 1.5, "\(screen): the second action wraps")
-            let extra = app.buttons["record.row.extra"]
+            XCTAssertGreaterThan(button.frame.width, width * 0.7, "\(screen): the action is \(button.frame.width) wide of \(width)")
             XCTAssertTrue(extra.exists, "\(screen): no Extra time row")
             XCTAssertLessThanOrEqual(extra.frame.maxX, width + 1, "\(screen): Extra time runs off the sheet: \(extra.frame)")
-            if screen == "record-change" {
-                XCTAssertTrue(extra.label.hasSuffix("2 min early, 15 min late"), extra.label)
-            } else {
-                XCTAssertTrue(extra.label.hasSuffix("Usual"), extra.label)
-            }
+            XCTAssertGreaterThan(button.frame.minY, extra.frame.maxY - 1, "\(screen): the action is under the rows")
+            XCTAssertTrue(extra.label.hasSuffix(words), extra.label)
+            XCTAssertFalse(app.buttons["record.close"].exists, "\(screen): a tap outside closes it")
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "iphone-\(screen)"
             shot.lifetime = .keepAlways
             add(shot)
+            if screen == "record-change" {
+                XCTAssertFalse(save.exists, "nothing to save yet")
+                for (step, saves) in [("record.after.more", true), ("record.after.less", false), ("record.after.more", true)] {
+                    extra.tap()
+                    XCTAssertTrue(app.buttons[step].waitForExistence(timeout: 5), "no Extra time page")
+                    app.buttons[step].tap()
+                    app.buttons["record.back"].tap()
+                    XCTAssertTrue(extra.waitForExistence(timeout: 5), "back to the rows")
+                    XCTAssertEqual(save.waitForExistence(timeout: 2), saves, "Save after \(step)")
+                }
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                XCTAssertTrue(button.waitForNonExistence(timeout: 5), "a tap outside closes it")
+                XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "and changes nothing")
+            }
             app.terminate()
         }
     }
@@ -99,34 +106,25 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "it was kept")
     }
 
-    /// #255: in iPhone landscape a programme's or channel's menu ran off the bottom of the screen (its last rows could not
-    /// be reached). It is capped at the screen and its rows scroll.
+    /// #255: sideways on an iPhone a programme's sheet stays on the screen, down to its last action. A hold on the grid opens it.
     @MainActor
-    func testPhoneLandscapeGuideMenuReachesItsLastRow() throws {
+    func testPhoneLandscapeGuideSheetReachesItsLastAction() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(app.collectionViews.firstMatch.cells.firstMatch.waitForExistence(timeout: 15), "no guide")
+        XCTAssertTrue(app.collectionViews["guide.grid"].cells.firstMatch.waitForExistence(timeout: 15), "no guide")
         sleep(1)
-        // A programme in the grid (its menu has the Record section, the longest).
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.55)).press(forDuration: 1.2)
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'"))
-        XCTAssertTrue(app.buttons["menu.recordThis"].waitForExistence(timeout: 5), "no programme menu")
+        let sheet = app.descendants(matching: .any)["guide.card.programme"].firstMatch, record = app.buttons["card.record"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5) && record.exists, "no programme sheet")
         let screen = app.windows.firstMatch.frame
-        func lastRowIsOnScreen(_ which: String) throws {
-            let last = try XCTUnwrap(rows.allElementsBoundByIndex.max { $0.frame.maxY < $1.frame.maxY })
-            let scroll = app.scrollViews["menu.scroll"]
-            if scroll.exists { scroll.swipeUp(); sleep(1) }
-            XCTAssertLessThanOrEqual(last.frame.maxY, screen.maxY, "\(which): \(last.identifier) runs off the screen: \(last.frame)")
-        }
-        try lastRowIsOnScreen("the programme's menu")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "iphone-landscape-menu"
-        shot.lifetime = .keepAlways
-        add(shot)
+        for _ in 0..<3 where !(record.isHittable && record.frame.maxY <= screen.maxY) { sheet.swipeUp(); sleep(1) }
+        XCTAssertTrue(record.isHittable, "Record can't be reached: \(record.frame)")
+        XCTAssertLessThanOrEqual(record.frame.maxY, screen.maxY, "Record runs off the screen: \(record.frame)")
+        attach(app, "iphone-landscape-sheet")
     }
 
     /// #317 (Mark, 14 Nov 2026): Settings › Sport's sports and a sport's leagues always show their reorder handles and are
@@ -196,35 +194,6 @@ final class TouchLayoutUITests: XCTestCase {
     private func attach(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
-    /// #257 (Mark, 8 Nov): a live event carried by several channels: the long-press menu offers "Watch on… (N channels)",
-    /// and the channel is chosen before the player opens.
-    @MainActor
-    func testPhoneGuideMenuOffersWatchOnForALiveEventOnSeveralChannels() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone layout only") }
-        XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication()
-        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "guide"
-        app.launchEnvironment["PIGTV_UI_TEST_WATCH_ON"] = "1"
-        // 1.4.2: on All, whatever filter an earlier suite left stored (it failed on 1.4.0 and 1.4.1 after a suite chose
-        // News: the first row was then BBC News, not one of the event's three channels).
-        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_FILTER"] = "all"
-        app.launch()
-        let list = app.collectionViews["guide.onNow"]
-        XCTAssertTrue(list.waitForExistence(timeout: 15), "On now list not shown")
-        sleep(1)
-        list.cells.element(boundBy: 0).press(forDuration: 1.2)
-        let watchOn = app.buttons["Watch on… (3 channels)"].firstMatch
-        XCTAssertTrue(watchOn.waitForExistence(timeout: 5), "no Watch on…: \(app.buttons.allElementsBoundByIndex.map(\.label))")
-        watchOn.tap()
-        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'watchOn.'"))
-        XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: 5), "no channel list")
-        XCTAssertEqual(Set(choices.allElementsBoundByIndex.map(\.identifier)).count, 3, "one choice per channel")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "iphone-watch-on"
         shot.lifetime = .keepAlways
         add(shot)
     }

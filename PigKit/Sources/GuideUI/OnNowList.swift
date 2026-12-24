@@ -1,148 +1,127 @@
 import SwiftUI
+import GuideCore
 import PigBase
 import PigState
-import PlayerUI
+import RecordingsCore
 import RecordingsUI
 import SportCore
 import SportUI
 
 #if os(iOS)
+/// The upright iPhone's Guide (iPhone design spec, section 3; `3-guide/A1`): a card for each channel, its logo, what is on
+/// now with how far through it is, and what is next. A tap watches it, a hold opens the programme's details (Record is
+/// there), and the logo opens the channel's whole day.
 struct OnNowList: View {
     let rows: [GuideChannel]
     let model: BrowseModel
     let clock: Date
     let play: (GuideChannel) -> Void
-    let info: (GuideChannel) -> Void
-    /// D-44 (Apple 107): the long-press menu, as the system context menu with a preview (R5-Menu-iPhone).
-    var menu: (GuideChannel) -> ProgrammeMenuSubject = { ProgrammeMenuSubject(channelName: $0.name, programme: nil) }
-    /// The programme is the one the menu showed (Codex, batch 4 medium): never recomputed when an item is chosen.
-    var choose: (GuideChannel, GuideProgramme?, ProgrammeMenuItem) -> Void = { _, _, _ in }
+    /// The channel, and the programme its card showed at the hold (nil: it has none).
+    let details: (GuideChannel, GuideProgramme?) -> Void
+    let openChannel: (GuideChannel) -> Void
 
     var body: some View {
-        List(rows) { channel in
-            OnNowRowView(channel: channel, model: model, clock: clock, play: { play(channel) }, info: { info(channel) })
-                .contextMenu {
-                    let subject = menu(channel)
-                    let items = ProgrammeMenu.items(subject, now: Date())
-                    let record = items.filter(\.isRecordSection)
-                    if !record.isEmpty {
-                        Section("Record") {
-                            ForEach(record) { item in menuButton(channel, subject.programme, item) }
-                        }
-                    }
-                    Section {
-                        ForEach(items.filter { !$0.isRecordSection }) { item in menuButton(channel, subject.programme, item) }
-                    }
-                } preview: {
-                    OnNowMenuPreview(subject: menu(channel), clock: clock)
+        ScrollView {
+            LazyVStack(spacing: GuidePhoneRowMetrics.gap) {
+                ForEach(rows) { channel in
+                    OnNowRowView(channel: channel, row: OnNowRow.make(programmes: channel.programmes, now: clock), model: model,
+                                 play: { play(channel) }, details: { details(channel, $0) }, openChannel: { openChannel(channel) })
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 12))
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .accessibilityIdentifier("guide.onNow")
-    }
-
-    /// A chosen item acts on the programme its menu was built with.
-    func select(_ channel: GuideChannel, _ programme: GuideProgramme?, _ item: ProgrammeMenuItem) {
-        choose(channel, programme, item)
-    }
-
-    private func menuButton(_ channel: GuideChannel, _ programme: GuideProgramme?, _ item: ProgrammeMenuItem) -> some View {
-        Button { select(channel, programme, item) } label: {
-            Text(item.title)
-            if let detail = item.detail { Text(detail) }
-        }
-        // Cancelling… is shown, disabled (ProgrammeMenuItem.isAvailable, as ProgrammeMenuCard).
-        .disabled(!item.isAvailable)
-        .accessibilityLabel(item.accessibilityTitle)
-        .accessibilityIdentifier("menu.\(item.id)")
-    }
-}
-
-/// The lifted card above the iPhone's menu: when, which channel, the title and its times.
-private struct OnNowMenuPreview: View {
-    let subject: ProgrammeMenuSubject
-    let clock: Date
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            Text(eyebrow).font(.caption.weight(.bold)).tracking(1).foregroundStyle(Color.pigAccentText)
-            Text(subject.title).font(.title3.weight(.heavy)).lineLimit(3)
-            if let programme = subject.programme {
-                Text(programme.timeRange).font(.subheadline).foregroundStyle(Color.pigSecondary).pigFigures()
             }
+            .padding(.horizontal, GuidePhoneRowMetrics.margin)
+            .padding(.bottom, PigSpacing.l)
         }
-        .padding(PigSpacing.xl)
-        .frame(width: 320, alignment: .leading)
-        .background(Color.pigSurface)
-    }
-
-    private var eyebrow: String {
-        guard let programme = subject.programme else { return subject.channelName.uppercased() }
-        let when = programme.isLive(at: clock) ? "On now" : "Starts \(Countdown.text(to: programme.start, now: clock))"
-        return "\(when) · \(subject.channelName)".uppercased()
+        .accessibilityIdentifier("guide.onNow")
     }
 }
 
 private struct OnNowRowView: View {
-    let channel: GuideChannel
-    /// Not observed (audit R05): a row draws nothing that publishes.
-    let model: BrowseModel
-    let clock: Date
-    let play: () -> Void
-    let info: () -> Void
+    private typealias M = GuidePhoneRowMetrics
 
-    init(channel: GuideChannel, model: BrowseModel, clock: Date, play: @escaping () -> Void, info: @escaping () -> Void) {
-        self.channel = channel
-        self.model = model
-        self.clock = clock
-        self.play = play
-        self.info = info
-    }
+    let channel: GuideChannel
+    let row: OnNowRow
+    let model: BrowseModel
+    let play: () -> Void
+    let details: (GuideProgramme?) -> Void
+    let openChannel: () -> Void
 
     var body: some View {
-        let row = OnNowRow.make(programmes: channel.programmes, now: clock)
-        let number = model.number(for: channel).map { String($0) }
-        HStack(spacing: PigSpacing.m) {
+        let favourite = model.isFavourite(channel)
+        let shape = RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous)
+        HStack(spacing: 0) {
+            Button(action: openChannel) {
+                ChannelLogoTile(logo: model.logo(for: channel), client: model.client, name: channel.name,
+                                size: M.logo)
+                    .padding(.horizontal, M.padding)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .pigPressable()
+            .accessibilityLabel("Schedule for \(channel.name)")
+            .accessibilityIdentifier("guide.onNow.channel.\(channel.id)")
             Button(action: play) {
-                HStack(spacing: PigSpacing.m) {
-                    ChannelTile(name: channel.name, logo: model.logo(for: channel), client: model.client)
-                        .frame(width: 76, height: 48)
-                    VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                        HStack(spacing: PigSpacing.s) {
-                            Text(channel.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            if let number { ChannelNumberText(number: number, font: .caption2) }
-                            if let quality = model.guideQuality(of: channel) { GuideQualityBadge(quality: quality) }
-                            if model.isFlaky(channel) { GuideStatusMarkView(mark: .unreliable, side: GuideStatusMarkMetrics.side) }
-                        }
-                        Text(row.current?.title ?? "No programme information")
-                            .font(.subheadline.weight(.semibold)).lineLimit(1)
-                        if row.current != nil {
-                            ProgressView(value: row.progress).tint(Color.pigAccent)
-                                .accessibilityHidden(true)
-                        }
-                        if let next = row.next {
-                            Text("\(next.start.formatted(date: .omitted, time: .shortened)) \(next.title)")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
+                words(favourite: favourite)
+                    .padding(.trailing, M.padding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .pigPressable()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([number, channel.name].compactMap { $0 }.joined(separator: " "))
-            .accessibilityValue([row.current.map { "Now: \($0.title)" }, row.next.map { "Next: \($0.title)" }]
-                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel([model.number(for: channel).map { String($0) }, channel.name].compactMap { $0 }.joined(separator: " "))
+            .accessibilityValue(spoken(favourite: favourite))
             .accessibilityHint("Plays the channel")
-            Button(action: info) {
-                Image(systemName: "info.circle").font(.title3)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Schedule for \(channel.name)")
+            .accessibilityAction(.default, play)
+            .accessibilityIdentifier("guide.onNow.row.\(channel.id)")
         }
+        .frame(height: M.height)
+        .background(favourite ? Color.pigAccent.opacity(0.1) : .clear, in: shape)
+        .background(Color.pigSurface, in: shape)
+        .pigOnHold("Details") { details(row.current) }
+    }
+
+    private func words(favourite: Bool) -> some View {
+        VStack(alignment: .leading, spacing: PigSpacing.xs) {
+            HStack(spacing: PigSpacing.xs) {
+                Text(channel.name).lineLimit(1).foregroundStyle(Color.pigSecondary)
+                if favourite { Text("★").foregroundStyle(Color.pigAccentText) }
+                if let quality = model.guideQuality(of: channel) { GuideQualityBadge(quality: quality) }
+                if model.isFlaky(channel) { GuideStatusMarkView(mark: .unreliable) }
+                Spacer(minLength: 0)
+                if let mark { PigRecordingMark(state: mark) }
+            }
+            .font(.system(size: M.name))
+            Text(row.current?.title ?? "No programme information")
+                .font(.system(size: M.title, weight: .bold)).foregroundStyle(Color.pigText).lineLimit(1)
+            if row.current != nil {
+                Capsule().fill(Color.pigText.opacity(0.14))
+                    .overlay(alignment: .leading) {
+                        GeometryReader { Capsule().fill(Color.pigAccent).frame(width: $0.size.width * row.progress) }
+                    }
+                    .frame(height: M.progress)
+            }
+            if let next = row.next {
+                HStack(spacing: PigSpacing.s) {
+                    Text(time(next)).pigFigures().fixedSize()
+                    Text(next.title).lineLimit(1)
+                }
+                .font(.system(size: M.name)).foregroundStyle(Color.pigSecondary)
+            }
+        }
+    }
+
+    /// The programme on now is set to record, or recording.
+    private var schedule: String? {
+        row.current.flatMap { model.scheduleStatuses[ScheduledRecording.key(channel: channel.name, start: $0.startTime)] }
+    }
+
+    private var mark: PigRecordingState? { PigScheduleMark.state(status: schedule) }
+
+    private func time(_ programme: GuideProgramme) -> String { GuideDayStrip.time(programme.start, calendar: .current) }
+
+    private func spoken(favourite: Bool) -> String {
+        [favourite ? "Favourite" : nil, row.current.map { "Now: \($0.title)" }, PigScheduleMark.words(status: schedule),
+         row.next.map { "Next: \($0.title), \(time($0))" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 #endif

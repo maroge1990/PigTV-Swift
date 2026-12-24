@@ -1,7 +1,7 @@
 import Foundation
 import PigBase
 
-/// Sport's data: each sport page's model, the front page's, the tab's path and Settings › Sport, made when first asked for,
+/// Sport's data: each sport page's model, the front page's and Settings › Sport, made when first asked for,
 /// and which of them the server has. Its one owner; `BrowseModel` makes it and forwards to it. The models are what screens
 /// observe; this object publishes nothing.
 @MainActor
@@ -37,8 +37,6 @@ final package class SportData {
     package var eventPagesEnabled: Bool { client.info?.features.sportPageEvents == true }
     /// C-R (#21, D-39): the Sport front page (the Sport tab).
     private(set) lazy package var sportFront = SportFrontModel(client: client)
-    /// #214: the Sport tab's pushed sport pages (the tab bar returns it to the front page).
-    private(set) lazy package var sportNavigation = SportNavigation()
     /// C-U (#200): Settings › Sport, only with the server's `sportFollows` flag. A spoiler-free change saved there makes
     /// the sport pages (whose preferences the F1 page model holds) ask for the choice again.
     private(set) lazy package var sportFollows: SportFollowSettingsModel = {

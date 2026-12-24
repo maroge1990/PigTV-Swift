@@ -29,13 +29,10 @@ final class PigPopUpStructureTests: XCTestCase {
     /// Every presentation the iOS code may still make, by file: how many, and why it is not an iPad pop-up.
     static let allowed: [String: [Kind: (count: Int, reason: String)]] = [
         "PigPopUp.swift": [.background: (1, "the Apple TV's and the iPhone's pop-up cover backdrop (PigPopUpBackground: none when hosted)")],
-        "PigPopUpHost.swift": [.cover: (2, "pigPopUp's cover where there is no host: the iPhone (iPhone later) and the Apple TV")],
-        "RecordPage.swift": [.background: (1, "the iPhone's Record sheet, a page background (SheetSize: none when hosted on the iPad)"),
-                             .detents: (1, "the iPhone's half-height Record sheet")],
+        "PigPopUpHost.swift": [.cover: (2, "pigPopUp's cover where there is no host: the Apple TV, and a page over the tabs without one")],
         "DetailComponents.swift": [.background: (1, "DetailPage: a full page in a sheet (none when hosted: the sport event card)"),
                                    .sheet: (3, "detailCover: the iPhone's pages, and pages on the iPad (Settings), not pop-ups")],
-        "AppSearchHost.swift": [.background: (1, "the iPhone's Search page, full screen (the iPad has the Search tab)")],
-        "AppPresenter.swift": [.cover: (1, "the recording players, and the iPhone's Search page")],
+        "AppPresenter.swift": [.cover: (1, "the recording players")],
         "ContentView.swift": [.cover: (2, "the offline downloads page and the player")],
         "PigTVApp.swift": [.cover: (2, "the player, over the UI tests' fixture screens")],
         "RecordingDownloadsView.swift": [.cover: (1, "the recording player")],
@@ -145,7 +142,6 @@ final class PigPopUpStructureTests: XCTestCase {
     static let televisionBackgrounds: [String: (count: Int, reason: String)] = [
         "PigPopUp.swift": (1, "pigPopUpBackground: the one pop-up backdrop (S16)"),
         "DetailComponents.swift": (1, "DetailPage: a full page's own page background, a page, not a pop-up"),
-        "AppSearchHost.swift": (1, "the Search page's own page background, a page, not a pop-up"),
     ]
 
     /// The tvOS code of `text`, without `//` comments.
@@ -237,7 +233,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let guide = Self.televisionCode(try SourceFiles.text("GuideView.swift")).joined(separator: "\n")
         XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".pigPopUp(item: $watchOn")?.contains("watchOnChosen = nil") == true,
                       "the Watch on feed is dropped")
-        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")?
+        XCTAssertTrue(Self.outsidePlayClosure(guide, after: ".onPlayPauseCommand { backToNow() }")?
                         .contains("editCategoriesPending = false") == true,
                       "Edit categories… is dropped")
         let presenter = Self.televisionCode(try SourceFiles.text("AppPresenter.swift")).joined(separator: "\n")
@@ -334,7 +330,7 @@ final class PigPopUpStructureTests: XCTestCase {
         let run = try XCTUnwrap(Self.declaration("private func runMenu(", in: guide), "the Guide's menu items")
         XCTAssertFalse(run.contains("closeMenu()"), "an item never lets the menu go itself")
         XCTAssertTrue(run.contains("return .closes"), "an item that worked asks the menu to close")
-        let outside = Self.outsidePlayClosure(guide, after: ".navigationDestination(for: GuideRoute.self)")
+        let outside = Self.outsidePlayClosure(guide, after: ".onPlayPauseCommand { backToNow() }")
         XCTAssertFalse(outside?.contains("menu = nil") ?? true, "an outside play leaves the menu to its own close on the TV")
     }
 

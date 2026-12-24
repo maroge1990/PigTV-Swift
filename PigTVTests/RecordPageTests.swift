@@ -50,18 +50,15 @@ final class RecordPageTests: XCTestCase {
     }
 
     /// 1.12.0 (item 12, Mark 06:04Z): a game's pop-up on the Apple TV shows no plan pills and records this game alone (no
-    /// rule: the single-game schedule with its id); a show keeps its three; the iPad keeps a game's pills until 1.12.1.
-    func testAGamesPopUpOffersNoPlanChoicesOnTheTelevision() {
+    /// rule: the single-game schedule with its id); a show keeps its three. On every device.
+    func testAGamesPopUpOffersNoPlanChoices() {
         let guide = RecordRequest(title: "Four Corners", airings: [.init(channel: channel(), programme: programme())])
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: false), [], "a game: no pills")
-        XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil), gamePills: false), [])
-        XCTAssertEqual(RecordPlan.shownWhats(guide, gamePills: false), [.this, .everyNewEpisode, .everyEpisode],
+        XCTAssertEqual(RecordPlan.shownWhats(game()), [], "a game: no pills")
+        XCTAssertEqual(RecordPlan.shownWhats(game(followed: nil)), [])
+        XCTAssertEqual(RecordPlan.shownWhats(guide), [.this, .everyNewEpisode, .everyEpisode],
                        "a show keeps This programme / Every new episode / Every episode")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: true), RecordPlan.whats(game()), "the iPhone's design")
         XCTAssertNil(RecordPlan.rule(.this, request: game(), before: nil, after: nil), "this game: no rule")
         XCTAssertEqual(RecordPlan.primaryTitle(.this, request: game()), "Record game", "one Record button")
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.tv.gamePlanPills), [])
-        XCTAssertEqual(RecordPlan.shownWhats(game(), gamePills: RecordPopUpLook.pad.gamePlanPills), [], "1.12.1: the iPad too")
     }
 
     /// 1.12.0 (item 12, S17, Q6 A): the TV's Quality list is one row per feed, quality first, the channel's name under
@@ -314,35 +311,25 @@ extension RecordPageTests {
         let game = try XCTUnwrap(front.game("espn:soccer/eng.1:1"))
         let event = try XCTUnwrap(SportFrontText.event(game))
         let at = Date(timeIntervalSince1970: front.now / 1000)
-        let cards = SportPhoneLayout.cards(front, hidden: false, now: at)
-        XCTAssertEqual(cards[0].team, "Liverpool")
-        XCTAssertEqual(cards[1].team, "Man City")
-        for card in cards.prefix(2) {
-            let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: card.team, now: at))
-            XCTAssertEqual(request.everyGameTeam, card.team)
-            // The iPhone's hold menu (Codex R1 #10: the Apple TV's and the iPad's have no team rule).
-            let items = SportRecordFlow.menuItems(request, now: at, teamRule: true)
-            XCTAssertTrue(items.contains { $0.title == "Record every \(card.team) game" }, items.map(\.title).joined(separator: ", "))
-            XCTAssertEqual(RecordPlan.whats(request), [.this, .everyTeam(card.team), .everyLeague("EPL")])
+        for team in ["Liverpool", "Man City"] {
+            let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: team, now: at))
+            XCTAssertEqual(request.everyGameTeam, team)
+            XCTAssertEqual(RecordPlan.whats(request), [.this, .everyTeam(team), .everyLeague("EPL")])
         }
         let unnamed = try XCTUnwrap(browse.recordRequest(event: event, game: game, now: at))
         XCTAssertNil(unnamed.followedTeam)
         XCTAssertEqual(unnamed.followedTeams, ["Liverpool", "Man City"])
         XCTAssertNil(unnamed.everyGameTeam, "no guess between two followed sides")
-        XCTAssertFalse(SportRecordFlow.menuItems(unnamed, now: at, teamRule: true).contains { $0.id == "recordEvery" })
         XCTAssertEqual(RecordPlan.whats(unnamed),
                        [.this, .everyTeam("Liverpool"), .everyTeam("Man City"), .everyLeague("EPL")])
-        let rows = SportPhoneLayout.groups(front, hidden: false, now: at)[0].rows
-        XCTAssertEqual(rows[0].sides.map(\.followed), [true, true], "both sides starred")
     }
 }
 
 extension RecordPageTests {
-    /// 1.12.0 (Codex R1 #10; SPEC-1.12.0 item 12, Q5 = A): "Record every <team> game" lives only in Settings › Sport on the
-    /// Apple TV and the iPad, so their hold menu offers the programme's own actions and no team rule, even for a followed
-    /// team's game; the iPhone keeps its own until its parity build. Before, the hold menu still offered and made it.
+    /// 1.12.0 (Codex R1 #10; SPEC-1.12.0 item 12, Q5 = A): "Record every <team> game" lives only in Settings › Sport, so a
+    /// hold menu offers the programme's own actions and no team rule, even for a followed team's game, on every device.
     @MainActor
-    func testTheHoldMenuOffersNoTeamRuleOnTheTVAndTheIPad() throws {
+    func testTheHoldMenuOffersNoTeamRule() throws {
         let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture", accountID: 1),
                                  accountID: 1)
         let front = try SportFrontLayoutTests.front()
@@ -352,15 +339,8 @@ extension RecordPageTests {
         let event = try XCTUnwrap(SportFrontText.event(game))
         let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: "Liverpool", now: at))
         XCTAssertEqual(request.everyGameTeam, "Liverpool", "a followed team's game")
-        XCTAssertEqual(SportRecordFlow.menuItems(request, now: at, teamRule: false).map(\.id), ["recordThis", "moreOptions"],
+        XCTAssertEqual(SportRecordFlow.menuItems(request, now: at).map(\.id), ["recordThis", "moreOptions"],
                        "Record this game and More options…, no team rule")
-        XCTAssertTrue(SportRecordFlow.menuItems(request, now: at, teamRule: true).contains { $0.id == "recordEvery" }, "the iPhone's")
-        XCTAssertFalse(SportRecordFlow.offersTeamRule(tv: true, phone: false), "the Apple TV")
-        XCTAssertFalse(SportRecordFlow.offersTeamRule(tv: false, phone: false), "the iPad")
-        XCTAssertTrue(SportRecordFlow.offersTeamRule(tv: false, phone: true), "the iPhone, until its parity build")
-        #if os(tvOS)
-        XCTAssertFalse(SportRecordFlow.holdMenuOffersTeamRule)
-        #endif
     }
 
     /// Codex batch 7a round 2 (high): a driver follow's carousel card and hero (Oscar Piastri on an F1 session, a game with
@@ -375,12 +355,9 @@ extension RecordPageTests {
         let game = try XCTUnwrap(front.game("espn:racing/f1:1"))
         let event = try XCTUnwrap(SportFrontText.event(game))
         let at = Date(timeIntervalSince1970: front.now / 1000)
-        let card = try XCTUnwrap(SportPhoneLayout.cards(front, hidden: false, now: at).first { $0.gameId == game.id })
-        XCTAssertEqual(card.team, "Oscar Piastri")
-        let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: card.team, now: at))
+        let request = try XCTUnwrap(browse.recordRequest(event: event, game: game, team: "Oscar Piastri", now: at))
         XCTAssertNil(request.followedTeam)
         XCTAssertNil(request.everyGameTeam)
-        XCTAssertFalse(SportRecordFlow.menuItems(request, now: at, teamRule: true).contains { $0.id == "recordEvery" })
         XCTAssertFalse(RecordPlan.whats(request).contains {
             if case .everyTeam = $0 { return true } else { return false }
         })

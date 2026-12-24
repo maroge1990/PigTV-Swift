@@ -40,7 +40,7 @@ controls are not used for live play.
 
 - **Screens:** `ContentView` → launch/onboarding/unreachable → `LibraryView` tab container (**Sport** (build 30, only with `sportsEvents`; the tab the app opens on), Guide (opens first without sport), Recordings, Settings; tabs are tagged `sport`/`guide`/`recordings`/`settings` (`LibraryView.tabOrder`), `LibraryView.initialTab` lets the fixtures pick one; a requested tab the bar lacks lands on the opening tab (`LibraryView.tab(for:)`), so `pigtv://home` from older Top Shelf snapshots opens Sport, or the Guide; #214: the Sport tab's pushed sport pages are the session's `SportNavigation` (`BrowseModel.sportNavigation`), and any selection of Sport through the tab bar's binding (coming back from another tab) shows its front page (`LibraryView.tabSelected`); tvOS 27 does not report Select on the already-selected tab, so that returns nothing; #49 groundwork (Apple 105): `AppPresenter` (`AppModel.presenter`, @Observable) is one app-level presentation layer: an `AppPresentation` at a time, hosted by LibraryView (`appPresentations`, a `detailCover`), presenting while one is open closes it first, `dismiss(then:)` acts once it has gone; it also holds the Undo toast (`UndoToast` over ContentView: an action commits after 10 s or when the app goes to the background, Undo cancels it; since Apple 122 an action can also say what Undo puts back, `offerUndo(undone:)`). Player is presented full screen via `PlayerHost` → `PlayerScreen` → `CustomPlayerView` (tvOS) or `NativePlayer` (iOS).
 
-- **iPhone/iPad (A4.4, build 22):** on iOS with a **compact horizontal size class** (iPhone), `GuideView` shows the **On now list** (`OnNowList.swift`) instead of the one-hour grid: a plain `List` of the filtered rows (logo, number, name, flaky dot, programme on now with a progress bar, next start time and title); tapping a row plays it (with the row order as the zap list), the trailing ⓘ opens `ChannelScheduleView`. Filters and Search stay; Earlier/Later/Jump to… are hidden there (no time axis). Per-row data is the pure `OnNowRow.make` (tests `OnNowRowTests`), computed per visible row. iPad (regular width) keeps the grid. (Superseded by build 31's `TouchPlayerChrome`:) the iOS player's top controls (`iOSControls` in `ContentView.swift`) were one row — close on the left; **Last channel** (`returnToPreviousChannel`, only when one is remembered and differs), channel down/up, Go to number, Channels sheet on the right — with the number and name in a capsule below, so a long name never squeezes the buttons.
+- **iPhone (22 Dec 2026 design):** `GuideView.phonePage`. Upright, `OnNowList.swift`: one card per channel with what is on now and the next programme, under a Category button; a tap plays (the row order is the zap list), a hold opens the programme's sheet, the logo the channel's day. Per-row data is the pure `OnNowRow.make`. Sideways, the shared grid under one band (`GuidePhoneBand`: Category and the iPad's day buttons), dragging freely with no snap; the tab bar is hidden. The programme and channel cards are sheets from the bottom (`GuidePhoneCards.swift`), presented by the app presenter as on the iPad. Sizes and words: `GuidePhoneRules` (`GuidePhoneTests`). (Superseded by build 31's `TouchPlayerChrome`:) the iOS player's top controls (`iOSControls` in `ContentView.swift`) were one row — close on the left; **Last channel** (`returnToPreviousChannel`, only when one is remembered and differs), channel down/up, Go to number, Channels sheet on the right — with the number and name in a capsule below, so a long name never squeezes the buttons.
 
 - **Tab bar (build 27, tvOS, `TabBarStyle.swift`).** Mark: the selected tab, once focus moved into the page, was pink text on the system's light grey pill. tvOS draws the focused pill and the selected-unfocused pill from the same `UITabBarAppearance.selectionIndicatorTintColor` (checked by screenshot: setting it solid pink hid the pink selected text; faint made the focused pill faint), and moving focus along the bar selects the tab, so the two never coexist. `TabBarStyle.apply()` (from `PigTVApp.init`) sets `UITabBar.appearance()` and watches `UIFocusSystem.didUpdateNotification`: focus in the bar → solid pink pill, white text and icon (`item.focused`); focus in the page → selected tab pink text over a faint pink pill (22 % dark / 12 % light), others system colours; in light mode the bar is near-white (`backgroundColor` 85 % white) instead of mid grey. The guide fixture honours `PIGTV_UI_TEST_APPEARANCE=light|dark` (`simctl ui appearance` is unsupported on the tvOS runtime), which is how both modes were checked.
 
@@ -79,7 +79,7 @@ controls are not used for live play.
   options" and Details on the TV; on the iPad it reads the programme last touched, `didHighlightItemAt`), then one row of
   **chips** (`GuideChips`: All, Favourites, Sport — every category an admin marked sport, a lone one not listed twice —
   then the data's categories) and the **tools** Now · Earlier · Later · Search · Jump to… at its end, where Up from the
-  grid's top row lands (Now). The iPhone keeps the On now list upright and the slim bar sideways. The Apple TV's band is
+  grid's top row lands (Now). The iPhone has no strip: see iPhone above. The Apple TV's band is
   the Category button over the day strip (C8, `GuideDayStrip`); since 1.12.0 (item 11, Mark) it has no Jump to chip and
   no way into Search (`GuideNoJumpTests`); Jump to… is touch only. Tests:
   `GuideChromeTests`, `GuideJourneyRulesTests`; screenshots `GuideScreensUITests` (visual tier).
@@ -95,8 +95,8 @@ controls are not used for live play.
   Apple 115) Record this game / Record every <team> game; More options… (the record page through
   `AppPresenter.record`) — then Watch from start
   (C-L, `AppPresenter.recordingPlayer`, full screen), Programme details, Channel schedule, Add/Remove favourites. The
-  caller supplies what each does (`ProgrammeMenuActions`). The iPhone's On now rows use the system context menu with a
-  preview, built from the same items; the iPad strip's … opens the card. On the Apple TV (1.12.0) the menu sits on the
+  caller supplies what each does (`ProgrammeMenuActions`). Touch has no such menu: a hold opens the programme's card.
+  On the Apple TV (1.12.0) the menu sits on the
   pop-up backdrop (`pigPopUpOverlayBackground`) and fades and grows like the pop-ups (TV pop-ups, below); every close
   plays first, then the item acts.
   **The record page (Apple 114, `RecordPage.swift`, R5-Record-*)** replaces `RecordSheet` and every Sport recording
@@ -162,15 +162,15 @@ controls are not used for live play.
   (`ScheduleTickets`); after a write the lists are read by a load that began after it (`loadRecordings(startedAfter:)`).
   **Recordings (D-44 batch 5, Apple 119–122, R5-Recordings/Scheduled/View/Undo).** `RecordingsView` draws
   the Recorded page on the Apple TV and iPad (Continue watching above the library, with the Recorded / Scheduled /
-  Recurring pills; Mock 12, 1.17.0), and on the iPhone (and an iPad in a narrow split view) a paged card stack with
-  Coming up as a fixed card at the bottom that opens Scheduled (the board's card wins over D-44's "pull-up sheet"
-  wording). Selecting the tab returns it to this home page, its path, filter and cards reset
+  Recurring pills; Mock 12, 1.17.0). The iPhone (and an iPad in a narrow split view) draws the same page in one column
+  (`RecordedPage(phone:)`, its own parts in `RecordedPhone.swift`): the switch, the two newest part-watched cards and See
+  all, then the library, with a missed or failed recording as an amber card in its place by date (`RecordedPhoneEntry`).
+  A group's parts and the filter are sheets there. Selecting the tab returns it to this home page, its path, filter and cards reset
   (`BrowseModel.recordingsNavigation`, bumped by `LibraryView.tabSelected`, 1.12.0). A game recording ("A v B") draws its two teams
-  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
-  recordings are on Scheduled only. **Scheduled** (`ScheduledPage.swift`): Coming up (every active schedule with its
-  day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
-  rules (`RecordingsStore.rules`, `reloadRules`; on/off and Remove) and Needs attention (missed/failed with Delete); on
-  the iPhone the rules and Needs attention are tiles that push their own pages. **View recording** (`RecordingView`):
+  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). The
+  Apple TV and the iPad do not show failed recordings yet. **Scheduled** and **Recurring** (`ScheduledSection.swift`):
+  the bookings under their days and the rules in two groups (`RecordingsStore.rules`, `reloadRules`); a press opens the
+  one action, and a clash's Record this one instead still confirms. **View recording** (`RecordingView`):
   full-width art, a state pill, the info bar (eyebrow, title, where it was left, the actions, the facts) pushed on the
   same stack (and hosted by `AppPresenter.recording`). **Recording actions (1.5.0, `RecordingActions.swift`,
   `PigPopUp.swift`):** a group's buttons are one width (`PigOneWidthRow`), words only; the verb is Watch everywhere
@@ -189,10 +189,8 @@ controls are not used for live play.
   `ScheduleMarks` filter it), the server call waits for the 10 s or the app going to the background, then for any change
   in flight, and runs as `BackgroundWork`; Undo or a refused call puts the item back. The record page's Cancel recording
   uses the same path.
-  **Pages, not covers (#49, Apple 108–110, `GuidePages.swift`):** GuideView's `NavigationStack(path:)` pushes
-  `GuideRoute`s (stable ids: the channel's id and the programme's start, resolved against the loaded guide when drawn;
-  a route that has left the guide says so). Back pops, and the UIKit grid keeps its focus underneath, so nothing has to
-  claim it back. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
+  **Programme and channel pages (#49, Apple 108–110):** every device opens cards or sheets instead; only the design
+  fixtures, and `AppPresentation.channelSchedule`, still draw these. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
   (`PigHeroCard`: logo, channel · number, the recording state as a word in its colour (`StatusPill`), ON NOW / STARTS
   IN / the day, the title, date · times · length, progress while on, the description), then the actions that apply —
   Watch live (the rose primary while on), Watch from start, Record (the primary otherwise; the record page through
@@ -208,17 +206,13 @@ controls are not used for live play.
   with UP NEXT beside it (below it on iOS), then the days (`ScheduleDays.upcoming`: everything after the programme on
   now), each row opening its programme's page. The menu's Channel schedule, a programme page's and the iPhone row's ⓘ
   push it.
-  **Search and Jump to** (`GuideSearchPage`, Apple 110, #57's Apple half, R5-Search-*) are one pushed page, side by side
-  (stacked on the iPhone, which has no Jump to upright); Jump to is touch only since 1.12.0 (item 11: the Apple TV has
-  no Jump to and its Guide no Search entry; `GuideRoute.jump` and `GuideJump` are `#if os(iOS)`). Search looks through
-  the loaded guide (`GuideSearch`, pure:
-  channels by name, each listing once; programmes not ended that start in the next 24 hours, soonest first; two letters
-  at least), debounced 300 ms and run off the main actor, results keyed by the channel's id and the programme's start;
-  a channel opens its page, a programme its page (on the Apple TV their cards). Jump to: the day and hour panel
-  (`GuideJump`), then Show guide pops to the grid and moves it there. The rows are no longer filtered by channel name,
-  and the server's search is not used. With every Guide page pushed, GuideView has no covers, and `claimGridFocus`
-  moves SwiftUI focus into the grid once, with no timed retries; after Show guide that happens when the pop has put
-  focus back on the tool that opened the page. Tests: `GuidePagesTests`, `GuideJourneyRulesTests`, `GuideNoJumpTests`.
+  **Search on the iPhone** (`SearchPhone.swift`, 22 Dec 2026 design) opens over the tabs from a page's round Search button
+  (`LibraryView`), under the pop-ups and the players, so closing what a result opened comes back to the results. Groups in
+  the order Games, Teams, Recordings, Programmes, Channels, four rows each and then Show all; rows have no buttons (a tap
+  plays or opens, a hold offers the rest: `SearchPhoneRules.tap`). The query, the search and each row's action are the
+  iPad's (`SearchTouchModel`). An older server is searched through the loaded guide (`GuideSearch`, pure: channels by
+  name, each listing once; programmes that start in the next 24 hours, soonest first; two letters at least), debounced
+  300 ms and off the main actor. Tests: `SearchPhoneTests`, `GuidePagesTests`, `GuideNoJumpTests`.
   **Programme and channel cards on the Apple TV (1.12.0 item 8, T2/T3, Q1 B; `GuideTVCards.swift`,
   `GuideTVCardRules.swift`)** replace the programme and channel pages there, as pop-ups in the Record card's family
   (1120 wide) presented through `AppPresenter`'s pop-up slot. `GuideTVProgrammeCard`: art 384 × 216, channel · series,
@@ -240,8 +234,12 @@ controls are not used for live play.
   alone (`PigPopUpBackdrop`, `PigPopUpMotion.backdropLook`). A video under the card shows frozen. The card fades and
   grows from 94 % (97 % for the wide card) to 100 %; Reduce Motion fades only. Closing plays first, then the cover
   leaves; a request made meanwhile waits for the native `onDismiss` (`PigPopUpMotion.CoverFlow`), so covers never
-  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1), the iPhone its backdrop. Tests
-  `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1). Tests `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  **iPhone pop-ups (`PigPopUpSheet.swift`).** The same host as the iPad's (one at a time, the page blurred under the scrim),
+  drawn as a sheet up from the bottom edge: full width, as tall as its content, never past the page's header, then it
+  scrolls. A swipe down or a tap outside closes it; Reduce Motion fades it. A card inside uses `pigPopUpWidth` and
+  `pigPopUpSurface`, so the sheet's width and surface win. A page sheet over the tabs hosts its own (`pigPopUpOverPage`,
+  in `detailCover`): the tabs' host is under it. Tests `PigPopUpSheetTests`.
 
 ## Guide grid and focus model
 
@@ -541,14 +539,10 @@ controls are not used for live play.
 - **F1 and NFL data (C-P, C-Q).** `F1PageModels.swift` decodes C-P tolerantly (`F1Page`, sessions in time order, a
   broken session or row dropped) and holds the pure rules (`F1PageText`: the focus session, "Sat 31 Oct · 5:30 am", the
   session as a C-I `SportEvent`); `NFLPageModels.swift` does the same for C-Q. `F1PageModel` (`BrowseModel.f1Page`)
-  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. Both are drawn only by
-  the D-43/D-44 sport pages (`SportF1Content`, `SportFixtureContent(.nfl)`); the standalone `F1PageView` and
-  `NFLPageView` were retired in build 168 (#243). Fixtures: `PIGTV_UI_TEST_FRONT_F1=1 | live` and
-  `PIGTV_UI_TEST_NFL_JSON` / `_NFL_FOLLOW` with the pages fixture; tests `F1PageTextTests`, `F1PageModelTests`, the
-  NFL case in `TouchPagesJourneyRulesTests`, and `StagingF1UITests` (iPhone against the Unraid staging server; skipped
-  unless `TEST_RUNNER_PIGTV_STAGING_URL`, `_USER`, `_PASS` are given).
+  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. No page draws either since the
+  sport pages went (Mark, 22 Dec 2026); Hide scores is still read from `F1PageModel`. Tests `F1PageTests`.
 
-### Sport front page and sport pages (C-R, C-Z; D-43, D-84)
+### Sport home (C-R, C-Z)
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
@@ -579,21 +573,18 @@ controls are not used for live play.
   Library's gap whose visible height ends through the next row's first badges (`SportLiveGridRules`; the TV's
   `SportLiveGridTVCard`, the iPad's `SportPadHomeList` in a hugging `PadCard`). UI tests read the tiles' parts as
   frames with `PIGTV_UI_TEST_FRAME_PROBE=1` (DEBUG, `SportLiveGridProbe`). The Apple TV's
-  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The front page and sport pages below are
-  the iPhone's alone (Mark, 22 Dec 2026: the TV and iPad versions, which nothing opened any more, were removed).
+  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab.
+- **Sport home on the iPhone (iPhone design spec, 1)**: the same `SportHomePage` in one column that scrolls
+  (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
+  (`SportHomeRules.phoneLanes`), three full-width cards each (`SportLiveGridRules.phone`) and the button into the full
+  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
+  over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
+  A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
 - **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
   buttons, watched dots, result chips. The model asks C-Z beside C-R (`SportFrontModel.load`); a failed C-Z refresh keeps
   the cards without results, scores or ladders (`banners(previous:refreshed:)`), whatever C-R's outcome.
-- **iPhone front page (`SportFrontPhonePage`, D-84)**: the follow cards stacked and swiped (`SportFrontPhoneCards`:
-  featured game, five equal boxes to pick from), then one section per sport (three games each) and More sports.
-- **iPhone league page (`SportPhoneLeaguePage`, D-44)**: "‹ Sport", the title and the scores chip, then the league's own
-  content in one column (`SportLeagueContent` with `sportNarrow`). It opens for a `SportRoute(sport:league:)` (the UI
-  tests' `PIGTV_UI_TEST_OPEN_LEAGUE`); a sport's own page is `SportPageView` on every device.
-- **One spoiler decision per sport page (#192, Apple 143)**: the page's (the preference, unknown counting as on, OR the
-  answer's `spoilerFree`) goes to every league panel as `sportHidesSpoilers`, and each panel ORs it with its own
-  preference (`testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree`).
 - **A game card's select and hold (#345, Mark 18 Nov)**: one rule for every card (front page, league, fixture and event
   pages, the cricket page's other competitions, F1's session tiles, the iPhone's carousel and rows), pure in
   `SportCardRules`, decided again at the press (`SportGamePress`). Live means on air on any of its channels: select
@@ -610,17 +601,6 @@ controls are not used for live play.
   (`cardClock`: "Q4 0:17", "OT1 10:00", #211; at a break the served words, "Half", "End Q1", since 1.12.0), the down and distance stay in the banner; C-T's `%` is one decimal
   (`FixtureText.standingValue`); standings values are never cut. Cricket files a match under C-S's own `league` first
   (#210); Follow a driver lists C-P's whole grid (`drivers`, #202).
-- **Sport page (`SportPageView`, iPhone only, pushed in the front page's `NavigationStack` by `SportRoute`; B2, 8 Dec
-  2026)**: no banner. "‹ Sport", the sport's title with its leagues as pills (`SportPageHeader`, `SportPageRules.pills`:
-  `sports[]` of that `sport`, as sent; a league playing now has the live dot; one league: titled by the league). The page
-  opens on the league of `SportPageRules.hero`'s game (a follow live → the sport's league live → a follow's soonest next →
-  the league's soonest scheduled game). Under it the league's own content in one scrolling column: a fixture league's
-  round with every game and its table's top ten (`SportSkeletonMetrics.topRows`; "All 20 teams ›" opens the full table,
-  `SportListRoute`), F1's weekend, the cricket scoreboard and tour, tennis, golf and UFC. A followed team's row: a light
-  tint and a small star. A league with nothing in the answer (off-season, a fixture league with no rounds) shows
-  `SportOffSeason`. Fixture: `PIGTV_UI_TEST_SCREEN=front` with `PIGTV_UI_TEST_OPEN_SPORT=<sport>`
-  (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests `SportPageTests`, `SportFixtureTests`,
-  `SportPagesJourneyRulesTests`, `SportPhoneFrontUITests`.
 - **An iPhone is upright but in the TV Guide and the player** (Mark, 22 Dec 2026; `OrientationLock`): Sport and
   Recordings pick their layout by the device, never the width (`PhoneUprightUITests`).
 
@@ -897,7 +877,7 @@ with `BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in Icon C
 | `RecordingPlayback.swift`, `RecordingPlayer.swift` | Recording preparation/playback and skip/resume (tvOS custom recording player; iOS AVKit). Startup Task is retained/cancelled, checked after suspension points, and awaited before audio teardown. Generation checks reject stale callbacks after retry. **C-L (build 44):** `RecordingPlayerModel(fromStart:)` asks `recordings/{id}/watch` (polls its 202), plays the live master from the beginning with no resume question and the display mode from the answer (never awaited from the asset); when the live playlist fails or goes away it asks again and carries on in the finished file at the same position (≤ 3 times, then Retry). `handleLiveStreamEnded()` is the test seam. |
 | `GuideGrid*.swift` (A2.1) | UIKit guide grid, the only grid (tvOS since build 27; iPad since build 29, unlocked for touch). Keep navigation rules in `GuideGridMath` (unit-tested); horizontal offset changes only through `GuideGridCollectionView.setX` / the grid's animator. |
 | `GuideData.swift`, `GuideView.swift`, `ChannelArtwork.swift` | Guide/cache/artwork; avoid cross-row scroll feedback (previous rendering instability) and full guide reloads while navigating forward — the loaded window now **extends** in the background (`extendGuideForward`, build 33) instead. Preserve lightweight logo fetching. A1.1: guide paging is cursor-based (`limit=500`+`cursor`); pages merge into `guide` via a persistent id set, not a per-page rebuild. `refreshGuideIfStale` and the cached-guide launch path fetch `GET /api/library/guide/version` and skip the full reload when it matches the version saved with the guide (captured before that load started) and the loaded window still covers the next 12 hours (`GuideNavigation.guideStillCovers`, a pure function). |
-| `DVRModels.swift`, `RecordingsView.swift`, `ScheduledPage.swift`, `RecordingView.swift`, `RecordingsHome.swift` | Recording states/actions and guide schedule identity; preserve milliseconds versus seconds. Build 45: `RecordingRule`/`RuleBody`, `RuleChoices.sport` (league + both sides of "A v B", pure), the rules (since Apple 120 inline on Scheduled), and `image` artwork filling recording art (channel logo as fallback). "Watch from start" (44) is on the recording's page and the programme page while it records; "Record series" on the programme page and "Record every game" on a Sport event (45). Build 68 (server 0324, #12): a scheduled row shows `conflictsWith` as "Clashes with … : one will wait or be missed" (`ScheduledRecording.clashText`), Record's message says the clash at once (the player's Record too, `BrowseModel.scheduleClash`, build 69, #148), and a wait for the recording slot reads "Waiting — another recording has the slot". |
+| `DVRModels.swift`, `RecordingsView.swift`, `ScheduledSection.swift`, `RecordingView.swift`, `RecordingsHome.swift` | Recording states/actions and guide schedule identity; preserve milliseconds versus seconds. Build 45: `RecordingRule`/`RuleBody`, `RuleChoices.sport` (league + both sides of "A v B", pure), the rules (since Apple 120 inline on Scheduled), and `image` artwork filling recording art (channel logo as fallback). "Watch from start" (44) is on the recording's page and the programme page while it records; "Record series" on the programme page and "Record every game" on a Sport event (45). Build 68 (server 0324, #12): a scheduled row shows `conflictsWith` as "Clashes with … : one will wait or be missed" (`ScheduledRecording.clashText`), Record's message says the clash at once (the player's Record too, `BrowseModel.scheduleClash`, build 69, #148), and a wait for the recording slot reads "Waiting — another recording has the slot". |
 | `PigTVTests/ContractChecks.swift`, `Tools/test-contracts.sh` | Synthetic contract fixtures and local runner. Targeted simulator lifecycle tests live in `PigTVTests/PlaybackLifecycleTests.swift`; the standalone runner covers API/model fixtures. `PIGTV_SYNTHETIC_TESTS=1` is listed in the scheme but not applied (the Run action's environment overrides it); the test plans set nothing. |
 
 C2 recovery uses actual playing evidence, allows one automatic attempt per user-initiated playback attempt, and coalesces failure callbacks. A second failure or failed resolve requires Retry; a 409 still requires explicit takeover. Mark confirmed return-to-guide behaviour on 21 September: background cleanup ends playback; foreground return must not automatically resume or reconnect the last channel. Automatic recovery applies only while the player remains active. A stream idle ≥60 seconds can be reclaimed on demand; the idle sweep is five minutes. Confirm AVPlayer paused-fetch behaviour on a real device.

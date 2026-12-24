@@ -20,6 +20,7 @@ one() { # platform, simulator name
     grep -E "error:" "build-$1.log" | sort -u | head -100 | tee -a "$GITHUB_STEP_SUMMARY"; tail -30 "build-$1.log"; return 1
   fi
   echo "COMPILED $1" | tee -a "$GITHUB_STEP_SUMMARY"
+  rm -rf "units-$1.xcresult"
   xcrun simctl boot "$id" || true
   xcrun simctl bootstatus "$id" -b > /dev/null
   xcodebuild test-without-building "${args[@]}" "${only[@]}" \
@@ -27,7 +28,7 @@ one() { # platform, simulator name
   xcrun simctl shutdown "$id" || true
   [ -d "units-$1.xcresult" ] || { tail -40 "test-$1.log"; return 1; }
   xcrun xcresulttool get test-results tests --path "units-$1.xcresult" > "tests-$1.json" || return 1
-  python3 .github/scripts/units-report.py "$GITHUB_STEP_SUMMARY" "tests-$1.json" "$1"
+  python3 .github/scripts/units-report.py "$GITHUB_STEP_SUMMARY" "tests-$1.json" "$2"
 }
 only=("-only-testing:PigTVTests")
 if [ "$1" = old ]; then
@@ -37,5 +38,6 @@ else
   one tvOS "Apple TV 4K" || bad=1
   rm -rf build-tvOS
   one iOS "iPad Pro 13-inch" || bad=1
+  one iOS "iPhone 17e" || bad=1
 fi
 exit $bad
