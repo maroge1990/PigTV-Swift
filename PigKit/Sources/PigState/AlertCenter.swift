@@ -106,15 +106,21 @@ final package class AlertCenter {
 
     /// Each write's number: the time in milliseconds, and always above the last.
     private func nextNumber() -> Int {
-        let number = max(defaults.integer(forKey: Self.numberKey) + 1, Int(Date().timeIntervalSince1970 * 1000))
+        let now = Self.milliseconds, stored = defaults.integer(forKey: Self.numberKey)
+        // One left far ahead (the clock was once years out, or a wrong answer) starts again from the clock.
+        let number = stored < Self.furthest(from: now) ? max(stored + 1, now) : now
         defaults.set(number, forKey: Self.numberKey)
         return number
     }
 
     /// The server has seen a higher number than this device's: the count goes on from there.
     private func raiseNumber(to seen: Int) {
-        if seen > defaults.integer(forKey: Self.numberKey), seen < Int.max - 1 { defaults.set(seen, forKey: Self.numberKey) }
+        if seen > defaults.integer(forKey: Self.numberKey), seen < Self.furthest(from: Self.milliseconds) { defaults.set(seen, forKey: Self.numberKey) }
     }
+
+    private static var milliseconds: Int { Int(Date().timeIntervalSince1970 * 1000) }
+    /// Ten years on: no count is further ahead than this (the server refuses one that is).
+    private static func furthest(from now: Int) -> Int { now + 10 * 365 * 24 * 60 * 60 * 1000 }
 
     /// This registration's id is used no more: written down as one for the server to remove before anything is sent,
     /// so closing the app part way loses nothing. The next registration has a new id.
