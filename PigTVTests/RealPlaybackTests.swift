@@ -1650,6 +1650,235 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    // MARK: A play asked for while a closed one is still being released (#613)
+
+    /// The first resolve takes `delay` to answer: long enough to close the player while it still says Tuning.
+    private func slowFirstServer(delay: TimeInterval = 1.5) throws -> FakePigTVServer {
+        try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            if count == 1 { answer.delay = delay }
+            return answer
+        })
+    }
+
+    /// The player screen appears (`PlayerScreen.onAppear`).
+    private func showPlayer(_ app: AppModel, _ playback: PlaybackModel) {
+        app.playerAppeared(playback)
+        playback.start()
+    }
+
+    /// Close on the tuning card: the cover goes at once, and its `onDisappear` ends the play.
+    @discardableResult
+    private func closePlayer(_ app: AppModel, _ playback: PlaybackModel) -> Task<Void, Never> {
+        app.playerPresented = false
+        return Task { _ = await app.endPlayback(playback) }
+    }
+
+    /// `first` is tuning and its player has just been closed; `second` was asked for next.
+    private func assertTheNextPlayTakesOver(_ app: AppModel, _ server: FakePigTVServer, first: PlaybackModel, closed: Task<Void, Never>,
+                                            file: StaticString = #filePath, line: UInt = #line) async throws -> PlaybackModel {
+        let second = try XCTUnwrap(app.playback, file: file, line: line)
+        XCTAssertFalse(first === second, "the choice made a play of its own", file: file, line: line)
+        XCTAssertTrue(app.playerPresented, "its player opens at once", file: file, line: line)
+        guard first !== second, app.playerPresented else { return second }
+        XCTAssertFalse(app.playerShown, "and is watched until it has appeared", file: file, line: line)
+        showPlayer(app, second)
+        try await waitFor("the second play", timeout: 20) { isPlaying(second) }
+        await closed.value
+        XCTAssertTrue(app.playback === second, "the closed play's end leaves it alone", file: file, line: line)
+        XCTAssertTrue(app.playerPresented, file: file, line: line)
+        let order = server.http.requests.map { "\($0.method) \($0.path)" }
+        let released = try XCTUnwrap(order.firstIndex(of: "DELETE /api/playback/s1"), file: file, line: line)
+        let resolved = try XCTUnwrap(order.lastIndex(of: "POST /api/playback/resolve"), file: file, line: line)
+        XCTAssertLessThan(released, resolved, "the closed play's stream goes first", file: file, line: line)
+        XCTAssertEqual(server.resolves.count, 2, file: file, line: line)
+        return second
+    }
+
+    /// Before, the press did nothing until the closed play's resolve had answered and its stream was released.
+    func testAChannelChosenWhileAClosedOneStillTunesPlays() async throws {
+        try requireFixture()
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let wanted = channel()
+        app.beginPlayback(wanted)
+        XCTAssertEqual(app.playback?.channel.id, wanted.id)
+        let second = try await assertTheNextPlayTakesOver(app, server, first: first, closed: closed)
+        await app.endPlayback(second)
+        XCTAssertNil(app.playback)
+        XCTAssertFalse(app.playbackBusy, "and the next Watch works")
+    }
+
+    func testTheSameChannelChosenAgainWhileItsClosedPlayStillTunesPlays() async throws {
+        try requireFixture()
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        let same = channel()
+        app.beginPlayback(same)
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        app.beginPlayback(same)
+        let second = try await assertTheNextPlayTakesOver(app, server, first: first, closed: closed)
+        await app.endPlayback(second)
+    }
+
+    /// Before, a game chosen then was switched to with no player on screen: nothing started it, and every later live play
+    /// was refused until the app went to the background.
+    func testAGameChosenWhileAClosedChannelStillTunesPlays() async throws {
+        try requireFixture()
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let (app, _, event) = try await sportApp(server)
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        app.playSportEvent(event)
+        XCTAssertEqual(app.playback?.channel.id, "1:701")
+        let second = try await assertTheNextPlayTakesOver(app, server, first: first, closed: closed)
+        XCTAssertEqual(app.zapList.map(\.id), ["1:701", "1:702", "2:88"], "the game's channels, kept when the closed play ended")
+        XCTAssertEqual(app.sportPlay?.eventID, event.id)
+        await app.endPlayback(second)
+        XCTAssertFalse(app.playbackBusy)
+    }
+
+    /// The game itself, closed while tuning and chosen again.
+    func testAGameChosenAgainWhileItsClosedPlayStillTunesPlays() async throws {
+        try requireFixture()
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        app.playSportEvent(event)
+        let second = try await assertTheNextPlayTakesOver(app, server, first: first, closed: closed)
+        XCTAssertEqual(app.sportPlay?.eventID, event.id)
+        await app.endPlayback(second)
+    }
+
+    /// Closed and chosen twice before the first stream is released: only the last choice is tuned.
+    func testTheLatestChoiceWinsWhileAClosedPlayIsReleased() async throws {
+        try requireFixture()
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        closePlayer(app, first)
+        app.beginPlayback(channel())
+        let second = try XCTUnwrap(app.playback)
+        XCTAssertFalse(first === second)
+        showPlayer(app, second)
+        let closed = closePlayer(app, second)
+        let wanted = channel()
+        app.beginPlayback(wanted)
+        XCTAssertEqual(app.playback?.channel.id, wanted.id)
+        let third = try await assertTheNextPlayTakesOver(app, server, first: second, closed: closed)
+        XCTAssertEqual(server.resolves.count, 2, "the one closed before its turn was never tuned")
+        await app.endPlayback(third)
+    }
+
+    /// What a closed play listed goes with its player, not with its release: the next play never inherits it. And with no
+    /// player on screen there is nothing to switch.
+    func testAClosedPlayLeavesNoListAndIsNeverSwitchedFrom() async throws {
+        let server = try slowFirstServer()
+        defer { server.http.stop() }
+        let (app, _, event) = try await sportApp(server)
+        app.playSportEvent(event)
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        app.playerPresented = false
+        XCTAssertTrue(app.zapList.isEmpty, "gone as the cover starts to close, before its onDisappear ends the play")
+        XCTAssertNil(app.sportPlay)
+        let closed = closePlayer(app, first)
+        XCTAssertTrue(app.playback === first, "control: still being released")
+        XCTAssertFalse(app.switchPlayback(to: channel()))
+        XCTAssertTrue(app.playback === first)
+        await closed.value
+        XCTAssertNil(app.playback)
+        XCTAssertFalse(app.playbackBusy)
+    }
+
+    /// Codex review of #613: a link that comes while a closed play is being released waits for the pages to close, and that
+    /// release can fail meanwhile. Its play then resolves nothing: it shows the failure, and Try again releases first.
+    func testALinkWhoseClosedPlayCannotBeReleasedResolvesNothingUntilItIs() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { _, _ in }
+    }
+
+    /// Second Codex round: nor does a newer choice that overtakes the waiting link after that release failed.
+    func testAWatchThatOvertakesTheLinkAnswersForTheUnreleasedPlayToo() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { app, wanted in app.beginPlayback(wanted) }
+    }
+
+    func testANewerLinkThatOvertakesTheLinkAnswersForTheUnreleasedPlayToo() async throws {
+        try await assertNothingResolvesBeforeTheClosedPlayIsReleased { app, wanted in
+            AppModel.coverCloseDelay = .milliseconds(50)
+            app.playOverCovers { $0.beginPlayback(wanted) }
+        }
+    }
+
+    private func assertNothingResolvesBeforeTheClosedPlayIsReleased(
+        overtakenBy newer: (AppModel, Channel) -> Void) async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            if count == 1 { answer.delay = 0.5 }
+            return answer
+        }, routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/s1" && refuse.value
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        defer { server.http.stop() }
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .seconds(3)
+        defer { AppModel.coverCloseDelay = delay }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let linked = channel()
+        app.playOverCovers { $0.beginPlayback(linked) }
+        await closed.value
+        XCTAssertNil(app.playback, "control: the closed play ended before the pages had closed")
+        XCTAssertNotNil(app.error, "control: its release failed")
+        newer(app, channel())
+        try await waitFor("the link's play") { app.playback != nil }
+        let second = try XCTUnwrap(app.playback)
+        XCTAssertNil(app.error, "said in the player instead")
+        showPlayer(app, second)
+        try await waitFor("the release failure", timeout: 15) { second.error != nil }
+        XCTAssertEqual(server.resolves.count, 1, "no resolve while the first stream may still exist")
+        XCTAssertTrue(second.canRetry)
+        refuse.value = false
+        second.retry()
+        try await waitFor("the link's channel playing", timeout: 15) { isPlaying(second) }
+        XCTAssertEqual(server.resolves.count, 2)
+        await app.endPlayback(second)
+    }
+
     /// 1.12.0 Codex R2 #6: a switch (the Quality list's among them) whose previous stream the server does not confirm
     /// releasing resolves nothing: the new play shows the release's failure with Try again, which releases that stream
     /// again first and only then resolves. Before, the stop's answer was dropped and the next resolve went out while the

@@ -309,6 +309,41 @@ final class PlayOverCoversTests: XCTestCase {
         if let playback = app.playback { await app.endPlayback(playback) }
     }
 
+    /// #613: a link that comes while a closed play is still being released closes the pages and opens its own player. Before,
+    /// it was a switch with no player on screen, and live TV stayed blocked.
+    func testALinkWhileAClosedPlayIsReleasedOpensItsPlayer() async throws {
+        let server = try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            answer.delay = 1.5
+            return answer
+        })
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        app.configureClientForTesting(try server.client(), browse: browse)
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .milliseconds(50)
+        defer { AppModel.coverCloseDelay = delay }
+        app.beginPlayback(browse.asChannel(browse.guide[0]))
+        let first = try XCTUnwrap(app.playback)
+        app.playerAppeared(first)
+        first.start()
+        try await Task.sleep(for: .milliseconds(200))
+        app.playerPresented = false
+        let closed = Task { await app.endPlayback(first) }
+        let target = browse.guide[1]
+        app.open(try XCTUnwrap(URL(string: "pigtv://play?sourceId=\(target.sourceId)&id=\(target.rawID)")))
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(app.playback?.channel.id, browse.asChannel(target).id)
+        XCTAssertTrue(app.playerPresented, "its player opens")
+        XCTAssertFalse(app.playerShown, "and is watched until it has appeared")
+        _ = await closed.value
+        XCTAssertEqual(app.playback?.channel.id, browse.asChannel(target).id, "the closed play's end leaves it alone")
+        if let playback = app.playback { await app.endPlayback(playback) }
+        XCTAssertFalse(app.playbackBusy)
+    }
+
     /// #179: a second play before the player appears is watched too; the unseen replacement is ended.
     func testASwitchBeforeThePlayerAppearsIsStillWatched() async throws {
         let server = try FakePigTVServer()

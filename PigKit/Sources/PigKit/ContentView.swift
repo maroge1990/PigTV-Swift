@@ -586,7 +586,7 @@ struct PlayerScreen: View {
         }
         #endif
         .onAppear { app.playerAppeared(playback); playback.start() }
-        .onDisappear { Task { await app.endPlayback(playback) } }
+        .onDisappear { app.playerDisappeared(playback) }
 
     }
 
