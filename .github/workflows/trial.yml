@@ -26,5 +26,5 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - if: matrix.old == '1'
-        run: git checkout 695b02bca5697695e458d190e753ca576a1bd5c1 -- PigKit/Sources
+        run: git checkout bf73deb2c0b4a8d9778d186bf5148129a88e043a -- PigKit/Sources
       - run: bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}" ${{ matrix.only }}
