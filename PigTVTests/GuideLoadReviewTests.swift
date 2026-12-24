@@ -384,6 +384,66 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.guide[1249].programmes, ProductionGuideFixture.channels(count: 1250, window: jumpDay)[1249].programmes)
     }
 
+    // MARK: What is on now while the Guide shows a later day (PigTV #639)
+
+    private func jump(_ m: BrowseModel, to day: Date) async throws {
+        await m.loadGuide(keepVisible: true, day: day)
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.window, day)
+    }
+
+    /// The jump's rows took today's programmes away from the player as well as from the grid: a channel played after it had
+    /// nothing on now. Kept through a second jump, until the Guide is back on today.
+    func testAJumpToALaterDayKeepsWhatIsOnNow() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let channel = m.asChannel(m.guide[1249])
+        func onNow() -> GuideProgramme? { GuideNavigation.programme(in: m.programmes(for: channel), at: Date()) }
+        let expected = try XCTUnwrap(onNow())
+        for days in [1.0, 2.0] {
+            try await jump(m, to: today.addingTimeInterval(days * 24 * 3600 + 3 * 3600))
+            XCTAssertEqual(onNow(), expected, "\(days) days ahead")
+            XCTAssertNil(GuideNavigation.programme(in: m.guide[1249].programmes, at: Date()), "the grid has the asked day alone")
+        }
+        // A freshness pass with nothing new leaves the Guide on its day, and what is on now known.
+        let asked = ReviewServer.guideRequests
+        await m.refreshGuideIfStale(maxAge: 0)
+        XCTAssertEqual(ReviewServer.guideRequests, asked)
+        XCTAssertEqual(onNow(), expected)
+        try await jump(m, to: today)
+        XCTAssertEqual(m.programmes(for: channel), m.guide[1249].programmes, "back on today: the row's own")
+    }
+
+    /// What was kept no longer reaches the next pass: the later day is not marked current, and the pass loads today.
+    func testALaterDayIsNotCurrentOnceTodayIsNoLongerKnown() async throws {
+        let m = try model()
+        m.window = today.addingTimeInterval(-19 * 3600) // loaded until 3 hours from now
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        try await jump(m, to: today.addingTimeInterval(24 * 3600))
+        await m.refreshGuideIfStale(maxAge: 0)
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.window, today)
+    }
+
+    /// The later day was saved over today's guide, and the next launch could not use it.
+    func testAJumpToALaterDayLeavesTheSavedGuide() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        // Written by a low-priority task, which a busy Mac can leave waiting past 15 s (#444).
+        try await eventually(60) { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
+        try await jump(m, to: today.addingTimeInterval(24 * 3600))
+        try await Task.sleep(for: .seconds(2)) // a save of the later day would be written by now
+        let next = try model()
+        await next.loadCachedGuide()
+        XCTAssertEqual(next.guide.count, 1250)
+        XCTAssertEqual(next.window, today)
+    }
+
     /// The Top Shelf's card logos during the launch's small first page: a favourite with a different logo from its preview
     /// row draws its own (the snapshot already uses its own slots). Fails on 386 (the preview row's logo).
     func testTopShelfLogosNeverComeFromTheSmallFirstPage() async throws {

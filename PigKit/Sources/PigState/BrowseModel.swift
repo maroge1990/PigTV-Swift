@@ -84,6 +84,7 @@ final package class BrowseModel: ObservableObject {
     package func refreshGuideIfStale(maxAge: TimeInterval = 4 * 3600) async { await guideData.refreshGuideIfStale(maxAge: maxAge) }
     package func guideChannel(id: String) -> GuideChannel? { guideData.guideChannel(id: id) }
     package func programmes(for channel: Channel) -> [GuideProgramme] { guideData.programmes(for: channel) }
+    package func programmesNow(on row: GuideChannel) -> [GuideProgramme] { guideData.programmesNow(on: row) }
     package func asChannel(_ channel: GuideChannel) -> Channel { guideData.asChannel(channel) }
     package func playableChannels(_ rows: [GuideChannel]) -> [Channel] { guideData.playableChannels(rows) }
     package var guideHeadingIDs: Set<String> { guideData.guideHeadingIDs }

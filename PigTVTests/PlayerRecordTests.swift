@@ -153,6 +153,46 @@ final class PlayerRecordTests: XCTestCase {
         XCTAssertTrue(http.requests(path: "/api/recordings/schedule").isEmpty)
     }
 
+    /// #639: the Guide was moved to a later day, then the channel played: Record books what is on now, not nothing.
+    func testRecordAfterTheGuideMovedToALaterDay() async throws {
+        let made = #"{"id":9,"title":"P","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/library/guide"):
+                let query = URLComponents(string: "?" + (request.query ?? ""))?.queryItems ?? []
+                let start = query.first { $0.name == "start" }?.value.flatMap(Double.init) ?? 0
+                let programmes = (0..<24).map { hour in
+                    let from = start + Double(hour) * 3_600_000
+                    return #"{"title":"\#(Int64(from))","startTime":\#(Int64(from)),"endTime":\#(Int64(from) + 3_600_000)}"#
+                }
+                return .json(#"{"total":1,"channels":[{"id":"11","sourceId":1,"name":"Fox Sports 506","programmes":[\#(programmes.joined(separator: ","))]}]}"#)
+            case ("GET", "/api/library/guide/version"): return .json(#"{"version":"1"}"#)
+            case ("POST", "/api/recordings/schedule"): return .json(made, status: 201)
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let browse = BrowseModel(client: client, accountID: 1, guideCacheDirectory: cache)
+        browse.publishesTopShelf = false
+        browse.window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
+        await browse.loadGuide()
+        await browse.loadGuide(keepVisible: true, day: browse.window.addingTimeInterval(27 * 3600))
+        XCTAssertGreaterThan(browse.window, Date())
+        let channel = browse.asChannel(try XCTUnwrap(browse.guide.first))
+        let playback = PlaybackModel(channel: channel, client: client, programmes: browse.programmes(for: channel))
+        XCTAssertNotNil(playback.programme(), "the player's card names what is on")
+        let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: nil)
+        XCTAssertTrue(notice.hasPrefix("Recording "), notice)
+        let request = try XCTUnwrap(http.requests(path: "/api/recordings/schedule").first)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        let start = try XCTUnwrap(body["programStart"] as? Double)
+        XCTAssertLessThanOrEqual(start, Date().timeIntervalSince1970 * 1000, "the programme on now, not the later day's")
+    }
+
     func testOnlyTheGameOfThisProgrammeIsNamed() throws {
         func named(_ games: [[String: Any]], eventID: String? = nil, stableId: String? = nil) throws -> String? {
             PlayerCommands.recordedGame(try Self.front(games), eventID: eventID, channel: Self.row(stableId: stableId), programme: Self.programme)

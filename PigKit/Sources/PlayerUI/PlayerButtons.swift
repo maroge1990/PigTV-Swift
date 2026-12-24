@@ -348,7 +348,7 @@ extension BrowseModel {
     /// watched from its start (the Guide's Watch from start, `recordingInProgress`); nil otherwise.
     func startOverRecording(channel: Channel, at now: Date) -> Recording? {
         guard let row = guideRow(id: channel.id, identityKey: channel.identityKey),
-              let programme = GuideNavigation.programme(in: row.programmes, at: now) else { return nil }
+              let programme = GuideNavigation.programme(in: programmesNow(on: row), at: now) else { return nil }
         return recordingInProgress(channel: row, programme: programme)
     }
 }

@@ -62,6 +62,11 @@ final package class GuideData {
     /// on screen). `window`, `guideLoadedUntil` and the rows change together when its first page arrives; until then, and
     /// if it fails, they stay the old day's, so the Guide never shows the asked day over the old day's rows.
     private(set) package var guideAskedWindow: Date?
+    /// #639: while the rows are a later day's, what the guide before them had for the next day (`GuideNavigation.loadedDuration`),
+    /// by the channel's stable identity, and how far it reaches: the player, its Record and its channel list ask what is on
+    /// now whatever day the Guide shows. Empty while the rows cover now.
+    private var todaysProgrammes: [String: [GuideProgramme]] = [:]
+    private var todaysUntil = Date.distantPast
     private var guideExtending = false
     // Private to this server and account (R14); retired on sign-out.
     private let guideCache: GuideCacheStore
@@ -210,6 +215,7 @@ final package class GuideData {
                 let jumped = guideAskedWindow != nil
                 if let day = guideAskedWindow {
                     guideAskedWindow = nil
+                    keepToday(before: day)
                     window = day
                     guideLoadedUntil = day.addingTimeInterval(GuideNavigation.loadedDuration)
                 }
@@ -241,7 +247,10 @@ final package class GuideData {
                 // the same channels (count, first and last id) and the Guide would otherwise keep its old rows.
                 stagedGuide = nil
                 // Review of 383-385 (high): the new day, its loaded edge, its total and its rows, together.
-                if let day = stagedWindow { window = day }
+                if let day = stagedWindow {
+                    keepToday(before: day)
+                    window = day
+                }
                 stagedWindow = nil
                 guideLoadedUntil = window.addingTimeInterval(GuideNavigation.loadedDuration)
                 guideEnded = false
@@ -474,6 +483,8 @@ final package class GuideData {
     #endif
 
     private func saveCache() {
+        // #639: a later day never takes the place of the saved guide, which the next launch opens on now.
+        guard window <= Date() else { return }
         let snapshot = GuideCache(savedAt: Date(), window: window, channels: guide, version: guideCacheVersion)
         let store = guideCache
         Task.detached(priority: .utility) {
@@ -493,16 +504,21 @@ final package class GuideData {
         guard let serverVersion = try? await client.guideVersion(), generation == guideGeneration else { return false }
         guard GuideNavigation.guideStillCovers(cachedVersion: guideCacheVersion, serverVersion: serverVersion,
                                                 window: window, now: now) else { return false }
+        // #639: a later day is on screen: current only while what is on now is known until the next pass.
+        guard window <= now || todaysUntil > now.addingTimeInterval(Self.staleAfter) else { return false }
         fromCache = false
         guideLoadedAt = now
         return true
     }
 
+    /// How old the guide gets before a freshness pass asks about it.
+    nonisolated package static let staleAfter: TimeInterval = 4 * 3600
+
     // Refresh in place when the loaded day is getting stale.
     // Review of 383-385 (medium): a load still paging (a staged refresh on a slow connection) is joined, never restarted;
     // a staged refresh whose paging stopped on a failure resumes from its cursor (the same day and limit: the server's
     // cursor is an offset into that query), and is committed only when its last page arrives.
-    package func refreshGuideIfStale(maxAge: TimeInterval = 4 * 3600) async {
+    package func refreshGuideIfStale(maxAge: TimeInterval = GuideData.staleAfter) async {
         let loaded = guideLoadedAt ?? .distantPast
         guard fromCache || Date().timeIntervalSince(loaded) > maxAge, !guideBusy, !guidePaging else { return }
         if stagedGuide != nil, guideHasMore {
@@ -527,8 +543,31 @@ final package class GuideData {
     package func guideChannel(id: String) -> GuideChannel? {
         guideStore.channel(id: id)
     }
+    /// The channel's programmes as the player needs them: what is on now, whatever day the Guide shows (#639).
     package func programmes(for channel: Channel) -> [GuideProgramme] {
-        guideChannel(id: channel.id)?.programmes ?? []
+        if window > Date(), let today = todaysProgrammes[channel.identityKey] { return today }
+        return guideChannel(id: channel.id).map(programmesNow(on:)) ?? []
+    }
+    /// #639: the row's own programmes, or today's while the rows are a later day's.
+    package func programmesNow(on row: GuideChannel) -> [GuideProgramme] {
+        guard window > Date() else { return row.programmes }
+        return todaysProgrammes[row.identityKey] ?? row.programmes
+    }
+    /// #639: `day`'s rows are about to replace the ones on screen. When it starts later than now, what those have for the next
+    /// day is kept (from one later day to another, what was kept already stays); a day that covers now needs nothing kept.
+    private func keepToday(before day: Date) {
+        let now = Date()
+        guard day > now else {
+            todaysProgrammes = [:]
+            todaysUntil = .distantPast
+            return
+        }
+        guard window <= now else { return }
+        let end = min(guideLoadedUntil, now.addingTimeInterval(GuideNavigation.loadedDuration))
+        todaysProgrammes = Dictionary(guide.map { row in
+            (row.identityKey, row.programmes.filter { $0.end > now && $0.start < end })
+        }, uniquingKeysWith: { first, _ in first })
+        todaysUntil = end
     }
     package func asChannel(_ channel: GuideChannel) -> Channel {
         Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name,
