@@ -87,6 +87,9 @@ final class SportStartGapTests: XCTestCase {
         let noScores = try front("scheduled", started: 2, change: { $0["onAir"] = true }, answer: { $0["scores"] = "unavailable" })
         XCTAssertEqual(SportHomeRules.liveStatus(try XCTUnwrap(noScores.games.first), in: noScores, hidden: false,
                                                  now: SportFrontText.date(noScores.now)), "On air", "never Live")
+        let before = try front("scheduled", started: -20, change: { $0["onAir"] = true }, answer: { $0["scores"] = "unavailable" })
+        XCTAssertTrue(SportHomeRules.liveStatus(try XCTUnwrap(before.games.first), in: before, hidden: false,
+                                                now: SportFrontText.date(before.now)).hasPrefix("On air · starts"), "nor before play")
     }
 
     func testThePlayersLiveGamesListItWithoutCountingItLive() throws {
@@ -100,6 +103,14 @@ final class SportStartGapTests: XCTestCase {
         }
         let off = try front("scheduled", started: 9, channel: false)
         XCTAssertEqual(PlayerGames.list(off, hidden: false, now: SportFrontText.date(off.now)).count, 0, "nothing to play it on")
+    }
+
+    /// A game to come in the answer is never spoken as live because the clock has since passed its start.
+    func testARowOfComingUpIsNotLiveWhenOnlyTheClockHasMoved() throws {
+        let f = try front("scheduled", started: -1)
+        let rows = SportScheduleRules.rows(.all, cards: SportHomeRules.comingUp(f),
+                                           context: .init(now: SportFrontText.date(f.now + 2 * Self.minute)), mark: { _ in nil })
+        XCTAssertEqual(rows.map(\.live), [false])
     }
 
     /// All coming up (the server's pages) divides the games as the home does.

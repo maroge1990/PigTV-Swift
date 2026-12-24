@@ -852,8 +852,8 @@ nonisolated package enum SportFrontBannerRules {
     /// The short status an opened scoreboard adds: the live clock ("Q3 4:12", "2nd half 62'"), nothing more than LIVE
     /// without the scores feed, or the start ("7:15 pm", "Thu 7:00 am").
     package static func miniStatus(_ game: SportsGame, in front: SportFront, hidden: Bool, now: Date, calendar: Calendar = .current) -> String {
-        // PigTV#621: started, but no word that play has begun: "On air" (with no scores feed too), never "Live".
-        if SportFrontText.startedOnAir(game, at: front.now) { return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar) }
+        // PigTV#621: on air with no word that play has begun: "On air" (with no scores feed too), never "Live".
+        if !SportStatus.underWay(game.status), SportFrontText.inLiveNow(game, at: front.now) { return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar) }
         if SportFrontText.showsLive(game) {
             if front.scoresUnavailable { return "" }
             return SportFrontText.cardClock(game, in: front, hidden: hidden, calendar: calendar)
