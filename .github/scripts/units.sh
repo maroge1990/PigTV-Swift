@@ -32,4 +32,6 @@ one() { # platform, simulator name
 one tvOS "Apple TV 4K" || bad=1
 rm -rf build-tvOS
 one iOS "iPad Pro 13-inch" || bad=1
+rm -rf units-iOS.xcresult
+one iOS "iPhone 17e" || bad=1
 exit $bad
