@@ -55,7 +55,7 @@ nonisolated package enum SportHomeRules {
 
     // MARK: Which items, in what order
 
-    /// Live now: every game under way or on air in the front page's row (any sport), followed teams' games first, then
+    /// Live now: every game under way or on air (`SportFrontText.inLiveNow`) in the front page's row (any sport), followed teams' games first, then
     /// the most recent start first (the row's order, `SportFrontBannerRules.tvRow`).
     package static func live(_ front: SportFront) -> [SportsGame] {
         let row = SportFrontBannerRules.tvRow(front).live
@@ -67,8 +67,10 @@ nonisolated package enum SportHomeRules {
     package static func comingUp(_ front: SportFront) -> [SportsGame] {
         front.games
             // Codex 1.14.0 R1 (medium): a quiet league's next-round fixture has no press or hold action, so it is left out.
-            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now
-                && $0.nextRound != true }
+            // PigTV#621: a fixture past its listed start stays here until it is in Live now or over (a card made from the
+            // guide alone leaves at its start, as before).
+            .filter { !$0.terminal && !SportFrontText.inLiveNow($0, at: front.now) && SportFrontBannerRules.inRow($0)
+                && ($0.start >= front.now || $0.dataSource != "guide") && $0.nextRound != true }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
     }
 
