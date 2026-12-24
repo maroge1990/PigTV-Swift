@@ -217,7 +217,12 @@ final class BrandDepthUITests: XCTestCase {
             // D-44 batch 6: Diagnostics is its own page beside the menu; #279 (Apple 201): a press opens it.
             focus(settings, id: "settings.menu.diagnostics")
             XCUIRemote.shared.press(.select)
-            XCTAssertTrue(settings.staticTexts["Top Shelf extension"].waitForExistence(timeout: 5) || settings.otherElements["settings.page"].exists)
+            // 1.30.0: the page's rows are "Home screen row" and "Apple TV", the same labels as the menu's summary beside it
+            // ("Home screen row: When PigTV last updated it"). Only the page's row carries a value of its own (Checking…,
+            // Not updated yet, Updated …), so the check waits for that row and the summary's line can never meet it.
+            let pageRow = settings.descendants(matching: .any).matching(NSPredicate(
+                format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Home screen row", "When PigTV last updated it")).firstMatch
+            XCTAssertTrue(pageRow.waitForExistence(timeout: 5), "Diagnostics did not open: \(settings.debugDescription)")
             shot(settings, "settings-diagnostics-\(mode)")
             settings.terminate()
         }
