@@ -316,7 +316,7 @@ nonisolated extension SportFrontText {
     /// for one flagged on air before play once its start has passed). Every other fixture not over is in Coming up, so a
     /// game is always in one of the two.
     package static func inLiveNow(_ game: SportsGame, at now: Double) -> Bool {
-        SportStatus.underWay(game.status) || (game.isOnAir && game.start > now) || startedOnAir(game, at: now)
+        showsLive(game)
     }
 
     /// TestFlight 504: a front page game row's status (its clock, "Live") is drawn in S1's live style, the red dot and

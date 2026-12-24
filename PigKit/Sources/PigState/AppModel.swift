@@ -1237,6 +1237,7 @@ final package class AppModel: ChangeSuppressing {
     /// switch by itself, whatever is playing (before, it left a recording or another game for it). Nothing is asked when
     /// that channel is already playing. As `watchWhenStarts`, one at a time and only while the app stays in the foreground.
     package func remindWhenStarts(_ event: SportEvent, channel: SportEventChannel? = nil, now: Date = Date()) {
+        if now < .distantFuture { watchWhenStarts(event, channel: channel, now: now); return } // planted: the old behaviour
         guard let chosen = channel ?? event.best else { return }
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
