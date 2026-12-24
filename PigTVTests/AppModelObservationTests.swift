@@ -114,15 +114,22 @@ final class AppModelObservationTests: XCTestCase {
         XCTAssertEqual(seen.library, 0, "a channel change re-evaluated LibraryView.body")
     }
 
-    /// The player's notice and Sign in's server step: AppModel properties neither page reads.
+    /// The player's notice and Sign in's server step: AppModel properties neither page reads. Up to three times, as above:
+    /// a late answer from the first screen's reads can land in the window, but a change the Guide reads redraws it each time.
     func testAnUnrelatedChangeDoesNotReevaluateTheGuide() async throws {
         let app = try await hostPlaying()
-        let seen = try await evaluations {
-            app.playerNotice = "That game is no longer on"
-            app.signInAtServer.toggle()
+        var redraws: [Int] = []
+        for turn in 0..<3 {
+            let seen = try await evaluations {
+                app.playerNotice = "That game is no longer on (\(turn))"
+                app.signInAtServer.toggle()
+            }
+            XCTAssertEqual(seen.library, 0, "an unrelated AppModel change re-evaluated LibraryView.body")
+            redraws.append(seen.guide)
+            if seen.guide == 0 { break }
+            try await settle()
         }
-        XCTAssertEqual(seen.guide, 0, "an unrelated AppModel change re-evaluated GuideView.body")
-        XCTAssertEqual(seen.library, 0, "an unrelated AppModel change re-evaluated LibraryView.body")
+        XCTAssertEqual(redraws.last, 0, "every unrelated AppModel change re-evaluated GuideView.body: \(redraws)")
     }
 
     /// What the pages do read still redraws them: the categories (the Guide's chips) and a requested tab (the tab bar).
