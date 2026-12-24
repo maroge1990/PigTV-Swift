@@ -61,6 +61,20 @@ final class PlayerLookTests: XCTestCase {
     }
     #endif
 
+    /// The resume card shows the time it would resume from (1.28.0 only spoke it), and each button does its own thing.
+    @MainActor
+    func testTheResumeCardShowsWhereItStopped() async throws {
+        var chosen: [Bool] = []
+        let screen = try HostedScreen(RecordingResumeCard(title: "Match of the Day", position: 3909, choose: { chosen.append($0) }, close: {}))
+        defer { screen.close() }
+        try await screen.until("no time on the card") { screen.elements.contains { !$0.isButton && $0.label == "Stopped at 1:05:09" } }
+        let resume = try XCTUnwrap(screen.button("Resume from 1:05:09"), screen.summary)
+        let again = try XCTUnwrap(screen.button(RecordingActions.startAgain), screen.summary)
+        resume.press()
+        again.press()
+        XCTAssertEqual(chosen, [true, false])
+    }
+
     /// No picture: every one of these screens is the one card, and a failed poll puts nothing over the picture.
     func testTheScreensWithoutAPictureUseTheCard() throws {
         let live = try SourceFiles.text("ContentView.swift"), recording = try SourceFiles.text("RecordingPlayback.swift")
