@@ -186,7 +186,8 @@ final class PlayerPhoneTests: XCTestCase {
         XCTAssertTrue(screen.exists("player.card.clock"))
         XCTAssertFalse(screen.exists("player.card.grey"), "no league or channel line")
         XCTAssertFalse(screen.exists("player.pad.favourite"), "the favourite is a channel's")
-        let names = ["player.pad.record", "player.pad.lastChannel", "player.pad.liveGames", "player.pad.quality"]
+        // The iPad's order, which is the TV's (Mark, 23 Dec 2026), Live games last.
+        let names = ["player.pad.record", "player.pad.quality", "player.pad.lastChannel", "player.pad.liveGames"]
         let card = try await screen.find("player.pad.card").frame
         var last = score.frame.maxX
         for name in names {
@@ -232,7 +233,10 @@ final class PlayerPhoneTests: XCTestCase {
         let card = try await screen.find("player.pad.card").frame
         XCTAssertEqual(list.width, 330, accuracy: 1)
         XCTAssertLessThan(list.maxY, card.minY, "all of it clears the card")
-        XCTAssertGreaterThanOrEqual(list.minY, 0)
+        // By its first row: this window is as wide as a sideways phone on an upright one, and UIKit draws a scroll view up under
+        // that one's status bar.
+        let first = try XCTUnwrap(screen.elements.filter { $0.identifier.hasPrefix("player.pad.game.") }.map(\.frame.minY).min())
+        XCTAssertGreaterThanOrEqual(first - PlayerPhoneLayout.listPadding, 0, "on the screen: \(list)")
         try await screen.until("the transport makes room") { !screen.exists("player.playPause") }
         XCTAssertTrue(screen.exists("player.pad.game.fixture:f1-mex"), "a race too")
         XCTAssertTrue(screen.exists("player.pad.game.fixture:nba-lal-bos"))
