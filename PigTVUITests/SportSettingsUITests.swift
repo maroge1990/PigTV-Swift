@@ -81,7 +81,9 @@ final class SportSettingsUITests: XCTestCase {
         XCTAssertEqual(after.count, before.count)
         let changed = zip(after, before).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 8 ? 1 : 0) }
         XCTAssertLessThan(changed, 400, "the page shows behind or above the tab bar (\(changed) of \(before.count) values changed)")
-        XCTAssertGreaterThanOrEqual(app.buttons["settings.menu.sport"].frame.minX, 80, "the menu is cut at the left")
+        // 76: the row's card starts at the page's 80; its frame counts the 4 pt its focus ring is drawn outside it, hidden or
+        // not (`PigFocus.ringOutset`).
+        XCTAssertEqual(app.buttons["settings.menu.sport"].frame.minX, 76, accuracy: 0.5, "the menu is off the page's left edge")
         XCTAssertLessThanOrEqual(last.frame.maxX, app.frame.maxX - 80, "the rows run off the right")
     }
 
