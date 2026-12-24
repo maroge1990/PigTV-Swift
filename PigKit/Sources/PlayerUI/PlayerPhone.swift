@@ -524,7 +524,7 @@ extension PadLivePlayerChrome {
             if live && dragFraction == nil {
                 PigLiveLabel(text: "Live", font: .system(size: layout.small, weight: .semibold), identifier: "player.live")
             } else {
-                PadBarPill(title: "Go to live", icon: "forward.end.fill") { touch(); playback.goToLive() }
+                PadBarPill(title: "Go to live") { touch(); playback.goToLive() }
                     .accessibilityIdentifier("player.goToLive")
             }
         }
