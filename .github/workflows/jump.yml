@@ -11,9 +11,9 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  fix1:
+  try1:
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -23,11 +23,19 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
-  fix2:
-    needs: fix1
-    if: always() && needs.fix1.result != 'skipped' && needs.fix1.outputs.ran != '1'
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try2:
+    needs: try1
+    if: always() && needs.try1.result != 'skipped' && needs.try1.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -37,11 +45,19 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
-  fix3:
-    needs: fix2
-    if: always() && needs.fix2.result != 'skipped' && needs.fix2.outputs.ran != '1'
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try3:
+    needs: try2
+    if: always() && needs.try2.result != 'skipped' && needs.try2.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -51,11 +67,19 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
-  fix4:
-    needs: fix3
-    if: always() && needs.fix3.result != 'skipped' && needs.fix3.outputs.ran != '1'
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try4:
+    needs: try3
+    if: always() && needs.try3.result != 'skipped' && needs.try3.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -65,9 +89,19 @@ jobs:
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
-  old1:
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try5:
+    needs: try4
+    if: always() && needs.try4.result != 'skipped' && needs.try4.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -76,13 +110,20 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
-      - run: bash .github/scripts/units.sh old
-  old2:
-    needs: old1
-    if: always() && needs.old1.result != 'skipped' && needs.old1.outputs.ran != '1'
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try6:
+    needs: try5
+    if: always() && needs.try5.result != 'skipped' && needs.try5.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -91,13 +132,20 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
-      - run: bash .github/scripts/units.sh old
-  old3:
-    needs: old2
-    if: always() && needs.old2.result != 'skipped' && needs.old2.outputs.ran != '1'
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try7:
+    needs: try6
+    if: always() && needs.try6.result != 'skipped' && needs.try6.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -106,13 +154,20 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
-      - run: bash .github/scripts/units.sh old
-  old4:
-    needs: old3
-    if: always() && needs.old3.result != 'skipped' && needs.old3.outputs.ran != '1'
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try8:
+    needs: try7
+    if: always() && needs.try7.result != 'skipped' && needs.try7.outputs.ran != '1'
     runs-on: xcode-27
-    timeout-minutes: 170
+    timeout-minutes: 200
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
     steps:
       - id: ran
@@ -121,5 +176,56 @@ jobs:
         with: { fetch-depth: 80 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - run: git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
-      - run: bash .github/scripts/units.sh old
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try9:
+    needs: try8
+    if: always() && needs.try8.result != 'skipped' && needs.try8.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 200
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
+  try10:
+    needs: try9
+    if: always() && needs.try9.result != 'skipped' && needs.try9.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 200
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh fix
+      - name: The same tests on the old code
+        if: always()
+        run: |
+          git checkout 2712a7487686ad6a92a5a4e6bacb5859e7cc0ac7 -- PigKit/Sources
+          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          rm -rf build-* units-* tests-*
+          echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/units.sh old
