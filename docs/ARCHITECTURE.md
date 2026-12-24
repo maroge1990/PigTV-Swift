@@ -275,7 +275,7 @@ controls are not used for live play.
   restarting the whole guide. The on-disk guide cache is unchanged (`saveCache` still runs once, right when the initial
   load's paging finishes, before any extension, so it stays about one day; never for a later day). While the rows are a
   later day's (a jump), `GuideData` keeps today's programmes apart and reads them again when they age (#639): the player and its Record ask `programmes(for:)`
-  or `programmesNow(on:)`, never a row's own list. Measured on 1 000 channels (offline fixture,
+  or `programmesNow(on:of:)`, never a row's own list. Measured on 1 000 channels (offline fixture,
   `PIGTV_UI_TEST_CHANNELS=1000`): merging one 24 h slice into every row took **~200 ms** end to end (network round trip +
   JSON decode + the single rebuilt-array `guide` assignment), well under the UI's stall budget; tab-switch and grid-navigation
   perf tests (`TabSwitchUITests`, `GuideJourneysUITests`) show no regression. Pure functions and tests:

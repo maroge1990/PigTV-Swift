@@ -79,7 +79,7 @@ final package class GuideData {
     private struct TodayRead {
         let start = GuideNavigation.rounded(Date())
         let asked = Date()
-        let version: String
+        let version: String?
         var programmes: [String: [GuideProgramme]] = [:]
         var cursor: String?
     }
@@ -89,6 +89,8 @@ final package class GuideData {
     private var todayRetryAt = Date.distantPast
     /// The rows are every channel's (not the small page's, nor a load's that stopped part-way).
     private var rowsWhole = false
+    /// The guide the rows came from; `guideCacheVersion` is set only once every row is here.
+    private var rowsVersion: String?
     private var guideExtending = false
     // Private to this server and account (R14); retired on sign-out.
     private let guideCache: GuideCacheStore
@@ -261,7 +263,7 @@ final package class GuideData {
             }
             if guideError != nil { guideError = nil }
             if !staged { guideAskedWindow = nil } // the asked day's first page is here
-            if !staged { guideTotal = page.total; fromCache = false; rowsWhole = page.nextCursor == nil }
+            if !staged { guideTotal = page.total; fromCache = false; rowsWhole = page.nextCursor == nil; rowsVersion = loadingVersion }
             guideCursor = page.nextCursor
             guideHasMore = page.nextCursor != nil
             if isFirstPage && !staged { guideLoadedAt = Date() }
@@ -280,6 +282,7 @@ final package class GuideData {
                 guideTotal = page.total
                 guide = complete
                 rowsWhole = true
+                rowsVersion = loadingVersion
                 guideIsPreview = false
                 fromCache = false
                 guideLoadedAt = stagedLoadedAt ?? Date()
@@ -493,6 +496,7 @@ final package class GuideData {
         window = cached.window
         guide = cached.channels
         rowsWhole = true
+        rowsVersion = cached.version
         guideTotal = cached.channels.count
         fromCache = true
         guideCacheVersion = cached.version
@@ -538,7 +542,7 @@ final package class GuideData {
     /// How old the guide gets before a freshness pass asks about it.
     nonisolated package static let staleAfter: TimeInterval = 4 * 3600
     /// How long a read of today that failed waits (#639).
-    nonisolated private static let todayRetry: TimeInterval = 5 * 60
+    package static var todayRetry: TimeInterval = 5 * 60
 
     // Refresh in place when the loaded day is getting stale.
     // Review of 383-385 (medium): a load still paging (a staged refresh on a slow connection) is joined, never restarted;
@@ -547,7 +551,7 @@ final package class GuideData {
     package func refreshGuideIfStale(maxAge: TimeInterval = GuideData.staleAfter) async {
         await refreshShownGuide(maxAge: maxAge)
         // Not awaited: the pass has the recordings to read next. A later day whose load stopped part-way does not hold it up.
-        if !guideBusy, !guidePaging, Date() >= todayRetryAt, todayIsDue(maxAge: maxAge) { Task { await refreshToday() } }
+        if !guideBusy, !guidePaging, todayIsDue(maxAge: maxAge) { Task { await refreshToday() } }
     }
 
     private func refreshShownGuide(maxAge: TimeInterval) async {
@@ -577,17 +581,18 @@ final package class GuideData {
     }
     /// The channel's programmes as the player needs them: what is on now, whatever day the Guide shows (#639).
     package func programmes(for channel: Channel) -> [GuideProgramme] {
-        if channel.stableId != nil, let today = todays(channel.identityKey) { return today }
-        return guideChannel(id: channel.id).map(programmesNow(on:)) ?? []
+        guideChannel(id: channel.id).map { programmesNow(on: $0, of: channel) }
+            ?? channel.stableId.flatMap { _ in todays(channel.identityKey) } ?? []
     }
-    /// #639: the row's own programmes, or today's while the rows are a later day's.
-    package func programmesNow(on row: GuideChannel) -> [GuideProgramme] {
-        row.stableId.flatMap { _ in todays(row.identityKey) } ?? row.programmes
+    /// #639: the row's own programmes, or today's while the rows are a later day's and the row is `channel`'s by stable id.
+    /// Without one a channel is its place in the playlist, which may be another channel's in the later guide.
+    package func programmesNow(on row: GuideChannel, of channel: Channel) -> [GuideProgramme] {
+        guard channel.stableId != nil else { return row.programmes }
+        return todays(channel.identityKey) ?? row.programmes
     }
 
     // MARK: Today, while the rows are a later day's (#639)
 
-    /// By stable id only: without one a channel is its place in the playlist, which may be another channel's in the later guide.
     private func todays(_ identity: String) -> [GuideProgramme]? {
         guard let today, window > Date() else { return nil }
         return today.programmes[identity]
@@ -600,7 +605,7 @@ final package class GuideData {
         guard day > now else { today = nil; return }
         guard window <= now else { return }
         today = Today(programmes: Dictionary(guide.map { ($0.identityKey, $0.programmes) }, uniquingKeysWith: { $0.isEmpty ? $1 : $0 }),
-                      until: guideLoadedUntil, version: rowsWhole ? guideCacheVersion : nil, loadedAt: guideLoadedAt ?? .distantPast,
+                      until: guideLoadedUntil, version: rowsVersion, loadedAt: guideLoadedAt ?? .distantPast,
                       whole: rowsWhole)
     }
 
@@ -611,7 +616,7 @@ final package class GuideData {
         guard window > now, !guide.isEmpty else { return false }
         guard let today else { return true }
         return !today.whole || today.until < now.addingTimeInterval(Self.staleAfter)
-            || (!guideHasMore && today.loadedAt < guideLoadedAt ?? .distantPast && today.version != guideCacheVersion)
+            || (today.loadedAt < guideLoadedAt ?? .distantPast && today.version != rowsVersion)
             || now.timeIntervalSince(today.loadedAt) > maxAge
     }
 
@@ -619,18 +624,17 @@ final package class GuideData {
     /// a failure leaves what was known, and a later pass carries on from the page that failed.
     private func refreshToday() async {
         let generation = guideGeneration
-        guard todayReading != generation else { return }
+        guard todayReading != generation, Date() >= todayRetryAt else { return }
         todayReading = generation
         defer { if todayReading == generation { todayReading = nil } }
-        todayRetryAt = Date().addingTimeInterval(Self.todayRetry)
-        guard let version = try? await client.guideVersion(), generation == guideGeneration, !isRetired else { return }
-        if let known = today, known.whole, known.version == version, known.until > Date().addingTimeInterval(Self.staleAfter) {
+        let version = try? await client.guideVersion()
+        guard generation == guideGeneration, !isRetired else { return }
+        if let known = today, known.whole, version != nil, known.version == version, known.until > Date().addingTimeInterval(Self.staleAfter) {
             today?.loadedAt = Date()
-            todayRetryAt = .distantPast
             return
         }
         // Only the same guide's, and asked for lately: a cursor is a place in that one answer.
-        var read = todayRead.flatMap { $0.version == version && $0.asked > Date().addingTimeInterval(-3600) ? $0 : nil } ?? TodayRead(version: version)
+        var read = todayRead.flatMap { version != nil && $0.version == version && $0.asked > Date().addingTimeInterval(-3600) ? $0 : nil } ?? TodayRead(version: version)
         todayRead = nil
         let end = read.start.addingTimeInterval(GuideNavigation.loadedDuration)
         repeat {
@@ -642,6 +646,7 @@ final package class GuideData {
             guard !isRetired else { return }
             guard let page, generation == guideGeneration else {
                 if read.cursor != nil { todayRead = read }
+                if generation == guideGeneration { todayRetryAt = Date().addingTimeInterval(Self.todayRetry) }
                 return
             }
             for row in page.channels where row.stableId != nil && read.programmes[row.identityKey]?.isEmpty ?? true {
@@ -650,7 +655,6 @@ final package class GuideData {
             read.cursor = page.nextCursor
         } while read.cursor != nil
         today = Today(programmes: read.programmes, until: end, version: version, loadedAt: read.asked, whole: true)
-        todayRetryAt = .distantPast
     }
 
     package func asChannel(_ channel: GuideChannel) -> Channel {

@@ -707,7 +707,7 @@ enum PlayerCommands {
     /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
     static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
         // The programmes on now, also while the Guide shows a later day (#639).
-        guard let channel = guideRow(of: playback.channel, browse: browse).map({ $0.withProgrammes(browse.programmesNow(on: $0)) }),
+        guard let channel = guideRow(of: playback.channel, browse: browse).map({ $0.withProgrammes(browse.programmesNow(on: $0, of: playback.channel)) }),
               let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) else {
             return "No programme information to record"
         }

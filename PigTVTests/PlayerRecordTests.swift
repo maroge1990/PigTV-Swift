@@ -155,8 +155,8 @@ final class PlayerRecordTests: XCTestCase {
 
     /// The Guide opened on today, then moved to a later day, then the channel at its first place played and Record pressed.
     /// `changed`: the guide changed before the move (its programmes' titles begin with its version), and Record waits until
-    /// today has been read again.
-    private func recordAfterAJump(stableId: String?, changed: Bool = false) async throws -> (notice: String, sent: [String: Any]?) {
+    /// today has been read again. `playing`: the stable id the player's channel has, the guide's unless given ("": none).
+    private func recordAfterAJump(stableId: String?, playing: String? = nil, changed: Bool = false) async throws -> (notice: String, sent: [String: Any]?) {
         let made = #"{"id":9,"title":"P","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
         let moved = Locked(false)
         let http = try LocalHTTPServer { request in
@@ -186,7 +186,10 @@ final class PlayerRecordTests: XCTestCase {
         moved.value = changed
         await browse.loadGuide(keepVisible: true, day: browse.window.addingTimeInterval(27 * 3600))
         XCTAssertGreaterThan(browse.window, Date())
-        let channel = browse.asChannel(try XCTUnwrap(browse.guide.first))
+        let row = try XCTUnwrap(browse.guide.first)
+        let own = playing ?? stableId
+        let channel = Channel(rawID: row.rawID, sourceId: row.sourceId, name: row.name, logo: nil, category: nil, now: nil, next: nil,
+                              stableId: own == "" ? nil : own, number: nil)
         func onNow() -> GuideProgramme? { GuideNavigation.programme(in: browse.programmes(for: channel), at: Date()) }
         if changed {
             for _ in 0..<500 where onNow()?.title.hasPrefix("v2") != true { try await Task.sleep(for: .milliseconds(20)) }
@@ -211,9 +214,12 @@ final class PlayerRecordTests: XCTestCase {
     /// Codex (#639, high): without a stable id a channel is only its place in the playlist, which may be another channel's in
     /// the later day's guide: what was on at that place is never booked.
     func testNothingIsRecordedByPlaceAlone() async throws {
-        let pressed = try await recordAfterAJump(stableId: nil)
-        XCTAssertEqual(pressed.notice, "No programme information to record")
-        XCTAssertNil(pressed.sent)
+        // Neither has one; the player's has none and its place now belongs to a channel with one; the two differ.
+        for (listed, playing) in [(nil, nil), ("s2", ""), ("s2", "s1")] as [(String?, String?)] {
+            let pressed = try await recordAfterAJump(stableId: listed, playing: playing)
+            XCTAssertEqual(pressed.notice, "No programme information to record")
+            XCTAssertNil(pressed.sent)
+        }
     }
 
     /// Codex (#639): the recording of the channel that took the playing one's place is not offered as its Start over.
