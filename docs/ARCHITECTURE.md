@@ -608,7 +608,8 @@ controls are not used for live play.
   which is the coverage after the game; else a partial one, the longest; always from the beginning, no Resume
   question), else nothing; a finished F1 session likewise (never a channel still airing after it). A session card's word says the same ("Watch", "Record" or nothing). The
   hold menu (`SportCardMenu`): live → Watch another channel (the channel picker, when more than one channel name is on
-  air; iPhone and iPad only since 1.12.0) and RECORD; before → RECORD and Remind me; finished → only the page's Make this the hero. Remind me is in the
+  air; iPhone and iPad only since 1.12.0) and RECORD; before → RECORD and Remind me (it asks at the start and plays only on Watch, PigTV#626:
+  `AppModel.remindWhenStarts`, asked over any page or player by `WatchReminderAlert`, in a window of its own); finished → only the page's Make this the hero. Remind me is in the
   hold menu only (not the heroes, the iPhone carousel card or the cricket lead); cards no longer open the event page.
 - **Shared words (Apple 137–138)**: a next-round card (C-R `nextRound`, #218) reads "Next round · Sat 15 Nov" with no
   channel or action word (`SportFrontText.isNextRound`/`startLine`/`channelLine`); a live card's clock is short
