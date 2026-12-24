@@ -1253,7 +1253,7 @@ final package class AppModel: ChangeSuppressing {
             // The question goes with the airing: Watch could no longer play it.
             app.pendingWatchTask = Task { [weak app] in
                 do { try await Task.sleep(for: .seconds(max(0, asked.ends.timeIntervalSinceNow))) } catch { return }
-                guard let app, app.askedWatch == asked else { return }
+                guard !Task.isCancelled, let app, app.askedWatch == asked else { return }
                 app.cancelPendingWatch()
             }
         }
@@ -1290,7 +1290,8 @@ final package class AppModel: ChangeSuppressing {
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
-            guard let self, self.pendingWatch == pending else { return }
+            // Cancelled as it woke: a newer one for the same game may be waiting, and equal to this one.
+            guard !Task.isCancelled, let self, self.pendingWatch == pending else { return }
             self.pendingWatch = nil
             then(self)
         }
