@@ -50,7 +50,6 @@ final class SourceShapeTests: XCTestCase {
         "PiPHandle",
         "PlaybackModel",
         "PlayerThumbnailStore",
-        "ProviderReminderModel",
         "RecordingPlayerModel",
         "RecordingsNavigation",
         "ScoreDelaySetting",
@@ -63,7 +62,6 @@ final class SourceShapeTests: XCTestCase {
         "SportQuestionPresenter",
         "SportRecordFlow",
         "SportUpcomingLoader",
-        "TabSwitchProbe",
     ]
 
     /// The classes a source makes an `ObservableObject`, in the class or an extension; `//` comments do not count.
