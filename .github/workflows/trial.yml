@@ -1,0 +1,44 @@
+# Advisory, this trial branch only (never merged, not a gate).
+name: Trial shared models
+on:
+  push:
+    branches: ['claude/project-thread-0f4ma3']
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  units:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: new-tv, p: tvOS, m: Apple TV 4K }
+          - { name: new-ipad, p: iOS, m: iPad Pro 13-inch }
+          - { name: new-iphone, p: iOS, m: iPhone 17 }
+          - { name: old-tv, p: tvOS, m: Apple TV 4K, ref: 83ab15fc18fe7de8538e3279abaf4837ff1c7619, only: SharedModelRedrawTests SourceShapeTests ProviderFailoverTests }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - if: matrix.ref
+        run: git checkout ${{ matrix.ref }} -- PigKit PigTVTests
+      - run: bash .github/scripts/one.sh "${{ matrix.p }}" "${{ matrix.m }}" "${{ matrix.only }}"
+  pigapi:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd Packages/PigAPI
+          for c in Debug Release; do
+            s=$(date +%s)
+            xcodebuild build -scheme PigAPI -destination 'generic/platform=tvOS' -configuration $c -derivedDataPath out-$c CODE_SIGNING_ALLOWED=NO > $c.log 2>&1 || { tail -30 $c.log; exit 1; }
+            echo "$c built in $(($(date +%s)-s)) s"
+            find out-$c/Build/Products -name '*.o' | xargs xcrun size -m 2>/dev/null | grep -E '\.o|Segment|total' | head -40
+          done
+          sysctl hw.ncpu hw.memsize
