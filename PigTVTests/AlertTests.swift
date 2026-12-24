@@ -151,6 +151,24 @@ final class AlertTests: XCTestCase {
         await off.value
     }
 
+    func testACountThatHasFallenBehindCarriesOnFromTheServers() async throws {
+        let puts = Locked<Int>(0)
+        let server = try LocalHTTPServer { request in
+            guard request.method == "PUT" else { return .json(Self.settings) }
+            puts.value += 1
+            return puts.value == 1 ? .json(#"{"error":"no","code":"stale","seq":9000000000000}"#, status: 409) : .json(Self.settings)
+        }
+        defer { server.stop() }
+        let store = defaults()
+        let center = AlertCenter(system: FakeSystem(), defaults: store)
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        await center.registered(token: Data([1]))
+        XCTAssertTrue(center.confirmed)
+        XCTAssertEqual(devicePuts(server).count, 2)
+        XCTAssertGreaterThan(store.integer(forKey: AlertCenter.numberKey), 9_000_000_000_000)
+    }
+
     func testAHeldAlertWaitsForTheAppAndItsSession() {
         var gate = LinkGate()
         let tap = AlertTap(kind: "diskLow")

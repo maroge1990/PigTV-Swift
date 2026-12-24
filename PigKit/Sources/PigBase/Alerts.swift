@@ -82,6 +82,20 @@ nonisolated package struct AlertReminderBody: Encodable, Equatable, Sendable {
     package let on: Bool
 }
 
+/// What the server answered a registration.
+nonisolated package enum AlertRegistration: Sendable {
+    case registered(AlertSettings)
+    /// `newId`: another account's app has this `installId`.
+    case idTaken
+    /// `stale`: the server has seen this higher number, so this device's count is behind (its clock was put back).
+    case behind(Int)
+}
+
+private nonisolated struct AlertRefusal: Decodable {
+    let code: String?
+    var seq: Int?
+}
+
 extension APIClient {
     /// The server has `/api/alerts` (its `available` says whether it can send).
     package var alertsEnabled: Bool { info?.features.alerts == true }
@@ -92,15 +106,17 @@ extension APIClient {
         try await request("alerts", method: "PUT", body: update)
     }
 
-    /// Nil: another account's app has this `installId` (409 `newId`).
-    package func registerAlertDevice(_ installID: String, _ device: AlertDevice) async throws -> AlertSettings? {
+    package func registerAlertDevice(_ installID: String, _ device: AlertDevice) async throws -> AlertRegistration {
         let answer = try await response("alerts/devices/\(installID)", method: "PUT", body: device)
         if answer.status == 409 {
-            guard (try? JSONDecoder().decode(ServerErrorResponse.self, from: answer.data))?.code == "newId"
-            else { throw PigTVError.http(409) }
-            return nil
+            let refusal = try? JSONDecoder().decode(AlertRefusal.self, from: answer.data)
+            switch refusal?.code {
+            case "newId": return .idTaken
+            case "stale" where refusal?.seq != nil: return .behind(refusal?.seq ?? 0)
+            default: throw PigTVError.http(409)
+            }
         }
-        do { return try JSONDecoder().decode(AlertSettings.self, from: answer.data) }
+        do { return .registered(try JSONDecoder().decode(AlertSettings.self, from: answer.data)) }
         catch { throw PigTVError.decoding }
     }
 

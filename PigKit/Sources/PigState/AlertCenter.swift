@@ -111,6 +111,11 @@ final package class AlertCenter {
         return number
     }
 
+    /// The server has seen a higher number than this device's: the count goes on from there.
+    private func raiseNumber(to seen: Int) {
+        if seen > defaults.integer(forKey: Self.numberKey), seen < Int.max - 1 { defaults.set(seen, forKey: Self.numberKey) }
+    }
+
     /// This registration's id is used no more: written down as one for the server to remove before anything is sent,
     /// so closing the app part way loses nothing. The next registration has a new id.
     @discardableResult
@@ -259,15 +264,19 @@ final package class AlertCenter {
             // Checked as it is sent: a sign-out or the switch going off meanwhile sends nothing.
             guard session == self.session, switched == self.switching, self.deviceOn else { return nil }
             var device = plain
+            var id = self.installID
             do {
-                device.number = self.nextNumber()
-                var answer = try await client.registerAlertDevice(self.installID, device)
-                // `newId`: another account's app holds this id at another address.
-                if answer == nil, session == self.session, switched == self.switching, self.deviceOn {
+                // Once more for each of the two things the server can ask to be put right.
+                for _ in 0..<3 {
                     device.number = self.nextNumber()
-                    answer = try await client.registerAlertDevice(self.newInstallID(), device)
+                    switch try await client.registerAlertDevice(id, device) {
+                    case .registered(let settings): return .success(settings)
+                    case .idTaken: id = self.newInstallID() // another account's app holds it, at another address
+                    case .behind(let seen): self.raiseNumber(to: seen)
+                    }
+                    guard session == self.session, switched == self.switching, self.deviceOn else { return nil }
                 }
-                return .success(answer)
+                return .success(nil)
             } catch { return .failure(error) }
         }.value
         guard let result, session == self.session, switched == switching, deviceOn else { return }
