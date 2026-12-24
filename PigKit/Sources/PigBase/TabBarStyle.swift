@@ -71,27 +71,27 @@ package enum TabBarStyle {
 #if DEBUG
 import QuartzCore
 import SwiftUI
-import Combine
+import Observation
 
 /// Build 31, measurement only (PIGTV_UI_TEST_TABPROBE=1): after a tab
 /// switch, watches display-link frames for 1.5 s and reports the longest
 /// main-thread stall and the total time lost to stalls (frame gaps beyond
 /// one refresh), which is what "stuck on the tab you moved from" feels like.
 /// Read by TabSwitchUITests through an accessibility element.
-@MainActor
-final package class TabSwitchProbe: NSObject, ObservableObject {
+@MainActor @Observable
+final package class TabSwitchProbe: NSObject {
     package static let enabled = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_TABPROBE"] == "1"
     /// Shared, and observed only by its label, so the probe's own updates
     /// never re-render the tabs it measures.
     package static let shared = TabSwitchProbe()
-    @Published private(set) package var report = "idle"
-    private var link: CADisplayLink?
-    private var last: CFTimeInterval = 0
-    private var began: CFTimeInterval = 0
-    private var switchedAt: CFTimeInterval = 0
-    private var longest: CFTimeInterval = 0
-    private var lost: CFTimeInterval = 0
-    private var count = 0
+    private(set) package var report = "idle"
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var last: CFTimeInterval = 0
+    @ObservationIgnored private var began: CFTimeInterval = 0
+    @ObservationIgnored private var switchedAt: CFTimeInterval = 0
+    @ObservationIgnored private var longest: CFTimeInterval = 0
+    @ObservationIgnored private var lost: CFTimeInterval = 0
+    @ObservationIgnored private var count = 0
 
     package func tabChanged() {
         count += 1
@@ -124,7 +124,7 @@ final package class TabSwitchProbe: NSObject, ObservableObject {
 
 /// The probe's result as an (almost invisible) accessibility element.
 package struct TabSwitchProbeLabel: View {
-    @ObservedObject private var probe = TabSwitchProbe.shared
+    private let probe = TabSwitchProbe.shared
     package var body: some View {
         Text(probe.report).font(.caption2).opacity(0.02)
             .accessibilityIdentifier("debug.tabSwitch")
