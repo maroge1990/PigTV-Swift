@@ -681,26 +681,24 @@ enum PlayerCommands {
     private static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
         let there = browse.guideChannel(id: playing.id)
         guard playing.stableId != nil, there?.identityKey != playing.identityKey else { return there }
-        return browse.guide.first { $0.identityKey == playing.identityKey } ?? (there?.stableId == nil ? there : nil)
+        return browse.guide.first { $0.identityKey == playing.identityKey }
     }
 
     /// How long Record waits for the Sport front before it goes without a game.
     static let frontWait: Duration = .seconds(4)
 
-    /// The Sport front read at the press, from the server's guide as it is now: one read earlier may name the game a changed
-    /// guide has replaced. Nil without the feature, or with no answer in time: the recording is never held up by it.
-    private static func frontNow(_ browse: BrowseModel) async -> SportFront? {
-        guard browse.client.info?.features.sportFront == true else { return nil }
-        let pressed = Date()
-        var answered = false
-        Task {
-            await browse.sportFront.refresh(preferences: browse.f1Page)
-            answered = true
+    /// The Sport front asked for at the press, so from the server's guide as it is now: an answer read or asked for earlier
+    /// may name the game a changed guide has replaced. Nil without the feature, on a failure or after `frontWait`, and not
+    /// asked for in a programme's last seconds: the recording never depends on it.
+    private static func frontNow(_ client: APIClient, for programme: GuideProgramme) async -> SportFront? {
+        guard client.info?.features.sportFront == true, programme.end.timeIntervalSinceNow > 10 else { return nil }
+        let read = Task { () async -> SportFront? in try? await client.decodedOffMain("sports/front") }
+        let limit = Task {
+            try? await Task.sleep(for: frontWait)
+            read.cancel()
         }
-        let clock = ContinuousClock(), end = clock.now + frontWait
-        while !answered, clock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
-        guard let received = browse.sportFront.receivedAt, received >= pressed else { return nil }
-        return browse.sportFront.front
+        defer { limit.cancel() }
+        return await read.value
     }
 
     /// Records what is on now on the playing channel as every other Record does (#617): the server's own start-early and
@@ -709,13 +707,13 @@ enum PlayerCommands {
     /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
     static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
         guard let channel = guideRow(of: playback.channel, browse: browse),
-              let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) ?? playback.programme() else {
+              let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) else {
             return "No programme information to record"
         }
         if browse.scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: programme.startTime)) {
             return "Already scheduled — manage it in Recordings"
         }
-        let front = await frontNow(browse)
+        let front = await frontNow(browse.client, for: programme)
         let ok = await browse.schedule(channel: channel, programme: programme, before: nil, after: nil,
                                        gameId: recordedGame(front, eventID: eventID, channel: channel, programme: programme))
         guard ok else { return browse.actionError ?? "Couldn't schedule the recording" }
