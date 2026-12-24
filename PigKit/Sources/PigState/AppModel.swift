@@ -745,8 +745,8 @@ final package class AppModel: ChangeSuppressing {
         let channel = channel(for: link)
         // #13: a Top Shelf channel zaps through the guide, not whatever list the last play left behind.
         zapList = []
-        if currentPlayback != nil {
-            if currentPlayback?.channel.id != channel.id { switchPlayback(to: channel) }
+        if let shownPlayback {
+            if shownPlayback.channel.id != channel.id { switchPlayback(to: channel) }
         } else {
             playOverCovers { $0.beginPlayback(channel) }
         }
@@ -832,12 +832,15 @@ final package class AppModel: ChangeSuppressing {
         if browse?.isGuideHeading(id: channel.id) == true { return }
         if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
-        guard !playbackBusy, currentPlayback == nil, !sessionEnding, let client else { return }
+        let closing = closingPlayback
+        guard closing != nil || (!playbackBusy && currentPlayback == nil), !sessionEnding, let client else { return }
         let model = PlaybackModel(channel: channel, client: client, programmes: browse?.programmes(for: channel) ?? [],
                                   pressedAt: scopedPressedAt)
         model.origin = origin ?? scopedPlayOrigin
         if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         prepareFallback(model)
+        // #613: the player opens at once; the closed play's stream is released before this one resolves, as in a switch.
+        if let closing { model.replacing(closing) }
         currentPlayback = model
         playback = model
         playbackBusy = true
@@ -848,6 +851,12 @@ final package class AppModel: ChangeSuppressing {
         playerShown = false
         armPlayerWatchdog(model)
     }
+
+    /// The play whose player is on screen (or opening). Nil while a closed player's play is only waiting for the server.
+    private var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
+    /// #613: a play whose player was closed and whose stream is not released yet: closed while tuning, it waits for its
+    /// resolve to answer, up to half a minute. It is not a play to switch from; a new one opens the player and replaces it.
+    private var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
 
     /// #14, #179: watches the play that is waiting for its player screen; a switch before it appears re-arms it for
     /// the replacement, so an unseen play is always ended.
@@ -897,7 +906,8 @@ final package class AppModel: ChangeSuppressing {
             app.madeSwitch(to: channel, onSwitch)
         }) { return true }
         cancelHandoff() // #178
-        guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
+        // #613: only from a play on screen: a switch opens no player.
+        guard let old = shownPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
         previousChannel = old.channel
         previousContext = leavingContext ?? PlayContext(channelID: old.channel.id, sportPlay: sportPlay, zapList: zapList)
         leavingContext = nil
@@ -1080,8 +1090,8 @@ final package class AppModel: ChangeSuppressing {
         #endif
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
-        if let currentPlayback, currentPlayback.channel.id != chosen.id {
-            leavingContext = PlayContext(channelID: currentPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
+        if let shownPlayback, shownPlayback.channel.id != chosen.id {
+            leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
         }
         zapList = channels
         // Codex R2 #5: with each feed's airing of the game, for the player's Quality choices.
@@ -1095,8 +1105,8 @@ final package class AppModel: ChangeSuppressing {
         // named with `withinAiring`. Given to the play itself, so a play deferred behind Start over keeps it.
         let bounded = pick?.feed ?? (withinAiring ? channel : nil)
         let airing = bounded.map { FeedAiring(start: event.start(on: $0), end: event.end(on: $0)) }
-        if let currentPlayback {
-            if currentPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin, airing: airing) }
+        if let shownPlayback {
+            if shownPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin, airing: airing) }
         } else {
             beginPlayback(chosen, origin: origin, airing: airing)
         }
@@ -1184,7 +1194,7 @@ final package class AppModel: ChangeSuppressing {
             self.pendingWatch = nil
             self.pendingWatchTask = nil
             // #14: a page may be open when the time comes.
-            if self.currentPlayback == nil {
+            if self.shownPlayback == nil {
                 self.playOverCovers { $0.playSportEvent(event, channel: chosen) }
             } else {
                 self.playSportEvent(event, channel: chosen)
@@ -1202,16 +1212,15 @@ final package class AppModel: ChangeSuppressing {
     /// 1.12.0 Codex V2 (R2 #6): returns whether the server confirmed the release (a switch waiting for it needs to know).
     @discardableResult
     package func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
+        // #613: its player has gone, so what it listed goes now: a play that replaces it before its release never inherits it.
+        if closingPlayback === model { forgetPlayLists() }
         let message = await model.stop()
         if currentPlayback === model {
             currentPlayback = nil
             playback = nil
             playbackBusy = false
             playerPresented = false
-            // #13: the next play sets its own list; one that sets none zaps through the guide.
-            zapList = []
-            sportPlay = nil // #334: and lists channels unless it starts from Sport
-            previousContext = nil // 1.10.0: a later play's Last channel tunes the channel alone, as before
+            forgetPlayLists()
             warmer.playerClosed()
             // #54: decided now, not by the caller: a play of a refused session's teardown never shows its release's failure.
             if let message, reportingFailure, !silencedPlaybacks.contains(where: { $0 === model }) {
@@ -1220,6 +1229,13 @@ final package class AppModel: ChangeSuppressing {
             }
         }
         return message == nil
+    }
+
+    private func forgetPlayLists() {
+        // #13: the next play sets its own list; one that sets none zaps through the guide.
+        zapList = []
+        sportPlay = nil // #334: and lists channels unless it starts from Sport
+        previousContext = nil // 1.10.0: a later play's Last channel tunes the channel alone, as before
     }
 
     /// C-K: launch, foreground and the end of playback. Never during playback.
