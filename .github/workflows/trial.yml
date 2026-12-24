@@ -1,0 +1,30 @@
+# Trial only, never merged: the fix for #617 on GitHub's Macs, and its tests with the old call put back.
+name: Trial 617
+on:
+  push:
+    branches: ['claude/project-thread-ntt0pq']
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  units:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: old-code, p: tvOS, m: Apple TV 4K, only: PlayerRecordTests RecordingClashTests RecordingAlreadyScheduledTests, old: '1' }
+          - { name: tv, p: tvOS, m: Apple TV 4K }
+          - { name: pad, p: iOS, m: iPad Pro 13-inch }
+          - { name: phone, p: iOS, m: iPhone 17, only: PlayerRecordTests RecordingClashTests RecordingAlreadyScheduledTests PlayerButtonsTests PlayerGamesTests }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 10 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - if: matrix.old == '1'
+        run: python3 .github/scripts/old-call.py
+      - run: bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}" ${{ matrix.only }}
