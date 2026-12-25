@@ -15,6 +15,16 @@ extension BrowseModel {
                       schedule: bindableSchedule(channel: channel, programme: programme))
     }
 
+    /// #363: `changeRequest` for the booking with this id as the list has it now. When there is none to change, the page
+    /// says why.
+    package func changeRequestOrSay(id: Int, now: Date = Date()) -> RecordRequest? {
+        let latest = schedules.first { $0.id == id }
+        if let latest, let request = changeRequest(for: latest, now: now) { return request }
+        let cancelling = latest.map { cancellationInProgress($0) } ?? false
+        actionError = cancelling ? PageWords.cancellingEarlierText : RecordPlan.goneText
+        return nil
+    }
+
     /// #681: Change recording of a booking, from Recordings › Scheduled. A game whose Sport card carries this booking
     /// opens that card's page (its other channels too); anything else opens the booking's own channel and times. Nil for
     /// a booking that is not active or is being cancelled, or whose channel the server does not identify.
