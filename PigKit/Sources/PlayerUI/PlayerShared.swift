@@ -531,10 +531,10 @@ struct PlayerRowPanel: ViewModifier {
 }
 
 /// #334: reads the live games for the player's list from the Sport front page's model and the account's preference,
-/// observing both (a refreshed answer or a changed Hide scores redraws the rows).
+/// for this view alone (a refreshed answer or a changed Hide scores redraws the rows, not the whole player).
 struct PlayerGamesReader<Content: View>: View {
-    @ObservedObject var front: SportFrontModel
-    @ObservedObject var preferences: HideScoresModel
+    let front: SportFrontModel
+    let preferences: HideScoresModel
     @ViewBuilder let content: ([PlayerGame]) -> Content
 
     var body: some View { content(PlayerGames.current(front: front, preferences: preferences)) }
