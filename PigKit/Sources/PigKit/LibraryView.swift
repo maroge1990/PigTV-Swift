@@ -214,11 +214,6 @@ struct LibraryView: View {
             guard !chosen, let browse = model.browse else { return }
             tab = initialTab ?? Self.openingTab(sportEnabled: browse.sportEnabled)
         }
-        .task {
-            guard ProcessInfo.processInfo.environment["PIGTV_TRIAL671"] == "bar" else { return }
-            try? await Task.sleep(for: .seconds(14))
-            model.requestedTab = "recordings"
-        }
         .onChange(of: model.requestedTab, initial: true) { _, requested in
             guard let requested else { return }
             model.requestedTab = nil
