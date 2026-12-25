@@ -237,10 +237,10 @@ extension View {
     @ViewBuilder
     package func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, @ViewBuilder page: @escaping (Item) -> Page) -> some View {
         #if os(tvOS)
-        fullScreenCover(item: item, content: page)
+        fullScreenCover(item: item) { page($0).pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #else
-        sheet(item: item) { page($0).pigPopUpOverPage() }
+        sheet(item: item) { page($0).pigPopUpOverPage().pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #endif
     }
@@ -251,10 +251,10 @@ extension View {
     package func detailCover<Item: Identifiable, Page: View>(item: Binding<Item?>, onDismiss: @escaping () -> Void,
                                                      @ViewBuilder page: @escaping (Item) -> Page) -> some View {
         #if os(tvOS)
-        fullScreenCover(item: item, onDismiss: onDismiss, content: page)
+        fullScreenCover(item: item, onDismiss: onDismiss) { page($0).pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #else
-        sheet(item: item, onDismiss: onDismiss) { page($0).pigPopUpOverPage() }
+        sheet(item: item, onDismiss: onDismiss) { page($0).pigPopUpOverPage().pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in item.wrappedValue = nil }
         #endif
     }
@@ -263,10 +263,10 @@ extension View {
     package func detailCover<Page: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                  @ViewBuilder page: @escaping () -> Page) -> some View {
         #if os(tvOS)
-        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: page)
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) { page().pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in isPresented.wrappedValue = false }
         #else
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { page().pigPopUpOverPage() }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { page().pigPopUpOverPage().pigCountsAsUp() }
             .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in isPresented.wrappedValue = false }
         #endif
     }

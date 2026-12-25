@@ -230,7 +230,8 @@ final class SportHoldMenuTests: XCTestCase {
                                                       presenter: AppPresenter(), sportPageUp: false))
         // The card's failure goes through the gate, never straight to `app.record`.
         let upcoming = try SourceFiles.text("SportScheduleViews.swift")
-        XCTAssertTrue(upcoming.contains("failureThen? { app.record(event, game: game, error: error) }"))
+        XCTAssertTrue(upcoming.contains("let shown = failureThen? { app.record(event, game: game, error: error) } ?? false"))
+        XCTAssertTrue(upcoming.contains("if !shown { await SportRecordFlow.tellLate(event.title, error,"), "#618: else it is told")
         let home = try SourceFiles.text("SportHomePage.swift")
         XCTAssertTrue(home.contains("guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,"))
     }
@@ -322,7 +323,45 @@ final class SportHoldMenuTests: XCTestCase {
                                                        browse: browse, current: browse))
         let flow = try SourceFiles.text("SportGameCard.swift")
         XCTAssertTrue(flow.contains("let pagesPressed = pages?.generation"))
-        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else { return }").count - 1, 2)
+        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else {\n                        await SportRecordFlow.tellLate(").count - 1, 2,
+                       "#618: both are told instead of dropped")
+    }
+
+    /// #618: a hold menu's Record that failed after another game's Record card opened: the card stays, and once it has gone
+    /// the failure is told, naming its game. Fails before: the failure was dropped, so the game looked booked.
+    func testALateFailureIsToldOnceTheNewerCardHasGone() async throws {
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        let newer = recordCard("Lions v Hawks", channel: "fox-new")
+        app.presenter.present(.record(newer))
+        await SportRecordFlow.tellLate("Swans v Cats", "The recording could not be scheduled.", app: app, browse: browse, pages: nil)
+        XCTAssertEqual(app.presenter.presented?.id, AppPresentation.record(newer).id, "the newer card stays")
+        XCTAssertNil(app.presenter.queued)
+        XCTAssertNil(app.presenter.notice, "nothing over it")
+        app.presenter.hostSet(nil)
+        app.presenter.didDismiss()
+        XCTAssertEqual(app.presenter.notice?.text, "Swans v Cats: The recording could not be scheduled.")
+    }
+
+    /// #618: the screen's own sport page (Choose quality) is waited for too, and an ended session says nothing.
+    func testALateFailureWaitsForTheSportPageAndNeverOutlivesItsSession() async throws {
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        let pages = SportPresenter(app: app)
+        pages.open(SportEvent(id: "e2", title: "Lions v Hawks", league: "AFL", startTime: 1, endTime: 2, channels: []), .channels)
+        let telling = Task { await SportRecordFlow.tellLate("Swans v Cats", "No.", app: app, browse: browse, pages: pages, every: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(app.presenter.notice, "the picker is up")
+        pages.presented = nil
+        await telling.value
+        XCTAssertEqual(app.presenter.notice?.text, "Swans v Cats: No.")
+        app.presenter.endSession()
+        XCTAssertNil(app.presenter.notice, "gone with its session")
+        browse.retirePrivateCaches()
+        await SportRecordFlow.tellLate("Swans v Cats", "No.", app: app, browse: browse, pages: nil)
+        XCTAssertNil(app.presenter.notice, "an ended session says nothing")
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
