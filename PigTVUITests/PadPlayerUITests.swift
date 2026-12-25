@@ -43,16 +43,6 @@ final class PadPlayerUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.25)).tap()
     }
 
-    /// maroge1990/PigTV#395: the controls hide after 4 idle seconds, and on the 13-inch a few queries can take that long.
-    /// Bring them up (a tap only while `element` is absent) and wait for it, instead of assuming they are still up.
-    private func controlsUp(_ app: XCUIApplication, showing element: XCUIElement, timeout: TimeInterval = 20) -> Bool {
-        waitUntil(timeout) {
-            if element.exists { return true }
-            self.tapPicture(app)
-            return element.waitForExistence(timeout: 1)
-        }
-    }
-
     /// The card, the pills and the transport are up (P1).
     private func assertChromeShown(_ app: XCUIApplication, pause: String, close: String, _ context: String) {
         XCTAssertTrue(element(app, "player.pad.card").waitForExistence(timeout: 5), "\(context): no card")
@@ -101,20 +91,15 @@ final class PadPlayerUITests: XCTestCase {
             }
             XCTAssertTrue(up, "\(screen): the player did not show its controls")
             if element(app, "player.pad.list.liveGames").exists { tapPicture(app) } // the fixture opened Live games
-            // 1.11.1: start from hidden whichever way it gets there (a tap, or the 4 s idle hide racing a slow query), then
-            // one tap brings everything back together and a second, at once, hides it again.
-            if !waitUntil(6, { !self.element(app, "player.pad.card").exists }) { tapPicture(app) }
+            // Paused, only a tap hides or shows the controls: the 4 s idle hide can pass between two of the checks below on a
+            // loaded Mac (#395).
+            pausePlayer(app, pause)
+            tapPicture(app)
             XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.card").exists }, "\(screen): the controls did not hide")
             XCTAssertFalse(app.buttons[close].exists, "\(screen): the pills stayed")
             tapPicture(app)
             assertChromeShown(app, pause: pause, close: close, screen)
             XCTAssertFalse(element(app, "player.pad.list.liveGames").exists, "\(screen): a list opened on the first tap")
-            // #395: the checks above can outlast the 4 s idle hide on the 13-inch, so a second tap then brought the
-            // controls back. From hidden again: one tap up and the second at once, only the card's wait between them.
-            if element(app, "player.pad.card").exists { tapPicture(app) }
-            XCTAssertTrue(waitUntil(6) { !self.element(app, "player.pad.card").exists }, "\(screen): the controls did not hide")
-            tapPicture(app)
-            XCTAssertTrue(element(app, "player.pad.card").waitForExistence(timeout: 5), "\(screen): one tap did not show the card")
             tapPicture(app)
             XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.card").exists }, "\(screen): a second tap did not hide")
             app.terminate()
@@ -136,6 +121,7 @@ final class PadPlayerUITests: XCTestCase {
         XCTAssertFalse(app.buttons["player.pad.game.fixture:nfl-gb-chi"].exists, "Live games lists the game playing")
         app.buttons["player.pad.liveGames"].tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.liveGames").exists }, "the button again did not close it")
+        pausePlayer(app, "player.playPause") // the 4 s idle hide can't take the card before Quality is pressed
         // Quality: this match's feeds, the one playing ringed (selected).
         app.buttons["player.pad.quality"].tap()
         assertListAbove(app, list: "player.pad.list.quality", button: "player.pad.quality", "Quality")
@@ -144,9 +130,8 @@ final class PadPlayerUITests: XCTestCase {
         // A row tap switches and closes.
         app.buttons["player.pad.feed.1"].tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.quality").exists }, "a row tap did not close Quality")
-        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves), well inside
-        // the 4 s idle hide that the row tap restarted.
-        XCTAssertTrue(waitUntil(2.5) { !self.element(app, "player.pad.card").exists }, "the feed tapped did not start a play")
+        // Codex: the switch happened: a new play replaced the paused picture (offline it tunes, so the card leaves).
+        XCTAssertTrue(waitUntil(5) { !self.element(app, "player.pad.card").exists }, "the feed tapped did not start a play")
         app.terminate()
     }
 
@@ -155,10 +140,10 @@ final class PadPlayerUITests: XCTestCase {
     @MainActor
     func testChannelsOpensAboveItsButtonAndARowCloses() throws {
         let app = try launch("player", orientation: specOrientation)
-        // 1.11.1: the 4 s idle hide can pass before the first query on a loaded Mac: tap the controls back up.
-        XCTAssertTrue(controlsUp(app, showing: app.buttons["player.channels"]), "the general card's Channels button never showed")
+        // Paused, so the 4 s idle hide can't take the controls between two queries on a loaded Mac (#395).
+        pausePlayer(app, "player.playPause")
+        XCTAssertTrue(app.buttons["player.channels"].exists, "the general card has no Channels button")
         XCTAssertTrue(app.buttons["player.pad.favourite"].exists, "the general card keeps Favourite")
-        XCTAssertTrue(controlsUp(app, showing: app.buttons["player.channels"]), "#395: the controls hid before Channels")
         app.buttons["player.channels"].tap()
         assertListAbove(app, list: "player.pad.list.channels", button: "player.channels", "Channels")
         let playing = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.pad.channel.' AND selected == true"))
@@ -167,17 +152,14 @@ final class PadPlayerUITests: XCTestCase {
         tapPicture(app)
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.channels").exists }, "the picture did not close Channels")
         XCTAssertTrue(element(app, "player.pad.card").exists, "closing the list took the card")
-        // #395: the list closed restarts the 4 s idle hide; on the 13-inch it can pass before the next query.
-        XCTAssertTrue(controlsUp(app, showing: app.buttons["player.channels"]), "the controls did not come back for Channels")
         app.buttons["player.channels"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.pad.channel.' AND selected == false")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         let chosen = row.identifier
         row.tap()
         XCTAssertTrue(waitUntil(3) { !self.element(app, "player.pad.list.channels").exists }, "a row tap did not close Channels")
-        // Codex: the switch happened: a new play replaced the picture (offline it tunes, so the card leaves), well inside
-        // the 4 s idle hide that the row tap restarted.
-        XCTAssertTrue(waitUntil(2.5) { !self.element(app, "player.pad.card").exists }, "\(chosen) did not start a play")
+        // Codex: the switch happened: a new play replaced the paused picture (offline it tunes, so the card leaves).
+        XCTAssertTrue(waitUntil(5) { !self.element(app, "player.pad.card").exists }, "\(chosen) did not start a play")
         app.terminate()
     }
 
@@ -190,15 +172,13 @@ final class PadPlayerUITests: XCTestCase {
                 let app = try launch(screen, orientation: orientation)
                 let card = element(app, "player.pad.card")
                 // The controls hide after 4 idle seconds, which can pass before the movie is ready: tap them back up.
-                // #395: the frame is read once, as soon as the card is up (a second read could find it hidden).
+                // #395: found and measured in one reading: the card can hide between finding it and asking for its frame.
                 var frame = CGRect.zero
                 let shown = waitUntil(20) {
-                    if !card.exists {
-                        self.tapPicture(app)
-                        guard card.waitForExistence(timeout: 1) else { return false }
-                    }
-                    frame = card.frame
-                    return !frame.isEmpty
+                    if let seen = (try? card.snapshot())?.frame { frame = seen; return !seen.isEmpty }
+                    self.tapPicture(app)
+                    _ = card.waitForExistence(timeout: 1)
+                    return false
                 }
                 XCTAssertTrue(shown, "\(screen) \(orientation.rawValue): no card")
                 let window = screenFrame(app)

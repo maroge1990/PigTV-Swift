@@ -779,6 +779,10 @@ final class RealPlaybackTests: XCTestCase {
         late.startTimeout = 2
         late.start()
         try await waitFor("the player to be handed the recording") { late.ready }
+        // What the player reports of its start lands first. With that held up too, the pause went unseen in 18 of 60 tries
+        // on a GitHub Mac, and in 2 of 60 with this wait.
+        try await waitFor("the player to wait for the media") { late.player.timeControlStatus == .waitingToPlayAtSpecifiedRate }
+        try await Task.sleep(for: .milliseconds(300))
         usleep(2_500_000)
         late.pause()
         try await Task.sleep(for: .seconds(1))
