@@ -404,8 +404,7 @@ final class PlayerButtonsTests: XCTestCase {
 
     /// Codex check of 409 and 410: a boundary seen while an older recordings load is in flight starts nothing of its
     /// own (no waiting task, no follow-up); if the play is then torn down or the session retired, while that load is in
-    /// flight or right after it finishes, no further GET reaches either endpoint. A retired session's shared load sends
-    /// no scheduled-list read either. An ordinary caller's load still completes.
+    /// flight or right after it finishes, no further GET reaches either endpoint. An ordinary caller's load still completes.
     @MainActor
     func testABoundaryDuringAnOlderLoadSendsNothingFurtherAfterTeardownOrRetirement() async throws {
         for retire in [false, true] {
@@ -441,8 +440,7 @@ final class PlayerButtonsTests: XCTestCase {
                 if afterItFinishes { await older.value; await tearDown() } else { await tearDown(); await older.value }
                 try await Task.sleep(for: .milliseconds(800))
                 XCTAssertEqual(files(), 1, "\(label): no further /recordings")
-                XCTAssertEqual(scheduled(), retire && !afterItFinishes ? 0 : 1,
-                               "\(label): no further scheduled list (none at all once retired mid-load)")
+                XCTAssertEqual(scheduled(), 1, "\(label): no further scheduled list (the load asked for both at once, #620)")
                 if !retire { XCTAssertNotNil(browse.recordingsPublishedAt, "\(label): the ordinary caller's load completed") }
             }
         }

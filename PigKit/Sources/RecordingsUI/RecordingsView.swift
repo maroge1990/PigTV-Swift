@@ -330,13 +330,6 @@ package struct RecordingsView: View {
                     // Deleted (or gone) meanwhile: nothing to show.
                     Color.clear.onAppear { padCard = nil }
                 }
-            case .all:
-                PadCard(width: .wide, hug: false, close: { padCard = nil }) {
-                    RecordingsPadAllList(items: shelf, progress: { model.progress(for: $0) },
-                                         teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-                                         league: { RecordingsTV.league($0, games: games) }, client: model.client,
-                                         open: { item in afterCard { padCard = .recording(item.id) } })
-                }
             }
         }
         .ignoresSafeArea()
@@ -347,7 +340,6 @@ package struct RecordingsView: View {
 /// 1.11.0 (iPad): the centred card the Recordings page shows.
 enum RecordingsPadCard: Hashable, Identifiable {
     case recording(Int)
-    case all
     var id: Self { self }
 }
 
