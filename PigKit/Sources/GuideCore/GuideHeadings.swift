@@ -69,7 +69,7 @@ nonisolated package enum GuideHeading {
     }
 
     /// `channels` without their headings: what a channel list built from the Guide's rows offers (the player's channel
-    /// up and down, its list, the warmer's guess, Go to number, Search, the Top Shelf, the iPhone's On now list).
+    /// up and down, its list, Go to number, Search, the Top Shelf, the iPhone's On now list).
     package static func playable(_ channels: [GuideChannel]) -> [GuideChannel] {
         channels.filter { !isHeading($0) }
     }
