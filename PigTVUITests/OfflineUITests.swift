@@ -20,6 +20,10 @@ final class OfflineUITests: XCTestCase {
         XCTAssertTrue(waitUntil(5) { other.hasFocus })
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.textFields["signin.address"].waitForExistence(timeout: 5), "Sign in should open at the server")
+        // #647: Menu goes back to the Offline screen (before: nothing did, and it no longer tried again).
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(tryNow.waitForExistence(timeout: 5), "Menu should go back to the Offline screen")
+        XCTAssertFalse(app.textFields["signin.address"].exists)
     }
 }
 #endif
