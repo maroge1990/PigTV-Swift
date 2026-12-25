@@ -335,6 +335,8 @@ package struct GuideView: View {
             #endif
             // #179; 1.12.0 (Codex R2 #8): Edit categories… waiting for the list card to close is dropped too.
             .closesForOutsidePlay { editCategoriesPending = false }
+            // A tapped alert closes the category list, whichever page hosts it.
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in categoryListOpen = false }
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
         // error state), not on channels the saved chip filters to none while more pages load.
