@@ -217,9 +217,10 @@ package struct RecordingsView: View {
         }
     }
 
-    /// The stale notice under the library, once there is one.
+    /// The stale notice under the section on show, once there is one: Scheduled goes by its own list (#620).
     @ViewBuilder
     private var recordedNotice: some View {
+        let state = navigation.section == .scheduled ? model.scheduledState(isEmpty: model.schedules.isEmpty) : self.state
         if state.isStale {
             PigStaleNotice(since: state.staleSince, retry: { await model.loadRecordings() }, identifier: "recordings.stale")
                 .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.bottom, PigSpacing.s)
@@ -235,7 +236,7 @@ package struct RecordingsView: View {
                      phone: compact) {
             recordedOther
         }
-        .safeAreaInset(edge: .bottom) { recordedNotice } // the recordings and the bookings are one answer
+        .safeAreaInset(edge: .bottom) { recordedNotice }
     }
 
     private var recordedShowsDownloads: Bool {

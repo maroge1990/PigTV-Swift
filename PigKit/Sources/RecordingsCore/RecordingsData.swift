@@ -253,7 +253,7 @@ final package class RecordingsData {
             let gone = !listed.contains { RecordingsHome.key($0) == key }
             guard gone || askedAt.timeIntervalSince(at) >= 2 * wait else { continue }
             recordingStore.uncertainRemovals[key] = nil
-            if gone, actionError == PageWords.removeFailed {
+            if gone, removalSaid == key, actionError == PageWords.removeFailed {
                 actionError = nil
                 actionMessage = Self.recordingDeleted
             }
@@ -1187,6 +1187,7 @@ final package class RecordingsData {
                 if let op, !keep { self.removalLog.remove(op) }
                 kept = keep && op != nil
                 self.actionError = message
+                self.removalSaid = key
                 // No answer: still in progress until the schedules, read again at once, say whether it is there.
                 if case .unknown = outcome { self.recordingStore.uncertainRemovals[key] = Date() }
                 self.recordingStore.pendingRemovals.remove(key)
@@ -1280,6 +1281,8 @@ final package class RecordingsData {
     }
 
     private static let recordingDeleted = "Recording deleted."
+    /// The removal whose failure was said last: only its own settling takes the words away (`settleLostDeletes`).
+    private var removalSaid: String?
 
     /// One removal's call. The item already gone (404, or the server's "not found") counts as done.
     /// The server is asked just before a delete that nobody was asked to stop a recording with (`stops` false): one being
