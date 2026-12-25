@@ -39,6 +39,8 @@ final package class SportScheduleMemo {
         let input: Input
         /// The device's zone, for an account with none (`SportScheduleRules.timeZone`).
         let timeZone: TimeZone
+        /// Its 12 or 24 hour clock and its day names.
+        let locale: Locale
         /// When it was built, and the first end of an airing it shows (a session that is over leaves its row).
         let from: Date
         let until: Date
@@ -53,10 +55,11 @@ final package class SportScheduleMemo {
 
     package func rows(_ input: Input, now: Date = Date()) -> [SportScheduleRules.Row] {
         let timeZone = SportScheduleRules.timeZone(input.front.timezone)
-        if let kept, kept.timeZone == timeZone, now >= kept.from, now < kept.until, kept.input == input { return kept.rows }
+        let locale = Locale.current
+        if let kept, kept.timeZone == timeZone, kept.locale == locale, now >= kept.from, now < kept.until, kept.input == input { return kept.rows }
         let rows = Self.build(input, timeZone: timeZone, now: now)
         builds += 1
-        kept = Kept(input: input, timeZone: timeZone, from: now, until: Self.nextEnd(input, after: now), rows: rows)
+        kept = Kept(input: input, timeZone: timeZone, locale: locale, from: now, until: Self.nextEnd(input, after: now), rows: rows)
         return rows
     }
 
