@@ -236,6 +236,9 @@ final package class APIClient {
         // C-L: "not watchable" says whether it has finished; recordingWatch reads it.
         case 409 where path.hasPrefix("recordings/") && path.hasSuffix("/watch"):
             return Response(status: 409, data: data, retryAfter: nil)
+        // C-AD: the registration's refusal says which in its `code`.
+        case 409 where method == "PUT" && path.hasPrefix("alerts/devices/"):
+            return Response(status: 409, data: data, retryAfter: nil)
         default:
             // Parse only known, actionable server errors. Never display raw
             // upstream errors, which may contain subscription URLs/passwords.
