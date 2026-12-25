@@ -68,6 +68,8 @@ struct RecordingTouchPlayer: View {
         .pigAnimation(value: padChrome.visible) // 1.10.0: card, pills and transport fade together (standard, 0.2 s)
         .pigAnimation(value: model.inBreak != nil)
         .pigAnimation(value: model.goLiveUndo)
+        // PigTV #628: a recording that ends in its Picture in Picture window closes that too.
+        .onReceive(model.$finished) { if $0 { pip.controller?.stopPictureInPicture() } }
         .task(id: lastInput) {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
