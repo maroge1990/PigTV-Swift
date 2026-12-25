@@ -1903,6 +1903,45 @@ final class RealPlaybackTests: XCTestCase {
         await app.endPlayback(second)
     }
 
+    /// PigTV #616: that link was cancelled (the app left, say), and the next Watch, however much later, opened on the old
+    /// failure though the server was well again. It asks for that release once more, then plays.
+    func testAWatchLongAfterACancelledLinkPlays() async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            if count == 1 { answer.delay = 0.5 }
+            return answer
+        }, routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/s1" && refuse.value
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        app.playOverCovers { $0.beginPlayback(self.channel()) }
+        app.cancelHandoff()
+        await closed.value
+        XCTAssertNil(app.playback)
+        XCTAssertNotNil(app.error, "control: its release failed")
+        refuse.value = false
+        app.beginPlayback(channel())
+        let second = try XCTUnwrap(app.playback)
+        showPlayer(app, second)
+        try await waitFor("the channel playing, or an error") { isPlaying(second) || second.error != nil }
+        XCTAssertNil(second.error)
+        let order = server.http.requests.map { "\($0.method) \($0.path)" }
+        let released = try XCTUnwrap(order.lastIndex(of: "DELETE /api/playback/s1"))
+        let resolved = try XCTUnwrap(order.lastIndex(of: "POST /api/playback/resolve"))
+        XCTAssertLessThan(released, resolved, "released before the next resolve")
+        await app.endPlayback(second)
+    }
+
     /// 1.12.0 Codex R2 #6: a switch (the Quality list's among them) whose previous stream the server does not confirm
     /// releasing resolves nothing: the new play shows the release's failure with Try again, which releases that stream
     /// again first and only then resolves. Before, the stop's answer was dropped and the next resolve went out while the
