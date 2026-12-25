@@ -450,6 +450,11 @@ controls are not used for live play.
   "The recording stopped playing", with Try again (one still being made asks the server again by itself first). Try again carries on at the same place with no Resume
   question, whichever way it was opened (`RecordingPlayerModel.stoppedPlaying`; the place is `RecordingPlace`: the clock,
   or a seek the player had not reached yet). Tests `RecordingStopTests`, `RecordingPlaceTests`.
+- **A recording that plays to its end closes the player (PigTV #628, Mark's choice, 24 Dec 2026)**, on every device and in
+  Picture in Picture, back to its page: `RecordingPlayerModel.finished`, from the player's own end within 5 s of the file's
+  length (`RecordingResume.reachedEnd`; short of it, it broke off and is a stop, below). Its place, the end, is sent first.
+  One still being made stays open at the end of what there is, unless the server says it has finished by then. A place in
+  the last 30 s is never offered as Resume. Tests `RecordingStopTests`.
 - **Offline downloads (Apple 420, server 0926, #374; iPad and iPhone only).** A finished recording's page has
   **Download** (`RecordingDownloadButton`): `RecordingDownloads` (one background `URLSession`,
   `au.markrogers.PigTV.recording-downloads`, Wi-Fi only) asks the server to prepare the same MP4 Play uses

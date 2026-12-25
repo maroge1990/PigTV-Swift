@@ -23,7 +23,7 @@ nonisolated package enum RecordingActions {
     package static func start(_ item: Recording, progress: RecordingProgress) -> Start {
         guard !progress.watched, let position = item.position_sec,
               RecordingResume.prompt(position: position, watched: false) != nil else { return .fromStart }
-        if let duration = item.duration_sec, duration > 0, position >= duration - 30 { return .fromStart }
+        if RecordingResume.atEnd(position: position, of: item.duration_sec) { return .fromStart }
         return .ask(position: position)
     }
 
