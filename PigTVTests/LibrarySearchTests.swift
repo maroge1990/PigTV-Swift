@@ -223,7 +223,7 @@ final class LibrarySearchTests: XCTestCase {
 
     // MARK: Running a search
 
-    private final class Calls { var fetched: [String] = []; var fallbacks: [String] = [] }
+    private final class Calls { var fetched: [String] = []; var fallbacks: [String] = []; weak var runner: LibrarySearchRunner? }
 
     private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 15) async {
         let end = Date().addingTimeInterval(timeout)
@@ -355,6 +355,24 @@ final class LibrarySearchTests: XCTestCase {
         runner.update("sport")
         await waitFor { runner.searched == "sport" }
         XCTAssertEqual(calls.fetched, ["news", "sport"])
+    }
+
+    /// #641: Try again waits for the server's answer; the failure stays till then.
+    func testTryAgainAsksTheServerAgain() async {
+        let calls = Calls()
+        let runner = LibrarySearchRunner(fetch: { text in
+            calls.fetched.append(text)
+            if calls.fetched.count == 1 { throw PigTVError.http(500) }
+            XCTAssertEqual(calls.runner?.results(for: "news")?.serverFailed, true)
+            return try JSONDecoder().decode(LibrarySearchResponse.self, from: Data(#"{}"#.utf8))
+        }, fallback: { text, failed in self.guideResults(text, failed: failed) }, debounce: .zero)
+        calls.runner = runner
+        runner.update("news")
+        await waitFor { runner.searched == "news" }
+        await runner.retry("news")
+        XCTAssertEqual(calls.fetched, ["news", "news"])
+        XCTAssertEqual(runner.results(for: "news")?.source, .server)
+        XCTAssertEqual(runner.results(for: "news")?.serverFailed, false)
     }
 
     func testNoServerSearchUsesTheGuide() async {
