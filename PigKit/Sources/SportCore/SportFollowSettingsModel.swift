@@ -136,10 +136,6 @@ final package class SportFollowSettingsModel {
     package func ruleIsBusy(_ sport: String, _ name: String) -> Bool {
         !rulesKnown || ruleBusy.contains("\(sport)|\(name)") || ruleRemovalPending(sport, name)
     }
-    /// The catalogue sports not followed yet, in its order.
-    package var unfollowedSports: [SportCatalog.Sport] { catalog.sports.filter { s in follows?.entry(s.sport) == nil } }
-    /// A sport the catalogue has one league for: added with it, and no league editing.
-    package func isOneLeague(_ sport: String) -> Bool { (catalog.sport(sport)?.leagues.count ?? 0) <= 1 }
 
     // MARK: Loading
 
@@ -387,52 +383,9 @@ final package class SportFollowSettingsModel {
         await save({ SportFollowLogic.orderSports($0, order) }, order: order)
     }
 
-    /// A league dragged to a new place on its sport's page (iPhone, iPad; always on, saved at the drop).
-    package func moveLeagues(_ sport: String, from source: IndexSet, to destination: Int) async {
-        guard let shown = follows?.entry(sport)?.leagues else { return }
-        let order = SportFollowLogic.moved(shown, from: source, to: destination)
-        await save { SportFollowLogic.orderLeagues($0, sport, order) }
-    }
-
-    /// Follows a sport with its first league. -> whether it is followed now.
-    @discardableResult
-    package func addSport(_ sport: String) async -> Bool {
-        let one = isOneLeague(sport)
-        await save({ [catalog] in SportFollowLogic.addSport($0, sport, catalog: catalog) },
-                   done: { one ? "Following \(sport)." : "Following \(sport). Open it to choose its leagues." })
-        let followed = follows?.entry(sport) != nil
-        if followed { PigHaptic.play(.follow) }
-        return followed
-    }
-
     package func addLeague(_ sport: String, _ league: String) async {
         let label = label(league)
         await save({ SportFollowLogic.addLeague($0, sport, league) }, done: { "Added \(label)." })
-    }
-
-    package func removeLeague(_ sport: String, _ league: String, ask: Ask) async {
-        guard let follows else { return }
-        let label = label(league)
-        let (_, orphans, error) = SportFollowLogic.removeLeague(follows, sport, league, namesOf: namesOf)
-        if let error { message = error; return }
-        if !orphans.isEmpty, !(await ask(SportFollowLogic.removeLeagueQuestion(orphans: orphans, sport: sport, label: label))) { return }
-        settleRemovedRules(sport, orphans)
-        let left = await forgetRules(sport, orphans, ask: ask)
-        await save({ s in
-            let removed = SportFollowLogic.removeLeague(s, sport, league)
-            return removed.error == nil ? SportFollowLogic.removeNames(removed.state, sport, orphans) : nil
-        }, done: { SportFollowLogic.after("Removed \(label).", left) })
-    }
-
-    /// -> whether the sport was stopped.
-    @discardableResult
-    package func removeSport(_ sport: String, ask: Ask) async -> Bool {
-        guard let entry = entry(sport) else { return false }
-        guard await ask(SportFollowLogic.stopFollowingQuestion(entry)) else { return false }
-        settleRemovedRules(sport, entry.teams)
-        let left = await forgetRules(sport, entry.teams, ask: ask)
-        await save({ SportFollowLogic.removeSport($0, sport) }, done: { SportFollowLogic.after("Stopped following \(sport).", left) })
-        return self.entry(sport) == nil
     }
 
     /// Follows one of the names the sport's leagues offer (or, before any are known, the name as typed). -> whether it is
@@ -569,12 +522,6 @@ final package class SportFollowSettingsModel {
         return Unfollowed(done: true, warning: left == SportFollowLogic.Leftover() ? nil : said)
     }
 
-    package func unfollow(_ sport: String, _ name: String, ask: Ask) async {
-        settleRemovedRules(sport, [name])
-        let left = await forgetRules(sport, [name], ask: ask)
-        await save({ SportFollowLogic.removeNames($0, sport, [name]) }, done: { SportFollowLogic.after("Unfollowed \(name).", left) })
-    }
-
     package func accept(_ suggestion: SportSuggestions.Suggestion) async {
         await save({ SportFollowLogic.addLeague($0, suggestion.sport, suggestion.league) }, done: { "Added \(suggestion.label)." })
     }
@@ -607,23 +554,6 @@ final package class SportFollowSettingsModel {
         }
     }
 
-    /// D-41 point 11: unfollowing a team asks whether to keep its "Record every game"; not kept, it is deleted. -> the
-    /// names whose rule could not be stopped, or that the rules could not be read (said, never hidden behind "Unfollowed").
-    package func forgetRules(_ sport: String, _ names: [String], ask: Ask) async -> SportFollowLogic.Leftover {
-        var left = SportFollowLogic.Leftover()
-        guard !names.isEmpty, rulesAvailable, !isFixture else { return left }
-        await loadRules() // what is set now, not when the section opened
-        guard rulesKnown else { left.unknown = true; return left }
-        for name in names {
-            guard let rule = rule(sport, name), rule.isOn else { continue }
-            if await ask(SportFollowLogic.keepRecordingQuestion(name)) { continue }
-            do {
-                if try await deleteRule(sport, name, asked: rule.id) == .rulesUnknown { left.unknown = true }
-            } catch { left.failed.append(name) }
-        }
-        return left
-    }
-
     /// What a change through the rules' owner came to.
     private enum RuleOutcome { case sent, unchanged, rulesUnknown }
 
@@ -638,17 +568,6 @@ final package class SportFollowSettingsModel {
             return choose()
         }
         return sent ? .sent : unknown ? .rulesUnknown : .unchanged
-    }
-
-    /// #278: deletes the rule the user was asked about, through the owner once its turn comes, unless it has gone or
-    /// been removed in Recordings meanwhile (never a second DELETE). The owner reloads the rules after it.
-    @discardableResult
-    private func deleteRule(_ sport: String, _ name: String, asked id: Int) async throws -> RuleOutcome {
-        guard let ruleOwner else { return .unchanged }
-        return try await changeRule(ruleOwner) { [self] in
-            guard let now = rule(sport, name), now.id == id else { return nil }
-            return .delete(id: id)
-        }
     }
 
     /// 1.3.1: the same for the very rule asked about, whatever its spelling.
