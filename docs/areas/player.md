@@ -26,6 +26,7 @@ by itself). New playback code gets a test in `RealPlaybackTests`. Always the Cod
 - Controls: `PlayerTVModelTests`, `PadPlayerModelTests`, `PlayerPhoneTests`, `PlayerButtonsTests`, `LiveViewingTests`, `PlayerSharedTests`, `PlayerRowPanelTests`, `PlayerGamesTests`
 - Tracks and quality: `PlayerTrackKeyTests`, `PlayerQualityListTests`, `StreamInfoTests`
 - Tuning, display, turning: `PlayerTuningCardTests`, `PlayerCoverTests`, `DisplayMode*Tests`, `OrientationLockTests`
+- A call or Siri, the sound: `PlaybackInterruptionTests`, `PlayerAudioSessionTests`
 - Recordings: `RecordingStopTests` (stopping, ending), `RecordingPlaceTests`, `RecordingResumeTests`, `RecordingThumbnailsTests`; warming: `ChannelWarmerTests`
 
 **Screen tests:** `PlayerButtonsUITests`, `PlayerTuning*UITests`, `PlayerSlowStartUITests`, `PadPlayerUITests`, `TouchPlayerButtonsUITests`,
