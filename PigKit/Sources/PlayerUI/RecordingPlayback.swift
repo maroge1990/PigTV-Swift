@@ -94,6 +94,8 @@ final class RecordingPlayerModel: ObservableObject {
     /// picture), kept until the recording plays: every Try again goes there and asks nothing. nil: nothing chosen, so a
     /// start finds its own place. Never a position they have watched to.
     private var startChoice: Double?
+    /// PigTV #615: where it carries on if it stops now, once it has played.
+    private var place = RecordingPlace()
     private var liveRestarts = 0
     private var liveEndObserver: NSObjectProtocol?
     static let maxLiveRestarts = 3
@@ -273,9 +275,7 @@ final class RecordingPlayerModel: ObservableObject {
                     guard item.status == .failed else { return }
                     Task { @MainActor [weak self] in
                         guard let self, !self.stopped, self.generation == generation else { return }
-                        self.player.pause()
-                        self.error = "This recording couldn’t start playing. Try again in a moment."
-                        self.canRetry = true
+                        self.fileFailed()
                     }
                 }
                 player.replaceCurrentItem(with: item)
@@ -392,13 +392,14 @@ final class RecordingPlayerModel: ObservableObject {
     /// finished. A few times at most, then an error with Retry.
     private func liveEnded(generation: UUID) {
         guard watchingLive, !stopped, error == nil, self.generation == generation else { return }
-        let position = clearPlayer() ?? startChoice ?? 0
+        let place = place // cleared with the player
+        let position = place.stopped(at: clearPlayer() ?? startChoice)
         // #17: a live join that has not happened yet is tried again at the edge, not carried on at the start.
         startChoice = liveJoinPending ? nil : position
         watchingLive = false
         liveRestarts += 1
         guard liveRestarts <= Self.maxLiveRestarts else {
-            error = "The recording stopped playing. Try again in a moment."
+            error = Self.stoppedText
             canRetry = true
             return
         }
@@ -484,9 +485,33 @@ final class RecordingPlayerModel: ObservableObject {
         canRetry = true
     }
 
-    /// A seek the viewer makes before the first picture is where the recording is to begin from then on.
+    /// The recording's file failed: before its first picture it did not start, after it it stopped.
+    func fileFailed() {
+        guard !stopped, error == nil else { return }
+        if hasPlayed { stoppedPlaying(); return }
+        player.pause()
+        error = "This recording couldn’t start playing. Try again in a moment."
+        canRetry = true
+    }
+
+    /// PigTV #615: a recording that had played stopped: this play of it is over, and Try again carries on at the same place
+    /// with no question, whichever way it was opened.
+    private func stoppedPlaying() {
+        let place = place // cleared with the player
+        let final = clearPlayer()
+        startChoice = place.stopped(at: final)
+        if let final, savesToServer { sendPosition(final) }
+        error = Self.stoppedText
+        canRetry = true
+    }
+
+    static let stoppedText = "The recording stopped playing. Try again in a moment."
+
+    /// Where a seek of the viewer's goes: before the first picture, where the recording is to begin from then on; after it,
+    /// where it carries on if it stops before getting there.
     private func aimStart(at seconds: Double) {
-        guard !hasPlayed, seconds.isFinite else { return }
+        guard seconds.isFinite else { return }
+        guard !hasPlayed else { place.sought(seconds); return }
         startChoice = max(0, seconds)
         liveJoinPending = false
     }
@@ -527,11 +552,9 @@ final class RecordingPlayerModel: ObservableObject {
         if let final, savesToServer {
             sendPosition(final)
         }
-        // Codex validate of round 1 (medium): one resumed from the card carries on where it was, never from the
-        // server's answer (which may say watched, and start it again).
-        if resumeAt != nil, playedOnce, let final, final > 1 { continueAt = final }
-        // #541: one that never played goes where the viewer chose, with no second Resume question.
-        if let startChoice { continueAt = startChoice }
+        // #541, #615: where the viewer chose to begin, or where it stopped once it had played: never the server's answer
+        // (which may say watched, and start it again), and no second Resume question.
+        if let place = startChoice ?? final { continueAt = place }
         started = false
         lastSkipped = nil
         start()
@@ -539,6 +562,7 @@ final class RecordingPlayerModel: ObservableObject {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
+        if player.timeControlStatus == .playing { place.played(at: seconds) }
         // Before the first picture the clock only says where a seek went, not what was watched (#541).
         if hasPlayed, Int(seconds) % 5 == 0 { saveLocal(seconds) }
         if hasPlayed, savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
@@ -559,6 +583,7 @@ final class RecordingPlayerModel: ObservableObject {
     func skipBreak(_ marker: CommercialBreak? = nil) {
         guard let marker = marker ?? inBreak else { return }
         lastSkipped = marker.id
+        aimStart(at: marker.endMs / 1000)
         player.seek(to: CMTime(seconds: marker.endMs / 1000, preferredTimescale: 600))
         inBreak = nil
     }
@@ -676,6 +701,7 @@ final class RecordingPlayerModel: ObservableObject {
             startChoice = nil
             liveJoinPending = true
         }
+        if hasPlayed { aimStart(at: target) }
         let undo = RecordingGoLive.undo(from: current, at: now)
         goLiveUndo = undo
         goLiveUndoTask?.cancel()
@@ -791,6 +817,7 @@ final class RecordingPlayerModel: ObservableObject {
         seekQueue.reset()
         resumePrompt = nil
         lastServerSave = nil
+        place = RecordingPlace()
         inBreak = nil
         clearGoLiveUndo()
         ready = false
