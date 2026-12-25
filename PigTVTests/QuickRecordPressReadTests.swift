@@ -106,6 +106,7 @@ final class QuickRecordPressReadTests: XCTestCase {
         XCTAssertFalse(SportRecordFlow.isSet(day1, in: single))
         single.schedule = schedule
         XCTAssertTrue(SportRecordFlow.isSet(day1, in: single))
+        XCTAssertFalse(SportRecordFlow.isSet(day2, in: single), "another day's is all that is left")
     }
 
     /// PigTV#623: a finished game pressed while the recordings list can't be read says so (before, nothing happened).

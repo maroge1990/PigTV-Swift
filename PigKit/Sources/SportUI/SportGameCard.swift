@@ -135,10 +135,9 @@ final package class SportRecordFlow: ObservableObject {
     }
 
     package static func isSet(_ airing: RecordRequest.Airing, in request: RecordRequest) -> Bool {
-        if request.airings.count == 1, request.schedule != nil { return true }
-        let at = airing.programme
+        let at = airing.programme, single = request.airings.count == 1 ? request.schedule : nil
         return request.airings.contains {
-            $0.programme.startTime < at.endTime && at.startTime < $0.programme.endTime && request.airingSchedules?[$0.id] != nil
+            $0.programme.startTime < at.endTime && at.startTime < $0.programme.endTime && (single ?? request.airingSchedules?[$0.id]) != nil
         }
     }
 }
