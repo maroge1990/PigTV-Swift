@@ -154,7 +154,7 @@ final class RecordAfterHeldCancelTests: XCTestCase {
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/cancel"), 0, "the cancel is taken back, never sent: \(rig.order())")
         XCTAssertEqual(rig.sent("POST", "/api/recordings/scheduled/7/move"), 1, "\(rig.order())")
         XCTAssertTrue(rig.dvr.endsScheduled(on: "kayo2"), "the server ends with the game scheduled on Kayo 2: \(rig.order())")
-        XCTAssertEqual(rig.browse.actionMessage, "Now recording on Kayo 2 instead of Fox Footy.")
+        XCTAssertNil(rig.browse.actionMessage, "#682: a move that works says nothing")
     }
 
     /// Cancel, then Record the same feed inside the Undo (to record it again): the cancel is sent at once and the Record
