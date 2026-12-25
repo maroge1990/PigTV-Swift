@@ -33,6 +33,22 @@ final class GuideGridMathTests: XCTestCase {
         XCTAssertEqual(GuideGridMath.clampedOffsetX(-5, duration: 86400, metrics: m), 0)
     }
 
+    /// #642: the grid kept its place however long the Guide was left.
+    func testComingBackToTheGuideAfterALongTimeIsAtNow() {
+        func atNow(shown: Double, away: Double, now: Double) -> Bool {
+            GuideReturn.atNow(shown: at(shown), seen: at(now - away), now: at(now))
+        }
+        XCTAssertTrue(atNow(shown: 0, away: 190, now: 190), "three hours of watching")
+        XCTAssertFalse(atNow(shown: 0, away: 45, now: 50), "a short programme: where it was")
+        XCTAssertTrue(atNow(shown: 0, away: 5, now: 125), "now is off the screen")
+        XCTAssertFalse(atNow(shown: 0, away: 600, now: 10), "already at now")
+        XCTAssertTrue(atNow(shown: 300, away: 60, now: 60), "later today, an hour on")
+        XCTAssertFalse(atNow(shown: 300, away: 10, now: 60), "later today, just looked at")
+        XCTAssertTrue(atNow(shown: 24 * 60, away: 60, now: 700), "tomorrow, an hour on")
+        XCTAssertFalse(atNow(shown: 24 * 60, away: 59, now: 700), "tomorrow, a short break: it stays")
+        XCTAssertTrue(atNow(shown: 24 * 60, away: 20 * 60, now: 27 * 60), "tomorrow has become today")
+    }
+
     func testViewportOffsetRoundTrip() {
         let x = GuideGridMath.offsetX(forViewport: at(90), origin: origin, metrics: m)
         XCTAssertEqual(x, 1080, accuracy: 1e-6)
