@@ -173,6 +173,11 @@ final class PageStatesTests: XCTestCase {
         XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: false, guide: .content), .empty)
         XCTAssertEqual(PageState.search(query: "curling", searched: "curl", found: true, guide: .stale(since: nil)), .content,
                        "while the next search waits, the last results stay")
+        // #641: said "Nothing found" with a team, a game or a recording never looked for.
+        XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: false, guide: .content, serverFailed: true),
+                       .failed(PageWords.searchFailed))
+        XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: true, guide: .content, serverFailed: true), .content,
+                       "the guide's results, marked as the guide's only")
         XCTAssertEqual(PageWords.searchNothingTitle("curling"), "Nothing found for “curling”", "D-66's words")
         XCTAssertEqual(PageWords.clearSearch, "Clear search")
     }

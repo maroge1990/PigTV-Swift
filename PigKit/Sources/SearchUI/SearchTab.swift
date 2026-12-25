@@ -283,14 +283,14 @@ package struct SearchTabPage: View {
         // Only the answer for the query on screen: an earlier query's rows are never shown under a newer one.
         let results = runner.results(for: query)
         let state = PageState.search(query: query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                     guide: runner.usesGuide ? browse.guideState : .content)
+                                     guide: runner.usesGuide ? browse.guideState : .content,
+                                     serverFailed: results?.serverFailed ?? false)
         if trimmed.count < LibrarySearchRunner.minimumLength {
             recentSearches
         } else if state == .loading {
             SearchResultsPlaceholder()
         } else if let failure = state.failure {
-            PigErrorState(failure: failure, retry: { await browse.retryGuide() }, identifier: "search.error",
-                          schedule: browse.guideStore.schedule)
+            GuideSearchPage.failure(failure, runner: runner, query: query, model: browse)
         } else if state == .empty {
             PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? trimmed),
                           text: results?.source == .server ? PageWords.searchNothingAnywhereText : PageWords.searchNothingText,

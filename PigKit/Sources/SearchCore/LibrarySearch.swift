@@ -224,6 +224,12 @@ final package class LibrarySearchRunner: ObservableObject {
     /// Searches again now (the guide finished loading, or a retry).
     package func refresh(_ query: String) { update(query) }
 
+    /// Try again on a search that failed (#641): the failure stays until the answer is here.
+    package func retry(_ query: String) async {
+        update(query)
+        await task?.value
+    }
+
     /// The results for `query` as it is on screen, or nil: an answer for an earlier query is never shown (or acted on)
     /// under a newer one; the page shows that it is searching instead.
     package func results(for query: String) -> LibrarySearchResults? {

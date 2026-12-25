@@ -224,14 +224,14 @@ package struct SearchPhonePage: View {
     private var page: some View {
         let results = runner.results(for: search.query)
         let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                     guide: runner.usesGuide ? browse.guideState : .content)
+                                     guide: runner.usesGuide ? browse.guideState : .content,
+                                     serverFailed: results?.serverFailed ?? false)
         if search.trimmed.count < LibrarySearchRunner.minimumLength {
             scroll("search.recent") { recentSearches }
         } else if state == .loading {
             SearchResultsPlaceholder().padding(.horizontal, M.margin)
         } else if let failure = state.failure {
-            PigErrorState(failure: failure, retry: { await browse.retryGuide() }, identifier: "search.error",
-                          schedule: browse.guideStore.schedule)
+            GuideSearchPage.failure(failure, runner: runner, query: search.query, model: browse)
         } else if state == .empty {
             PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? search.trimmed), text: "",
                           action: PigStateAction(label: PageWords.clearSearch, prominent: false) {
