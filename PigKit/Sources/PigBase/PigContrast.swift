@@ -132,6 +132,11 @@ nonisolated package enum PigLogoContrast {
                    blue: base.blue + (top.blue - base.blue) * a)
     }
 
+    /// PigTV#673: a card this bright counts as light: its badges are the light-page logos (`APIClient.logoOnLight`), and a
+    /// backing on it is the dark one.
+    package static let lightCard: Double = 0.18
+    package static func isLight(_ card: RGB) -> Bool { luminance(card) >= lightCard }
+
     /// What goes behind a badge: nothing when enough of it stands out against the card (or nothing is known of it); else
     /// a light backing on a dark card, a dark one on a light card.
     package enum Backing: Equatable, Sendable { case light, dark }
@@ -148,7 +153,7 @@ nonisolated package enum PigLogoContrast {
 
     package static func backing(sample: Sample?, card: RGB) -> Backing? {
         guard let sample, !sample.luminances.isEmpty, standingOut(sample, card: card) < partShare else { return nil }
-        return luminance(card) < 0.18 ? .light : .dark
+        return isLight(card) ? .dark : .light
     }
 
     /// #459 (1.21.0): what a badge sits on. Every team badge is judged now, not only the Sport home cards': the server's

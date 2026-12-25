@@ -766,6 +766,9 @@ From the 3 Oct audit (`../PigTV/docs/archive/audit-2026-10-03/ROADMAP.md`) and t
   on sign-out or when another session replaces it (`retirePrivateCaches()`). Artwork keyed by canonical absolute URL (token
   removed); one fetch per logo in flight; decoded cache 32 MB; disk `PigTVArtwork-v2/` LRU 50 MB / 30 days; responses over
   4 MB refused; disk work off the main actor.
+- **Team logos on light pages (PigTV#673).** The server's team logos are drawn for a dark page. `SportBadge` asks for `?on=light`
+  when the card under it is light (`PigLogoContrast.isLight`) and the server says `logoOnLight`; if that fails, or on an older
+  server, it draws the plain logo. Each address is its own cache entry; the backing rule (#459) then judges what was drawn.
 - **Recordings** start without waiting for break markers (loaded beside playback with a 3 s budget, applied on arrival;
   "Loading recording…" until actually playing). "Preparing for playback…" shows while the server's background preparation
   (`native_status` pending/preparing) runs. Resume positions are the server's, per login; the device's own saved position
