@@ -85,10 +85,6 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         return true
     }
 
-    /// R11: told while this play is resolving, so no warm request runs then.
-    weak package var warmer: ChannelWarmer?
-    /// R11: the resolve adopted a stream the app warmed earlier.
-    private(set) package var warmAdopted = false
     @Published private(set) package var ready = false
     /// The player screen can remain visible while the server releases its stream.
     @Published private(set) package var stopping = false
@@ -558,10 +554,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         viewerConflict = nil
         let generation = UUID()
         itemGeneration = generation
-        warmer?.beginStart(id)
         // Never cancel resolve: even a late result may own a session to release.
         resolveTask = Task { [self] in
-            defer { resolveTask = nil; warmer?.endStart(id) }
+            defer { resolveTask = nil }
             await prerequisite?.value
             if let old = replaced {
                 replaced = nil
@@ -623,8 +618,6 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                         audioEncode: audioEncode ? true : nil, eventId: eventID))
                 resolving = false
                 PigTVSignpost.event("LiveResolveResponse")
-                warmAdopted = decision.warm == true
-                if warmAdopted { PigTVSignpost.event("LiveWarmAdopted") }
                 sessionID = decision.sessionId
                 provider = decision.provider
                 guard !ended else { return }
@@ -638,7 +631,6 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 context.strategy = ["direct", "transcode"].contains(decision.strategy) ? decision.strategy : "unknown"
                 context.container = ["hls", "mp4", "fmp4", "mpegts"].contains(decision.container ?? "") ? decision.container : nil
                 context.videoMode = ["copy", "encode"].contains(decision.videoMode ?? "") ? decision.videoMode : nil
-                context.warm = warmAdopted ? true : nil
                 context.origin = origin
                 context.path = url.path // URL query (including token/provider URL) is never sent.
                 context.resolveMs = Date().timeIntervalSince(resolveBegan) * 1000
