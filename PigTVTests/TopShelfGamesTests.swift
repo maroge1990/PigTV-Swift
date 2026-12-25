@@ -358,9 +358,10 @@ final class TopShelfGamesTests: XCTestCase {
         XCTAssertNotNil(app.playback, "control: a player is up")
         app.requestedTab = nil
         app.open(PigTVLink.gameURL(id: "not-in-the-answer"))
-        for _ in 0..<750 where app.requestedTab == nil { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertNil(app.playback, "the player was closed")
-        XCTAssertEqual(app.requestedTab, "sport")
+        XCTAssertFalse(app.playerPresented, "the player closed")
+        XCTAssertEqual(app.requestedTab, "sport", "at once: the server's answer for its stream is not waited for (PigTV #616)")
+        for _ in 0..<750 where app.playback != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(app.playback, "its play ended behind it")
         XCTAssertEqual(browse.sportFront.requestedHero, "not-in-the-answer", "the hero once an answer has the game")
     }
 
