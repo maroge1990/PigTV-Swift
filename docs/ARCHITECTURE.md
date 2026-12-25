@@ -169,7 +169,8 @@ controls are not used for live play.
   (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). The
   Apple TV and the iPad do not show failed recordings yet. **Scheduled** and **Recurring** (`ScheduledSection.swift`):
   the bookings under their days and the rules in two groups (`RecordingsStore.rules`, `reloadRules`); a press opens the
-  one action, and a clash's Record this one instead still confirms. **View recording** (`RecordingView`):
+  one action and Change recording (the record page, `BrowseModel.changeRequest`), and a clash's Record this one instead
+  still confirms. **View recording** (`RecordingView`):
   full-width art, a state pill, the info bar (eyebrow, title, where it was left, the actions, the facts) pushed on the
   same stack (and hosted by `AppPresenter.recording`). **Recording actions (1.5.0, `RecordingActions.swift`,
   `PigPopUp.swift`):** a group's buttons are one width (`PigOneWidthRow`), words only; the verb is Watch everywhere
