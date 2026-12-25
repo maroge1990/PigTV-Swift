@@ -73,7 +73,7 @@ package struct GuideSearchPage: View {
 
     @State private var query = ""
     /// #57: the server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     /// Sections showing every row ("Show all").
     @State private var expanded: Set<LibrarySearchSection> = []
     @State private var recent: [String] = []
@@ -96,7 +96,7 @@ package struct GuideSearchPage: View {
         self.openProgramme = openProgramme
         self.pushedFrom = pushedFrom
         self.actions = actions
-        _runner = StateObject(wrappedValue: Self.runner(for: model))
+        _runner = State(initialValue: Self.runner(for: model))
     }
 
     #if DEBUG
