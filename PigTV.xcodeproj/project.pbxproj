@@ -533,7 +533,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -545,7 +545,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTV.Notifications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -563,7 +563,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -575,7 +575,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTV.Notifications;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -726,7 +726,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -741,7 +741,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				"OTHER_LDFLAGS[sdk=appletv*]" = (
 					"$(inherited)",
 					"-framework",
@@ -771,7 +771,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -786,7 +786,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				"OTHER_LDFLAGS[sdk=appletv*]" = (
 					"$(inherited)",
 					"-framework",
@@ -815,7 +815,7 @@
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -839,7 +839,7 @@
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -860,7 +860,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -881,7 +881,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -900,7 +900,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -911,7 +911,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-e",
@@ -937,7 +937,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 981;
+				CURRENT_PROJECT_VERSION = 982;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -948,7 +948,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.35.1;
+				MARKETING_VERSION = 1.35.2;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-e",
