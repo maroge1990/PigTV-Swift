@@ -734,8 +734,7 @@ From the 3 Oct audit (`../PigTV/docs/archive/audit-2026-10-03/ROADMAP.md`) and t
   closure or `ruleOwner` set in `BrowseModel.init`. All three read one `AccountSession` (client, offline fixture, signed out);
   none keeps its own copy. `retirePrivateCaches` ends them in order: the session first, then the guide's saved copy, the
   recordings' reads, the Top Shelf. Favourites and what joins two areas (`playable`, `notePolls`) stay in `BrowseModel`.
-- **Screens observe only what they show (R05, #51).** Every model is `@Observable`; none is an `ObservableObject`
-  (`SourceShapeTests`). `BrowseModel` publishes nothing itself; its state lives in small
+- **Screens observe only what they show (R05, #51).** `BrowseModel` publishes nothing itself; its state lives in small
   `@Observable` stores (`BrowseStores.swift`): `GuideStore` (channels, window, paging), `RecordingsStore`, `LibraryStore`
   (favourites), `ScheduleMarks` (changed only when the sets change; the recordings store tells it of each schedules or
   hidden-removals change) and `ActionState`. The old `BrowseModel` properties forward to them, and a view is re-evaluated

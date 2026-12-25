@@ -12,15 +12,16 @@ else
     trap 'exit 143' TERM
 fi
 mkdir -p "$BUILD_DIR"
-# Each source resolves from the package's folders (PigKit/Sources/<area>/), from exactly one of them: a name in two, or in
-# none, stops the checks. PigTV/ (the app target) is looked in too, so a stray copy there stops them. Only these declared
-# folders count (Codex R1: any other PigKit/Sources/<folder>, a generator's or a stray copy, is not app source). A file whose
-# parts went to several areas is X.swift in one and X+<Area>.swift in <Area>'s folder; the parts are printed with it.
+# Restructure (phase 2): each app source resolves from the old layout (PigTV/, Shared/) or the package's two targets
+# (PigKit/Sources/PigKit/, PigKit/Sources/PigShared/), from exactly one of them: a name in two, or in none, stops the checks.
+# Only these declared roots count (Codex R1: any other PigKit/Sources/<folder>, a generator's or a stray copy, is not app
+# source). Both layouts resolve until phase 6. The split by area: a file whose parts went to several areas is X.swift in
+# one and X+<Area>.swift in <Area>'s folder; the parts are printed with it.
 AREAS="PigBase SportCore RecordingsCore PlayerCore GuideCore SearchCore PigState PlayerUI SportUI RecordingsUI GuideUI SearchUI SettingsUI"
 src() {
     found=""
     parts=""
-    for f in "PigTV/$1" $(for a in PigShared $AREAS PigKit; do echo "PigKit/Sources/$a/$1"; done); do
+    for f in "PigTV/$1" "Shared/$1" $(for a in PigShared $AREAS PigKit; do echo "PigKit/Sources/$a/$1"; done); do
         area="$(basename "$(dirname "$f")")"
         part="$(dirname "$f")/${1%.swift}+$area.swift"
         [ ! -f "$part" ] || parts="$parts

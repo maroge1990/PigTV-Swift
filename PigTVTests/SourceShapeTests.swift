@@ -36,6 +36,10 @@ final class SourceShapeTests: XCTestCase {
         }
     }
 
+    /// maroge1990/PigTV#469: the models still on `ObservableObject`. They move to `@Observable` an area at a time, and each
+    /// move takes its name out. A new model is `@Observable`: never add a name here.
+    nonisolated static let stillObservableObjects: Set<String> = []
+
     /// The classes a source makes an `ObservableObject`, in the class or an extension; `//` comments do not count.
     nonisolated static func observableObjects(in text: String) -> [String] {
         let code = text.components(separatedBy: .newlines)
@@ -49,9 +53,9 @@ final class SourceShapeTests: XCTestCase {
         XCTAssertEqual(Self.observableObjects(in: "final class F {}\nextension F: ObservableObject {}"), ["F"])
     }
 
-    /// maroge1990/PigTV#469: every model is `@Observable`, so a view redraws only for the values it reads.
-    func testNoModelIsAnObservableObject() throws {
-        let found = try SourceFiles.swiftFiles().flatMap { try Self.observableObjects(in: SourceFiles.text($0)) }
-        XCTAssertEqual(found.sorted(), [], "make it @Observable")
+    func testNoNewModelIsAnObservableObject() throws {
+        let found = try Set(SourceFiles.swiftFiles().flatMap { try Self.observableObjects(in: SourceFiles.text($0)) })
+        XCTAssertEqual(found.subtracting(Self.stillObservableObjects).sorted(), [], "make it @Observable")
+        XCTAssertEqual(Self.stillObservableObjects.subtracting(found).sorted(), [], "moved: take the name out of the list")
     }
 }

@@ -39,21 +39,17 @@ if PATH="$work/bin:$PATH" TMPDIR="$work/tmp" PIGTV_GOLDEN_DIR="$work/no-golden" 
 fi
 env -u PIGTV_GOLDEN_REQUIRED PATH="$work/bin:$PATH" TMPDIR="$work/tmp" sh Tools/test-contracts.sh >/dev/null \
     || { echo "FAIL: test-contracts.sh did not run the checks with the golden answers required" >&2; fail=1; }
-# 4. Codex R1: only the declared folders are source. A copy under another PigKit/Sources/<folder> is ignored; a copy in
-# a second area's folder stops the checks. Run on a copy of the tree.
-models="PigKit/Sources/PigBase/Models.swift"
+# 4. Codex R1: only the declared roots are source. A copy under another PigKit/Sources/<folder> is ignored; a copy in
+# Shared/ (a declared root) beside PigTV/'s stops the checks. Run on a copy of the tree.
+models="$(ls PigTV/Models.swift PigKit/Sources/PigBase/Models.swift 2>/dev/null | head -1)"
 mkdir "$work/tree"
 tar --exclude ./.git --exclude ./build -cf - . | tar -xf - -C "$work/tree"
 mkdir -p "$work/tree/PigKit/Sources/Scratch" && cp "$models" "$work/tree/PigKit/Sources/Scratch/"
 (cd "$work/tree" && PATH="$work/bin:$PATH" TMPDIR="$work/tmp" sh Tools/test-contracts.sh >/dev/null) \
     || { echo "FAIL: a stray PigKit/Sources/Scratch copy stopped the checks" >&2; fail=1; }
-cp "$models" "$work/tree/PigKit/Sources/PigState/"
+mkdir -p "$work/tree/Shared" && cp "$models" "$work/tree/Shared/"
 if (cd "$work/tree" && PATH="$work/bin:$PATH" TMPDIR="$work/tmp" sh Tools/test-contracts.sh >/dev/null 2>&1); then
-    echo "FAIL: Models.swift in both PigBase and PigState passed" >&2; fail=1
-fi
-rm "$work/tree/PigKit/Sources/PigState/Models.swift" && cp "$models" "$work/tree/PigTV/"
-if (cd "$work/tree" && PATH="$work/bin:$PATH" TMPDIR="$work/tmp" sh Tools/test-contracts.sh >/dev/null 2>&1); then
-    echo "FAIL: Models.swift in both PigBase and PigTV/ passed" >&2; fail=1
+    echo "FAIL: Models.swift in both $models and Shared/ passed" >&2; fail=1
 fi
 [ "$fail" = 0 ] && echo "test-contracts housekeeping: passed"
 exit "$fail"

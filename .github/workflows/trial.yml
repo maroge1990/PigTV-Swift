@@ -1,0 +1,22 @@
+# Advisory, this trial branch only (never merged, not a gate).
+# The Sport step with its fix: only the screen tests of the class that failed in 1.35.1.
+name: Internal steps trial
+on:
+  push:
+    branches: ['claude/project-thread-0f4ma3']
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  sport-journeys-tv:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env: { BUNDLE: PigTVUITests }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/one.sh tvOS "Apple TV 4K (3rd generation)" SportJourneysUITests
+      - if: always()
+        run: grep -E "^Test Case.*(passed|failed)|error: -" test.log | cut -c1-700

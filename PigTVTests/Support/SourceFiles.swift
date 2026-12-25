@@ -9,14 +9,16 @@ enum SourceFiles {
     /// The repository root: this file is `PigTVTests/Support/SourceFiles.swift`.
     static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
-    /// The app target's folder, `PigTV/` (entry point, assets). The code is in the package's source folders.
+    /// The app's sources, `PigTV/`. After the restructure's move (phase 2) this is the thin app (entry point, assets) and the
+    /// code lives in the package's source folders; both layouts resolve until phase 6 removes the old one.
     static let folder = repository.appendingPathComponent("PigTV")
-    /// The package's source folders (`PigKit/Sources/<target>`).
+    /// The package's source folders (`PigKit/Sources/<target>`), absent in the old layout.
     static let packageSources = repository.appendingPathComponent("PigKit/Sources")
 
-    /// The declared source folders: `PigTV/`, then the package's. Only these: a stray folder (a scratch copy under
+    /// The declared source folders, old layout then new: `PigTV/` and `Shared/` (the app's code before the move), the
+    /// package's `PigKit/Sources/PigKit` and `PigKit/Sources/PigShared`. Only these: a stray folder (a scratch copy under
     /// `PigKit/Sources`) is never read (Codex round 1 on the gate inputs, medium). Those that exist, in this order.
-    static let declaredRoots = ["PigTV"] + (["PigShared"] + areas).map { "PigKit/Sources/" + $0 }
+    static let declaredRoots = ["PigTV", "Shared"] + (["PigShared"] + areas).map { "PigKit/Sources/" + $0 }
 
     /// The split by area: the package's area folders, lowest first (each uses only those before it).
     static let areas = ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI", "PigKit"]
@@ -73,7 +75,8 @@ enum SourceFiles {
         var description: String { "no .swift file in the source folders (\(roots.joined(separator: ", "))): the scans read nothing" }
     }
 
-    /// A name found in more than one source folder is a failure, never a pick: a scan must read exactly the file the app builds.
+    /// Restructure (phase 2): a name found in more than one source folder (old and new layout both, or two targets) is a
+    /// failure, never a pick: a scan must read exactly the file the app builds.
     struct Ambiguous: Error, CustomStringConvertible {
         let path: String
         let matches: [String]
@@ -94,7 +97,7 @@ enum SourceFiles {
         return url
     }
 
-    /// The same decision over several source folders: exactly one folder must hold `path`.
+    /// The same decision over several source folders (the old and the new layout): exactly one folder must hold `path`.
     static func resolve(_ path: String, in roots: [URL], sources: URL, mayBeAbsent: Bool = SourceFiles.mayBeAbsent,
                         fileManager: FileManager = .default) throws -> URL {
         var isFolder: ObjCBool = false
@@ -128,7 +131,7 @@ enum SourceFiles {
         return seen.keys.sorted()
     }
 
-    /// A file or folder in the app's sources, e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
+    /// A file or folder in the app's sources (either layout), e.g. "GuideView.swift" or "Assets.xcassets/LaunchBrand.imageset".
     static func url(_ path: String) throws -> URL { try resolve(path, in: roots(), sources: folder) }
 
     /// Whether a source name exists (for allowlists): a skip or a missing checkout still throws; two copies fail.
@@ -171,7 +174,7 @@ enum SourceFiles {
         }
     }
 
-    /// The names of the `.swift` files in the app's sources (every folder, merged), sorted.
+    /// The names of the `.swift` files in the app's sources (either layout, merged), sorted.
     static func swiftFiles() throws -> [String] { try swiftFiles(in: roots(), sources: folder) }
 }
 
@@ -269,8 +272,9 @@ final class SourceFilesTests: XCTestCase {
         XCTAssertEqual(found, [], "source reads inside an assertion fail on Xcode Cloud instead of skipping")
     }
 
-    /// A name in both the app's folder and the package fails, never picks one.
-    func testANameInTwoFoldersFails() throws {
+    /// Restructure (phase 2, OP-2): a name in both the old and the new layout fails, never picks one. Fails before the
+    /// dual-layout resolver, which read only `PigTV/`.
+    func testANameInBothLayoutsFails() throws {
         let old = root.appendingPathComponent("PigTV")
         let new = root.appendingPathComponent("PigKit/Sources/PigKit")
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
@@ -290,8 +294,9 @@ final class SourceFilesTests: XCTestCase {
         }
     }
 
-    /// A name in no folder fails (`Missing`); a name in exactly one resolves there, and the file list merges them all.
-    func testANameInOneFolderResolvesAndNoneFails() throws {
+    /// A name in neither layout fails (`Missing`); a name in exactly one resolves there, from either layout, and the file
+    /// list merges both.
+    func testANameInOneLayoutResolvesAndNeitherFails() throws {
         let old = root.appendingPathComponent("PigTV")
         let kit = root.appendingPathComponent("PigKit/Sources/PigKit")
         let shared = root.appendingPathComponent("PigKit/Sources/PigShared")
@@ -309,25 +314,27 @@ final class SourceFilesTests: XCTestCase {
                        ["GuideView.swift", "PigTVMain.swift", "TopShelfSnapshot.swift"])
     }
 
-    /// Codex round 1 on the gate inputs (medium): the file the Top Shelf shares is read from `PigShared`, and a copy in
-    /// another area fails. The `Shared/` folder it came from is not read any more.
-    func testTheSharedFileResolvesFromThePackageExactlyOnce() throws {
+    /// Codex round 1 on the gate inputs (medium): the shared file resolves from the old `Shared/` or the package's
+    /// `PigShared`, exactly one: old only, package only, both (fails) and neither (fails).
+    func testTheSharedFileResolvesFromEitherLayoutExactlyOnce() throws {
         let app = root.appendingPathComponent("PigTV")
-        let gone = root.appendingPathComponent("Shared")
-        let shared = root.appendingPathComponent("PigKit/Sources/PigShared")
-        let state = root.appendingPathComponent("PigKit/Sources/PigState")
-        for folder in [app, gone, shared, state] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let old = root.appendingPathComponent("Shared")
+        let new = root.appendingPathComponent("PigKit/Sources/PigShared")
         let name = "TopShelfSnapshot.swift"
-        try Data("x".utf8).write(to: gone.appendingPathComponent(name))
         XCTAssertThrowsError(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Missing, "\(error)")
         }
-        try Data("x".utf8).write(to: shared.appendingPathComponent(name))
-        XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), shared.appendingPathComponent(name))
-        try Data("x".utf8).write(to: state.appendingPathComponent(name))
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: old.appendingPathComponent(name))
+        XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), old.appendingPathComponent(name))
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: new.appendingPathComponent(name))
         XCTAssertThrowsError(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false)) { error in
             XCTAssertTrue(error is SourceFiles.Ambiguous, "\(error)")
         }
+        try FileManager.default.removeItem(at: old)
+        XCTAssertEqual(try SourceFiles.resolve(name, in: try SourceFiles.roots(in: root), sources: app, mayBeAbsent: false), new.appendingPathComponent(name))
     }
 
     /// The split by area: a file's parts (`X+<Area>.swift` in `<Area>`) are read with it and listed as it, so a scan of

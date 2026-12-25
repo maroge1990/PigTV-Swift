@@ -1,7 +1,7 @@
 // Renders the LaunchBrand images: the pig's static halo (an alpha radial gradient) with mark.svg on top, on a TRANSPARENT
 // background, so the launch screen's LaunchEdge colour shows through and no seam can appear at the image edges.
 //
-// Not run by hand: Tools/sync-brand.sh compiles it together with PigKit/Sources/PigBase/BrandLayout.swift (the same numbers the SwiftUI
+// Not run by hand: Tools/sync-brand.sh compiles it together with PigTV/BrandLayout.swift (the same numbers the SwiftUI
 // splash uses) and runs it:
 //   <tmp>/main.swift is a copy of this file (swiftc wants top-level code in main.swift)
 //   swiftc -O -package-name pigkit PigKit/Sources/PigBase/BrandLayout.swift <tmp>/main.swift -o <tmp>/render-launch
