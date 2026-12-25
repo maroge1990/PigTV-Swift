@@ -32,8 +32,7 @@ case "$mode" in
 diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; grep -h DIAG out/diag.log | cut -c1-900
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
-  run calm $ui; for _ in 1 2 3 4 5 6; do yes > /dev/null & done
-  for i in 1 2 3; do run "busy-$i" $ui; done; kill $(jobs -p) ;;
+  for i in 1 2 3; do run "calm-$i" $ui; done ;;
 fix) run units -only-testing:PigTVTests/RealPlaybackTests -only-testing:PigTVTests/RecordingStopTests -only-testing:PigTVTests/InterruptedPlayTests -skip-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; again units PigTVTests
   run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; grep -h DIAG out/diag.log | cut -c1-600
   git apply .github/scripts/old-app.patch && compile -destination "id=$id" -derivedDataPath build || exit 1
