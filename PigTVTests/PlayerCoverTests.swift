@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import SwiftUI
 @testable import GuideUI
