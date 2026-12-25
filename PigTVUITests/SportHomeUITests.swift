@@ -112,6 +112,26 @@ final class SportHomeUITests: XCTestCase {
         XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
     }
 
+    /// PigTV#671 (Mark, 25 Dec 2026): All recordings opens Recordings and the bar says so. Fails before: the focus landed on
+    /// the bar's Sport, which stayed marked (and here took the page back to Sport).
+    @MainActor
+    func testAllRecordingsOpensRecordingsWithItsTabChosen() throws {
+        let app = try launch()
+        _ = toFirstLive(app)
+        walk(app, to: app.buttons["sport.home.button.catchUp"])
+        XCUIRemote.shared.press(.select)
+        let recordings = app.tabBars.buttons["Recordings"], corner = app.descendants(matching: .any)["page.cornerMark"].firstMatch
+        XCTAssertTrue(waitUntil(5) { recordings.hasFocus }, "the focus is not on Recordings: \(focused(app).label)")
+        // The bar took the page back about half a second after the press.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(recordings.hasFocus, "the focus left Recordings: \(focused(app).label)")
+        XCTAssertEqual(corner.label, "Recordings", "the page went back")
+        // The bar goes on from there.
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil(5) { app.tabBars.buttons["TV Guide"].hasFocus }, "left of Recordings: \(focused(app).label)")
+        attach(app, "sport-home-all-recordings")
+    }
+
     // MARK: No empty columns (#489)
 
     private static func sendNextFront() {
