@@ -179,6 +179,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     private var failedNotification: NSObjectProtocol?
     private var stallNotification: NSObjectProtocol?
     private var catchUpObserver: Any?
+    #if os(iOS)
+    private var interruptions: InterruptionWatch?
+    #endif
     /// #7 (D-36): this play is still building its hold at `LiveCatchUp.slowRate`.
     private(set) package var catchingUp = false
     @Published package var recordingPrompt: RecordingPrompt?
@@ -786,6 +789,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             }
         }
         transportSeekQueue.reset()
+        #if os(iOS)
+        if interruptions == nil { interruptions = InterruptionWatch(player) { [weak self] in self?.playAfterInterruption() } }
+        #endif
         player.replaceCurrentItem(with: item)
         ready = true
         player.play()
@@ -872,6 +878,18 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             stallTimer?.cancel()
             stallTimer = nil
             buffering = false
+        }
+    }
+
+    /// PigTV #627: after a phone call or Siri that stopped it. A pause as far as the stream goes: one that lasted too long
+    /// goes to live, or starts again there (`livePauseChanged`).
+    private func playAfterInterruption() {
+        let generation = itemGeneration
+        Task {
+            try? await PlayerAudioSession.shared.use(by: id)
+            guard !ended else { await PlayerAudioSession.shared.letGo(by: id); return }
+            guard itemGeneration == generation, player.currentItem != nil else { return }
+            player.play()
         }
     }
 
@@ -1354,6 +1372,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if let stopTask { return await stopTask.value }
         ended = true
         stopping = true
+        #if os(iOS)
+        interruptions?.stop()
+        #endif
         clearItem()
         #if os(tvOS)
         // #35: leaving the player gives the TV back its default mode; a channel that handed its mode to the next one
