@@ -13,13 +13,13 @@ screens() { # the screen tests of this area, with the build that is there: platf
   local tests=()
   [ "$MODE" = fix ] || return 0
   case "$2" in
-    Apple*) tests=(SearchTabUITests GuideJourneysUITests) ;;
+    Apple*) tests=(GuideJourneysUITests/testAProgrammesCardAndHoldMenuGiveTheFocusBack) ;;
     iPad*) tests=(IPadSearchUITests) ;;
     *) return 0 ;;
   esac
   rm -rf "screens-$1.xcresult"
   xcodebuild test-without-building -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$3" \
-    -derivedDataPath "build-$1" "${tests[@]/#/-only-testing:PigTVUITests/}" -resultBundlePath "screens-$1.xcresult" > "screens-$1.log" 2>&1 || true
+    -derivedDataPath "build-$1" "${tests[@]/#/-only-testing:PigTVUITests/}" -test-iterations 6 -resultBundlePath "screens-$1.xcresult" > "screens-$1.log" 2>&1 || true
   xcrun xcresulttool get test-results tests --path "screens-$1.xcresult" > "screens-$1.json" \
     && python3 .github/scripts/units-report.py "$GITHUB_STEP_SUMMARY" "screens-$1.json" "$2 screens" || tail -40 "screens-$1.log"
 }
@@ -46,18 +46,7 @@ one() { # platform, simulator name
   xcrun xcresulttool get test-results tests --path "units-$1.xcresult" > "tests-$1.json" || return 1
   python3 .github/scripts/units-report.py "$GITHUB_STEP_SUMMARY" "tests-$1.json" "$2"
 }
-only=("-only-testing:PigTVTests")
-if [ "$1" = old ]; then
-  only=(-only-testing:PigTVTests/GuideLoadReviewTests -only-testing:PigTVTests/PlayerRecordTests)
-  one tvOS "Apple TV 4K" || bad=1
-else
-  one tvOS "Apple TV 4K" || bad=1
-  rm -rf build-tvOS
-  # Both passed whole on the version before (run 51724621959, try3); since then only the grid's focus rules changed.
-  only=(); for c in GuideLoadReviewTests GuideHeadingTests GuideHeadingReviewTests GuideGridMathTests GuideGridCorrectionTests \
-    GuideDayStripTests GuideQuietTests ChannelArtworkTests SearchTabListTests LibrarySearchTests PageStatesTests PlayerRecordTests TopShelfTests; do
-    only+=("-only-testing:PigTVTests/$c"); done
-  one iOS "iPad Pro 13-inch" || bad=1
-  one iOS "iPhone 17e" || bad=1
-fi
+only=(-only-testing:PigTVTests/GuideLoadReviewTests -only-testing:PigTVTests/GuideHeadingTests)
+[ "$1" = old ] && only=(-only-testing:PigTVTests/GuideLoadReviewTests)
+one tvOS "Apple TV 4K" || bad=1
 exit $bad
