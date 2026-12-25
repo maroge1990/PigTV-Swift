@@ -1,0 +1,191 @@
+# Trial only, never merged, not a gate, uploads no build: the iPhone leftovers fixes on one Mac.
+name: iPhone leftovers
+on:
+  push:
+    branches: ['claude/project-thread-3cnmzh']
+permissions:
+  contents: read
+concurrency:
+  group: popups-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  try1:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try2:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1]
+    if: always() && needs.try1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try3:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try4:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try5:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try6:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try7:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try8:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6, try7]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try9:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6, try7, try8]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes' && needs.try8.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try10:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes' && needs.try8.outputs.started != 'yes' && needs.try9.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try11:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes' && needs.try8.outputs.started != 'yes' && needs.try9.outputs.started != 'yes' && needs.try10.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
+  try12:
+    runs-on: xcode-27
+    timeout-minutes: 100
+    needs: [try1, try2, try3, try4, try5, try6, try7, try8, try9, try10, try11]
+    if: always() && needs.try1.outputs.started != 'yes' && needs.try2.outputs.started != 'yes' && needs.try3.outputs.started != 'yes' && needs.try4.outputs.started != 'yes' && needs.try5.outputs.started != 'yes' && needs.try6.outputs.started != 'yes' && needs.try7.outputs.started != 'yes' && needs.try8.outputs.started != 'yes' && needs.try9.outputs.started != 'yes' && needs.try10.outputs.started != 'yes' && needs.try11.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, fetch-depth: 30 }
+      - run: bash .github/scripts/leftovers.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: out, path: out, retention-days: 7, if-no-files-found: ignore }
