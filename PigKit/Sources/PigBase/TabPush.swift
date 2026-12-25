@@ -10,7 +10,8 @@ import UIKit
 // view's bottom subview) stay still. UIKit's transition is completed at once (no system cross-fade) and the push is drawn
 // afterwards with a snapshot of the page left behind, so a fast hop never waits for or stacks transitions: a switch in
 // flight is retargeted from where its page is now, the old snapshot dropped, and at most the outgoing and the incoming page
-// are ever on screen. Reduce Motion: the system's own switch, no slide. iPhone and iPad are unchanged.
+// are ever on screen. Reduce Motion, or a switch made in code from inside a page (PigTV#671): the system's own switch, no
+// slide. iPhone and iPad are unchanged.
 
 /// The push's numbers and rules (pure, `TabPushTests`).
 nonisolated package enum TabPush {
@@ -26,8 +27,12 @@ nonisolated package enum TabPush {
         return to > from ? 1 : -1
     }
 
-    /// Whether a switch slides at all.
-    package static func slides(direction: CGFloat, reduceMotion: Bool) -> Bool { direction != 0 && !reduceMotion }
+    /// Whether a switch slides at all. Only one made on the tab bar does (PigTV#671): one made in code while the focus is
+    /// in a page ("All recordings") is the system's own. The page that holds the focus goes with it, and under the push the
+    /// focus landed on the tab left behind, which the bar then showed as chosen; the system's switch puts it on the new tab.
+    package static func slides(direction: CGFloat, reduceMotion: Bool, focusInBar: Bool) -> Bool {
+        direction != 0 && !reduceMotion && focusInBar
+    }
 
     /// Each page's horizontal offset at the push's start and end.
     nonisolated package struct Offsets: Equatable, Sendable {
@@ -77,16 +82,24 @@ final package class TabPushCoordinator {
         tabs.delegate = proxy
     }
 
-    /// The transition for a switch: the push, or nil (the system's own) under Reduce Motion or without a direction.
+    /// The transition for a switch: the push, or nil (the system's own) under Reduce Motion, without a direction, or with
+    /// the focus outside the tab bar.
     package func animationController(for tabs: UITabBarController, from: UIViewController,
                              to: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
         let controllers = tabs.viewControllers ?? []
         let direction = TabPush.direction(from: controllers.firstIndex { $0 === from }, to: controllers.firstIndex { $0 === to })
-        guard TabPush.slides(direction: direction, reduceMotion: UIAccessibility.isReduceMotionEnabled) else {
+        guard TabPush.slides(direction: direction, reduceMotion: UIAccessibility.isReduceMotionEnabled,
+                             focusInBar: Self.focusInBar(of: tabs)) else {
             stop()
             return nil
         }
         return TabPushAnimator(direction: direction)
+    }
+
+    /// The focus is on one of the tab bar's buttons.
+    private static func focusInBar(of tabs: UITabBarController) -> Bool {
+        let focused = UIFocusSystem.focusSystem(for: tabs)?.focusedItem as? UIView
+        return focused?.isDescendant(of: tabs.tabBar) ?? false
     }
 
     /// A push is in flight.
