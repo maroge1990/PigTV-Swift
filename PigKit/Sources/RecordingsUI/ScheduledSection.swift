@@ -387,9 +387,8 @@ struct RecordingsScheduledSection: View {
             // #681: after this pop-up has closed (pop-ups never stack), the record page as Change recording.
             let row = "s:\(current.id)"
             after.choose {
-                // The booking as the list has it once the pop-up has gone.
-                guard let latest = model.schedules.first(where: { $0.id == current.id }),
-                      let request = model.changeRequest(for: latest) else { return }
+                // The booking as the list has it once the pop-up has gone; one that has gone says so (#363).
+                guard let request = model.changeRequestOrSay(id: current.id) else { return }
                 // Cancel recording or Stop on that page removes this row: focus leaves for its neighbour, as from here.
                 removing = row
                 presenter.present(.record(request))
