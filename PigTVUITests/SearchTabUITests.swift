@@ -91,5 +91,28 @@ final class SearchTabUITests: XCTestCase {
         XCTAssertFalse(rows.isEmpty, "no rows under Teams")
         XCTAssertTrue(rows.allSatisfy { $0.hasPrefix("search.row.teams.") }, "Teams shows other kinds: \(rows)")
     }
+
+    /// #641: a search the server failed says so, with Try again, never "Nothing found".
+    @MainActor
+    func testAFailedSearchSaysSoAndTryAgainSearchesAgain() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
+        app.launchEnvironment["PIGTV_UI_TEST_LIBRARY_SEARCH"] = "fails"
+        app.launch()
+        openSearchTab(app)
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        app.typeText("zzqqzz")
+        let again = app.buttons["search.error.retry"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10), "no Try again")
+        XCTAssertFalse(app.buttons["search.empty.action"].exists)
+        attach(app, "search-tab-failed")
+        // Try again, or the page's own try 20 s on.
+        for _ in 0..<6 where !again.hasFocus { XCUIRemote.shared.press(.down) }
+        if again.hasFocus { XCUIRemote.shared.press(.select) }
+        XCTAssertTrue(app.buttons["search.empty.action"].waitForExistence(timeout: 30), "the server's answer: nothing found")
+        XCTAssertFalse(again.exists)
+    }
 }
 #endif
