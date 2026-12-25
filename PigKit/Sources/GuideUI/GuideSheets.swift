@@ -61,7 +61,6 @@ package struct GuideSearchPage: View {
     /// The page reads the guide once per search and the logos; it observes the guide's store only for its state (#280:
     /// still loading, failed, or loaded), and searches again when a load finishes.
     package let model: BrowseModel
-    private let guideStore: GuideStore
     package let openChannel: (GuideChannel) -> Void
     package let openProgramme: (GuideChannel, GuideProgramme) -> Void
     package var pushedFrom: String? = nil
@@ -88,12 +87,22 @@ package struct GuideSearchPage: View {
          openChannel: @escaping (GuideChannel) -> Void, openProgramme: @escaping (GuideChannel, GuideProgramme) -> Void,
          pushedFrom: String? = nil, actions: SearchActions = .none) {
         self.model = model
-        self.guideStore = model.guideStore
         self.openChannel = openChannel
         self.openProgramme = openProgramme
         self.pushedFrom = pushedFrom
         self.actions = actions
         _runner = StateObject(wrappedValue: Self.runner(for: model))
+    }
+
+    #if DEBUG
+    private static var failedOnce: Set<String> = []
+    #endif
+
+    /// Search's error, on every device: its Try again loads the guide it looks through, or asks the server again (#641).
+    package static func failure(_ failure: PageFailure, runner: LibrarySearchRunner, query: String, model: BrowseModel) -> PigErrorState {
+        PigErrorState(failure: failure, retry: {
+            if runner.usesGuide { await model.retryGuide() } else { await runner.retry(query) }
+        }, identifier: "search.error", schedule: runner.usesGuide ? model.guideStore.schedule : nil)
     }
 
     /// The server's search, except in the offline fixtures (no server); the loaded guide's when it answers 404.
@@ -109,9 +118,12 @@ package struct GuideSearchPage: View {
         }
         #if DEBUG
         // #57: the fixture's server search, for the screenshots (PIGTV_UI_TEST_LIBRARY_SEARCH=1).
-        if model.isFixture && ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LIBRARY_SEARCH"] == "1" {
+        // `fails`: its first answer to each query is a failure (#641).
+        let fixture = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_LIBRARY_SEARCH"]
+        if model.isFixture && (fixture == "1" || fixture == "fails") {
             fetch = { @MainActor [weak model] text in
-                GuideFixtures.librarySearch(text, guide: model?.guide ?? []).removingChannels(model?.guideHeadingIDs ?? [])
+                if fixture == "fails", failedOnce.insert(text).inserted { throw PigTVError.http(500) }
+                return GuideFixtures.librarySearch(text, guide: model?.guide ?? []).removingChannels(model?.guideHeadingIDs ?? [])
             }
         }
         #endif
@@ -169,15 +181,15 @@ package struct GuideSearchPage: View {
             let results = runner.results(for: query)
             // The server's search does not need the guide; the guide's search waits for it (and fails with it).
             let state = PageState.search(query: query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                         guide: runner.usesGuide ? model.guideState : .content)
+                                         guide: runner.usesGuide ? model.guideState : .content,
+                                         serverFailed: results?.serverFailed ?? false)
             if trimmed.count < LibrarySearchRunner.minimumLength {
                 recentSearches
             } else if state == .loading {
                 SearchResultsPlaceholder()
             } else if let failure = state.failure {
                 // #280 (R1): the guide's search looks through the guide, which did not load. The app's next pass retries it.
-                PigErrorState(failure: failure, retry: { await model.retryGuide() }, identifier: "search.error",
-                              schedule: guideStore.schedule)
+                Self.failure(failure, runner: runner, query: query, model: model)
             } else if state == .empty {
                 // #280 (E1): Show guide is this page's rose button, so Clear search is the secondary one.
                 PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? trimmed),
