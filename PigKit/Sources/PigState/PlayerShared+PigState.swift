@@ -340,9 +340,14 @@ nonisolated package enum LivePause {
 
     package enum Resume: Equatable { case inPlace, toLive, again }
 
-    package static func resume(after paused: TimeInterval) -> Resume {
-        paused >= maxSeconds ? .again : paused >= windowSeconds ? .toLive : .inPlace
+    /// `rewound` (PigTV #616): how much further behind live than usual (`PlayerSeekWindow.liveOffset`) it was paused; the
+    /// window has that much less left. Not for a short pause: a scrub back to the window's start pauses too, and the player
+    /// still holds that picture.
+    package static func resume(after paused: TimeInterval, rewound: TimeInterval = 0) -> Resume {
+        if paused >= maxSeconds { return .again }
+        return paused + (paused >= shortSeconds ? max(0, rewound) : 0) >= windowSeconds ? .toLive : .inPlace
     }
+    private static let shortSeconds: TimeInterval = 10
 
     /// What the player says while paused, or nil.
     package static func notice(after paused: TimeInterval) -> String? {
