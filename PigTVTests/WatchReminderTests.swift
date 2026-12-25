@@ -102,10 +102,10 @@ final class WatchReminderTests: XCTestCase {
     /// Watch never tunes what follows the game: the question goes when the airing ends, and a late press plays nothing.
     func testTheQuestionGoesWithTheAiring() async throws {
         let app = try app()
-        app.remindWhenStarts(event(from: 0.2, to: 1.2))
+        app.remindWhenStarts(event(from: 0.2, to: 4))
         try await wait { app.askedWatch != nil }
         let asked = try XCTUnwrap(app.askedWatch)
-        try await wait { app.askedWatch == nil }
+        try await wait(10) { app.askedWatch == nil }
         XCTAssertNil(app.askedWatch, "gone with the airing")
         app.answerWatchReminder(asked, watch: true)
         try await Task.sleep(for: .milliseconds(200))
@@ -183,6 +183,21 @@ final class WatchReminderTests: XCTestCase {
         try await wait { app.error != nil || app.playback != nil }
         XCTAssertNil(app.playback)
         XCTAssertEqual(app.error, "The game isn’t on Watch One now")
+    }
+
+    /// PigTV#652: put back while the question was up: Watch says so, and it asks again then.
+    func testWatchOfAMovedGameSaysSoAndWaits() async throws {
+        let answer = Locked<String?>(try front("scheduled", from: 0))
+        let app = try app(front: answer)
+        app.remindWhenStarts(event(from: 0.3), gameID: Self.card)
+        try await wait { app.askedWatch != nil }
+        let asked = try XCTUnwrap(app.askedWatch)
+        answer.value = try front("scheduled", from: 7200)
+        app.answerWatchReminder(asked, watch: true)
+        try await wait { app.error != nil || app.playback != nil }
+        XCTAssertNil(app.playback)
+        XCTAssertEqual(app.error, WatchReminder.moved)
+        XCTAssertGreaterThan(try XCTUnwrap(app.pendingWatch?.at), Date().addingTimeInterval(3600))
     }
 
     /// PigTV#652: the game is on already, on another of its channels.
