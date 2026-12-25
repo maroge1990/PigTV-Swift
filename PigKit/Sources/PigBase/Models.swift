@@ -65,6 +65,8 @@ package struct ServerInfo: Decodable {
         package var sportUpcoming: Bool? = nil
         // C-AD (server D-95): `/api/alerts`, PigTV's own alerts on the iPhone and iPad.
         package var alerts: Bool? = nil
+        // PigTV#673: `/api/logo/<key>?on=light`, the version of a team logo drawn for a light page.
+        package var logoOnLight: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
