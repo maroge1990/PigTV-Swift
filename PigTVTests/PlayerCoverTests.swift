@@ -112,7 +112,7 @@ final class PlayerCoverTests: XCTestCase {
     func testAClosingTuningCardKeepsItsGame() async throws {
         let server = try FakePigTVServer(resolve: { _, _ in
             var answer = FakePigTVServer.decision(session: "s1")
-            answer.delay = 30
+            answer.delay = 10
             return answer
         })
         defer { server.http.stop() }
@@ -149,7 +149,10 @@ final class PlayerCoverTests: XCTestCase {
                       "the ordinary card showed")
         // A play that follows takes nothing over from it.
         app.beginPlayback(browse.asChannel(browse.guide[3]))
-        if let next = app.playback, next !== closing { XCTAssertNil(app.sportPlay(of: next)) }
+        let next = try XCTUnwrap(app.playback)
+        XCTAssertFalse(next === closing)
+        XCTAssertNil(app.sportPlay(of: next))
+        XCTAssertTrue(app.zapList(of: next).isEmpty)
         app.playerPresented = false
         if let left = app.playback { await app.endPlayback(left) }
     }

@@ -215,15 +215,18 @@ final class PlayerPhoneTests: XCTestCase {
     func testAClosingPlayersControlsStayTheGames() async throws {
         let (screen, app) = try live(sport: true)
         try await press(screen, "player.pad.quality")
-        let rows = "player.pad.channel."
+        let rows = "player.pad.feed."
         try await screen.until("the feeds") { screen.identifiers(startingWith: rows).count > 1 }
-        let before = screen.identifiers(startingWith: "player.pad.")
+        // The buttons exactly; of the list only that it still has its feeds (it makes its rows as they come into view).
+        func buttons() -> [String] { screen.identifiers(startingWith: "player.pad.").filter { !$0.hasPrefix(rows) } }
+        let before = buttons()
         XCTAssertTrue(before.contains("player.pad.liveGames"), "control: the game's buttons")
         XCTAssertTrue(app.playerPresented, "control: open")
         app.playerPresented = false
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertNil(app.sportPlay, "control: the app itself has forgotten the game (#613)")
-        XCTAssertEqual(screen.identifiers(startingWith: "player.pad."), before)
+        XCTAssertEqual(buttons(), before)
+        XCTAssertGreaterThan(screen.identifiers(startingWith: rows).count, 1, "the feeds")
     }
 
     /// The panel round the list a row is in: the scroll view as it is on the screen, and the panel's padding. (The panel's own
