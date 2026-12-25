@@ -1,0 +1,3 @@
+PigTVTests
+PigTVUITests/RecordingsJourneysUITests
+PigTVUITests/RecordPageUITests
