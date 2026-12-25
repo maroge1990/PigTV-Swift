@@ -225,7 +225,7 @@ package struct SearchTabPage: View {
     @State private var query = ""
     @State private var filter: SearchTabFilter = .all
     /// The server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     @State private var recent: [String] = []
     @State private var followBusy: Set<String> = []
     /// What the account follows (Settings › Sport's model, kept in step with it): a team row's star, and what Select does.
@@ -241,7 +241,7 @@ package struct SearchTabPage: View {
     package init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
-        _runner = StateObject(wrappedValue: GuideSearchPage.runner(for: browse))
+        _runner = State(initialValue: GuideSearchPage.runner(for: browse))
     }
 
     package var body: some View {
@@ -291,6 +291,7 @@ package struct SearchTabPage: View {
 
     @ViewBuilder
     private var page: some View {
+        let _ = runner.busy // a press on an ended row checks again: redrawn at once, and also when that fails
         // Only the answer for the query on screen: an earlier query's rows are never shown under a newer one.
         let results = runner.results(for: query)
         let state = PageState.search(query: query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
