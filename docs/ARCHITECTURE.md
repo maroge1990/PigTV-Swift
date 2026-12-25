@@ -673,7 +673,10 @@ controls are not used for live play.
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
   (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
-  (the rose primary) and Use a different server.
+  (the rose primary) and Use a different server, whose server step goes back to it (#647: Back, or Menu on the TV; the
+  saved server's address returns and the tries go on). The check at launch gives an unanswered request 8 s
+  (`AppModel.launchTimeout`), a later try the usual 35 s; a redirect or a web page in the server's place (a Wi-Fi's own
+  sign-in page) is Offline too, never a refused sign-in (`AppModel.restoreOutcome`).
 
 ### Settings › Sport (C-U, #200)
 

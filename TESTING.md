@@ -249,7 +249,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,
   Username and password, Menu back); Offline's one line, Try again focused, and Use a different server opening Sign in at
-  the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
+  the server and going back (`OfflineTouchUITests` on iPhone and iPad). Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
 - `SportHomePhoneTests` (unit): the iPhone's one-column Sport home, its two full lists and a filter as sheets.
 - `PhoneUprightUITests` (iPhone only): Sport and Recordings stay upright when the phone is turned; run it on a Pro Max too.
