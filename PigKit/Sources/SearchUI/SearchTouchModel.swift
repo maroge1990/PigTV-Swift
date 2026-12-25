@@ -211,8 +211,12 @@ private struct SearchTouchUpkeep: ViewModifier {
                 search.follows = browse.sportFollows.follows
                 search.catalog = browse.sportFollows.catalog
             }
-            .onReceive(browse.sportFollows.$follows) { if browse.sportFollowsEnabled { search.follows = $0 } }
-            .onReceive(browse.sportFollows.$catalog) { if browse.sportFollowsEnabled { search.catalog = $0 } }
+            .onChange(of: browse.sportFollows.follows, initial: true) { _, now in
+                if browse.sportFollowsEnabled { search.follows = now }
+            }
+            .onChange(of: browse.sportFollows.catalog, initial: true) { _, now in
+                if browse.sportFollowsEnabled { search.catalog = now }
+            }
             .sportQuestions(search.questions)
             .onChange(of: search.query) { runner.update(search.query) }
             .onChange(of: browse.guideState.showsContent) { _, ready in

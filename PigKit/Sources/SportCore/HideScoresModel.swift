@@ -1,21 +1,21 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 
 /// The account's Hide scores choice, with the sport preferences it comes in (`sports/pages/preferences`), read only (#278:
 /// Hide scores is written only by Settings › Sport's model). One per signed-in session, owned by BrowseModel; read by the
 /// Sport home, the players, Search and the Top Shelf.
-@MainActor
-final package class HideScoresModel: ObservableObject {
-    @Published private(set) package var preferences = SportPagePreferences()
+@MainActor @Observable
+final package class HideScoresModel {
+    private(set) package var preferences = SportPagePreferences()
     /// #162: false until the account's choice is known (a read answered).
-    @Published private(set) package var preferencesKnown = false
+    private(set) package var preferencesKnown = false
     /// What the screens hide: spoiler-free, or not knowing yet whether it is on.
     package var hidesSpoilers: Bool { !preferencesKnown || preferences.spoilerFree }
-    package var isFixture = false
+    @ObservationIgnored package var isFixture = false
     package let client: APIClient
     /// Apple 90 (Codex round 2, high): moves on every preferences read and every invalidation; only the latest read applies.
-    private var readGeneration = 0
+    @ObservationIgnored private var readGeneration = 0
     /// #278 (F5): the preferences read in flight. Two askers (the Sport home's poller and a player's) may ask at once;
     /// the later asker awaits this read instead of sending its own, while it is still fresh for it: no invalidation or
     /// newer read since it began (`read`). Otherwise a new read is sent, and this one's answer is superseded. `waiters`
@@ -25,7 +25,7 @@ final package class HideScoresModel: ObservableObject {
         let task: Task<PreferencesRead, Never>
         var waiters = 0
     }
-    private var sharedRead: SharedRead?
+    @ObservationIgnored private var sharedRead: SharedRead?
 
     package init(client: APIClient) {
         self.client = client
