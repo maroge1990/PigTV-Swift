@@ -125,8 +125,19 @@ extension BrowseModel {
     package func topShelfGames(now: Date = Date()) -> [TopShelfSnapshot.Game]? {
         let front = sportFront
         let hidden = SportSpoilers.hidden(preference: f1Page.hidesSpoilers, answer: front.front?.spoilerFree, page: false)
-        return TopShelfGames.games(front.front, answeredAt: front.updatedAt, hidden: hidden,
-                                   labels: front.labels, now: now)
+        let games = TopShelfGames.games(front.front, answeredAt: front.updatedAt, hidden: hidden,
+                                        labels: front.labels, now: now)
+        // PigTV#673: a badge on the game card sits on a light disc. The address is part of the card's file name, so a card
+        // drawn with the dark-page logos is drawn again.
+        return games?.map { game in
+            var game = game
+            game.sides = game.sides?.map { side in
+                var side = side
+                side.logo = side.logo.map { client.logoOnLight($0) ?? $0 }
+                return side
+            }
+            return game
+        }
     }
 
     private func topShelfChannels(now: Date) -> TopShelfSnapshot? {
