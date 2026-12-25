@@ -5,13 +5,15 @@ import os
 // Group container whenever the guide or favourites load; extensions only
 // read it and never touch the network. Nothing secret goes in: channel
 // identity, name, number, an absolute logo URL (served unauthenticated by
-// the server's /api/logo route, or the provider's own URL) and now/next
+// the server's /api/logo route, or the provider's own URL) and a day of programme
 // titles and times.
 
 nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
     public static let appGroup = AppGroupStorage.appGroup
     public static let fileName = "topshelf-snapshot.json"
     public static let limit = 12
+    /// #649: how far ahead a channel's programmes are kept.
+    public static let programmeSpan: TimeInterval = 24 * 3600
 
     /// "favourites" or "channels" (the first rows of the lineup).
     public var kind: String
@@ -37,7 +39,7 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
         public var name: String
         public var number: Int?
         public var logo: URL?
-        /// Now, then next (either may be missing).
+        /// Now, then what follows for about a day (`programmeSpan`), in order; any may be missing.
         public var programmes: [Slot]
         /// Build 32 (tvOS): card images the app rendered for this channel,
         /// in the App Group's `Library/Caches/topshelf/`. Absent in older

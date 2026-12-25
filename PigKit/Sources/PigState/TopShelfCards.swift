@@ -443,19 +443,18 @@ package enum TopShelfCardExport {
         return result
     }
 
-    /// Now and next (or the channel alone without programme data).
+    /// Now and next, then always the channel alone (#649): the picture once both have ended and the app has not run since,
+    /// and the only one without programme data.
     package static func contents(for entry: TopShelfSnapshot.Entry, now: Date) -> [(TopShelfCardContent, TopShelfSnapshot.Slot?)] {
         let slots = entry.programmes.filter { $0.end > now }.prefix(2)
-        guard !slots.isEmpty else {
-            return [(TopShelfCardContent(channel: entry.name, title: nil, live: true, line: "", progress: nil), nil)]
-        }
-        return slots.map { slot in
+        let channelAlone = TopShelfCardContent(channel: entry.name, title: nil, live: true, line: "", progress: nil)
+        return slots.map { slot -> (TopShelfCardContent, TopShelfSnapshot.Slot?) in
             let times = "\(slot.start.formatted(date: .omitted, time: .shortened)) – \(slot.end.formatted(date: .omitted, time: .shortened))"
             // The next programme is drawn as it will look while it is on.
             let progress = TopShelfCardLayout.progress(start: slot.start, end: slot.end, at: now)
             return (TopShelfCardContent(channel: entry.name, title: slot.title, live: true, line: times,
                                         progress: progress ?? 0), slot)
-        }
+        } + [(channelAlone, nil)]
     }
 
     package static func renderPNG(_ content: TopShelfCardContent, logo: UIImage?, look: TopShelfLogoLook?) -> Data? {
