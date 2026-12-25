@@ -145,7 +145,7 @@ final class PlayerPhoneTests: XCTestCase {
 
     private struct Recorded: View {
         let model: RecordingPlayerModel
-        @StateObject var pip = PiPHandle()
+        @State var pip = PiPHandle()
         @State var state = PadPlayerChromeState()
         var body: some View {
             PadRecordingChrome(model: model, pip: pip, slim: true, state: $state, close: {}, touch: {})
