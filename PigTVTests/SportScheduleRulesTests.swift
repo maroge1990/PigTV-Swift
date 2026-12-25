@@ -201,7 +201,7 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertNil(row(Self.f1("r", "Race", start: start)).twoSided)
         #if os(iOS)
         let front = try JSONDecoder().decode(SportFront.self, from: Fixture.data("sport-front-0381.json"))
-        guard case .sides(let sides) = SportPhoneListRow(upcoming: r, front: front, client: nil).content else {
+        guard case .sides(let sides) = SportPhoneListRow(upcoming: r, front: front, last: false, client: nil).content else {
             return XCTFail("drawn as an event, without its badges")
         }
         XCTAssertEqual(sides.map(\.name), ["Australia", "New Zealand"])

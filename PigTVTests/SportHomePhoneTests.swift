@@ -27,6 +27,13 @@ final class SportHomePhoneTests: XCTestCase {
         XCTAssertLessThanOrEqual(SportHomeRules.phoneAlone, SportHomeTopUp.slots, "the later games asked for can fill it")
     }
 
+    func testOnlyAFollowedGamesRowHasTheRose() {
+        XCTAssertEqual(SportPhoneRowLook.of(followed: true, last: false), .followed)
+        XCTAssertEqual(SportPhoneRowLook.of(followed: true, last: true), .followed)
+        XCTAssertEqual(SportPhoneRowLook.of(followed: false, last: false), .plain(line: true))
+        XCTAssertEqual(SportPhoneRowLook.of(followed: false, last: true), .plain(line: false), "no line under the last row")
+    }
+
     func testOneCardAcrossTheScreenBetweenItsMargins() {
         let layout = SportHomeLayout.phone(width: 390 - 2 * SportPhoneHomeMetrics.margin)
         XCTAssertEqual(layout.cardWidth, 358)
@@ -162,6 +169,42 @@ final class SportHomePhoneHostedTests: XCTestCase {
         XCTAssertLessThan(row.frame.height, 80, "a row, not a card")
         try await press(screen, "sport.home.list.sport")
         try await screen.until("the sports, over the list") { !screen.identifiers(startingWith: "sport.filter.option").isEmpty }
+    }
+
+    /// PigTV#675: in both lists a followed team's game is drawn on the rose and any other on the sheet itself. Fails before:
+    /// every row had the same mauve backing and none the rose.
+    func testAFollowedGamesRowIsDrawnOnTheRose() async throws {
+        let front = try JSONDecoder().decode(SportFront.self, from: Fixture.data("sport-front-0381.json"))
+        let now = Date(timeIntervalSince1970: front.now / 1000)
+        let context = SportScheduleRules.Context(timeZone: .gmt, now: now)
+        func corner(_ view: some View, _ scheme: ColorScheme) throws -> [CGFloat] {
+            let renderer = ImageRenderer(content: view.frame(width: 358).environment(\.colorScheme, scheme))
+            let image = try XCTUnwrap(renderer.cgImage)
+            let drawing = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            // The middle of the row's left edge, clear of its words and its line.
+            drawing.draw(image, in: CGRect(x: -4, y: -image.height / 2, width: image.width, height: image.height))
+            let pixel = try XCTUnwrap(drawing.data).assumingMemoryBound(to: UInt8.self)
+            return (0..<4).map { CGFloat(pixel[$0]) }
+        }
+        for scheme in [ColorScheme.light, .dark] {
+            for followed in [true, false] {
+                let live = try XCTUnwrap(front.games.first { ($0.followed == true) == followed && $0.id != Self.chiefs })
+                let coming = try XCTUnwrap(SportScheduleRules.row([live], context: context, mark: { _ in nil }))
+                let rows = [SportPhoneListRow(live: live, front: front, hidden: true, now: now, mark: nil, last: false, client: nil),
+                            SportPhoneListRow(upcoming: coming, front: front, last: false, client: nil)]
+                for row in rows {
+                    let seen = try corner(row, scheme)
+                    if followed {
+                        XCTAssertEqual(seen[3], 0.14 * 255, accuracy: 4, "\(scheme): the follow tint")
+                        XCTAssertGreaterThan(seen[0], seen[1], "\(scheme): rose")
+                    } else {
+                        XCTAssertEqual(seen[3], 0, "\(scheme): no backing")
+                    }
+                }
+            }
+        }
     }
 
     func testComingUpComesUpFromTheBottom() async throws {
