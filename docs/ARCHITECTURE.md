@@ -447,13 +447,16 @@ controls are not used for live play.
 
 - **A recording that stops once it has played (PigTV #614, #615).** A wait for more of it says "Buffering…" after 1.5 s and
   ends after 35 s, as live TV's (`updateStallTimer`; a viewer's pause is not timed); that, or the player's own failure, is
-  "The recording stopped playing", with Try again (one still being made asks the server again by itself first). Try again carries on at the same place with no Resume
+  "The recording stopped playing", with Try again. One still being made only says "Buffering…", for as long as nothing comes
+  (its channel may be off for a while); its own failures ask the server again by themselves first. Try again carries on at the same place with no Resume
   question, whichever way it was opened (`RecordingPlayerModel.stoppedPlaying`; the place is `RecordingPlace`: the clock,
   or a seek the player had not reached yet). Tests `RecordingStopTests`, `RecordingPlaceTests`.
 - **A recording that plays to its end closes the player (PigTV #628, Mark's choice, 24 Dec 2026)**, on every device and in
   Picture in Picture, back to its page: `RecordingPlayerModel.finished`, from the player's own end within 5 s of the file's
   length (`RecordingResume.reachedEnd`; short of it, it broke off and is a stop, below). Its place, the end, is sent first.
-  One still being made stays open at the end of what there is, unless the server says it has finished by then. A place in
+  One still being made stays open at the end of what there is, unless the server says that it has finished or that nothing
+  more is being recorded. A viewer's own seek never lands in a finished recording's last 10 s (`shortOfTheEnd`), so going
+  too far while looking for a moment does not close it. A place in
   the last 30 s is never offered as Resume. Tests `RecordingStopTests`.
 - **After a phone call or Siri (PigTV #627, Mark's choice, 24 Dec 2026; iPhone and iPad, live TV and recordings).** What the
   interruption stopped plays on when it ends, if the system says it may; what the viewer had paused stays paused

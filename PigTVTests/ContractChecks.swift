@@ -553,6 +553,10 @@ enum ContractChecks {
         try expect(RecordingTimeline(current: 590, end: 600)?.remaining == 10, "Remaining time")
         try expect(RecordingTimeline(current: .nan, end: 600) == nil, "No timeline before a position exists")
         try expect(RecordingTimeline.skipTarget(current: 5, by: -15, end: 600) == 0 && RecordingTimeline.skipTarget(current: 595, by: 15, end: 600) == 600, "Skips stay inside the recording")
+        // PigTV #628: the end closes the player, so a viewer's own seek stops 10 s short of it, and never goes back for that.
+        try expect(RecordingTimeline.shortOfTheEnd(600, current: 200, end: 600) == 590 && RecordingTimeline.shortOfTheEnd(300, current: 200, end: 600) == 300, "A seek lands short of the end")
+        try expect(RecordingTimeline.shortOfTheEnd(600, current: 595, end: 600) == 595 && RecordingTimeline.shortOfTheEnd(580, current: 595, end: 600) == 580, "Within the last 10 s: no further on, but back")
+        try expect(RecordingTimeline.shortOfTheEnd(40, current: 0, end: 40) == 40, "A very short recording has no such margin")
         try expect(RecordingTimeline.clock(3723) == "1:02:03" && RecordingTimeline.clock(125) == "2:05", "Recording clock")
         let waiting = try JSONDecoder().decode(ScheduledRecording.self, from: Data(#"{"id":7,"title":"Show","program_start":1000,"program_end":3000,"status":"waiting"}"#.utf8))
         try expect(waiting.canCancel && waiting.statusLabel == "Waiting — someone is watching", "Waiting schedule is explained and cancellable")
