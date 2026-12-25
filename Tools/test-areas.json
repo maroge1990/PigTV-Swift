@@ -417,6 +417,13 @@
    ],
    "asserts": "Settings › Sport"
   },
+  "SportSeasonUITests": {
+   "areas": [
+    "SportCore",
+    "SportUI"
+   ],
+   "asserts": "All events: a chosen competition's whole season, on every device"
+  },
   "SportUpcomingPagedUITests": {
    "areas": [
     "SportCore",
