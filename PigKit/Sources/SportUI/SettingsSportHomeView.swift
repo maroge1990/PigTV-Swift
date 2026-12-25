@@ -1584,7 +1584,7 @@ struct SettingsAddFavouritePopUp: View {
         let competition = model.label(result.league)
         let id = "settings.addFavourite.result.\(result.league).\(result.name)"
         let label = HStack(spacing: PigSpacing.m) {
-            if let logo = SportBanners.cached(result.logo) {
+            if let logo = FixtureText.cached(result.logo) {
                 SportBadge(name: result.name, logo: logo, league: result.league, client: model.client, size: M.resultBadge)
             }
             Text(result.name).font(M.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
