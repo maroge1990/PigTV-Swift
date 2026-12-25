@@ -230,7 +230,34 @@ final package class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
+        notices = []
     }
+
+    // MARK: Notices
+
+    /// #618: a failure that answered after the viewer had moved on: told in a line at the foot of the screen, never as a
+    /// page. Nothing to press; gone once it has been read (`noticeSeen`).
+    package struct Notice: Identifiable, Equatable {
+        package let id = UUID()
+        package let text: String
+    }
+    /// How long one stays on screen.
+    package static let noticeWindow: Duration = .seconds(8)
+    private var notices: [Notice] = []
+    /// The one to show now, if any: only with nothing open, closing or waiting to open and no Undo on screen, so it never
+    /// covers either; it waits for them.
+    package var notice: Notice? { idle && pendingUndo == nil ? notices.first : nil }
+
+    /// Tells the viewer `text` as soon as nothing is in its way. The same words already waiting are told once; at most
+    /// three wait, the newest kept.
+    package func tell(_ text: String) {
+        guard !refusing, !notices.contains(where: { $0.text == text }) else { return }
+        notices.append(Notice(text: text))
+        if notices.count > 3 { notices.removeFirst() }
+    }
+
+    /// `id` has been on screen for its time: it goes, and the next one shows.
+    package func noticeSeen(_ id: Notice.ID) { notices.removeAll { $0.id == id } }
 
     // MARK: Undo toast
 
