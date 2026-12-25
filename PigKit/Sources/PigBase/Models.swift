@@ -65,6 +65,8 @@ package struct ServerInfo: Decodable {
         // followed season, paged by cursor (Upcoming loads more as it scrolls). Without it Upcoming keeps `/front`'s
         // near window.
         package var sportUpcoming: Bool? = nil
+        // C-AD (server D-95): `/api/alerts`, PigTV's own alerts on the iPhone and iPad.
+        package var alerts: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
