@@ -172,11 +172,24 @@ nonisolated package enum RecordingTeams {
 
     /// "Man City" is "Manchester City" when one holds the other, or they share their last word ("Kansas City Chiefs" /
     /// "Chiefs"); case and accents are ignored.
-    package static func same(_ competitor: String, _ side: String) -> Bool {
-        let c = fold(competitor), s = fold(side)
+    package static func same(_ competitor: String, _ side: String) -> Bool { same(Name(competitor), Name(side)) }
+
+    /// #619: a name made ready to compare once (the folding is nearly all of `same`'s cost), for one tried many times.
+    package struct Name: Sendable {
+        fileprivate let folded: String
+        fileprivate let last: Substring?
+
+        package init(_ text: String) {
+            folded = RecordingTeams.fold(text)
+            last = folded.split(separator: " ").last
+        }
+    }
+
+    package static func same(_ competitor: Name, _ side: Name) -> Bool {
+        let c = competitor.folded, s = side.folded
         guard !c.isEmpty, !s.isEmpty else { return false }
         if c == s || c.contains(s) || s.contains(c) { return true }
-        guard let cl = c.split(separator: " ").last, let sl = s.split(separator: " ").last, cl.count > 3 else { return false }
+        guard let cl = competitor.last, let sl = side.last, cl.count > 3 else { return false }
         return cl == sl
     }
 
