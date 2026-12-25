@@ -31,10 +31,7 @@ final package class AppModel: ChangeSuppressing {
     private(set) package var unreachable: OfflineNotice?
     private(set) package var pairing: PairStart?
     private(set) package var user: User?
-    private(set) package var serverInfo: ServerInfo? {
-        // R11: warming is on only while the server both supports and enables it.
-        didSet { warmer.setEnabled(serverInfo?.warmingActive == true) }
-    }
+    private(set) package var serverInfo: ServerInfo?
     /// The Guide's categories: the account's shown ones in its order (C-AB; every one, the provider's order, before it).
     private(set) package var categories: [PigBase.Category] = []
     /// C-AB: the categories the account hides from its Guide; All leaves their channels out (Favourites, Search and Sport
@@ -105,7 +102,7 @@ final package class AppModel: ChangeSuppressing {
     /// (`sportPlay`); a play from Sport sets its own after its list.
     package var zapList: [Channel] = [] { didSet { sportPlay = nil } }
 
-    /// #372 (Codex review of 404): the channels channel up/down, the player's list, Go to number and the warmer go
+    /// #372 (Codex review of 404): the channels channel up/down, the player's list and Go to number go
     /// through: the zap list in its order without the channels the guide now draws as section headings (a row saved
     /// from the small first page can turn into one once the whole guide arrives), else the guide's own playable rows.
     /// The heading ids are found once per change of the guide (`BrowseModel.guideHeadingIDs`), never per press.
@@ -142,9 +139,6 @@ final package class AppModel: ChangeSuppressing {
     /// PigTV#626: a "Remind me" whose game is starting: the question on screen (`WatchReminderAlert`), until it is
     /// answered, its airing ends, or the app goes to the background.
     private(set) package var askedWatch: WatchReminder?
-
-    /// R11: predictive channel warming (the policy lives in `ChannelWarmer`).
-    @ObservationIgnored private(set) lazy package var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
@@ -898,7 +892,6 @@ final package class AppModel: ChangeSuppressing {
         playback = model
         playbackBusy = true
         playerPresented = true
-        updateWarming(for: model, justSwitched: false)
         // #14: a player that never appears (something still covering the screen) does not leave the app "playing"
         // with no player, refusing every later Watch: the play is ended and the reason shown.
         playerShown = false
@@ -982,7 +975,6 @@ final package class AppModel: ChangeSuppressing {
         model.replacing(old)
         currentPlayback = model
         playback = model
-        updateWarming(for: model, justSwitched: true)
         if !playerShown { armPlayerWatchdog(model) } // #179: still no player: the replacement is watched too
         onSwitch?()
         return true
@@ -1035,31 +1027,6 @@ final package class AppModel: ChangeSuppressing {
                               now: nil, next: nil, stableId: side.stableId, number: base.number,
                               measured: base.measured)
         return (channel, row?.programmes ?? [])
-    }
-
-    /// R11: tells the warmer which channel the viewer is likely to go to from
-    /// `model`'s: the one they just left (they often flip back), else the next
-    /// up. The model's start holds warming off until its resolve answers.
-    private func updateWarming(for model: PlaybackModel, justSwitched: Bool) {
-        model.warmer = warmer
-        warmer.beginStart(model.id)
-        let list = playerZapList
-        let likely = ChannelWarmer.likelyNext(current: model.channel, previous: previousChannel,
-                                              justSwitched: justSwitched, list: list)
-        warmer.setPlayerTarget(likely?.warmTarget)
-    }
-
-    private func sendWarm(_ target: WarmTarget) async -> Bool {
-        guard let client else { return false }
-        // The same body resolve would send for this channel (the server matches
-        // the later resolve on channel and capabilities).
-        // #348: with the game's `eventId` when the channel is one of the Sport game's, as its resolve names it.
-        let listed = zapList.first { $0.sourceId == target.sourceId && $0.rawID == target.channelId }
-        let body = ResolveBody(sourceId: target.sourceId, channelId: target.channelId,
-                               capabilities: PlaybackCapabilities.current(),
-                               audioEncode: AudioEncodeMemory.contains(target.identityKey) ? true : nil,
-                               eventId: listed.flatMap { Self.fallbackEventID(sportPlay: sportPlay, zapList: zapList, channel: $0) })
-        return (try? await client.warm(body))?.warm == true
     }
 
     // A1.2: swap back to the channel switchPlayback(to:) last switched away
@@ -1405,7 +1372,6 @@ final package class AppModel: ChangeSuppressing {
             playbackBusy = false
             playerPresented = false
             forgetPlayLists()
-            warmer.playerClosed()
             // #54: decided now, not by the caller: a play of a refused session's teardown never shows its release's failure.
             if let message, reportingFailure, !silencedPlaybacks.contains(where: { $0 === model }) {
                 error = message
@@ -1454,7 +1420,6 @@ final package class AppModel: ChangeSuppressing {
     // keychain. Channel-switching tests need a client but not a real server.
     package func configureClientForTesting(_ client: APIClient, browse: BrowseModel? = nil) {
         self.client = client
-        warmer.setEnabled(client.info?.warmingActive == true)
         if let browse { self.browse = browse }
     }
 

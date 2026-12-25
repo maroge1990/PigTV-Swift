@@ -700,7 +700,7 @@ final package class GuideData {
             logo: logo(for: channel), category: channel.category, now: nil, next: nil, stableId: channel.stableId,
             number: number(for: channel), measured: channel.measured?.known)
     }
-    /// #372: the player's channels from guide rows (channel up and down, its list, the warmer's guess): the rows in their
+    /// #372: the player's channels from guide rows (channel up and down, its list): the rows in their
     /// order, without the divider channels the Guide draws as section headings (rows of the loaded guide, by id).
     package func playableChannels(_ rows: [GuideChannel]) -> [Channel] {
         let headings = guideHeadingIDs
