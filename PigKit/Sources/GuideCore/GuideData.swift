@@ -593,9 +593,12 @@ final package class GuideData {
         let generation = guideGeneration
         if !cut, await tryMarkFreshByVersion() { return }
         guard generation == guideGeneration, !guideBusy, !guidePaging else { return }
-        await loadGuide(reset: true, keepVisible: true, swap: true,
-                        day: GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn))
+        await loadGuide(reset: true, keepVisible: true, swap: true, day: shownDay)
     }
+
+    /// The day a guide loaded again in place is for: the later day on screen (#643: it went to today under the viewer), else
+    /// today's as it is now.
+    private var shownDay: Date { window > Date() ? window : GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn) }
 
     /// #640: a load that stopped part-way carries on from the page that failed. Its cursor is a place in one answer, so rows
     /// from a guide that has changed since, or from hours ago, are loaded again whole, behind the ones on screen.
@@ -607,8 +610,7 @@ final package class GuideData {
         if version == nil ? age < 3600 : version == loadingVersion && age < Self.staleAfter {
             await loadGuide(reset: false)
         } else {
-            await loadGuide(reset: true, keepVisible: true, swap: true,
-                              day: window > Date() ? window : GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn))
+            await loadGuide(reset: true, keepVisible: true, swap: true, day: shownDay)
         }
     }
 

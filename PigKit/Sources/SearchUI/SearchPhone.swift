@@ -46,6 +46,8 @@ nonisolated enum SearchPhoneRules {
         let section: LibrarySearchSection
         let title: String
         let count: Int
+        /// The heading's count: "20+" where the server's answer stops at its limit.
+        let shown: String
         /// The first few, or every one once expanded.
         let items: [SearchTabItem]
         let offersAll: Bool
@@ -59,6 +61,7 @@ nonisolated enum SearchPhoneRules {
             guard !all.isEmpty else { return nil }
             let open = expanded.contains(section)
             return Group(section: section, title: title(section), count: all.count,
+                         shown: "\(all.count)\(SearchTabList.more(section, in: results) ? "+" : "")",
                          items: Array(all.prefix(LibrarySearchLayout.visible(all.count, expanded: open))),
                          offersAll: LibrarySearchLayout.offersShowAll(all.count, expanded: open))
         }
@@ -286,11 +289,11 @@ package struct SearchPhonePage: View {
 
     // MARK: Results
 
-    private func heading(_ title: String, count: Int? = nil) -> some View {
+    private func heading(_ title: String, count: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
             Text(title).font(.system(size: M.heading, weight: .bold))
             if let count {
-                Text("\(count)").font(.system(size: M.count)).foregroundStyle(Color.pigSecondary).pigFigures()
+                Text(count).font(.system(size: M.count)).foregroundStyle(Color.pigSecondary).pigFigures()
             }
         }
         .lineLimit(1)
@@ -312,7 +315,7 @@ package struct SearchPhonePage: View {
             }
             ForEach(SearchPhoneRules.groups(results, expanded: expanded)) { group in
                 VStack(alignment: .leading, spacing: M.gap) {
-                    heading(group.title, count: group.count)
+                    heading(group.title, count: group.shown)
                         .accessibilityIdentifier("search.group.\(group.id)")
                     ForEach(group.items) { row($0, now: now) }
                     if group.offersAll {

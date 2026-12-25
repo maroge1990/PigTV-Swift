@@ -558,6 +558,21 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(next.window, today)
     }
 
+    /// #643: the refresh of an old guide went to today under a viewer who was looking at a later day.
+    func testARefreshOfAnOldGuideKeepsTheLaterDay() async throws {
+        let later = today.addingTimeInterval(27 * 3600)
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        try await jump(m, to: later)
+        ReviewServer.version = "review-2"
+        await m.refreshGuideIfStale(maxAge: 0)
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.guideCacheVersion, "review-2")
+        XCTAssertEqual(m.window, later)
+    }
+
     // MARK: #640: a page that fails part-way
 
     /// The channels after it stayed missing until Try again, or for four hours.
@@ -696,6 +711,38 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.guide.count, 1250)
         XCTAssertFalse(m.fromCache)
         XCTAssertEqual(m.guideCacheVersion, "review-2")
+    }
+
+    /// #643: with a later day in the Guide the Top Shelf offered its programmes as what is next.
+    func testTheTopShelfHasTodaysProgrammesWhateverDayTheGuideShows() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let now = Date()
+        let before = try XCTUnwrap(m.topShelfSnapshot(now: now)).channels.map { $0.programmes.map(\.start) }
+        try await jump(m, to: today.addingTimeInterval(51 * 3600))
+        XCTAssertEqual(try XCTUnwrap(m.topShelfSnapshot(now: now)).channels.map { $0.programmes.map(\.start) }, before)
+    }
+
+    /// A favourite whose page had not come before the jump: today's are not known, so the later day's are not offered.
+    func testTheTopShelfNeverOffersALaterDaysProgrammesAsNext() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        ReviewServer.failCursor = "500"
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive }
+        ReviewServer.failCursor = nil
+        let later = today.addingTimeInterval(51 * 3600)
+        try await jump(m, to: later)
+        let row = m.guide[1249]
+        XCTAssertFalse(row.programmes.isEmpty)
+        m.favourites = [Channel(rawID: row.rawID, sourceId: row.sourceId, name: row.name, logo: nil, category: nil,
+                                now: nil, next: nil, stableId: row.stableId)]
+        let shown = try XCTUnwrap(m.topShelfSnapshot()).channels.flatMap(\.programmes)
+        XCTAssertTrue(shown.allSatisfy { $0.start < later }, "\(shown)")
+        m.favourites = []
     }
 
     /// The Top Shelf's card logos during the launch's small first page: a favourite with a different logo from its preview

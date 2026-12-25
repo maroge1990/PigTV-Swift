@@ -277,7 +277,7 @@ package struct SearchTabPad: View {
                 let count = SearchTabList.count(kind, in: results)
                 let enabled = SearchTabList.isFocusable(kind, count: count)
                 Button { filter = kind } label: {
-                    Text(SearchTabList.pillTitle(kind, count: count)).pigFigures().lineLimit(1)
+                    Text(SearchTabList.pillTitle(kind, in: results)).pigFigures().lineLimit(1)
                         // A6: a 36 pt pill (the style's 8 pt above and below).
                         .frame(height: CGFloat(SearchPadLayout.pillHeight) - 2 * 8)
                 }
