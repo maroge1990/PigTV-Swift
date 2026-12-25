@@ -535,10 +535,11 @@ nonisolated package enum SportCardRules {
         return select(event, now: now)
     }
 
-    /// PigTV#652: a game past its start that no channel lists: nothing to watch, and Record needs a start still to come.
+    /// PigTV#652: a game past its start that no channel lists, or whose broadcast has ended: nothing to watch, and Record
+    /// needs a start still to come.
     package static func startedUnlisted(_ game: SportsGame, now: Date) -> Bool {
-        !game.terminal && !SportFrontText.isNextRound(game) && SportFrontText.event(game) == nil
-            && game.start <= now.timeIntervalSince1970 * 1000
+        !game.terminal && !SportFrontText.isNextRound(game) && game.start <= now.timeIntervalSince1970 * 1000
+            && (SportFrontText.event(game).map { select($0, now: now) == .none } ?? true)
     }
     package static let startedUnlistedWords = "There is no channel to watch this game on right now."
 
