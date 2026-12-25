@@ -35,7 +35,7 @@ struct PadScreen {
 // MARK: Live
 
 package struct PadLivePlayerChrome: View {
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package let app: AppModel
     /// Not observed (audit R05): the controls draw the favourite heart and the EPG logo fallback.
     package let browse: BrowseModel
@@ -515,7 +515,7 @@ package struct PadLivePlayerChrome: View {
         close: @escaping () -> Void,
         touch: @escaping () -> Void
     ) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
         self.app = app
         self.browse = browse
         self.pip = pip
@@ -533,8 +533,8 @@ package struct PadLivePlayerChrome: View {
 /// has a choice); Pause in the middle transport; Skip break and Go to live (while recording) keep fixed slots on the
 /// progress row; thumbnails ride above the knob when the server has them.
 struct PadRecordingChrome: View {
-    @ObservedObject var model: RecordingPlayerModel
-    @ObservedObject var pip: PiPHandle
+    let model: RecordingPlayerModel
+    let pip: PiPHandle
     /// The iPhone's slim card (PlayerPhone.swift) in place of the iPad's card.
     var slim = false
     @Binding var state: PadPlayerChromeState

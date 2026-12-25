@@ -32,7 +32,7 @@ import AVFoundation
 private enum RecordingChrome: Equatable { case hidden, scrub, info, tracks }
 
 struct RecordingPlayerView: View {
-    @ObservedObject var model: RecordingPlayerModel
+    let model: RecordingPlayerModel
     let close: () -> Void
     @State private var chrome: RecordingChrome = .info
     /// Where the remote is in the row and on the progress row (#58).
@@ -406,7 +406,7 @@ private struct PlayerThumbnailReader<Content: View>: View {
     }
 
     private struct Observed: View {
-        @ObservedObject var store: PlayerThumbnailStore
+        let store: PlayerThumbnailStore
         let time: Double?
         let content: (UIImage?) -> Content
         var body: some View {
