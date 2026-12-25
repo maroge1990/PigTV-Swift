@@ -193,7 +193,7 @@ struct GuidePadCategoryList: View {
 /// show or hide it. Hidden ones sit at the end, dimmed, without a ≡. No hint, count or footer (C9). The model is the TV
 /// page's (`GuideCategoriesModel`), so each change saves the whole list as there (a drag saves once, at its drop).
 package struct GuideCategoriesTouchPage: View {
-    @ObservedObject package var model: GuideCategoriesModel
+    package let model: GuideCategoriesModel
     /// The iPhone's: one list the page's width (`iphone-design/9-settings`); the iPad splits it in two.
     package let oneColumn: Bool
     /// The ≡ drag under way: the dragged category and the order previewed (saved at the drop, cleared at any other end).
@@ -339,7 +339,7 @@ package struct GuideCategoriesTouchPage: View {
     }
 
     package init(model: GuideCategoriesModel, oneColumn: Bool = false) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
         self.oneColumn = oneColumn
     }
 }
