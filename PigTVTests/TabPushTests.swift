@@ -18,9 +18,11 @@ final class TabPushTests: XCTestCase {
         XCTAssertEqual(TabPush.direction(from: 1, to: 1), 0)
         XCTAssertEqual(TabPush.direction(from: nil, to: 1), 0)
         XCTAssertEqual(TabPush.direction(from: 1, to: nil), 0)
-        XCTAssertTrue(TabPush.slides(direction: 1, reduceMotion: false))
-        XCTAssertFalse(TabPush.slides(direction: -1, reduceMotion: true), "Reduce Motion: no slide")
-        XCTAssertFalse(TabPush.slides(direction: 0, reduceMotion: false))
+        XCTAssertTrue(TabPush.slides(direction: 1, reduceMotion: false, focusInBar: true))
+        XCTAssertFalse(TabPush.slides(direction: -1, reduceMotion: true, focusInBar: true), "Reduce Motion: no slide")
+        XCTAssertFalse(TabPush.slides(direction: 0, reduceMotion: false, focusInBar: true))
+        XCTAssertFalse(TabPush.slides(direction: 1, reduceMotion: false, focusInBar: false),
+                       "PigTV#671: a switch made in code from inside a page is the system's, so the focus goes to the new tab")
     }
 
     /// At rest: the outgoing page slides a whole width off one side, the incoming comes a whole width in from the other.

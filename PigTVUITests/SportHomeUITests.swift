@@ -16,6 +16,7 @@ final class SportHomeUITests: XCTestCase {
     private static let packers = "espn:football/nfl:401"
     private static let chiefs = "espn:football/nfl:406"
 
+    private var trialBar = false
     private func focused(_ app: XCUIApplication) -> XCUIElement {
         // Focus can be between two targets for a moment while it moves: wait for it to land.
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
@@ -58,6 +59,7 @@ final class SportHomeUITests: XCTestCase {
             next(&after)
             app.launchEnvironment["PIGTV_UI_TEST_FRONT_NEXT_JSON"] = try JSONSerialization.data(withJSONObject: after).base64EncodedString()
         }
+        if trialBar { app.launchEnvironment["PIGTV_TRIAL671"] = "bar" }
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: json).base64EncodedString()
@@ -110,6 +112,41 @@ final class SportHomeUITests: XCTestCase {
             usleep(300_000)
         }
         XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
+    }
+
+    /// Trial only: Recordings asked for in code while the focus is on the bar.
+    @MainActor
+    func testTrialFromTheBar() throws {
+        trialBar = true
+        let app = try launch()
+        for _ in 0..<8 where !app.tabBars.buttons["Sport"].hasFocus { XCUIRemote.shared.press(.up); usleep(300_000) }
+        let corner = app.descendants(matching: .any)["page.cornerMark"].firstMatch
+        func say(_ at: String) {
+            let bar = app.tabBars.buttons.allElementsBoundByIndex.map { "\($0.label)\($0.hasFocus ? "[focus]" : "")" }
+            print("T671 bar \(at): \(bar.joined(separator: " ")) | corner \(corner.label)")
+        }
+        say("before")
+        for second in 0..<10 { sleep(2); say("\(second * 2 + 2)s") }
+    }
+
+    /// PigTV#671 (Mark, 25 Dec 2026): All recordings opens Recordings and the bar says so. Fails before: the focus landed on
+    /// the bar's Sport, which stayed marked (and here took the page back to Sport).
+    @MainActor
+    func testAllRecordingsOpensRecordingsWithItsTabChosen() throws {
+        let app = try launch()
+        _ = toFirstLive(app)
+        walk(app, to: app.buttons["sport.home.button.catchUp"])
+        XCUIRemote.shared.press(.select)
+        let recordings = app.tabBars.buttons["Recordings"], corner = app.descendants(matching: .any)["page.cornerMark"].firstMatch
+        XCTAssertTrue(waitUntil(5) { recordings.hasFocus }, "the focus is not on Recordings: \(focused(app).label)")
+        // The bar took the page back about half a second after the press.
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(recordings.hasFocus, "the focus left Recordings: \(focused(app).label)")
+        XCTAssertEqual(corner.label, "Recordings", "the page went back")
+        // The bar goes on from there.
+        XCUIRemote.shared.press(.left)
+        XCTAssertTrue(waitUntil(5) { app.tabBars.buttons["TV Guide"].hasFocus }, "left of Recordings: \(focused(app).label)")
+        attach(app, "sport-home-all-recordings")
     }
 
     // MARK: No empty columns (#489)

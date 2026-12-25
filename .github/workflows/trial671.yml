@@ -1,0 +1,159 @@
+# Trial only, never merged: #671 on GitHub's Macs.
+name: Trial 671
+on:
+  push:
+    branches: ['claude/project-thread-kv0yfu']
+permissions:
+  contents: read
+concurrency: { group: trial-671, cancel-in-progress: true }
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  t1:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t2:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1]
+    if: always() && needs.t1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t3:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t4:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t5:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t6:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4, t5]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes' && needs.t5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t7:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4, t5, t6]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes' && needs.t5.outputs.started != 'yes' && needs.t6.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t8:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4, t5, t6, t7]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes' && needs.t5.outputs.started != 'yes' && needs.t6.outputs.started != 'yes' && needs.t7.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t9:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4, t5, t6, t7, t8]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes' && needs.t5.outputs.started != 'yes' && needs.t6.outputs.started != 'yes' && needs.t7.outputs.started != 'yes' && needs.t8.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  t10:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [t1, t2, t3, t4, t5, t6, t7, t8, t9]
+    if: always() && needs.t1.outputs.started != 'yes' && needs.t2.outputs.started != 'yes' && needs.t3.outputs.started != 'yes' && needs.t4.outputs.started != 'yes' && needs.t5.outputs.started != 'yes' && needs.t6.outputs.started != 'yes' && needs.t7.outputs.started != 'yes' && needs.t8.outputs.started != 'yes' && needs.t9.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t671.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: t671, path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
