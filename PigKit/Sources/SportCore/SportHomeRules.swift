@@ -71,8 +71,12 @@ nonisolated package enum SportHomeRules {
             // guide alone leaves at its start, as before).
             .filter { !$0.terminal && !SportFrontText.inLiveNow($0, at: front.now) && SportFrontBannerRules.inRow($0)
                 && ($0.start >= front.now || $0.dataSource != "guide") && $0.nextRound != true }
-            .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+            .sorted { (overdue($0, at: front.now) ? 1 : 0, $0.start, $0.id) < (overdue($1, at: front.now) ? 1 : 0, $1.start, $1.id) }
     }
+
+    /// PigTV#652: an hour past its start and still not in Live now (ESPN out for a while, a long delay): it goes after the
+    /// games to come, so it never fills the home's few cards. One that has just started keeps its place (#621).
+    package static func overdue(_ game: SportsGame, at now: Double) -> Bool { game.start < now - 3_600_000 }
 
     /// Catch up: this login's sport recordings (those linked to a game) that are unwatched or partly watched and can be
     /// played (finished, or still recording and playable from the start), newest first. `removing`: one whose Delete is

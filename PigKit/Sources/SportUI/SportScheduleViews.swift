@@ -699,7 +699,9 @@ struct SportUpcomingCard: View {
         let app = app, presenter = presenter
         // #452 (1.20.1): Record opens over the list, which stays where it is under it; a play still closes it first.
         if let game = row.game {
-            if SportGamePress.opensPopUp(game, app: app) {
+            if SportCardRules.startedUnlisted(game, now: Date()) {
+                notice = PlannedNotice(title: game.title, words: SportCardRules.startedUnlistedWords) // over the list, which stays
+            } else if SportGamePress.opensPopUp(game, app: app) {
                 SportGamePress.select(game, app: app, presenter: presenter)
             } else {
                 closeThen { SportGamePress.select(game, app: app, presenter: presenter) }

@@ -63,6 +63,42 @@ final class SportStartGapTests: XCTestCase {
         XCTAssertEqual(home(try front("scheduled", started: 9, channel: false, change: { $0["onAir"] = true })), [0, 1], "flagged")
     }
 
+    /// PigTV#652: pressed, a started game no channel lists says so; one to come, on a channel or over does not.
+    func testAStartedGameWithNoChannelHasWordsForItsPress() throws {
+        func says(_ front: SportFront) throws -> Bool {
+            SportCardRules.startedUnlisted(try XCTUnwrap(front.games.first), now: SportFrontText.date(front.now))
+        }
+        XCTAssertTrue(try says(front("scheduled", started: 9, channel: false)))
+        XCTAssertFalse(try says(front("scheduled", started: -9, channel: false)), "Record when it's listed")
+        XCTAssertFalse(try says(front("scheduled", started: 9)), "Watch")
+        XCTAssertFalse(try says(front("finished", started: 200, channel: false)), "its recording")
+    }
+
+    /// PigTV#652: with ESPN out, a game from hours ago does not lead Coming up; one just started still does.
+    func testAnOverdueGameGoesAfterThoseToCome() throws {
+        func order(_ minutes: Double) throws -> [String] {
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: SportFrontTests.fixture()) as? [String: Any])
+            let now = try XCTUnwrap(json["now"] as? Double)
+            var old = try XCTUnwrap((json["games"] as? [[String: Any]])?.first { $0["id"] as? String == Self.id })
+            old["status"] = "unknown"; old["channels"] = [[String: Any]](); old["start"] = now - minutes * Self.minute
+            var next = old
+            next["id"] = "next"; next["status"] = "scheduled"; next["start"] = now + 60 * Self.minute
+            json["games"] = [old, next]
+            let front = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
+            var topUp = SportHomeTopUp()
+            var later = try XCTUnwrap(front.games.last)
+            later = SportsGame(id: "later", league: later.league, title: later.title, start: now + 24 * 60 * Self.minute, end: nil,
+                               session: nil, circuit: nil, format: nil, competitors: later.competitors, status: "scheduled",
+                               freshness: "unavailable", progress: later.progress, scores: nil, situation: nil, breakLabel: nil,
+                               availability: "unmatched", broadcastStatus: "unavailable", channels: [], events: [], canWatch: false,
+                               dataSource: nil)
+            topUp.hear(.page(SportUpcomingPage(items: [SportUpcomingItem(game: later, source: .schedule)])), follows: front.follows, now: Date())
+            return topUp.comingUp(near: SportHomeRules.comingUp(front), front: front).map(\.id)
+        }
+        XCTAssertEqual(try order(9), [Self.id, "next", "later"])
+        XCTAssertEqual(try order(300), ["next", "later", Self.id])
+    }
+
     /// A card the server made from the guide alone is a programme's title, not a fixture: in neither, as before.
     func testAStartedGuideCardIsNotAFixture() throws {
         let f = try front("unknown", started: 9, change: { $0["dataSource"] = "guide" })
