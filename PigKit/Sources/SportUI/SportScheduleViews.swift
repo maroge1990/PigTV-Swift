@@ -189,8 +189,8 @@ struct SportUpcomingCard: View {
     var menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil
     /// #452 (Codex R1, high): a session's Record that failed after its answer came in: the Record pop-up with the error
     /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
-    /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
-    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
+    /// answer never closes or replaces a newer pop-up. False: it did not run, and the failure is said later (PigTV#623).
+    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Bool)? = nil
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
     /// hold-menu action where it was).
@@ -220,7 +220,7 @@ struct SportUpcomingCard: View {
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
          menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil,
-         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil,
+         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Bool)? = nil,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
@@ -815,11 +815,13 @@ struct SportUpcomingCard: View {
             busy.remove(id)
             guard !made else { return }
             guard !browse.isRetired, app.browse === browse else { return }
-            let error = browse.actionError ?? "The recording could not be scheduled."
+            let error = browse.actionError ?? SportRecordFlow.notScheduled
             // #452 (1.20.1): the Record pop-up with its error opens over the list, which stays.
             // #452 (Codex R1, high): only through this opening of the list, and only with nothing over it: the answer can
             // come after the viewer closed Upcoming and opened another Record card, which it must never close.
-            failureThen? { app.record(event, game: game, error: error) }
+            if failureThen?({ app.record(event, game: game, error: error) }) != true {
+                SportRecordFlow.sayNotSet(event, airing: airing, game: game, app: app, browse: browse)
+            }
         }
     }
 }
