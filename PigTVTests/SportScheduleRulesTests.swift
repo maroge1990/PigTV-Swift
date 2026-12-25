@@ -186,6 +186,28 @@ final class SportScheduleRulesTests: XCTestCase {
         XCTAssertFalse(row(Self.game("g1", start: start)).multiSession, "one airing: the Record pop-up")
     }
 
+    /// PigTV#676: Australia v New Zealand, on now and again later, had no badges on the iPhone: its row drew two sides only
+    /// for a match with one airing. An event (a race weekend) is still drawn by its title.
+    @MainActor
+    func testATwoSidedMatchIsDrawnAsTwoSidesHoweverManyAiringsItHas() throws {
+        let start = Self.nowMs + 2 * Self.hour
+        let airings = [Self.channel("Fox Cricket", start: start, hours: 3),
+                       Self.channel("Fox Cricket", start: start + 6 * Self.hour, hours: 3, id: "fc2")]
+        let r = row(Self.game("c1", league: "Cricket", start: start, sides: [("Australia", nil), ("New Zealand", nil)],
+                              channels: airings, extra: ["slots": airings]))
+        XCTAssertTrue(r.multiSession)
+        XCTAssertEqual(r.twoSided?.competitors.map(\.name), ["Australia", "New Zealand"])
+        XCTAssertNotNil(row(Self.game("g1", start: start)).twoSided)
+        XCTAssertNil(row(Self.f1("r", "Race", start: start)).twoSided)
+        #if os(iOS)
+        let front = try JSONDecoder().decode(SportFront.self, from: Fixture.data("sport-front-0381.json"))
+        guard case .sides(let sides) = SportPhoneListRow(upcoming: r, front: front, client: nil).content else {
+            return XCTFail("drawn as an event, without its badges")
+        }
+        XCTAssertEqual(sides.map(\.name), ["Australia", "New Zealand"])
+        #endif
+    }
+
     // Codex 1.15.0 R1 (high): two feeds of one airing that start apart (19:00, 19:15) are one session, so its mark and its
     // press see both (never a second booking, never moving the one on the other feed); the best feed is the one shown.
     func testStaggeredFeedsOfOneAiringAreOneSession() {

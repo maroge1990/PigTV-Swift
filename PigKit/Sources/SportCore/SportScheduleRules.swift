@@ -76,6 +76,10 @@ nonisolated package enum SportScheduleRules {
 
         package var multiSession: Bool { sessions.count > 1 }
 
+        /// The two-sided game the iPhone's row draws as two lines, a badge and a name each, however many airings it has to
+        /// come (PigTV#676: a match shown in parts, or over days, had lost its badges). Nil: an event, drawn by its title.
+        package var twoSided: SportsGame? { game.flatMap { $0.competitors.count == 2 ? $0 : nil } }
+
         package init(
             id: String,
             start: Double,
