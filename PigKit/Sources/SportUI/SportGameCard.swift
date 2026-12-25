@@ -15,7 +15,7 @@ import SportCore
 /// offers the one menu's RECORD section (this game or Change recording, every <team> game, More options…) and, #345,
 /// Remind me.
 @MainActor
-final package class SportRecordFlow: ObservableObject {
+final package class SportRecordFlow {
     private weak var app: AppModel?
 
     package func attach(_ app: AppModel) { self.app = app }
