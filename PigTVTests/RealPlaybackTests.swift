@@ -775,11 +775,19 @@ final class RealPlaybackTests: XCTestCase {
 
         // Paused as the time runs out: the main thread is held past the limit, so the end of the wait is already queued
         // when the pause is made and runs before the player's report of it.
-        let late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
-        late.startTimeout = 2
-        late.start()
-        try await waitFor("the player to be handed the recording") { late.ready }
-        usleep(2_500_000)
+        // On a slow Mac the time can run out before this looks again, so before any pause: that start is over, rightly, and
+        // another is made. Nothing runs between the look and the pause.
+        var late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        for start in 1...5 {
+            late.startTimeout = 2
+            late.start()
+            try await waitFor("the player to be handed the recording") { late.ready || late.error != nil }
+            usleep(2_500_000)
+            if late.error == nil { break }
+            print("the start's time ran out before the pause could be made (start \(start))")
+            await late.stop()
+            late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        }
         late.pause()
         try await Task.sleep(for: .seconds(1))
         XCTAssertNil(late.error, "the pause came first")
