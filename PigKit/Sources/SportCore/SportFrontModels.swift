@@ -540,7 +540,7 @@ nonisolated package enum SportCardRules {
         !game.terminal && !SportFrontText.isNextRound(game) && SportFrontText.event(game) == nil
             && game.start <= now.timeIntervalSince1970 * 1000
     }
-    package static let startedUnlistedWords = "No channel in your guide is showing this game."
+    package static let startedUnlistedWords = "There is no channel to watch this game on right now."
 
     /// Validation (cricket tour chips): what a finished game's press from a fresh lookup did: played, no recording of it
     /// in the fresh list, or the lookup failed.
