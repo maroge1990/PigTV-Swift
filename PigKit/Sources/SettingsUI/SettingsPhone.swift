@@ -50,6 +50,7 @@ struct SettingsPhoneMenu: View {
             .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: SettingsPhoneMetrics.corner, style: .continuous))
             .padding(.horizontal, SettingsPhoneMetrics.edge)
             .padding(.vertical, PigSpacing.s)
+            .gesture(SettingsSidewaysSwipe())
         }
     }
 
@@ -67,6 +68,34 @@ struct SettingsPhoneMenu: View {
         .padding(.horizontal, SettingsPhoneMetrics.rowPadding).padding(.vertical, PigSpacing.s)
         .frame(maxWidth: .infinity, minHeight: SettingsPhoneMetrics.menuRow, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+/// #678: a finger that moves sideways across the menu presses no row. A scroll view lets go of a pressed button only when
+/// it scrolls, which a sideways swipe never does here, so the row under the finger opened. This takes that swipe, as a
+/// scroll would, and does nothing with it; up and down stays the page's.
+struct SettingsSidewaysSwipe: UIGestureRecognizerRepresentable {
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let swipe = UIPanGestureRecognizer()
+        swipe.delegate = context.coordinator
+        return swipe
+    }
+
+    nonisolated static func takes(_ moved: CGPoint) -> Bool { abs(moved.x) > abs(moved.y) }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let swipe = recognizer as? UIPanGestureRecognizer else { return false }
+            return SettingsSidewaysSwipe.takes(swipe.translation(in: swipe.view))
+        }
+
+        /// A finger that sets off sideways and then goes up still scrolls the page.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other.view is UIScrollView && other is UIPanGestureRecognizer
+        }
     }
 }
 
