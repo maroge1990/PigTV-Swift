@@ -15,9 +15,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     package var startOverRefresh = StartOverRefresh()
     /// #348: the C-I event of the game this play came from (sent with the resolve as `eventId`); nil for any other play.
     package var eventID: String?
-    /// #687: the game this play's player was closed with (`AppModel.sportPlay(of:)`), for its closing movement only; nil
-    /// for any other play. The next play has its own model, so it never takes this game over (#613).
-    package var closedSportPlay: SportPlay?
+    /// #687: the game and channels this play's player was closed with (`AppModel.sportPlay(of:)`), for its closing movement
+    /// only; nil for any other play. The next play has its own model, so it never takes them over (#613).
+    package var closedWith: PlayContext?
     /// #348: the channel (and its guide) the server played instead (`fallback.to`); AppModel looks it up in the guide.
     /// nil: one is built from the answer's own fields.
     package var fallbackChannel: ((ResolveFallback.Side) -> (Channel, [GuideProgramme])?)?

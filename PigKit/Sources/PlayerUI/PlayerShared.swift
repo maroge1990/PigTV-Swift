@@ -620,13 +620,17 @@ enum PlayerCommands {
 
 extension AppModel {
     /// #348: the channels of the game playing, above the live games in the player's list (`PlayerGames.gameChannels`).
-    var playerGameChannels: [Channel] { PlayerGames.gameChannels(sportPlay: sportPlay, zapList: zapList) }
+    func gameChannels(of playback: PlaybackModel) -> [Channel] {
+        PlayerGames.gameChannels(sportPlay: sportPlay(of: playback), zapList: zapList(of: playback))
+    }
 
     /// The player's channel list: the guide's row order when playback began
     /// (the zap list), else the whole guide.
     var playerChannels: [Channel] {
         playerZapList // #372: without the guide's section headings
     }
+    /// #687: the list as `playback`'s own player shows it.
+    func playerChannels(of playback: PlaybackModel) -> [Channel] { playerZapList(of: playback) }
 }
 
 /// What a live play has on screen (Mark, 22 Dec 2026: every device as the iPad): once behind live the card names the

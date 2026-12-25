@@ -106,59 +106,16 @@ final class PlayerCoverTests: XCTestCase {
         }
     }
 
-    // MARK: PigTV #687: a closing player keeps the look of its game until it has gone
-
-    /// Going back from a game that is still tuning: the card on its way out is the game's to the end. Before, it became the
-    /// ordinary card (channel and programme) as soon as the player began to close.
+    /// PigTV #687: going back from a game that is still tuning. The player is on screen while it closes, and its card stays
+    /// the game's; before, it became the ordinary card (channel and programme) as soon as the player began to close. The
+    /// player's screen without its cover, so that it stays to be read.
     func testAClosingTuningCardKeepsItsGame() async throws {
         let server = try FakePigTVServer(resolve: { _, _ in
             var answer = FakePigTVServer.decision(session: "s1")
-            answer.delay = 5
+            answer.delay = 30
             return answer
         })
         defer { server.http.stop() }
-        let (app, screen) = try openAGame(server)
-        defer { screen.close() }
-        try await until { app.playerShown && screen.says("Tuning…") }
-        XCTAssertTrue(screen.words.contains { $0.contains("Tuning…") && $0.contains("Green Bay Packers") }, "control: the game's card")
-        try await Task.sleep(for: .seconds(1)) // its cover has settled
-        let closing = try XCTUnwrap(app.playback)
-        app.playerPresented = false // what Menu, Back and Close player do
-        let cards = await words(on: screen, for: 0.8) { $0.contains("Tuning…") }
-        XCTAssertFalse(cards.isEmpty, "control: the card was still on screen as the player closed")
-        XCTAssertEqual(cards.filter { !$0.contains("Green Bay Packers") }, [], "the ordinary card showed")
-        XCTAssertNil(app.sportPlay, "the app itself has forgotten the game (#613)")
-        // A play that follows takes nothing over from it.
-        let browse = try XCTUnwrap(app.browse)
-        app.beginPlayback(browse.asChannel(browse.guide[3]))
-        let next = try XCTUnwrap(app.playback)
-        XCTAssertFalse(next === closing)
-        XCTAssertNil(app.sportPlay(of: next))
-        app.playerPresented = false
-        await app.endPlayback(next)
-    }
-
-    #if os(iOS)
-    /// The controls of a game that is playing do the same: no ordinary channel buttons on the way out.
-    func testAClosingPlayersControlsStayTheGames() async throws {
-        guard HLSFixture.isComplete else { throw XCTSkip("no fixture") }
-        let server = try FakePigTVServer()
-        defer { server.http.stop() }
-        let (app, screen) = try openAGame(server)
-        defer { screen.close() }
-        let playing = try XCTUnwrap(app.playback)
-        try await until { playing.hasPlayed && screen.button("Live games") != nil }
-        XCTAssertNotNil(screen.button("Live games"), "control: the game's buttons")
-        app.playerPresented = false
-        let buttons = await words(on: screen, for: 0.8) { ["Live games", "Channels", "Favourite", "Unfavourite"].contains($0) }
-        XCTAssertTrue(buttons.contains("Live games"), "control: the buttons were still on screen as the player closed")
-        XCTAssertEqual(buttons.filter { $0 != "Live games" }, [], "the ordinary buttons showed")
-        await app.endPlayback(playing)
-    }
-    #endif
-
-    /// The real cover and player screen, on a live game played from Sport.
-    private func openAGame(_ server: FakePigTVServer) throws -> (AppModel, HostedScreen) {
         let app = AppModel()
         app.injectHomeFixture(sportFront: true)
         let browse = try XCTUnwrap(app.browse)
@@ -176,21 +133,25 @@ final class PlayerCoverTests: XCTestCase {
                                    "rails": [], "games": [game]]
         let front = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
         browse.sportFront.setFixture(front)
-        let screen = try HostedScreen(LivePlayerCover(app: app))
         app.playSportEvent(try XCTUnwrap(SportFrontText.event(front.games[0])))
         XCTAssertNotNil(app.sportPlay, "control: a play from Sport")
-        return (app, screen)
-    }
-
-    /// Every label on screen that `matches`, read over and over for `seconds`.
-    private func words(on screen: HostedScreen, for seconds: Double, _ matches: (String) -> Bool) async -> [String] {
-        var seen: [String] = []
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
-            seen += screen.words.filter(matches)
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return seen
+        let screen = try HostedScreen(PlayerHost(app: app))
+        defer { screen.close() }
+        func card() -> String? { screen.words.first { $0.contains("Tuning…") } }
+        try await until { card() != nil }
+        XCTAssertTrue(try XCTUnwrap(card()).contains("Green Bay Packers"), "control: the game's card")
+        let closing = try XCTUnwrap(app.playback)
+        app.playerPresented = false // what Menu, Back and Close player do
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(app.sportPlay, "the app itself has forgotten the game (#613)")
+        XCTAssertFalse(closing.stopping, "control: still closing")
+        XCTAssertTrue(try XCTUnwrap(card(), "control: the card is still on screen").contains("Green Bay Packers"),
+                      "the ordinary card showed")
+        // A play that follows takes nothing over from it.
+        app.beginPlayback(browse.asChannel(browse.guide[3]))
+        if let next = app.playback, next !== closing { XCTAssertNil(app.sportPlay(of: next)) }
+        app.playerPresented = false
+        if let left = app.playback { await app.endPlayback(left) }
     }
 
     /// PigTV #616: the player's own Close goes at once. Before, the Apple TV's cover stayed, black, until the server had

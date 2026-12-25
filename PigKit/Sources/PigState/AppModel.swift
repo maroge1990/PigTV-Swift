@@ -56,8 +56,10 @@ final package class AppModel: ChangeSuppressing {
         // the cover has finished closing, never inherits its game or its channels.
         didSet {
             guard oldValue, !playerPresented else { return }
-            // #687: the closing player is on screen until its cover has gone, and keeps the look of the game it plays.
-            currentPlayback?.closedSportPlay = sportPlay
+            // #687: the closing player is on screen until its cover has gone, and keeps its game and its channels.
+            if let currentPlayback {
+                currentPlayback.closedWith = PlayContext(channelID: currentPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
+            }
             forgetPlayLists()
             coverClosedAt = .now
         }
@@ -113,7 +115,8 @@ final package class AppModel: ChangeSuppressing {
     /// through: the zap list in its order without the channels the guide now draws as section headings (a row saved
     /// from the small first page can turn into one once the whole guide arrives), else the guide's own playable rows.
     /// The headings are found once per change of the guide (`BrowseModel.guideHeadings`), never per press.
-    package var playerZapList: [Channel] {
+    package var playerZapList: [Channel] { playable(zapList) }
+    private func playable(_ zapList: [Channel]) -> [Channel] {
         let headings = browse?.guideHeadings ?? ChannelSet()
         let saved = headings.isEmpty ? zapList : zapList.filter { !headings.contains($0) }
         if !saved.isEmpty { return saved }
@@ -1293,13 +1296,17 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
-    package var playerShowsGames: Bool { sportPlay != nil && serverInfo?.features.sportFront == true }
+    package var playerShowsGames: Bool { listsGames(sportPlay) }
+    private func listsGames(_ play: SportPlay?) -> Bool { play != nil && serverInfo?.features.sportFront == true }
 
-    /// #687: the game `playback`'s own player shows: a closing one keeps the game it was closed with.
-    package func sportPlay(of playback: PlaybackModel) -> SportPlay? { playback.closedSportPlay ?? sportPlay }
-    package func showsGames(for playback: PlaybackModel) -> Bool {
-        sportPlay(of: playback) != nil && serverInfo?.features.sportFront == true
+    /// #687: what `playback`'s own player shows. A closing one keeps what it was closed with.
+    package func sportPlay(of playback: PlaybackModel) -> SportPlay? {
+        if let closed = playback.closedWith { return closed.sportPlay }
+        return sportPlay
     }
+    package func showsGames(for playback: PlaybackModel) -> Bool { listsGames(sportPlay(of: playback)) }
+    package func zapList(of playback: PlaybackModel) -> [Channel] { playback.closedWith?.zapList ?? zapList }
+    package func playerZapList(of playback: PlaybackModel) -> [Channel] { playable(zapList(of: playback)) }
 
     /// #334: a game chosen in the player's live games list plays on its preferred channel on air (#345: the first of
     /// its channels airing it now), with no channel picker, and the list stays the live games. The row may be from a cached answer: it is checked for a current

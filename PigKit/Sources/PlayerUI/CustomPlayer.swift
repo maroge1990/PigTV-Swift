@@ -80,7 +80,7 @@ package struct CustomPlayerView: View {
     /// A scan holds the player paused under it; that is not a pause.
     private var paused: Bool { playback.paused && !transport.scanning }
     private var browse: BrowseModel? { app.browse }
-    private var channels: [Channel] { app.playerChannels }
+    private var channels: [Channel] { app.playerChannels(of: playback) }
     /// #334: the switcher holds the live games (a play from Sport).
     private var gamesMode: Bool { app.showsGames(for: playback) && browse != nil }
     /// The live games as they are now, the one playing included (read at a press; the switcher itself observes the models).
@@ -99,7 +99,7 @@ package struct CustomPlayerView: View {
     /// 1.12.0 (item 5, Q9 C): the game's feeds, the Quality list's rows (#348's channels of the game, best first; the one
     /// playing listed first when a fallback put it outside them).
     private var qualityFeeds: [Channel] {
-        PlayerQualityList.feeds(app.playerGameChannels, playing: playback.channel) { $0.id }
+        PlayerQualityList.feeds(app.gameChannels(of: playback), playing: playback.channel) { $0.id }
     }
     /// How many rows the switcher has (Live games, or the channels).
     private var listCount: Int { gamesMode ? gameRows.count : channels.count }
