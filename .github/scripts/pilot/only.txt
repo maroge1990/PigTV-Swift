@@ -1,0 +1,2 @@
+PigTVUITests/TouchPlayerButtonsUITests
+PigTVUITests/TouchLayoutUITests
