@@ -109,6 +109,12 @@ nonisolated package enum ArtworkKey {
         guard logo.hasPrefix("/api/logo/") else { return nil }
         return logo + (logo.contains("?") ? "&" : "?") + "on=light"
     }
+
+    /// The plain logo of an `onLight` address; nil when `logo` is not one.
+    package static func offLight(_ logo: String) -> String? {
+        guard logo.hasPrefix("/api/logo/"), logo.hasSuffix("on=light") else { return nil }
+        return String(logo.dropLast("?on=light".count))
+    }
 }
 
 /// Tests only: a callback a test sets and clears while the app's own store may be reading it in the background (#444). One
