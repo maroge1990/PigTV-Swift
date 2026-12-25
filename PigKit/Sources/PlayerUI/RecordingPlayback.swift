@@ -109,7 +109,11 @@ final class RecordingPlayerModel: ObservableObject {
     private var startChoice: Double?
     /// PigTV #615: where it carries on if it stops now, once it has played.
     private var place = RecordingPlace()
+    /// The live playlist's restarts since it last played well: `forgetsRestartsAfter` seconds of playing (PigTV #616: they
+    /// were counted for as long as the player was open, so the fourth in a long match stopped it).
     private var liveRestarts = 0
+    var forgetsRestartsAfter = 60
+    private var playedSeconds = 0
     /// The item's end notifications (it could not be played to its end).
     private var endObservers: [NSObjectProtocol] = []
     static let maxLiveRestarts = 3
@@ -646,7 +650,11 @@ final class RecordingPlayerModel: ObservableObject {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
-        if player.timeControlStatus == .playing { place.played(at: seconds) }
+        if player.timeControlStatus == .playing {
+            place.played(at: seconds)
+            playedSeconds += 1 // the clock's own step (`beginPlayback`)
+            if playedSeconds >= forgetsRestartsAfter { liveRestarts = 0 }
+        }
         // Before the first picture the clock only says where a seek went, not what was watched (#541).
         if hasPlayed, Int(seconds) % 5 == 0 { saveLocal(seconds) }
         if hasPlayed, savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
@@ -902,6 +910,7 @@ final class RecordingPlayerModel: ObservableObject {
         resumePrompt = nil
         lastServerSave = nil
         place = RecordingPlace()
+        playedSeconds = 0
         inBreak = nil
         clearGoLiveUndo()
         ready = false
