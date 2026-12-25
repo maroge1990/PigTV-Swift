@@ -19,4 +19,5 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/one.sh tvOS "Apple TV 4K (3rd generation)" SportJourneysUITests
       - if: always()
-        run: grep -E "^Test Case.*(passed|failed)|error: -" test.log | cut -c1-700
+        run: |
+          grep -E "^Test Case.*(passed|failed)|error: -" test.log | cut -c1-700
