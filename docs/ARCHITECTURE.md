@@ -477,17 +477,18 @@ controls are not used for live play.
   hands iOS's completion to the session (`handleEventsForBackgroundURLSession`) and reconnects it at launch. An
   interruption keeps the system's resume data (the server's `ETag`/`If-Range`), so "Resume download" carries on. The
   manifest and files live in Application Support/Downloads (excluded from backups; file names are hashes); each download is
-  scoped to its server and account, and Sign out deletes them all. An account is known at any
-  address by the `serverId`, its number and its username together (#645, `RecordingDownloadRules.kinship`): its downloads
-  stay, another account number's go, and the same
-  number's at an address not known to be this server are kept but not shown (Sign out removes them). An id never decides where a saved sign-in goes. Play on a downloaded recording (Recordings, its page, a
+  scoped to its server and account. Sign out, and another account's sign-in, keep the files and show them to nobody until
+  that account is back (`signOut`, `setAsideOthers`: transfers stop and the resume data, which holds the token, goes);
+  Settings › Account says how many of another account there are and how large, never what, and deletes them after asking. Each download
+  notes its account's number, `serverId` and username (#645, `RecordingDownloadRules.isOwn`): all three must agree, at
+  whatever address, or it is not shown (an older server gives no id: then the address must). The saved sign-in taken again by the server is the same person whatever the names say now, and renews them. An id never decides where a saved sign-in goes. Play on a downloaded recording (Recordings, its page, a
   Sport card) plays the file (`RecordingOfflineMedia`): no preparation, the saved breaks, positions still to the server.
   **Downloads** in the Recordings header lists them (`RecordingDownloadsPage`). The Offline screen offers **Watch
   downloads** when the saved server has any; that play asks the server nothing (this device's saved position only), and
   the automatic retry waits while the page is open. An offline play's position is kept apart from the ordinary local key
   (`RecordingResume.pending`, with a revision) until the server takes it on the next signed-in play. A finished, refused or
   stopped transfer is saved to the manifest, or (when that write fails) to the defaults until a manifest save holds it,
-  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a HEAD request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Position sends go one at a time per recording, across players (`PositionSends`). A manifest that is there but unreadable is left alone (nothing saved over it or swept) until Sign out. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
+  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a HEAD request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Position sends go one at a time per recording, across players (`PositionSends`). A manifest that is there but unreadable is left alone (nothing saved over it or swept, by Sign out either) until it reads again or Settings › Account deletes everything. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
   plays with its saved breaks; an offline play sends nothing).
 
 ## Labs and stream info
