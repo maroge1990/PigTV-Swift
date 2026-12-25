@@ -140,7 +140,7 @@ struct RecordingsScheduledSection: View {
 
     private var store: RecordingsStore { model.recordingStore }
     private var state: PageState {
-        model.recordingsState(isEmpty: bookings.isEmpty, failure: PageWords.scheduledFailed)
+        model.scheduledState(isEmpty: bookings.isEmpty)
     }
 
     var body: some View {
