@@ -413,3 +413,25 @@ final class ScheduledRulesTests: XCTestCase {
         XCTAssertTrue(ScheduledRules.isAsShown(winner, loss: nil, now: winner, in: all))
     }
 }
+
+/// maroge1990/PigTV#681: Change recording in a booking's pop-up.
+final class ScheduledChangeRecordingTests: XCTestCase {
+    private func booking(status: String = "scheduled", identified: Bool = true) throws -> ScheduledRecording {
+        var json: [String: Any] = ["id": 1, "title": "Gruen", "channel_name": "ABC TV", "program_start": 1.0,
+                                   "program_end": 2.0, "status": status]
+        if identified { json["source_id"] = 1; json["channel_item_id"] = "77" }
+        return try JSONDecoder().decode(ScheduledRecording.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    /// Offered after the booking's one action, also while it records; not without a schedule to change.
+    func testWhichBookingsOfferChangeRecording() throws {
+        XCTAssertEqual(ScheduledRules.actions(try booking(), rules: []), [.cancel, .change])
+        XCTAssertEqual(ScheduledRules.actions(try booking(status: "recording"), rules: []), [.stop, .change])
+        XCTAssertEqual(ScheduledRules.actions(try booking(identified: false), rules: []), [.cancel])
+        XCTAssertEqual(ScheduledRules.actions(try booking(status: "cancelling"), rules: []), [])
+        let one = try booking()
+        XCTAssertEqual(ScheduledRules.actionTitle(.change, one, rules: []), "Change recording")
+        XCTAssertEqual(ScheduledRules.outcome(.change, one, confirming: false), .change)
+        XCTAssertFalse(ScheduledRules.asksFirst(.change))
+    }
+}

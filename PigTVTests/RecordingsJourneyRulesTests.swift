@@ -3,6 +3,7 @@ import XCTest
 @testable import GuideCore
 @testable import GuideUI
 @testable import PigBase
+@testable import PigKit
 @testable import PigShared
 @testable import PigState
 @testable import RecordingsCore
@@ -29,6 +30,8 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         var state: String?
         /// Bookings added to the fixture's.
         var bookings: (BrowseModel) -> Void = { _ in }
+        /// The app's own pop-ups and pages (the record page) drawn over the tab, as the app's root draws them.
+        var hostsPages = false
     }
 
     private func open(_ fixture: Fixture = Fixture()) async throws -> (HostedScreen, BrowseModel) {
@@ -40,9 +43,12 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         fixture.bookings(browse)
         if let state = fixture.state { browse.setRecordingsFixtureState(state) }
         browse.recordingsNavigation.section = fixture.section
-        let screen = try HostedScreen(RecordingsView(model: browse, presenter: app.presenter)
+        let tab = RecordingsView(model: browse, presenter: app.presenter)
             .buttonStyle(PigSecondaryButtonStyle())
-            .overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) })
+            .overlay(alignment: .bottom) { UndoToast(presenter: app.presenter) }
+        let screen = try fixture.hostsPages
+            ? HostedScreen(AnyView(tab.appPresentations(app.presenter, app: app, browse: browse)))
+            : HostedScreen(AnyView(tab))
         self.screen = screen
         try await screen.until("\(fixture.section.rawValue) did not open") { shows(fixture.section, on: screen) }
         return (screen, browse)
@@ -233,6 +239,21 @@ final class RecordingsJourneyRulesTests: XCTestCase {
         XCTAssertEqual(cancel.label, "Cancel recording")
         XCTAssertTrue(cancel.press())
         try await gone(screen, "scheduled.row.92", "the booking did not go")
+    }
+
+    /// maroge1990/PigTV#681: Change recording in the pop-up closes it and opens the booking's record page.
+    func testChangeRecordingOpensTheRecordPage() async throws {
+        let (screen, _) = try await open(Fixture(section: .scheduled, bookings: { model in
+            let from = Date().timeIntervalSince1970 * 1000 + 3_600_000
+            let row: [String: Any] = ["id": 96, "title": "Identified Show", "channel_name": "ABC TV", "program_start": from,
+                                      "program_end": from + 3_600_000, "status": "scheduled", "source_id": 1,
+                                      "channel_item_id": "77"]
+            model.schedules += (try? JSONDecoder().decode([ScheduledRecording].self,
+                                                          from: JSONSerialization.data(withJSONObject: [row]))) ?? []
+        }, hostsPages: true))
+        try await press(screen, "scheduled.row.96")
+        try await press(screen, "scheduled.option.change")
+        try await screen.find("record.cancelRecording", "no record page")
     }
 
     /// testStoppingARecordingInProgressAsksFirst.
