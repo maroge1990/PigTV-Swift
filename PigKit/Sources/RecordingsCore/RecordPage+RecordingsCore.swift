@@ -32,18 +32,16 @@ nonisolated package enum RecordPlan {
         return out
     }
 
-    /// 1.12.0 (items 2 and 12, Mark 06:04Z): the choices the pop-up shows. A game's pop-up on the Apple TV shows none (it
-    /// records this game alone: `.this`, the single-game schedule); a show keeps its three; Change recording has none.
-    /// `gamePills`: the look's (`RecordPopUpLook.gamePlanPills`: the iPhone alone keeps a game's pills since 1.12.1).
-    package static func shownWhats(_ request: RecordRequest, gamePills: Bool) -> [What] {
+    /// 1.12.0 (items 2 and 12, Mark 06:04Z): the choices the pop-up shows. A game's pop-up shows none (it records this
+    /// game alone: `.this`, the single-game schedule); a show keeps its three; Change recording has none.
+    package static func shownWhats(_ request: RecordRequest) -> [What] {
         let choices = Self.whats(request)
         let isGame = request.isGame || request.league != nil
-        return RecordPopUpRules.offersPlans(isGame: isGame, choices: choices.count, gamePills: gamePills) ? choices : []
+        return RecordPopUpRules.offersPlans(isGame: isGame, choices: choices.count) ? choices : []
     }
 
-    /// A What choice's words on the switch (#358: the date and time are the header's alone). `short`: the iPhone's
-    /// narrow switch ("All Bulls", "All NBA", Mark's iPhone design).
-    package static func title(_ what: What, request: RecordRequest, leagueLabel: String? = nil, short: Bool = false) -> String {
+    /// A What choice's words on the switch (#358: the date and time are the header's alone).
+    package static func title(_ what: What, request: RecordRequest, leagueLabel: String? = nil) -> String {
         switch what {
         case .this:
             return request.isGame || request.league != nil ? "This game" : "This programme"
@@ -52,11 +50,9 @@ nonisolated package enum RecordPlan {
         case .everyEpisode:
             return "Every episode"
         case .everyTeam(let team):
-            let named = shortTeam(team, league: request.league)
-            return short ? "All \(named)" : "Every \(named) game"
+            return "Every \(shortTeam(team, league: request.league)) game"
         case .everyLeague(let league):
             let name = leagueLabel ?? league
-            if short { return "All \(name)" }
             return request.teams.count == 2 ? "Every \(name) game" : "Everything in \(name)"
         }
     }
@@ -417,7 +413,10 @@ nonisolated package enum RecordPlan {
     /// Something already set to record, on the Apple TV (Mark, 23 Dec 2026): "Save changes", and only once there is a change;
     /// until then Back closes the page and no button repeats it (N5). A schedule that has gone keeps "Done": every other
     /// control is off then, and the remote needs somewhere to stand.
-    package static func savingTitle(changed: Bool, gone: Bool) -> String? { gone ? "Done" : changed ? "Save changes" : nil }
+    package static func savingTitle(changed: Bool, gone: Bool) -> String? { gone ? "Done" : changed ? saveTitle : nil }
+
+    /// The iPhone's: Set to record has no Done; this shows once something has changed, as on the Apple TV.
+    package static let saveTitle = "Save changes"
 
     /// The primary button. 1.5.0 (R5): its words follow the chosen pill (Record game, Record every Bulls game, Record
     /// every NBA game).

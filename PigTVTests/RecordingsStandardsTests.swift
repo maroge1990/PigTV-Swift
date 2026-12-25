@@ -16,7 +16,7 @@ final class RecordingsStandardsTests: XCTestCase {
 
     func testARecordingBeingMadeIsTheRoseMarkAndSentenceCase() throws {
         XCTAssertEqual(RecordingsHome.recordingWord, "Recording")
-        let text = try source("RecordingsView.swift")
+        let text = try source("RecordedPage.swift")
         XCTAssertFalse(text.contains("REC · NOW"))
         XCTAssertFalse(text.contains("COMING UP"), "N2: sentence case")
         XCTAssertTrue(text.contains("PigRecordingMark(state: .recording)"))
@@ -24,16 +24,16 @@ final class RecordingsStandardsTests: XCTestCase {
 
     // Codex review of 465 (finding 9): the clash tint is above the opaque surface (the nearer background).
     func testTheClashTintIsAboveTheSurface() throws {
-        let text = try source("ScheduledPage.swift")
+        let text = try source("ScheduledSection.swift")
         // A background listed after another is drawn behind it: a tint after the surface is hidden.
         let under = #"\.background\(Color\.pigSurface[^\n]*\n(\s*//[^\n]*\n)*\s*\.background\((clash|warning) \?"#
         XCTAssertNil(text.range(of: under, options: .regularExpression), "a clash tint drawn under the surface")
-        XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(ScheduledMetrics.clashTint)"))
+        XCTAssertNotNil(text.range(of: "clash ? Color.pigWarning.opacity(RecordingsMetrics.clashTint)"))
     }
 
     func testClashesAndNoticesAreATintNotAnOutline() throws {
         XCTAssertEqual(PigStateMetrics.noticeTint, 0.14)
-        for name in ["RecordingsView.swift", "ScheduledPage.swift", "PageStateViews.swift", "SignInView.swift", "SettingsView.swift"] {
+        for name in ["RecordingsView.swift", "ScheduledSection.swift", "PageStateViews.swift", "SignInView.swift", "SettingsView.swift"] {
             // 504: read outside the assertion, so a skip (no sources on Xcode Cloud) skips instead of failing inside it.
             let text = try source(name)
             XCTAssertFalse(text.contains("strokeBorder(Color.pigWarning"), "\(name): S7, no warning outline")
@@ -48,9 +48,9 @@ final class RecordingsStandardsTests: XCTestCase {
     }
 
     func testTheTelevisionDrawsNoCancelOrBackButton() throws {
-        // N5: the Record page's Cancel and sign-in's Back are touch-only (Menu goes back on the TV).
+        // N5: no Cancel on Record on any device; sign-in's Back is touch-only (Menu goes back on the TV).
         let record = try source("RecordPage.swift"), signIn = try source("SignInView.swift")
-        XCTAssertTrue(record.contains("// N5 (D-85): no Cancel button on the television"))
+        XCTAssertFalse(record.contains("Text(\"Cancel\")"))
         XCTAssertTrue(signIn.contains("// N5 (D-85): no Back button on the television"))
     }
 }

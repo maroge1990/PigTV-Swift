@@ -1,28 +1,181 @@
-# Trial only, never merged: the fix for #613 on GitHub's Macs, and its tests on the old code.
-name: Trial 613
+# Trial only, never merged: the player fixes on GitHub's Macs.
+name: Player fixes trial
 on:
   push:
     branches: ['claude/project-thread-ny1ssf']
 permissions:
   contents: read
+concurrency:
+  group: player-trial
+  cancel-in-progress: true
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  units:
+  quick1:
     runs-on: xcode-27
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: tv, p: tvOS, m: Apple TV 4K }
-          - { name: phone, p: iOS, m: iPhone 17, only: RealPlaybackTests PlayOverCoversTests PlaybackLifecycleTests PlayerGamesTests PlayerButtonsTests ZapListTests PlayerCoverTests SessionTeardownTests }
-    name: ${{ matrix.name }}
+    timeout-minutes: 180
+    outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
-        with: { fetch-depth: 10 }
+        with: { persist-credentials: false }
       - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - if: matrix.old == '1'
-        run: git checkout bf73deb2c0b4a8d9778d186bf5148129a88e043a -- PigKit/Sources
-      - run: bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}" ${{ matrix.only }}
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick2:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1]
+    if: always() && needs.quick1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick3:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick4:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick5:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick6:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4, quick5]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes' && needs.quick5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick7:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4, quick5, quick6]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes' && needs.quick5.outputs.started != 'yes' && needs.quick6.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick8:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4, quick5, quick6, quick7]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes' && needs.quick5.outputs.started != 'yes' && needs.quick6.outputs.started != 'yes' && needs.quick7.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick9:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4, quick5, quick6, quick7, quick8]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes' && needs.quick5.outputs.started != 'yes' && needs.quick6.outputs.started != 'yes' && needs.quick7.outputs.started != 'yes' && needs.quick8.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  quick10:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [quick1, quick2, quick3, quick4, quick5, quick6, quick7, quick8, quick9]
+    if: always() && needs.quick1.outputs.started != 'yes' && needs.quick2.outputs.started != 'yes' && needs.quick3.outputs.started != 'yes' && needs.quick4.outputs.started != 'yes' && needs.quick5.outputs.started != 'yes' && needs.quick6.outputs.started != 'yes' && needs.quick7.outputs.started != 'yes' && needs.quick8.outputs.started != 'yes' && needs.quick9.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh quick iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }

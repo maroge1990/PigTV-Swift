@@ -1,0 +1,34 @@
+#!/bin/bash
+# player.sh <full|quick|proof> <platform> <simulator>. Trial only: compile, then the player's tests (quick), all unit tests and the player's
+# screen tests (full), or the new tests on the old behaviour, which must fail (proof). What fails runs once more, alone.
+set -uo pipefail
+mode=$1; p=$2; m=$3; mkdir -p out; bad=0; H=.github/scripts
+export PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden" SIMULATOR_PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden"
+sign=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=)
+compile() { xcodebuild build-for-testing -IDEBuildingContinueBuildingAfterErrors=YES -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV "$@" "${sign[@]}" > out/build.log 2>&1 \
+  || { echo "COMPILE FAILED $*"; grep -E "error:" out/build.log | sort -u | head -80; tail -15 out/build.log; return 1; }; echo "COMPILED $1 $2"; }
+[ "$mode" != proof ] || python3 $H/mutate.py || exit 1
+if [ "$mode" = quick ]; then sh Tools/test-contracts.sh > out/contracts.log 2>&1 && echo "PASSED contracts" || { bad=1; echo "FAILED contracts"; tail -30 out/contracts.log; }; fi
+if [ "$mode" = quick ]; then compile -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 -derivedDataPath build-tv || bad=1; rm -rf build-tv; fi
+id="$(xcrun simctl list devices available --json | jq -r --arg p "$p" --arg m "$m" '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
+[ -n "$id" ] || { xcrun simctl list devices available; exit 1; }
+args=(-project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$id" -derivedDataPath build)
+compile -destination "id=$id" -derivedDataPath build || exit 1
+xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b > /dev/null
+run() { local n=$1; shift
+  xcodebuild test-without-building "${args[@]}" "$@" -resultBundlePath "$n.xcresult" > "out/$n.log" 2>&1
+  xcrun xcresulttool get test-results tests --path "$n.xcresult" > "out/$n.json" || { tail -40 "out/$n.log"; bad=1; return; }
+  python3 $H/units-report.py "$GITHUB_STEP_SUMMARY" "out/$n.json" "$n $m" | tee "out/$n.txt"; }
+again() { # what failed in $1, target $2, once more
+  local o=(); while read -r t; do o+=("-only-testing:$2/$t"); done < <(sed -n 's/^FAILED \([^ ]*\)().*/\1/p; s/^FAILED \([^ (]*\) .*/\1/p' "out/$1.txt" | sort -u)
+  [ ${#o[@]} -gt 0 ] || return 0; [ ${#o[@]} -le 40 ] || { bad=1; return; }
+  run "again-$1" "${o[@]}"; ! grep -q '^FAILED' "out/again-$1.txt" || bad=1; }
+only() { sed "s/^/-only-testing:$1\//" "$2" | tr '\n' ' '; }
+case "$mode" in
+quick) run units $(only PigTVTests $H/quick.txt); again units PigTVTests ;;
+proof) run proof $(only PigTVTests $H/expected.txt)
+  while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/expected.txt ;;
+full) run screens $(only PigTVUITests $H/screens.txt); again screens PigTVUITests
+  run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests ;;
+esac
+exit $bad

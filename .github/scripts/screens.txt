@@ -1,0 +1,7 @@
+PlayerButtonsUITests
+PlayerTuningUITests
+PlayerSlowStartUITests
+PadPlayerUITests
+TouchPlayerButtonsUITests
+OutsidePlayUITests
+ReturnFromBackgroundUITests

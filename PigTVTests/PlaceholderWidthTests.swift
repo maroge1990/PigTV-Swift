@@ -28,7 +28,6 @@ final class PlaceholderWidthTests: XCTestCase {
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
             Case(name: "search", view: AnyView(SearchResultsPlaceholder())),
             Case(name: "recordings", view: AnyView(RecordingsPlaceholder())),
-            Case(name: "coming up strip", view: AnyView(ComingUpPlaceholder())),
             Case(name: "scheduled rows", view: AnyView(ScheduledRowsPlaceholder())),
             Case(name: "settings sport", view: AnyView(SettingsSportPlaceholder())),
         ]
@@ -37,21 +36,14 @@ final class PlaceholderWidthTests: XCTestCase {
     #if os(iOS)
     /// The iPhone's own layouts (and an iPad's in a narrow split view), portrait and landscape.
     private var phoneCases: [Case] {
-        var cases = [
-            Case(name: "sport page", view: AnyView(SportPagePlaceholder())),
-            Case(name: "phone sport front", view: AnyView(SportFrontPhonePlaceholder())),
+        [
             Case(name: "on now", view: AnyView(OnNowPlaceholder())),
             Case(name: "guide grid", view: AnyView(GuideGridPlaceholder())),
             Case(name: "search", view: AnyView(SearchResultsPlaceholder())),
-            Case(name: "phone recordings", view: AnyView(RecordingsPhonePlaceholder())),
-            Case(name: "coming up card", view: AnyView(ComingUpPlaceholder(card: true))),
+            Case(name: "phone recordings", view: AnyView(RecordedPhonePlaceholder())),
             Case(name: "scheduled rows compact", view: AnyView(ScheduledRowsPlaceholder(compact: true))),
             Case(name: "settings sport", view: AnyView(SettingsSportPlaceholder())),
         ]
-        for kind in [SportLeaguePlaceholder.Kind.games, .fixture, .events, .motorsport, .cricket] {
-            cases.append(Case(name: "phone league \(kind)", view: AnyView(SportLeaguePlaceholder(kind: kind))))
-        }
-        return cases
     }
     #endif
 
@@ -77,16 +69,4 @@ final class PlaceholderWidthTests: XCTestCase {
         assertFits(phoneCases, widths: [320, 375, 393, 430, 852])
         #endif
     }
-
-    #if os(iOS)
-    /// An iPhone on its side leaves the Recordings card about 250 pt under the page's header: the 420 pt placeholder card
-    /// pushed the header off the top of the screen. It gives way, as the real card does inside its page view.
-    func testTheIPhoneRecordingsCardFitsALandscapeHeight() {
-        let host = UIHostingController(rootView: RecordingsPhonePlaceholder())
-        for height: CGFloat in [250, 300] {
-            let taken = host.sizeThatFits(in: CGSize(width: 800, height: height)).height
-            XCTAssertLessThanOrEqual(taken, height + 0.5, "at \(Int(height)) pt tall it takes \(Int(taken.rounded())) pt")
-        }
-    }
-    #endif
 }

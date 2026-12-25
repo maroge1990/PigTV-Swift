@@ -31,10 +31,7 @@ final package class AppModel: ChangeSuppressing {
     private(set) package var unreachable: OfflineNotice?
     private(set) package var pairing: PairStart?
     private(set) package var user: User?
-    private(set) package var serverInfo: ServerInfo? {
-        // R11: warming is on only while the server both supports and enables it.
-        didSet { warmer.setEnabled(serverInfo?.warmingActive == true) }
-    }
+    private(set) package var serverInfo: ServerInfo?
     /// The Guide's categories: the account's shown ones in its order (C-AB; every one, the provider's order, before it).
     private(set) package var categories: [PigBase.Category] = []
     /// C-AB: the categories the account hides from its Guide; All leaves their channels out (Favourites, Search and Sport
@@ -105,7 +102,7 @@ final package class AppModel: ChangeSuppressing {
     /// (`sportPlay`); a play from Sport sets its own after its list.
     package var zapList: [Channel] = [] { didSet { sportPlay = nil } }
 
-    /// #372 (Codex review of 404): the channels channel up/down, the player's list, Go to number and the warmer go
+    /// #372 (Codex review of 404): the channels channel up/down, the player's list and Go to number go
     /// through: the zap list in its order without the channels the guide now draws as section headings (a row saved
     /// from the small first page can turn into one once the whole guide arrives), else the guide's own playable rows.
     /// The heading ids are found once per change of the guide (`BrowseModel.guideHeadingIDs`), never per press.
@@ -139,9 +136,6 @@ final package class AppModel: ChangeSuppressing {
     // C-I: "Watch <channel> when it starts" on an upcoming sport event.
     private(set) package var pendingWatch: PendingWatch?
     @ObservationIgnored private var pendingWatchTask: Task<Void, Never>?
-
-    /// R11: predictive channel warming (the policy lives in `ChannelWarmer`).
-    @ObservationIgnored private(set) lazy package var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
@@ -233,8 +227,8 @@ final package class AppModel: ChangeSuppressing {
     package static func restoreOutcome(_ error: Error) -> RestoreOutcome {
         if let url = error as? URLError {
             return .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
-                                          message: url.code == .timedOut ? "PigTV did not answer in time. It may be asleep or busy."
-                                              : UserMessage.unreachable))
+                                          message: url.code == .timedOut ? OfflineNotice.timedOutMessage
+                                              : OfflineNotice.unreachableMessage))
         }
         if case PigTVError.http(let status) = error, (500..<600).contains(status) { return .offline(.notReady) }
         return .signIn
@@ -550,8 +544,7 @@ final package class AppModel: ChangeSuppressing {
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
-            // The Apple TV (1.2.0) and the iPad (1.9.0) leave hidden categories out of All; the iPhone keeps the plain list.
-            let all = Self.honoursHiddenCategories && client.info?.features.guideCategories == true
+            let all = client.info?.features.guideCategories == true
             let answer: [PigBase.Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
@@ -565,26 +558,11 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// Hidden categories leave the Guide (C1): the Apple TV since 1.2.0, the iPad since 1.9.0; the iPhone keeps them all.
-    nonisolated package static var honoursHiddenCategories: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
-        #endif
-    }
-
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
-    /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
-    /// out of All.
+    /// not yet saved. Hidden categories leave the Guide (C1) on every device.
     package func setCategories(_ all: [PigBase.Category], confirmed: Bool = true) {
-        if Self.honoursHiddenCategories {
-            categories = all.filter { !$0.hidden }
-            hiddenCategories = all.filter(\.hidden)
-        } else {
-            categories = all
-            hiddenCategories = []
-        }
+        categories = all.filter { !$0.hidden }
+        hiddenCategories = all.filter(\.hidden)
         categoriesLoaded = true
         categoriesSettled = confirmed
         if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
@@ -647,18 +625,22 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// #232: the Sport tab's front page with the game as its hero (its card, with Watch and Record). Open pages close,
-    /// and a player that is up is closed first the normal way (`endPlayback`, as its own close does). A game the next
+    /// and a player that is up is closed the normal way (`closePlayer`, as its own close does). A game the next
     /// answer does not have leaves the hero as the server chose it.
     package func showGame(_ id: String) {
         guard let browse else { return }
         cancelHandoff() // a Top Shelf play still waiting for pages to close loses to this newer link
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
-        guard let playing = currentPlayback else { revealGame(id, in: browse); return }
-        Task { [weak self] in
-            await self?.endPlayback(playing)
-            self?.revealGame(id, in: browse)
-        }
+        if let shownPlayback { closePlayer(shownPlayback) }
+        revealGame(id, in: browse)
+    }
+
+    /// Closes the player at once and ends its play behind it (PigTV #616: the server can take up to half a minute to answer
+    /// for a stream; the Apple TV showed a black screen until then).
+    package func closePlayer(_ model: PlaybackModel) {
+        if currentPlayback === model { playerPresented = false }
+        Task { await endPlayback(model) }
     }
 
     /// #308: the live player's Start over: the play ends the normal way (as its own close), then `recording`, the one
@@ -717,7 +699,7 @@ final package class AppModel: ChangeSuppressing {
     /// (its failure is shown, as `endPlayback` reports it), as a switch made at once stops before its resolve. Before, a
     /// switch waiting for the release played whatever its answer.
     private func afterStartOverRelease(needsRelease: Bool = false, _ play: @escaping @MainActor (AppModel) -> Void) -> Bool {
-        guard let release = startOverRelease?.task else { return false }
+        guard let (release, leaving) = startOverRelease.map({ ($0.task, $0.playback) }) else { return false }
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
@@ -726,6 +708,7 @@ final package class AppModel: ChangeSuppressing {
             guard let self, self.handoffGeneration == generation, !Task.isCancelled, !self.sessionEnding else { return }
             self.pendingHandoff = nil
             if needsRelease && !released { return }
+            if !released { self.closedBeforeHandoff = leaving } // PigTV #616: the play made now answers for it first
             play(self)
         }
         return true
@@ -882,7 +865,6 @@ final package class AppModel: ChangeSuppressing {
         playback = model
         playbackBusy = true
         playerPresented = true
-        updateWarming(for: model, justSwitched: false)
         // #14: a player that never appears (something still covering the screen) does not leave the app "playing"
         // with no player, refusing every later Watch: the play is ended and the reason shown.
         playerShown = false
@@ -966,7 +948,6 @@ final package class AppModel: ChangeSuppressing {
         model.replacing(old)
         currentPlayback = model
         playback = model
-        updateWarming(for: model, justSwitched: true)
         if !playerShown { armPlayerWatchdog(model) } // #179: still no player: the replacement is watched too
         onSwitch?()
         return true
@@ -1019,31 +1000,6 @@ final package class AppModel: ChangeSuppressing {
                               now: nil, next: nil, stableId: side.stableId, number: base.number,
                               measured: base.measured)
         return (channel, row?.programmes ?? [])
-    }
-
-    /// R11: tells the warmer which channel the viewer is likely to go to from
-    /// `model`'s: the one they just left (they often flip back), else the next
-    /// up. The model's start holds warming off until its resolve answers.
-    private func updateWarming(for model: PlaybackModel, justSwitched: Bool) {
-        model.warmer = warmer
-        warmer.beginStart(model.id)
-        let list = playerZapList
-        let likely = ChannelWarmer.likelyNext(current: model.channel, previous: previousChannel,
-                                              justSwitched: justSwitched, list: list)
-        warmer.setPlayerTarget(likely?.warmTarget)
-    }
-
-    private func sendWarm(_ target: WarmTarget) async -> Bool {
-        guard let client else { return false }
-        // The same body resolve would send for this channel (the server matches
-        // the later resolve on channel and capabilities).
-        // #348: with the game's `eventId` when the channel is one of the Sport game's, as its resolve names it.
-        let listed = zapList.first { $0.sourceId == target.sourceId && $0.rawID == target.channelId }
-        let body = ResolveBody(sourceId: target.sourceId, channelId: target.channelId,
-                               capabilities: PlaybackCapabilities.current(),
-                               audioEncode: AudioEncodeMemory.contains(target.identityKey) ? true : nil,
-                               eventId: listed.flatMap { Self.fallbackEventID(sportPlay: sportPlay, zapList: zapList, channel: $0) })
-        return (try? await client.warm(body))?.warm == true
     }
 
     // A1.2: swap back to the channel switchPlayback(to:) last switched away
@@ -1259,7 +1215,6 @@ final package class AppModel: ChangeSuppressing {
             playbackBusy = false
             playerPresented = false
             forgetPlayLists()
-            warmer.playerClosed()
             // #54: decided now, not by the caller: a play of a refused session's teardown never shows its release's failure.
             if let message, reportingFailure, !silencedPlaybacks.contains(where: { $0 === model }) {
                 error = message
@@ -1307,7 +1262,6 @@ final package class AppModel: ChangeSuppressing {
     // keychain. Channel-switching tests need a client but not a real server.
     package func configureClientForTesting(_ client: APIClient, browse: BrowseModel? = nil) {
         self.client = client
-        warmer.setEnabled(client.info?.warmingActive == true)
         if let browse { self.browse = browse }
     }
 
@@ -1542,18 +1496,20 @@ nonisolated package struct PendingWatch: Equatable, Sendable {
     package let at: Date
 }
 
-/// What the Offline screen says (review of 205, H1): its title and one sentence. It retries by itself every 20 s.
+/// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.
 nonisolated package struct OfflineNotice: Equatable, Sendable {
     package let title: String
     package let message: String
 
     package static let unreachableTitle = "Can’t reach PigTV"
+    package static let unreachableMessage = "Check that this device is on your home network, or connected to it."
+    package static let timedOutMessage = "It didn’t answer in time, so it may be asleep or busy."
     /// The server could not be reached (the fixtures' Offline screen too).
-    package static let unreachable = OfflineNotice(title: unreachableTitle, message: UserMessage.unreachable)
+    package static let unreachable = OfflineNotice(title: unreachableTitle, message: unreachableMessage)
     /// The server answered with a server error (5xx): it is up but cannot sign this device in yet. The saved sign-in is
     /// kept and the screen keeps trying; nothing on the sign-in form would help.
     package static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
-                                        message: "It answered but couldn’t sign this device in. It may be starting up or updating. Your sign-in is kept.")
+                                        message: "It may be starting up or updating, and your sign-in is kept.")
 }
 
 /// Brand 1.8 §8 and upgrade row 2 (maroge1990/PigTV#280): the splash shows only when there is a sign-in to restore. With

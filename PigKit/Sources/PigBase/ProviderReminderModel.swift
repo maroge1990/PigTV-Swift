@@ -1,20 +1,21 @@
 import Foundation
-import Combine
+import Observation
 
 /// C-K: fetches `GET providers/reminders` on launch and on returning to the
 /// foreground and offers a short, non-blocking banner (ContentView overlay,
 /// never a cover, never focusable on tvOS). Shown at most once per local day
 /// on this device, never during playback, gone after 15 s or on its button.
-@MainActor
-final package class ProviderReminderModel: ObservableObject {
-    @Published private(set) package var message: String?
+@MainActor @Observable
+final package class ProviderReminderModel {
+    /// The one thing the banner is drawn from.
+    private(set) package var message: String?
 
     private let defaults: UserDefaults
     private let clock: () -> Date
     private let timeZone: TimeZone
     private let autoDismiss: Duration
-    private var dismissTask: Task<Void, Never>?
-    private var checking = false
+    @ObservationIgnored private var dismissTask: Task<Void, Never>?
+    @ObservationIgnored private var checking = false
 
     package init(defaults: UserDefaults = .standard, clock: @escaping () -> Date = Date.init,
          timeZone: TimeZone = .current, autoDismiss: Duration = .seconds(15)) {

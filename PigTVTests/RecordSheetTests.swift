@@ -318,15 +318,13 @@ final class RecordSheetTests: XCTestCase {
 
     // MARK: Header and switch
 
-    func testTheDateIsSaidOnceInTheHeaderAndTheSwitchHasShortWordsOnIPhone() {
+    func testTheDateIsSaidOnceInTheHeader() {
         let request = game()
         XCTAssertEqual(RecordPlan.when(request, airing: request.airings[0], now: now),
                        "Today · \(request.airings[0].programme.timeRange)")
         XCTAssertNil(RecordPlan.when(RecordRequest(title: "x", airings: []), airing: nil, now: now))
         XCTAssertEqual(RecordPlan.whats(request).map { RecordPlan.title($0, request: request) },
                        ["This game", "Every Liverpool game", "Every EPL game"])
-        XCTAssertEqual(RecordPlan.whats(request).map { RecordPlan.title($0, request: request, short: true) },
-                       ["This game", "All Liverpool", "All EPL"])
         XCTAssertEqual(RecordPlan.whats(guideProgramme()).map { RecordPlan.title($0, request: guideProgramme()) },
                        ["This programme", "Every new episode", "Every episode"])
     }

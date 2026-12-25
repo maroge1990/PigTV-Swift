@@ -72,7 +72,7 @@ package struct PigSecondaryButtonStyle: ButtonStyle {
     /// Rule 33: the fill at rest, on every platform.
     package static let restFill = Color.pigFillSecondary
     /// 1.12.1 (FIXES.md item A, Mark 16 Dec): the touch words are the text colour, not the grey `pigSecondary`, which on
-    /// the translucent fill over a banner's artwork or a pop-up was hard to read ("From start", now "Start again"). The TV's are white
+    /// the translucent fill over a banner's artwork or a pop-up was hard to read ("Start again"). The TV's are white
     /// already (the shared focus surface's primary).
     package static let touchWords = Color.pigText
 
@@ -139,45 +139,6 @@ package struct PigSurfaceButtonStyle: ButtonStyle {
 package enum PigFocusRing {
     package static func inset(inside: Bool) -> CGFloat { inside ? PigFocus.ringOutset : 0 }
 }
-
-/// Codex round 2 M7: a display-only row. On the Apple TV it is focusable (the remote scrolls a long list to its last
-/// row) with the rows' focus look, but it is not a button: VoiceOver reads it, and there is nothing to activate. On
-/// touch, the row as it is.
-package struct PigDisplayRow: ViewModifier {
-    package var cornerRadius: CGFloat
-    /// A11: the ring on the row's own edge (a row in a card that clips; `PigSurfaceButtonStyle.ringInside`).
-    package var ringInside = false
-    package func body(content: Content) -> some View {
-        #if os(tvOS)
-        PigDisplayRowLook(cornerRadius: cornerRadius, ringInside: ringInside) { content }
-            .focusable()
-            .accessibilityElement(children: .combine)
-        #else
-        content
-        #endif
-    }
-
-    package init(cornerRadius: CGFloat, ringInside: Bool = false) {
-        self.cornerRadius = cornerRadius
-        self.ringInside = ringInside
-    }
-}
-
-#if os(tvOS)
-private struct PigDisplayRowLook<Label: View>: View {
-    let cornerRadius: CGFloat
-    var ringInside = false
-    @ViewBuilder let label: () -> Label
-    @Environment(\.isFocused) private var focused
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        label().modifier(PigFocusSurface(focused: focused, scheme: scheme,
-                                         shape: RoundedRectangle(cornerRadius: cornerRadius)
-                                             .inset(by: PigFocusRing.inset(inside: ringInside)),
-                                         drawSurface: false, restingFill: nil, lift: ringInside ? .cell : .row))
-    }
-}
-#endif
 
 /// D-44 (Apple 107): a row of the long-press menu: nothing drawn until focused (tvOS) or pressed (touch), then the shared
 /// focus look (PigFocus.swift).
@@ -484,25 +445,27 @@ nonisolated package enum PigPageHeaderMetrics {
 
 /// Sign-in brand block: a static halo (the splash's values) centred on the pig mark only, on top of the page's
 /// corner-bloom canvas (OnboardingView sits on `PigPageBackground`). No card fill, and nothing behind the text fields:
-/// radiance stays off forms. The pig is the stacked lockup's, `markInkWidth` wide, at the block's top leading padding.
+/// radiance stays off forms. The pig is the stacked lockup's, `pigInkWidth` wide, centred at the block's top (the glow was
+/// placed for the old lockup, on the left).
 package struct PigIdentityBackdrop: View {
-    package static let markInkWidth: CGFloat = 150
+    package let pigInkWidth: CGFloat
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     package var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .top) {
             if !reduceTransparency {
-                let r = BrandLayout.haloRadius / BrandLayout.pigInkWidth * Self.markInkWidth
+                let r = BrandLayout.haloRadius / BrandLayout.pigInkWidth * pigInkWidth
                 RadialGradient(stops: BrandLayout.halo(dark: scheme == .dark).gradientStops,
                                center: .center, startRadius: 0, endRadius: r)
                     .frame(width: 2 * r, height: 2 * r)
-                    .offset(x: DetailMetrics.heroPadding + Self.markInkWidth / 2 - r,
-                            y: DetailMetrics.heroPadding + PigLockup.pigInkHeight(forWidth: Self.markInkWidth) / 2 - r)
+                    .offset(y: DetailMetrics.heroPadding + PigLockup.pigInkHeight(forWidth: pigInkWidth) / 2 - r)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
-    package init() {}
+    package init(pigInkWidth: CGFloat) {
+        self.pigInkWidth = pigInkWidth
+    }
 }

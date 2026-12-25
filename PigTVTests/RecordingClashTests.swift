@@ -64,7 +64,7 @@ final class RecordingClashTests: XCTestCase {
         let channel = GuideChannel(rawID: "11", sourceId: 1, name: "Fox Cricket", logo: nil, category: nil, programmes: [programme])
         browse.guide = [channel]
         let playback = PlaybackModel(channel: browse.asChannel(channel), client: client, programmes: [programme])
-        let notice = await PlayerCommands.recordNow(playback: playback, browse: browse)
+        let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: nil)
         XCTAssertEqual(notice, "Recording Cricket. Clashes with Footy (Fox Footy): one will wait or be missed.")
     }
 }

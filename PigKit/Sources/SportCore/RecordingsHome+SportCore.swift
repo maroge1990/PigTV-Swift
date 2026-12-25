@@ -21,27 +21,6 @@ nonisolated package enum RecordingsHome {
             }
     }
 
-    /// The featured recording: the newest partly watched one (Continue), else the newest finished one not yet watched,
-    /// else the first of the shelf.
-    package static func featured(_ shelf: [Recording], progress: (Recording) -> RecordingProgress) -> Recording? {
-        if let resume = RecordingsRows.continueWatching(shelf, progress: progress).first { return resume }
-        if let fresh = shelf.first(where: { $0.status == "completed" && !progress($0).watched }) { return fresh }
-        return shelf.first
-    }
-
-    /// The cards under the featured one, in the shelf's order.
-    package static func cards(_ shelf: [Recording], featured: Recording?) -> [Recording] {
-        shelf.filter { $0.id != featured?.id }
-    }
-
-    /// Coming up: the schedules still to start (scheduled or waiting), and (1.4.2) the games waiting for their channel
-    /// (`PendingGames.rows`), soonest first, without the ones waiting on their Undo. One recording now is already a card.
-    package static func comingUp(_ schedules: [ScheduledRecording], hidden: Set<String> = [],
-                         pending: [ScheduledRecording] = []) -> [ScheduledRecording] {
-        (schedules.filter { ["scheduled", "waiting"].contains($0.status) && !hidden.contains(key($0)) } + pending)
-            .sorted { ($0.program_start, $0.id) < ($1.program_start, $1.id) }
-    }
-
     /// It clashes (#12): it loses its clash, or another schedule needs its connection.
     package static func clashes(_ item: ScheduledRecording) -> Bool {
         item.isBeaten || !(item.conflictsWith ?? []).isEmpty

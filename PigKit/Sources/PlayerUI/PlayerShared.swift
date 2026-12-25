@@ -530,66 +530,6 @@ struct PlayerRowPanel: ViewModifier {
     }
 }
 
-/// The TV list's heading for a play from Sport. Q7 C (D-85): the sections as pills (the open one on the rose selection
-/// tint, rule 26 allows it on pills), Left/Right switches; under them the open list's heading, "Live games · 3 live".
-struct PlayerSectionTabs: View {
-    let sections: [PlayerListSection]
-    let current: PlayerListSection
-    /// The games under way (the heading's count); nil: no count.
-    var live: Int? = nil
-    /// Touch (Codex review of 465, finding 10): the pills are buttons that switch the list in place; nil on the TV
-    /// (Left/Right switches).
-    var choose: ((PlayerListSection) -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.s) {
-            if sections.count > 1 {
-                HStack(spacing: PigSpacing.s) {
-                    ForEach(sections, id: \.self) { section in
-                        let selected = section == current
-                        let pill = Text(PlayerGames.title(section))
-                            .font(PlayerSectionTabs.pillFont.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(Color.pigMediaText)
-                            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.xs)
-                            .background(selected ? Color.pigMediaAccent.opacity(0.22) : Color.pigMediaText.opacity(0.1),
-                                        in: Capsule())
-                        if let choose {
-                            Button { choose(section) } label: { pill.pigTouchTarget() }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(selected ? .isSelected : [])
-                                .accessibilityIdentifier("player.section.\(section == .liveGames ? "liveGames" : "otherChannels")")
-                        } else {
-                            pill.accessibilityAddTraits(selected ? [.isHeader, .isSelected] : .isHeader)
-                        }
-                    }
-                    if choose == nil {
-                        Image(systemName: "arrow.left.and.right")
-                            #if os(tvOS)
-                            .font(.system(size: PigType.caption, weight: .semibold))
-                            #endif
-                            .foregroundStyle(Color.pigMediaText)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-            Text(PlayerGames.heading(current, live: live))
-                .font(PlayerSectionTabs.headingFont)
-                .foregroundStyle(Color.pigMediaText)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("player.list.heading")
-        }
-        .lineLimit(1)
-    }
-
-    #if os(tvOS)
-    static let pillFont: Font = .system(size: PigType.body)
-    static let headingFont: Font = .system(size: PigType.cardTitle, weight: .semibold)
-    #else
-    static let pillFont: Font = .subheadline
-    static let headingFont: Font = .headline
-    #endif
-}
-
 /// #334: reads the live games for the player's list from the Sport front page's model and the account's preference,
 /// observing both (a refreshed answer or a changed Hide scores redraws the rows).
 struct PlayerGamesReader<Content: View>: View {
@@ -598,52 +538,6 @@ struct PlayerGamesReader<Content: View>: View {
     @ViewBuilder let content: ([PlayerGame]) -> Content
 
     var body: some View { content(PlayerGames.current(front: front, preferences: preferences)) }
-}
-
-/// #334, Q7 C (D-85): one row of the player's live games list, in the Sport game row's design
-/// (`SportSkeletonRowLabel`: 116 pt on the TV, 92 on touch): each side's disc, name (a star after a followed one, the row
-/// on the follow tint) and score, a thin line, then the status column: the clock in red with the red dot while live
-/// (grey, no dot, on air before play), and "League · channel" or "League · Watching". A recording is the rose mark in the
-/// top-trailing corner. No row is drawn as selected (rule 26); on the TV the remote's cursor is its focus: the ring and
-/// the lift. A game without two sides (a race) has its title in the sides' place.
-struct PlayerGameRow: View {
-    let game: PlayerGame
-    let client: APIClient?
-    let highlighted: Bool
-    let playing: Bool
-    /// The TV switcher's rows have no surface of their own (`PlayerSwitcher` draws it).
-    var bare = false
-
-    var body: some View {
-        let lit = PlayerRowPanel.drawsHighlight(highlighted)
-        let shape = RoundedRectangle(cornerRadius: PlayerMetrics.rowRadius)
-        SportSkeletonRowLabel(sides: Self.sides(game), league: game.game.league, status: game.status(playing: playing),
-                              kicker: game.waitingLine, client: client)
-            .overlay(alignment: .topTrailing) {
-                if let mark = game.recordingMark {
-                    PigRecordingMark(state: mark, disc: true, overVideo: true).padding(PigSpacing.s)
-                }
-            }
-            .modifier(PlayerRowSurface(bare: bare))
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(lit ? Color.pigMediaAccent : .clear, lineWidth: 3) }
-            #if os(tvOS)
-            .scaleEffect(lit ? PlayerRowPanel.lift : 1, anchor: .leading)
-            #endif
-            .environment(\.colorScheme, .dark)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(playing ? .isSelected : [])
-            .accessibilityValue([game.waitingLine == nil ? game.recordingWords : nil, playing ? "Watching" : nil]
-                .compactMap { $0 }.joined(separator: ", "))
-    }
-
-    /// The rows' sides: both competitors, or the title alone (no badge) for a game without two.
-    static func sides(_ game: PlayerGame) -> [SportSkeletonSide] {
-        guard let sides = game.sides else { return [SportSkeletonSide(name: game.title, badge: false)] }
-        return sides.enumerated().map { index, side in
-            SportSkeletonSide(name: side.name, logo: side.logo, score: side.score, followed: game.followedSides.contains(index))
-        }
-    }
 }
 
 /// The player's Favourite and Record actions, shared by the TV info overlay's
@@ -655,15 +549,67 @@ enum PlayerCommands {
         return (ok, ok ? (value ? "Added to favourites" : "Removed from favourites") : "Couldn't update favourites")
     }
 
-    /// Records what is on now on the playing channel (no padding).
-    static func recordNow(playback: PlaybackModel, browse: BrowseModel) async -> String {
-        guard let channel = browse.guideChannel(id: playback.channel.id), let programme = playback.programme() else {
+    /// The game `programme` on `channel` shows, for its recording (#617): one, not over, whose airing the Sport front lists there
+    /// in this very guide slot, start and end (`guideEndTime`: never an overrun's rolled-on end). An answer read before the
+    /// guide changed, or before the previous game ran over, names none. Every airing its card records is looked at
+    /// (`recordSlots`). Stable ids decide when both sides have one. A game not live yet counts, as on its card. The game the
+    /// play began with (`eventID`) when several match, else the only one; nil when that would be a guess.
+    static func recordedGame(_ front: SportFront?, eventID: String?, channel: GuideChannel, programme: GuideProgramme) -> String? {
+        let shown = (front?.games ?? []).compactMap { game -> (game: String, event: String)? in
+            guard !game.terminal, let event = SportFrontText.event(game), game.recordSlots.contains(where: { feed in
+                guard feed.sourceId == channel.sourceId else { return false }
+                guard feed.stableId != nil && channel.stableId != nil ? feed.stableId == channel.stableId : feed.rawID == channel.rawID
+                else { return false }
+                let airing = event.airing(on: feed)
+                return abs(airing.start - programme.startTime) < 60_000
+                    && abs((feed.guideEndTime ?? airing.end) - programme.endTime) < 60_000
+            }) else { return nil }
+            return (game.id, event.id)
+        }
+        if let eventID, let playing = shown.first(where: { $0.game == eventID || $0.event == eventID }) { return playing.game }
+        return shown.count == 1 ? shown[0].game : nil
+    }
+
+    /// The guide's row of the channel playing: by its stable id when it has one, so a playlist position another channel has
+    /// taken since the play began is never recorded in its place.
+    private static func guideRow(of playing: Channel, browse: BrowseModel) -> GuideChannel? {
+        let there = browse.guideChannel(id: playing.id)
+        guard playing.stableId != nil, there?.identityKey != playing.identityKey else { return there }
+        return browse.guide.first { $0.identityKey == playing.identityKey }
+    }
+
+    /// How long Record waits for the Sport front before it goes without a game.
+    static let frontWait: Duration = .seconds(4)
+
+    /// The Sport front asked for at the press, so from the server's guide as it is now: an answer read or asked for earlier
+    /// may name the game a changed guide has replaced. Nil without the feature, on a failure or after `frontWait`, and not
+    /// asked for in a programme's last seconds: the recording never depends on it.
+    private static func frontNow(_ client: APIClient, for programme: GuideProgramme) async -> SportFront? {
+        guard client.info?.features.sportFront == true, programme.end.timeIntervalSinceNow > 10 else { return nil }
+        let read = Task { () async -> SportFront? in try? await client.decodedOffMain("sports/front") }
+        let limit = Task {
+            try? await Task.sleep(for: frontWait)
+            read.cancel()
+        }
+        defer { limit.cancel() }
+        return await read.value
+    }
+
+    /// Records what is on now on the playing channel as every other Record does (#617): the server's own start-early and
+    /// finish-late minutes, and the game's id when the Sport front names it, so the recording ends with the game. Without it (no
+    /// answer, a league not followed) it is the Guide's Record: the programme and the minutes after.
+    /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
+    static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
+        guard let channel = guideRow(of: playback.channel, browse: browse),
+              let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) else {
             return "No programme information to record"
         }
         if browse.scheduledKeys.contains(ScheduledRecording.key(channel: channel.name, start: programme.startTime)) {
             return "Already scheduled — manage it in Recordings"
         }
-        let ok = await browse.schedule(channel: channel, programme: programme, before: 0, after: 0)
+        let front = await frontNow(browse.client, for: programme)
+        let ok = await browse.schedule(channel: channel, programme: programme, before: nil, after: nil,
+                                       gameId: recordedGame(front, eventID: eventID, channel: channel, programme: programme))
         guard ok else { return browse.actionError ?? "Couldn't schedule the recording" }
         if let already = browse.scheduleAlready { return already } // #329
         // #148 (D-28): a clash is said at once, in the player too.
@@ -718,10 +664,6 @@ extension PlaybackModel {
 /// input, so the controls never hide under the finger.
 nonisolated package enum PlayerChromeTimer {
     package static let idle: TimeInterval = 4
-
-    /// Visibility after a tap on the picture (taps on PigTV's own buttons
-    /// never reach it).
-    package static func afterTap(visible: Bool) -> Bool { !visible }
 
     /// `held` (Codex review of 406): a finger is down on one of the player's controls or scrubbing: the controls stay
     /// until it lifts (idle counts from then: `PlayerControlHold.lastInput`).
