@@ -42,10 +42,9 @@ export PIGTV_GOLDEN_DIR="$GOLDEN" PIGTV_GOLDEN_REQUIRED=1
 SOURCES=""
 for name in Models.swift ChannelQuality.swift DVRModels.swift RecordingThumbnails.swift APIClient.swift PrivateCaches.swift \
     PlaybackCapabilities.swift Labs.swift ProviderReminders.swift PageState.swift \
-    SportModels.swift FeedQualityLabel.swift SportsGameModels.swift F1PageModels.swift SportBannerModels.swift \
-    SportFrontBannerModels.swift SportFrontModels.swift CricketPageModels.swift CricketNations.swift \
-    SportFollowModels.swift NFLPageModels.swift LeaguePageModels.swift SportEventsModels.swift \
-    SportFixtureModels.swift SportSkeletonModels.swift LibrarySearchModels.swift; do
+    SportModels.swift FeedQualityLabel.swift SportsGameModels.swift SportPagePreferences.swift SportBannerModels.swift \
+    SportFrontBannerModels.swift SportFrontModels.swift CricketNations.swift \
+    SportFollowModels.swift SportSkeletonModels.swift LibrarySearchModels.swift; do
     path="$(src "$name")"
     SOURCES="$SOURCES $path"
 done

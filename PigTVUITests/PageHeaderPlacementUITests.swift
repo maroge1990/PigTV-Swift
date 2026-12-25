@@ -134,7 +134,6 @@ final class PageHeaderPlacementUITests: XCTestCase {
         let delta = Date().timeIntervalSince1970 * 1000 - (json["now"] as? Double ?? 0)
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
-        app.launchEnvironment["PIGTV_UI_TEST_FRONT_F1"] = "1"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: Self.shifted(json, by: delta))
             .base64EncodedString()
         app.launch()
