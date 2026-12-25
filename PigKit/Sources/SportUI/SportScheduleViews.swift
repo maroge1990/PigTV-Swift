@@ -438,7 +438,7 @@ struct SportUpcomingCard: View {
                     ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: SportUpcomingMetrics.phone ? SportPhoneHomeMetrics.gap : PigSpacing.xs) {
                             ForEach(rows) { row in
-                                rowButton(row).id(row.id)
+                                rowButton(row, last: row.id == rows.last?.id).id(row.id)
                                 if !SportUpcomingMetrics.phone, row.id != rows.last?.id { Divider().overlay(Color.pigBorder) }
                             }
                             if let paging { pagingFooter(paging) }
@@ -629,7 +629,7 @@ struct SportUpcomingCard: View {
 
     // MARK: Rows
 
-    private func rowButton(_ row: SportScheduleRules.Row) -> some View {
+    private func rowButton(_ row: SportScheduleRules.Row, last: Bool) -> some View {
         // #429 (1.19.0): a hold never also presses the row; the menu opens over the list, and an action that opens another
         // pop-up brings the list back here (this scope, these filters, this row) once that has gone.
         let place = SportScheduleRules.Place(scope: scope, filter: filter, row: row.id)
@@ -641,7 +641,7 @@ struct SportUpcomingCard: View {
             if PadIdiom.isPad {
                 SportScheduleRowView(row: row, client: browse.client)
             } else {
-                SportPhoneListRow(upcoming: row, front: front, client: browse.client)
+                SportPhoneListRow(upcoming: row, front: front, last: last, client: browse.client)
             }
             #else
             SportScheduleRowView(row: row, client: browse.client)
