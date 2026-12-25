@@ -194,19 +194,18 @@ final class RecordedRulesTests: XCTestCase {
         XCTAssertEqual(RecordedRules.rows(tiles: tiles, .none, facts: { _ in .none }, progress: progress), [.content, .watch, .sort])
     }
 
-    func testAChoiceGoneFromTheLibraryIsDroppedAndRowsCycle() {
+    func testAChoiceGoneFromTheLibraryIsDroppedAndAChoiceIsKept() {
         let facts = sportFacts([1: RecordedRules.Facts(isSport: true, sport: "Football", league: "Premier League", teams: ["Arsenal"])])
         let tiles = RecordedRules.tiles([rec(1, "Arsenal v Spurs", at: base)], facts: facts, calendar: utc)
         var filter = RecordedRules.Filter()
         filter.team = "Liverpool"
         XCTAssertNil(RecordedRules.normalized(filter, tiles: tiles, facts: facts, progress: progress).team)
-        var next = RecordedRules.next(.sport, .none, tiles: tiles, facts: facts, progress: progress)
-        XCTAssertEqual(next.sport, "Football")
-        next = RecordedRules.next(.sport, next, tiles: tiles, facts: facts, progress: progress)
-        XCTAssertNil(next.sport, "after the last choice, back to All sports")
-        next = RecordedRules.next(.content, .none, tiles: tiles, facts: facts, progress: progress)
-        XCTAssertEqual(next.content, .sport)
-        XCTAssertEqual(RecordedRules.pillTitle(next), "Sport")
+        var chosen = RecordedRules.choosing(.sport, "Football", .none, tiles: tiles, facts: facts, progress: progress)
+        XCTAssertEqual(chosen.sport, "Football")
+        chosen = RecordedRules.choosing(.sport, nil, chosen, tiles: tiles, facts: facts, progress: progress)
+        XCTAssertNil(chosen.sport, "back to All sports")
+        chosen.content = .sport
+        XCTAssertEqual(RecordedRules.pillTitle(chosen), "Sport")
         XCTAssertEqual(RecordedRules.pillTitle(.none), "All")
         var sorted = RecordedRules.Filter()
         sorted.sort = .oldest
@@ -551,7 +550,7 @@ final class RecordedRulesTests: XCTestCase {
         filter.sport = "Football"
         XCTAssertEqual(Set(RecordedRules.filtered(tiles, filter, facts: sportFacts(facts), progress: progress).flatMap(\.ids)),
                        [1, 2], "Sport › Football keeps both")
-        let page = try SourceFiles.text("RecordedPage.swift")
+        let page = try SourceFiles.text("RecordedMatches.swift")
         XCTAssertTrue(page.contains("RecordedRules.sport(league: league, own: own.sport, front: front)"), "the page uses the rule")
     }
 

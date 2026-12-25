@@ -142,8 +142,6 @@ final package class AppModel: ChangeSuppressing {
     /// PigTV#626: a "Remind me" whose game is starting: the question on screen (`WatchReminderAlert`), until it is
     /// answered, its airing ends, or the app goes to the background.
     private(set) package var askedWatch: WatchReminder?
-    /// PigTV#623: what is being said over whatever is on screen (`say`), the oldest first.
-    private(set) package var notices: [AppNotice] = []
 
     /// R11: predictive channel warming (the policy lives in `ChannelWarmer`).
     @ObservationIgnored private(set) lazy package var warmer = ChannelWarmer { [weak self] target in await self?.sendWarm(target) ?? false }
@@ -491,7 +489,6 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         pendingLink = nil
         cancelPendingWatch()
-        notices = []
         if let shown = shownReleaseAlert, error == shown { error = nil }
         shownReleaseAlert = nil
         var ended = 0
@@ -519,7 +516,6 @@ final package class AppModel: ChangeSuppressing {
         categoriesTask = nil
         cancelPairing()
         cancelPendingWatch()
-        notices = []
         cancelHandoff()
         pendingLink = nil
         sessionGeneration &+= 1
@@ -1255,19 +1251,6 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// PigTV#623: says something with an OK, over whatever is on screen (`WatchReminderAlert`), once no pop-up or page is
-    /// open: it never closes one. For what `browse`'s session did: nothing in another. `unless` is asked when it would show.
-    package func say(_ title: String, _ message: String, for browse: BrowseModel, unless: @escaping () -> Bool = { false }) {
-        presenter.afterPopUps { [weak self] in
-            guard let self, !browse.isRetired, self.browse === browse, !unless() else { return }
-            guard !self.notices.contains(where: { $0.title == title && $0.message == message }) else { return }
-            self.notices.append(AppNotice(title: title, message: message))
-        }
-    }
-
-    /// The notice's OK.
-    package func dismissNotice(_ notice: AppNotice) { notices.removeAll { $0 == notice } }
-
     /// The question's answer. Watch plays the reminder's channel, only while it airs the game (`WatchOn.play`, checked
     /// again just before its resolve); one that no longer does plays nothing and says so. PigTV#652: the game is looked up
     /// again first (the question may have been up a while): moved, it says so and the reminder waits for its new time.
@@ -1673,13 +1656,6 @@ nonisolated package struct WatchReminder: Equatable, Sendable {
     package static let watch = "Watch"
     package static let notNow = "Not now"
     package static let moved = "The game now starts later. PigTV will ask you again then."
-}
-
-/// PigTV#623: a failure said over whatever is on screen (`AppModel.say`).
-nonisolated package struct AppNotice: Identifiable, Equatable, Sendable {
-    package let id = UUID()
-    package let title: String
-    package let message: String
 }
 
 /// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.

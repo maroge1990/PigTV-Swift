@@ -81,9 +81,11 @@ final package class SportRecordFlow: ObservableObject {
                     // medium): nor over (or in place of) a pop-up opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
                                                            pages: pages, pagesPressed: pagesPressed) else {
-                        return SportRecordFlow.sayNotSet(event, airing: first, game: game, card: card, app: app, browse: browse)
+                        await SportRecordFlow.tellLate(event.title, browse.actionError ?? "The recording could not be scheduled.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
                     }
-                    app.record(event, game: game, error: browse.actionError ?? SportRecordFlow.notScheduled, card: card)
+                    app.record(event, game: game, error: browse.actionError ?? "The recording could not be scheduled.", card: card)
                     return
                 }
             }
@@ -95,8 +97,9 @@ final package class SportRecordFlow: ObservableObject {
                     // #452 (Codex R2, medium): the same session, with nothing opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
                                                            pages: pages, pagesPressed: pagesPressed) else {
-                        let why = browse.actionError ?? "The rule could not be added."
-                        return app.say(SportRecordFlow.notSetTitle, "Every \(team) game. \(why)", for: browse)
+                        await SportRecordFlow.tellLate("Every \(team) game", browse.actionError ?? "The rule could not be added.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
                     }
                     app.record(event, game: game, team: team, error: browse.actionError ?? "The rule could not be added.", card: card)
                     return
@@ -110,8 +113,8 @@ final package class SportRecordFlow: ObservableObject {
     /// #452 (Codex R2, medium): a hold menu's quick Record (or the iPhone's team rule) that failed opens the Record page
     /// with its error only while the context it was pressed in still owns the screen: the same session (not signed out
     /// or switched, #357), and nothing put up, closed or swapped by the app presenter since the press (`pressed`, its
-    /// `generation` then). Else it never closes or queues behind a newer pop-up (another game's Record card opened
-    /// meanwhile, whose choices would be lost): PigTV#623: it is said once that has gone (`sayNotSet`; before, it was dropped).
+    /// `generation` then). Else it opens nothing: it never closes or queues behind a newer pop-up (another game's Record
+    /// card opened meanwhile, whose choices would be lost). #618: it is told in a line instead (`tellLate`).
     /// #452 (Codex fix check): nor once the screen's sport presenter (`pages`) has opened, closed or replaced its channel
     /// picker since the press (`pagesPressed`, its `generation` then): the iPhone's Watch another channel, up now or gone.
     package static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
@@ -121,24 +124,16 @@ final package class SportRecordFlow: ObservableObject {
         return presenter.generation == pressed
     }
 
-    package static let notSetTitle = "Not set to record"
-    package static let notScheduled = "The recording could not be scheduled."
-
-    /// PigTV#623: a Record of `airing` that failed after the viewer moved on: said once no pop-up is open, unless that
-    /// airing (on any feed) has been set to record meanwhile, in that very pop-up; another day's booking does not count.
-    package static func sayNotSet(_ event: SportEvent, airing: RecordRequest.Airing, game: SportsGame?, card: String? = nil,
-                                  app: AppModel, browse: BrowseModel) {
-        app.say(notSetTitle, "\(event.title). \(browse.actionError ?? notScheduled)", for: browse) { [weak browse] in
-            guard let now = browse?.recordRequest(event: event, game: game, card: card) else { return false }
-            return isSet(airing, in: now)
+    /// #618: a failure whose page may no longer open is still told: a line at the foot of the screen, naming the game,
+    /// once nothing is over it (`AppPresenter.tell`; the screen's sport presenter's page, `pages`, is waited for here). A
+    /// session that has ended says nothing (#357).
+    package static func tellLate(_ title: String, _ error: String, app: AppModel, browse: BrowseModel, pages: SportPresenter?,
+                                 every: Duration = .milliseconds(250)) async {
+        while let pages, pages.presented != nil, !browse.isRetired, app.browse === browse {
+            do { try await Task.sleep(for: every) } catch { return }
         }
-    }
-
-    package static func isSet(_ airing: RecordRequest.Airing, in request: RecordRequest) -> Bool {
-        let at = airing.programme, single = request.airings.count == 1 ? request.schedule : nil
-        return request.airings.contains {
-            $0.programme.startTime < at.endTime && at.startTime < $0.programme.endTime && (single ?? request.airingSchedules?[$0.id]) != nil
-        }
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.tell("\(title): \(error)")
     }
 }
 
@@ -173,8 +168,8 @@ package enum SportGamePress {
             play(choice, app: app)
         case .none:
             // PigTV#652: nothing to watch, and too late to set to record: say so (before, a press did nothing).
-            if let browse, SportCardRules.startedUnlisted(game, now: Date()) {
-                app.say(game.title, SportCardRules.startedUnlistedWords, for: browse)
+            if SportCardRules.startedUnlisted(game, now: Date()) {
+                app.presenter.tell("\(game.title): \(SportCardRules.startedUnlistedWords)")
             }
         }
     }
@@ -204,17 +199,19 @@ package enum SportGamePress {
     private static func choose(from browse: BrowseModel, app: AppModel,
                                _ rule: @escaping ([Recording]) -> SportCardRules.Select) -> Task<Void, Never> {
         Task {
-            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return sayUnread(app, browse) }
+            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return tellUnread(app, browse) }
             guard app.browse === browse else { return }
             play(rule(fresh), app: app, in: fresh)
         }
     }
 
-    package static let unreadTitle = "Can’t open the recording"
-    package static let unreadWords = "PigTV couldn’t read your recordings. Try again in a moment."
+    package static let unreadWords = "Your recordings couldn’t be read, so nothing was opened. Try again in a moment."
 
     /// PigTV#623: the recordings list could not be read at the press, so nothing plays: say so (before, a press did nothing).
-    static func sayUnread(_ app: AppModel, _ browse: BrowseModel) { app.say(unreadTitle, unreadWords, for: browse) }
+    static func tellUnread(_ app: AppModel, _ browse: BrowseModel) {
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.tell(unreadWords)
+    }
 
     /// How old the recordings list may be when a finished game's card is pressed.
     package static let recordingsMaxAge: TimeInterval = 5

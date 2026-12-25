@@ -137,8 +137,6 @@ final package class AppPresenter {
         return item
     }
     @ObservationIgnored private var afterClose: [() -> Void] = []
-    /// PigTV#623: waiting for no pop-up or page to be open (`afterPopUps`).
-    @ObservationIgnored private var whenClear: [() -> Void] = []
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored package var refusing = false
@@ -190,22 +188,6 @@ final package class AppPresenter {
         close()
     }
 
-    /// PigTV#623: something to say that must not close what the viewer has opened: runs `action` now, or once the pop-up or
-    /// page that is open (and any opening after it) has gone. A player is no reason to wait: it can stay up for hours.
-    /// Kept through `outsidePlay`; dropped when the session ends.
-    package func afterPopUps(_ action: @escaping () -> Void) {
-        guard !refusing else { return }
-        whenClear.append(action)
-        runWhenClear()
-    }
-
-    private func runWhenClear() {
-        guard !refusing, !closing, queued == nil, presented?.isPlayer ?? true else { return }
-        let actions = whenClear
-        whenClear = []
-        for action in actions { action() }
-    }
-
     /// The host's binding: a nil write is the viewer closing the page (Menu, a swipe).
     package func hostSet(_ item: AppPresentation?) {
         if item == nil { close() } else if let item { present(item) }
@@ -235,7 +217,6 @@ final package class AppPresenter {
             presented = next
             generation += 1
         }
-        runWhenClear()
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
@@ -249,8 +230,34 @@ final package class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
-        whenClear = []
+        notices = []
     }
+
+    // MARK: Notices
+
+    /// #618: a failure that answered after the viewer had moved on: told in a line at the foot of the screen, never as a
+    /// page. Nothing to press; gone once it has been read (`noticeSeen`).
+    package struct Notice: Identifiable, Equatable {
+        package let id = UUID()
+        package let text: String
+    }
+    /// How long one stays on screen.
+    package static let noticeWindow: Duration = .seconds(8)
+    private var notices: [Notice] = []
+    /// The one to show now, if any: only with nothing open, closing or waiting to open and no Undo on screen, so it never
+    /// covers either; it waits for them.
+    package var notice: Notice? { idle && pendingUndo == nil ? notices.first : nil }
+
+    /// Tells the viewer `text` as soon as nothing is in its way. The same words already waiting are told once; at most
+    /// three wait, the newest kept.
+    package func tell(_ text: String) {
+        guard !refusing, !notices.contains(where: { $0.text == text }) else { return }
+        notices.append(Notice(text: text))
+        if notices.count > 3 { notices.removeFirst() }
+    }
+
+    /// `id` has been on screen for its time: it goes, and the next one shows.
+    package func noticeSeen(_ id: Notice.ID) { notices.removeAll { $0.id == id } }
 
     // MARK: Undo toast
 

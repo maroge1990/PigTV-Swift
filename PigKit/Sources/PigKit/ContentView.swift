@@ -47,7 +47,7 @@ struct ContentView: View {
                 ProviderReminderBanner(reminders: model.providerReminders)
             }
             // #49 groundwork: the Undo toast (AppPresenter), over whatever shows.
-            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
+            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter, covered: model.pagesCovered) }
             .watchReminderAlert(model)
             // C-K: launch (once signed in), foreground, and after playback. 1.6.2: not under the launch splash's animation
             // (the banner would slide in over it); once it has landed.
