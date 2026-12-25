@@ -39,7 +39,12 @@ package struct SearchActions {
             recordProgramme: { channel, programme in
                 app.presenter.present(.record(browse.recordRequest(channel: channel, programme: programme)))
             },
-            playRecording: { recording in app.presenter.present(.playRecording(recording)) })
+            // One still being made plays from its start in the in-progress player, when it can be watched yet (#643: the Apple
+            // TV sent it to the finished one's, which the server refuses).
+            playRecording: { recording in
+                if recording.status != "recording" { app.presenter.present(.playRecording(recording)) }
+                else if recording.canWatchFromStart { app.presenter.present(.recordingPlayer(recording)) }
+            })
     }
 
     package init(
