@@ -218,7 +218,7 @@ package struct ProgrammeDetails: View {
     /// "Also on ABC TV tonight": the next programmes on the channel that evening, each opening its own page.
     @ViewBuilder
     private func alsoOn(now: Date) -> some View {
-        let next = AlsoOn.programmes(after: programme, in: model.guideChannel(id: channel.id)?.programmes ?? channel.programmes)
+        let next = AlsoOn.programmes(after: programme, in: model.programmes(of: channel))
         if let openProgramme, !next.isEmpty {
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 Text(AlsoOn.heading(channel: channel.name, programme: programme, now: now))
@@ -241,7 +241,7 @@ package struct ProgrammeDetails: View {
     /// Round 53: six rows of 84 (time and length over the title, the ring when set to record), then "Full schedule ›".
     private func laterOn(now: Date) -> some View {
         let next = Array(ProgrammeLaterOn.programmes(after: programme,
-                                                     in: model.guideChannel(id: channel.id)?.programmes ?? channel.programmes))
+                                                     in: model.programmes(of: channel)))
         return VStack(alignment: .leading, spacing: PigSpacing.m) {
             Text("Later on \(channel.name)").font(.system(size: PigType.sectionTitle, weight: .bold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -365,7 +365,7 @@ package struct ChannelPageView: View {
     }
 
     /// The loaded guide's copy (it extends and refreshes), else the one the page opened with.
-    private var programmes: [GuideProgramme] { model.guideChannel(id: channel.id)?.programmes ?? channel.programmes }
+    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
 
     package var body: some View {
         DetailPage(pushedFrom: pushedFrom) {

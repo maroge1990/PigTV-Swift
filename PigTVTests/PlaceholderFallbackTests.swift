@@ -112,6 +112,23 @@ final class PlaceholderFallbackTests: XCTestCase {
         XCTAssertEqual(bare.channel.stableId, "s1803790")
     }
 
+    /// Second review of #646 (high). Before: the channel played instead, now at the old position of the one asked for, was
+    /// taken for that one: no notice, and its name, Record and favourite stayed.
+    func testAFallbackAtTheOldPositionOfTheChannelAskedForIsTaken() throws {
+        let client = APIClient(address: try ServerAddress("http://127.0.0.1:9"), token: "fixture")
+        let fallback = try XCTUnwrap(try decision(Self.answer("," + Self.fallbackJSON)).fallback)
+        let playback = PlaybackModel(channel: channel("pos_11", "Sportsnet Event", stable: "s1"), client: client)
+        playback.adopt(fallback)
+        XCTAssertEqual(playback.channel.stableId, "s1803790")
+        XCTAssertNotNil(playback.fallbackNotice)
+        // The channel asked for itself, or one with no identity to tell by: nothing to take.
+        for stable in ["s1803790", nil] {
+            let same = PlaybackModel(channel: channel("pos_11", "Sportsnet One", stable: stable), client: client)
+            same.adopt(fallback)
+            XCTAssertNil(same.fallbackNotice)
+        }
+    }
+
     /// Codex review of 320 (high): `to` names pos_11 with its stable id; the game's list has a pos_11 that is another
     /// channel now (positions are reused after a reorder). The cached pos_11 is not taken; an entry with the same stable
     /// id (at another position) only adds its logo and number; the identity stays the server's.

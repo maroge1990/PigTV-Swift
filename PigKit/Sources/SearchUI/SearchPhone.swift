@@ -509,7 +509,7 @@ struct SearchPhoneLook {
             mark = PigScheduleMark.state(status: browse.activeSchedule(channel: hit.channel, programme: hit.programme)?.status)
         case .channel(let channel):
             art = .tile(logo: browse.logo(for: channel), name: channel.name)
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             line = OnNowRow.make(programmes: programmes, now: now).current.map(\.title) ?? ""
         }
     }

@@ -497,8 +497,10 @@ extension BrowseModel {
         var sources: [String: String] = [:]
         for entry in snapshot.channels {
             let key = "\(entry.sourceId):\(entry.id)"
-            if !guideIsPreview, let row = guideChannel(id: key), let logo = logo(for: row) { sources[key] = logo }
-            else if let favourite = favourites.first(where: { $0.id == key }), let logo = logo(for: favourite) { sources[key] = logo }
+            let identity = entry.stableId.map { Channel.identityKey(sourceId: entry.sourceId, stableId: $0) } ?? key // #646
+            if !guideIsPreview, let row = guideRow(id: key, identityKey: identity), let logo = logo(for: row) { sources[key] = logo }
+            else if let favourite = favourites.first(where: { $0.identityKey == identity }) ?? favourites.first(where: { $0.id == key && $0.stableId == nil }),
+                    let logo = logo(for: favourite) { sources[key] = logo }
         }
         return sources
     }

@@ -86,8 +86,8 @@ final package class BrowseModel {
     package func programmesNow(on row: GuideChannel, of channel: Channel) -> [GuideProgramme] { guideData.programmesNow(on: row, of: channel) }
     package func asChannel(_ channel: GuideChannel) -> Channel { guideData.asChannel(channel) }
     package func playableChannels(_ rows: [GuideChannel]) -> [Channel] { guideData.playableChannels(rows) }
-    package var guideHeadingIDs: Set<String> { guideData.guideHeadingIDs }
     package func isGuideHeading(id: String) -> Bool { guideData.isGuideHeading(id: id) }
+    package var guideHeadings: ChannelSet { guideData.guideHeadings }
     package func number(for channel: GuideChannel) -> Int? { guideData.number(for: channel) }
     package func isFlaky(_ channel: GuideChannel) -> Bool { guideData.isFlaky(channel) }
     package func quality(of channel: GuideChannel) -> SportQuality? { guideData.quality(of: channel) }
@@ -97,6 +97,8 @@ final package class BrowseModel {
     package func logo(for channel: Channel) -> String? { guideData.logo(for: channel) }
     package var guideState: PageState { guideData.guideState }
     package func guideRow(id: String, identityKey: String) -> GuideChannel? { guideData.guideRow(id: id, identityKey: identityKey) }
+    package func guideRow(for channel: GuideChannel) -> GuideChannel? { guideData.guideRow(for: channel) }
+    package func programmes(of channel: GuideChannel) -> [GuideProgramme] { guideData.programmes(of: channel) }
     package var guideCategoriesEnabled: Bool { guideData.guideCategoriesEnabled }
     package var guideCategories: GuideCategoriesModel { guideData.guideCategories }
     #if DEBUG
@@ -285,7 +287,7 @@ final package class BrowseModel {
     package func playable(_ channel: SportEventChannel) -> Channel {
         let row = guideRow(id: channel.id, identityKey: channel.identityKey)
         return Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name, logo: logo(for: channel),
-                       category: row?.category, now: nil, next: nil, stableId: channel.stableId ?? row?.stableId,
+                       category: row?.category, now: nil, next: nil, stableId: channel.stableId,
                        number: channel.number ?? row?.number, measured: channel.measured ?? row?.measured?.known,
                        serverQuality: channel.quality) // Codex R1 #8: the player's Quality list reads as Record's
     }
@@ -306,12 +308,12 @@ final package class BrowseModel {
     // Matched on the stable identity (server 0097): one favourite covers every
     // listing of a cross-listed channel, as it does on the server.
     package func isFavourite(_ channel: Channel) -> Bool {
-        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+        favourites.contains { $0.isSame(as: channel) }
     }
 
     /// The same for a guide row (Q1 A, D-85: the guide's channel column marks favourites).
     package func isFavourite(_ channel: GuideChannel) -> Bool {
-        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+        favourites.contains { $0.isSame(as: channel) }
     }
 
     // Used by the player's action row; the favourites list is reloaded so the
@@ -319,7 +321,7 @@ final package class BrowseModel {
     package func setFavourite(_ channel: Channel, _ value: Bool) async -> Bool {
         do {
             let result: ActionResult = try await client.request("favorites", method: value ? "POST" : "DELETE",
-                body: FavouriteBody(sourceId: channel.sourceId, itemId: channel.rawID))
+                body: FavouriteBody(sourceId: channel.sourceId, itemId: channel.rawID, stableId: channel.stableId))
             guard result.success else { return false }
             await loadFavourites()
             return true
