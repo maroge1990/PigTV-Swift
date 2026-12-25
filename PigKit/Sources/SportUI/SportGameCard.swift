@@ -31,7 +31,7 @@ final package class SportRecordFlow: ObservableObject {
     }
 
     /// #345: the hold menu's Remind me: asks whether to watch the preferred channel when it starts (PigTV#626).
-    package func remind(_ event: SportEvent) { app?.remindWhenStarts(event, now: Date()) }
+    package func remind(_ event: SportEvent, gameID: String?) { app?.remindWhenStarts(event, gameID: gameID, now: Date()) }
 
     /// The menu's RECORD items for a card: the same items as the Guide's (`ProgrammeMenu`), for its best channel.
     /// `team`: the follow the menu is for (#49), so "Record every <team> game" is that team's.
@@ -173,7 +173,10 @@ package enum SportGamePress {
         case .playRecording, .playRecordingFromStart:
             play(choice, app: app)
         case .none:
-            break
+            // PigTV#652: nothing to watch, and too late to set to record: say so (before, a press did nothing).
+            if let browse, SportCardRules.startedUnlisted(game, now: Date()) {
+                app.say(game.title, SportCardRules.startedUnlistedWords, for: browse)
+            }
         }
     }
 
@@ -297,7 +300,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                PigHoldButton("Remind me") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown, gameID: game?.id ?? card) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
