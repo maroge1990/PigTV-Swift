@@ -24,8 +24,11 @@ final class WatchReminderTests: XCTestCase {
                           endTime: (now + end) * 1000, channels: [feed])
     }
 
-    private func app() throws -> AppModel {
-        let server = try FakePigTVServer()
+    /// `front`: the front page's answer, asked for at the start (none: the game stays as it was).
+    private func app(front: Locked<String?> = Locked(nil)) throws -> AppModel {
+        let server = try FakePigTVServer(routes: .init { request in
+            request.path == "/api/sports/front" ? front.value.map { .json($0) } : nil
+        })
         let client = try server.client()
         let app = AppModel()
         app.configureClientForTesting(client, browse: BrowseModel(client: client))
@@ -112,7 +115,7 @@ final class WatchReminderTests: XCTestCase {
         try await wait { app.askedWatch != nil }
         let late = try XCTUnwrap(app.askedWatch)
         app.answerWatchReminder(late, watch: true, now: late.ends.addingTimeInterval(1))
-        try await Task.sleep(for: .milliseconds(200))
+        try await wait { app.error != nil }
         XCTAssertNil(app.playback)
         XCTAssertEqual(app.error, "The game isn’t on Watch One now")
     }
@@ -129,6 +132,70 @@ final class WatchReminderTests: XCTestCase {
         try await wait { app.pendingWatch == nil }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(app.askedWatch, "already watching it")
+    }
+
+    private static let card = "espn:football/nfl:401"
+
+    /// The front page with the game as `card`: its status, on Watch One from `start` seconds from now.
+    private func front(_ status: String, from start: TimeInterval, on channel: String = "w1") throws -> String {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: SportFrontTests.fixture()) as? [String: Any])
+        var game = try XCTUnwrap((json["games"] as? [[String: Any]])?.first { $0["id"] as? String == Self.card })
+        let at = (Date().timeIntervalSince1970 + start) * 1000
+        game["status"] = status
+        game["start"] = at
+        game["channels"] = [["sourceId": 1, "id": channel, "name": "Watch One", "start": at, "end": at + 3_600_000]]
+        json["games"] = [game]
+        return String(decoding: try JSONSerialization.data(withJSONObject: json), as: UTF8.self)
+    }
+
+    /// PigTV#652: at the start the game is looked up again: postponed, nothing is asked and nothing plays (a "Watch when it
+    /// starts" too); moved, it waits for the new time and asks then.
+    func testAPostponedGameAsksNothingAndAMovedOneWaits() async throws {
+        let answer = Locked<String?>(try front("postponed", from: 0))
+        let app = try app(front: answer)
+        app.remindWhenStarts(event(from: 0.3), gameID: Self.card)
+        try await wait { app.pendingWatch == nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(app.askedWatch, "postponed")
+        app.watchWhenStarts(event(from: 0.3), gameID: Self.card, now: Date().addingTimeInterval(-600))
+        try await wait { app.pendingWatch == nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(app.playback, "nor played")
+
+        let first = Date().addingTimeInterval(0.3)
+        answer.value = try front("scheduled", from: 8)
+        app.remindWhenStarts(event(from: 0.3), gameID: Self.card)
+        try await wait { (app.pendingWatch?.at ?? first) > first.addingTimeInterval(5) }
+        XCTAssertGreaterThan(try XCTUnwrap(app.pendingWatch?.at), first.addingTimeInterval(5), "waits for the new time")
+        XCTAssertNil(app.askedWatch)
+        try await wait(15) { app.askedWatch != nil }
+        XCTAssertNotNil(app.askedWatch, "asks then")
+    }
+
+    /// PigTV#652: and on Watch: postponed while the question was up, its channel is not opened.
+    func testWatchLooksAgain() async throws {
+        let answer = Locked<String?>(try front("scheduled", from: 0))
+        let app = try app(front: answer)
+        app.remindWhenStarts(event(from: 0.3), gameID: Self.card)
+        try await wait { app.askedWatch != nil }
+        answer.value = try front("postponed", from: 0)
+        app.answerWatchReminder(try XCTUnwrap(app.askedWatch), watch: true)
+        try await wait { app.error != nil || app.playback != nil }
+        XCTAssertNil(app.playback)
+        XCTAssertEqual(app.error, "The game isn’t on Watch One now")
+    }
+
+    /// PigTV#652: the game is on already, on another of its channels.
+    func testNothingIsAskedWhenAnotherOfItsChannelsIsPlaying() async throws {
+        let app = try app()
+        _ = try other(app)
+        let now = Date().timeIntervalSince1970 * 1000
+        let game = SportEvent(id: "game", title: "Packers v Bears", league: "NFL", startTime: now + 300, endTime: now + 3_600_000,
+                              channels: [feed, SportEventChannel(sourceId: 1, rawID: "other", name: "Other")])
+        app.remindWhenStarts(game)
+        try await wait { app.pendingWatch == nil }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(app.askedWatch)
     }
 
     /// Codex: an auto-watch cancelled just as it woke, and a reminder set for the same game and channel in its place: the

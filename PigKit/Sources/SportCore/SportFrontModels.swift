@@ -535,6 +535,13 @@ nonisolated package enum SportCardRules {
         return select(event, now: now)
     }
 
+    /// PigTV#652: a game past its start that no channel lists: nothing to watch, and Record needs a start still to come.
+    package static func startedUnlisted(_ game: SportsGame, now: Date) -> Bool {
+        !game.terminal && !SportFrontText.isNextRound(game) && SportFrontText.event(game) == nil
+            && game.start <= now.timeIntervalSince1970 * 1000
+    }
+    package static let startedUnlistedWords = "No channel in your guide is showing this game."
+
     /// Validation (cricket tour chips): what a finished game's press from a fresh lookup did: played, no recording of it
     /// in the fresh list, or the lookup failed.
     package enum FinishedResult: Equatable, Sendable { case played, noRecording, failed }

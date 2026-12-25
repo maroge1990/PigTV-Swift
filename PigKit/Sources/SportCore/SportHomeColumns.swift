@@ -88,7 +88,10 @@ nonisolated package struct SportHomeTopUp: Equatable, Sendable {
     /// Coming up's cards: the near window's, then the later games. A near window that fills the page takes none.
     package func comingUp(near: [SportsGame], front: SportFront) -> [SportsGame] {
         guard near.count < Self.slots else { return near }
-        return near + later(in: front).prefix(Self.slots - near.count).map(\.game)
+        let later = later(in: front).prefix(Self.slots - near.count).map(\.game)
+        // PigTV#652: an overdue game stays last, after these too.
+        let first = near.prefix { !SportHomeRules.overdue($0, at: front.now) }
+        return first + later + near.dropFirst(first.count)
     }
 
     /// The planned card with this id: a press opens All coming up at it (there is nothing to record or watch yet).
