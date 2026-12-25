@@ -63,10 +63,10 @@ final class PlayerRowPanelTests: XCTestCase {
         XCTAssertEqual(PlayerGames.liveCount([game, game, pre]), 2)
     }
 
-    func testTheTopShelfCardDrawsADotAndLiveNotABadge() throws {
-        XCTAssertGreaterThanOrEqual(TopShelfCardLayout.version, 2, "the cached cards are drawn again")
+    func testTheTopShelfCardDrawsADotAndOnNowNotABadge() throws {
+        XCTAssertGreaterThanOrEqual(TopShelfCardLayout.version, 4, "the cached cards are drawn again")
         let text = try source("TopShelfCards.swift")
-        XCTAssertTrue(text.contains("PigLiveLabel(text: \"Live\""))
-        XCTAssertFalse(text.contains("\"LIVE\""))
+        XCTAssertTrue(text.contains("PigLiveLabel(text: \"On now\""))
+        XCTAssertFalse(text.contains("\"LIVE\"") || text.contains("\"Live\""), "a replay is not live")
     }
 }
