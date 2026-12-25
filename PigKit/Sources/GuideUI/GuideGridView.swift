@@ -357,7 +357,12 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             let row = focusIdentity.flatMap { identity in store.rows.firstIndex { $0.id == identity.channel } }
                 .flatMap { store.geometry.nearestChannel(to: $0, count: store.rows.count) }
                 ?? firstVisibleRow()
-            if request.focus, !touchScrolling, let row { claimFocus(target(in: row, at: anchor)) }
+            // #642: focus already here, or given back a moment ago (the player closed), goes along.
+            if request.focus || focused != nil || pendingFocus != nil, !touchScrolling, let row {
+                let next = target(in: row, at: anchor)
+                // Already there: nothing would clear the claim, and the next press would come back to it.
+                if next != focused || pendingFocus != nil { claimFocus(next) }
+            }
         }
         if view.menuOpen != menuOpen {
             menuOpen = view.menuOpen
@@ -392,10 +397,18 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     }
 
     /// Where focus goes after new rows: the same programme or tile. #640: a row that had no programmes (its page was still
-    /// to come) has them now: the one under the anchor, not the tile.
+    /// to come) has them now: the one under the anchor, not the tile. #642: the grid has gone to another time since, with
+    /// the programme off the screen: the one at the time it shows.
     func refocusTarget(in section: Int, start: Double?) -> IndexPath {
-        store.indexPath(section: section, start: start)
-            ?? ((start ?? 0) < 0 ? target(in: section, at: anchor) : IndexPath(item: 0, section: section))
+        guard let start else { return IndexPath(item: 0, section: section) }
+        let same = store.indexPath(section: section, start: start)
+        if same == nil, start < 0 { return target(in: section, at: anchor) }
+        let began = Date(timeIntervalSince1970: start / 1000)
+        let ended = same.map { store.programme(at: $0)?.end ?? .distantFuture } ?? began
+        if start >= 0, ended <= viewport || began >= viewport.addingTimeInterval(layout.metrics.visibleDuration) {
+            return target(in: section, at: max(viewport, Date()))
+        }
+        return same ?? IndexPath(item: 0, section: section)
     }
 
     /// After the player or a details cover closes: back to the last focused
@@ -662,11 +675,14 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     /// Tests: the rows in the grid's store.
     var rowCountForTesting: Int { store.rows.count }
 
-    /// Tests: what the grid tells GuideView when focus lands on `section`'s first programme (as `didUpdateFocusIn` does).
-    func reportFocusForTesting(section: Int) {
+    /// Tests: the cell focus is on its way to.
+    var pendingFocusForTesting: IndexPath? { pendingFocus }
+
+    /// Tests: what the grid tells GuideView when focus lands on `section`'s programme (the first) (as `didUpdateFocusIn` does).
+    func reportFocusForTesting(section: Int, item: Int = 1) {
         guard store.rows.indices.contains(section) else { return }
         let id = store.rows[section].id
-        let start = store.programme(at: IndexPath(item: 1, section: section))?.startTime
+        let start = store.programme(at: IndexPath(item: item, section: section))?.startTime
         focusIdentity = (id, start)
         DispatchQueue.main.async { [weak self] in self?.actions?.focusChanged(id, start) }
     }
