@@ -259,7 +259,11 @@ nonisolated package enum SportHomeRules {
 
     /// A league's numbered round or week ("Round 20", "Week 5"): never on a card (as the row's tiles, D3).
     package static func leagueRound(_ stage: String) -> Bool {
-        stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        // By hand (PigTV#622): asked for every row of a season, where a regular expression costs more than the row.
+        guard let space = stage.firstIndex(of: " ") else { return false }
+        let number = stage[stage.index(after: space)...].unicodeScalars
+        return !number.isEmpty && number.allSatisfy { $0.properties.generalCategory == .decimalNumber }
+            && ["round", "week"].contains(stage[..<space].lowercased())
     }
 
     /// A single event (F1, UFC, a tennis session): its title and, when it has one, the session ("Practice 1").
@@ -269,16 +273,24 @@ nonisolated package enum SportHomeRules {
         return (game.title, nil)
     }
 
+    /// The short weekdays and months of `when`'s day, as Australian English writes them, without full stops.
+    private static let dayNames: (weekdays: [String], months: [String]) = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_AU")
+        func plain(_ names: [String]) -> [String] { names.map { $0.replacingOccurrences(of: ".", with: "") } }
+        return (plain(formatter.shortWeekdaySymbols), plain(formatter.shortMonthSymbols))
+    }()
+
     /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
     /// `timed` false (ESPN gives only the day): no time.
     package static func when(_ start: Double, timed: Bool = true, calendar: Calendar = .current) -> (day: String, time: String) {
         let date = SportFrontText.date(start)
         // Mock 4: "Fri 5 Mar" whatever the region's order or punctuation (en_US would give "Fri, Mar 5").
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_AU")
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "EEE d MMM"
-        let day = formatter.string(from: date).replacingOccurrences(of: ".", with: "")
+        // PigTV#622: from names made once, never a formatter for every row.
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.weekday, .day, .month], from: date)
+        let day = "\(dayNames.weekdays[(parts.weekday ?? 1) - 1]) \(parts.day ?? 0) \(dayNames.months[(parts.month ?? 1) - 1])"
         guard timed else { return (day, "") }
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
         return (day, time.lowercased())
