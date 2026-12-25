@@ -61,6 +61,17 @@ final class TopShelfCardTests: XCTestCase {
         XCTAssertNil(BrowseModel.fullSizeLogo("/api/proxy/image?url=x", relativeTo: base))
     }
 
+    /// PigTV#673: a light-page logo is asked for full size too, and the plain logo stands in when it cannot be had.
+    func testALightPageLogoFallsBackToThePlainOne() {
+        let base = URL(string: "http://tv.local:3000")
+        XCTAssertEqual(BrowseModel.logoCandidates("/api/logo/den?on=light", relativeTo: base),
+                       ["http://tv.local:3000/api/logo/den?on=light&size=full",
+                        "http://tv.local:3000/api/logo/den?size=full", "/api/logo/den"])
+        XCTAssertEqual(BrowseModel.logoCandidates("/api/logo/fox", relativeTo: base),
+                       ["http://tv.local:3000/api/logo/fox?size=full", "/api/logo/fox"], "a channel's logo as before")
+        XCTAssertEqual(BrowseModel.logoCandidates("https://cdn.example/fox.png", relativeTo: base), ["https://cdn.example/fox.png"])
+    }
+
     func testDecodingNeverEnlargesAndLooksAreAnalysed() throws {
         let small = image(CGSize(width: 120, height: 60), colour: UIColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1))
         let decoded = try XCTUnwrap(BrowseModel.decodeLogo(try XCTUnwrap(png(small))))
@@ -194,6 +205,36 @@ final class TopShelfCardTests: XCTestCase {
         await TopShelfCardExport.finish()
         await TopShelfPublication.shared.idle()
         XCTAssertEqual(a2Files(container), [], "no snapshot and no card of the signed-out account")
+    }
+
+    /// PigTV#673 (review): a run replaced while it loads a logo writes no card: drawn without its logo under its final name,
+    /// it would not be drawn again.
+    func testARunCancelledDuringALogoLoadWritesNoCard() async throws {
+        final class Gate { var held: CheckedContinuation<Void, Never>? }
+        let channels = a2Snapshot("Fox")
+        var games = a2Snapshot("Fox")
+        games.channels = []
+        games.games = [TopShelfSnapshot.Game(id: "g", title: "G", league: "NFL", clock: "Q1", sides: [
+            .init(name: "Broncos", code: "DEN", logo: "/api/logo/den?on=light"), .init(name: "Jets", code: "NYJ", logo: nil),
+        ], scores: nil, recording: false, channel: nil)]
+        for snapshot in [channels, games] {
+            let container = try a2Container()
+            defer { try? FileManager.default.removeItem(at: container) }
+            let gate = Gate(), generation = TopShelfPublication.shared.current
+            let run = Task { @MainActor in
+                await TopShelfCardExport.render(snapshot, logoSources: ["1:fox": "/api/logo/fox"], loader: { _ in
+                    await withCheckedContinuation { gate.held = $0 }
+                    return nil // as a load that was cancelled
+                }, container: container, generation: generation)
+            }
+            for _ in 0..<5000 where gate.held == nil { try await Task.sleep(nanoseconds: 2_000_000) }
+            XCTAssertNotNil(gate.held, "the render is waiting for the logo")
+            run.cancel()
+            gate.held?.resume()
+            _ = await run.value
+            await TopShelfPublication.shared.idle()
+            XCTAssertEqual(a2Files(container), [])
+        }
     }
 
     /// #313 item 1: the background export waits on `TopShelfCardExport.finish()` while it holds a background task, so the

@@ -148,6 +148,22 @@ final class TopShelfGamesTests: XCTestCase {
         XCTAssertTrue(game.clock.hasPrefix("On air · starts "), game.clock)
     }
 
+    /// PigTV#673: the game card's badges sit on a light disc, so they are the light-page logos when the server has them (the
+    /// Broncos' white parts were lost), and a card drawn before is drawn again. An older server: as before.
+    func testTheGameCardsBadgesAreTheLightPageLogos() throws {
+        func shelfGame(flag: String) throws -> TopShelfSnapshot.Game {
+            let info = try JSONDecoder().decode(ServerInfo.self, from: Data(
+                #"{"name":"PigTV","version":"4.28.0","apiVersion":1,"features":{"library":true\#(flag)}}"#.utf8))
+            let browse = BrowseModel(client: APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t", info: info))
+            browse.sportFront.setFixture(try Self.front([Self.game("g")]), answeredAt: Self.now)
+            return try XCTUnwrap(browse.topShelfGames(now: Self.now)?.first)
+        }
+        let new = try shelfGame(flag: #","logoOnLight":true"#), old = try shelfGame(flag: "")
+        XCTAssertEqual(new.sides?.map(\.logo), ["/api/logo/gb?on=light", nil])
+        XCTAssertEqual(old.sides?.map(\.logo), ["/api/logo/gb", nil])
+        XCTAssertNotEqual(TopShelfGameCardContent(new).key, TopShelfGameCardContent(old).key, "drawn again")
+    }
+
     func testARaceShowsItsTitle() throws {
         let game = try XCTUnwrap(games(try Self.front([Self.game("f1", league: "F1", competitors: [], scores: nil)])).first)
         XCTAssertNil(game.sides)
