@@ -138,8 +138,11 @@ extension BrowseModel {
         let favourites = headings.isEmpty ? self.favourites : self.favourites.filter { !headings.contains($0.id) }
         if !favourites.isEmpty {
             let entries = favourites.prefix(TopShelfSnapshot.limit).map { favourite -> TopShelfSnapshot.Entry in
-                if !guideIsPreview, let row = guideChannel(id: favourite.id) { return topShelfEntry(row, now: now) }
-                // Guide not loaded (or the channel is outside it): the
+                if !guideIsPreview, let row = guideChannel(id: favourite.id) {
+                    let entry = topShelfEntry(row, now: now)
+                    if window <= now || !entry.programmes.isEmpty { return entry }
+                }
+                // Guide not loaded (or the channel is outside it, or it shows a later day and today's is not known): the
                 // favourites list's own now/next.
                 let slots = [favourite.now, favourite.next].compactMap { $0 }
                     .filter { $0.endTime > $0.startTime }
@@ -160,8 +163,13 @@ extension BrowseModel {
     }
 
     private func topShelfEntry(_ row: GuideChannel, now: Date) -> TopShelfSnapshot.Entry {
-        let current = GuideNavigation.programme(in: row.programmes, at: now)
-        let next = row.programmes.filter { $0.start >= (current?.end ?? now) && $0.end > $0.start }
+        // Today's, whatever day the Guide shows (#643: it offered a later day's as next).
+        var programmes = programmesNow(on: row, of: asChannel(row))
+        if window > Date(), programmes == row.programmes { // today's not known (or the same): a later day's is never next
+            programmes = programmes.filter { $0.isLive(at: now) }
+        }
+        let current = GuideNavigation.programme(in: programmes, at: now)
+        let next = programmes.filter { $0.start >= (current?.end ?? now) && $0.end > $0.start }
             .min { $0.start < $1.start }
         let slots = [current, next].compactMap { $0 }
             .map { TopShelfSnapshot.Slot(title: $0.title, start: $0.start, end: $0.end) }

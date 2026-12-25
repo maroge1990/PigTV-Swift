@@ -54,6 +54,17 @@ final class SearchTabListTests: XCTestCase {
         XCTAssertEqual(SearchTabList.count(.all, in: nil), 0)
     }
 
+    /// #643: the server sends at most 20 of a kind, and the pill said 20 as if that were all.
+    func testACountAtTheServersLimitSaysThereMayBeMore() {
+        let full = (0..<LibrarySearchRunner.serverLimit).map { channel("\($0)", "C\($0)") }
+        let server = LibrarySearchResults(query: "c", source: .server, teams: [LibrarySearchTeam(id: "1", name: "C", league: "EPL")], channels: full)
+        XCTAssertEqual(SearchTabFilter.allCases.map { SearchTabList.pillTitle($0, in: server) },
+                       ["All · 21+", "Teams · 1", "Games · 0", "Recordings · 0", "Channels · 20+"])
+        XCTAssertEqual(SearchPhoneRules.groups(server).map(\.shown), ["1", "20+"])
+        let guide = LibrarySearchResults(query: "c", source: .guide, channels: full)
+        XCTAssertEqual(SearchTabList.pillTitle(.channels, in: guide), "Channels · 20", "the guide's search has no limit")
+    }
+
     func testAKindWithNoResultsIsAPillThatCannotBeFocused() throws {
         let results = try arsenal()
         XCTAssertFalse(SearchTabList.isFocusable(.channels, count: SearchTabList.count(.channels, in: results)))
