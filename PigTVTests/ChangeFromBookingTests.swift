@@ -1,4 +1,5 @@
 import XCTest
+@testable import RecordingsCore
 @testable import PigBase
 @testable import PigState
 
@@ -41,5 +42,18 @@ final class ChangeFromBookingTests: XCTestCase {
             browse.schedules = [item]
             XCTAssertNil(browse.changeRequest(for: item), "\(extra)")
         }
+    }
+
+    /// maroge1990/PigTV#363: a booking that goes while its pop-up closes is said, not dropped. Fails on the old code,
+    /// which returned with nothing.
+    @MainActor
+    func testABookingThatHasGoneSaysWhy() throws {
+        let browse = try model(), item = try booking()
+        browse.schedules = [item]
+        XCTAssertNotNil(browse.changeRequestOrSay(id: item.id))
+        XCTAssertNil(browse.actionError)
+        browse.schedules = []
+        XCTAssertNil(browse.changeRequestOrSay(id: item.id))
+        XCTAssertEqual(browse.actionError, RecordPlan.goneText)
     }
 }
