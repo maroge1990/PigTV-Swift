@@ -44,6 +44,8 @@ final package class AlertCenter {
     package static let registeredKey = "pigtv.alerts.registered"
     /// The number of the last write of this device's registration; the server refuses an older one than it has seen.
     package static let numberKey = "pigtv.alerts.number"
+    /// Whose sign-in this device holds (none after a sign-out), for what happens before the session is restored.
+    package static let sessionKey = "pigtv.alerts.session"
 
     /// The account's switches, from the server. Nil until read (or the server can't send any).
     private(set) package var settings: AlertSettings?
@@ -151,6 +153,7 @@ final package class AlertCenter {
         if client !== self.client { newSession() }
         self.client = client
         owner = client.accountID.map { Self.scope(server: client.address.url, account: $0) }
+        defaults.set(owner, forKey: Self.sessionKey)
         message = nil
         // Another account or server than the one that switched alerts on: that registration ends here.
         if system.supported, let held = defaults.string(forKey: Self.ownerKey), held != owner, retire() != nil {
@@ -209,6 +212,7 @@ final package class AlertCenter {
         }
         self.client = nil
         owner = nil
+        defaults.removeObject(forKey: Self.sessionKey)
         token = nil
         deviceOn = false
         message = nil
@@ -428,7 +432,7 @@ final package class AlertCenter {
     /// A download finished. Nothing of the recording is named: a title can give a result away on a locked screen.
     package func downloadFinished(_ key: String, inFront: Bool) {
         guard system.supported, !inFront, downloadsOn, let held = defaults.string(forKey: Self.ownerKey),
-              owner == nil || owner == held else { return }
+              defaults.string(forKey: Self.sessionKey) == held else { return }
         system.post(id: "download:\(key)", title: "Download finished", body: "It’s ready to watch offline.",
                     kind: "downloadFinished")
     }
