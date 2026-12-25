@@ -326,6 +326,8 @@ nonisolated package enum PageWords {
     package static let bookingMovedText = "This recording is set for a different time now. Open this again to see it, or cancel it in Recordings first."
     package static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
     package static let cancellingLabel = "Cancelling the earlier recording"
+    /// #648: the server gave this code's one sign-in, and the answer never reached this device.
+    package static let pairingAnswerLost = "The code was approved, but the answer didn’t reach this device. Request another code."
     /// #479: the channel to record has left the channel list since the page was loaded (nothing was made).
     package static let channelGoneText = "This channel is no longer in the channel list, so nothing was scheduled. Refresh, then choose another channel."
     /// #479: nothing was made because the server is reading its lists again.
