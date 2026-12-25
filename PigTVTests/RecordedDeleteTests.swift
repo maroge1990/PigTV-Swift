@@ -492,6 +492,50 @@ final class RecordedDeleteTests: XCTestCase {
         model.deleteSeveralWithUndo(model.recordings, presenter: presenter)
         XCTAssertEqual(presenter.pendingUndo?.message, "Day 40 deleted")
     }
+
+    /// #572: a delete nobody was asked to stop a recording with says so; one that was asked about does not.
+    func testADeleteSaysUnlessRecordingUnlessAStopWasAsked() async throws {
+        for (status, query) in [("completed", Optional("unlessRecording=true")), ("recording", nil)] {
+            let log = Locked<[String]>([])
+            let http = try server(log, listed: "[]")
+            defer { http.stop() }
+            let model = try model(http)
+            model.recordings = [try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"Day 40","status":"\#(status)"}"#.utf8))]
+            let presenter = presenter()
+            model.deleteWithUndo(model.recordings[0], presenter: presenter)
+            presenter.commitPendingUndo()
+            await waitUntil { http.requests.contains { $0.method == "DELETE" } }
+            XCTAssertEqual(http.requests.first { $0.method == "DELETE" }?.query, query, status)
+        }
+    }
+
+    /// #572: the server keeps one that started recording after the list was read: it is back, shown recording, and the
+    /// page says why. Fails on the old code, which sends no condition and says the delete failed.
+    func testARecordingTheServerKeepsIsBackAndSaysWhy() async throws {
+        let deleted = Locked(false)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/recordings/40"):
+                deleted.value = true
+                return .json(#"{"error":"That recording is being recorded now.","code":"recording"}"#, status: 409)
+            case ("GET", "/api/recordings"):
+                return .json(#"[{"id":40,"title":"Day 40","status":"\#(deleted.value ? "recording" : "completed")"}]"#)
+            default:
+                return .json("[]")
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        model.recordings = try [recording(40)]
+        let presenter = presenter()
+        model.deleteWithUndo(model.recordings[0], presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.recordings.first?.status == "recording" && !model.mutationBusy }
+        XCTAssertEqual(shownIDs(model), [40], "it is back")
+        XCTAssertEqual(model.recordings.first?.status, "recording", "as it is now")
+        XCTAssertEqual(model.actionError, RecordingsData.noLongerFailed)
+        XCTAssertTrue(model.removalLog.all().isEmpty, "decided: nothing runs later")
+    }
 }
 
 /// Every request is lost on its way: no answer (URLError), as a server that went away mid-request. But for the library, which
