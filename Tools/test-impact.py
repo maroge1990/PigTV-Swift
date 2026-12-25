@@ -95,18 +95,16 @@ PERF_SUITES = _test_sh_list("PERF")
 NEVER = PERF_SUITES | VISUAL_SUITES
 
 
-# Restructure (phase 2): the package layout's paths stand for the old layout's, so the map (recorded on either) keeps its
-# keys: PigKit/Sources/PigKit/X.swift is PigTV/X.swift and PigKit/Sources/PigShared/X.swift is Shared/X.swift. Both
-# layouts resolve until phase 6 removes the old one. Anything else under PigKit/ (the manifest) runs every suite.
-# The split by area: PigKit/Sources/<area>/X.swift is PigTV/X.swift too, and so is a part of X, X+<area>.swift in that
-# area's folder. A folder not named here is not canonical, so a change in it runs every suite.
+# The map's keys name a file without its area, so that moving one between areas keeps its record: PigKit/Sources/<area>/
+# X.swift is PigTV/X.swift, a part of X (X+<area>.swift in that area's folder) is too, and PigKit/Sources/PigShared/X.swift
+# is Shared/X.swift. Anything else under PigKit/ (the manifest) runs every suite. A folder not named here is not canonical, so a change in it runs every suite.
 AREAS = "PigBase|SportCore|RecordingsCore|PlayerCore|GuideCore|SearchCore|PigState|PlayerUI|SportUI|RecordingsUI|GuideUI|SearchUI|SettingsUI|PigKit"
 LAYOUT = [(r"^PigKit/Sources/(%s)/(\w+)\+\1\.swift$" % AREAS, r"PigTV/\2.swift"),
           (r"^PigKit/Sources/(?:%s)/" % AREAS, "PigTV/"), (r"^PigKit/Sources/PigShared/", "Shared/")]
 
 
 def canonical(path):
-    """A repository path in the old layout's terms (the map's keys)."""
+    """A repository path as the map's key."""
     for pattern, old in LAYOUT:
         if re.match(pattern, path):
             return re.sub(pattern, old, path)
@@ -265,7 +263,7 @@ def plan(changed, mapping, suites, project_ok=True, state=None, since_state=None
     state: {platform: {"passed": [...], "failed": [...]}} from the last run on an ancestor; since_state: the files
     changed since that run (None: unknown, nothing is reused).
     Returns {platform: {"mode": "full"|"selected"|"none", "reason": str, "run": [suites], "why": {suite: [files]}}}."""
-    # Restructure (phase 2): either layout's paths, in the map's terms.
+    # In the map's terms.
     changed = None if changed is None else sorted(set(canonical(f) for f in changed))
     since_state = None if since_state is None else sorted(set(canonical(f) for f in since_state))
     result = {}
