@@ -107,6 +107,18 @@ nonisolated package enum RecordingResume {
         return position
     }
 
+    /// Whether a saved position is the recording's end (its last 30 s): nothing is left to resume.
+    package static func atEnd(position: Double, of duration: Double?) -> Bool {
+        guard let duration, duration > 0 else { return false }
+        return position >= duration - 30
+    }
+
+    /// PigTV #628: whether a play that says it reached its end did, or broke off short of the file's own length.
+    package static func reachedEnd(clock: Double, duration: Double) -> Bool {
+        guard duration.isFinite, clock.isFinite else { return true }
+        return clock >= duration - 5
+    }
+
     /// "1:05:09" / "12:03".
     package static func clock(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.rounded()))
