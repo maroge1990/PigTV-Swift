@@ -11,7 +11,7 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  ipad1:
+  pad1:
     runs-on: xcode-27
     timeout-minutes: 180
     outputs: { started: '${{ steps.start.outputs.started }}' }
@@ -22,15 +22,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad2:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad2:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1]
-    if: always() && needs.ipad1.outputs.started != 'yes'
+    needs: [pad1]
+    if: always() && needs.pad1.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -39,15 +39,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad3:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad3:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes'
+    needs: [pad1, pad2]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -56,15 +56,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad4:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad4:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -73,15 +73,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad5:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad5:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -90,15 +90,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad6:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad6:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4, pad5]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes' && needs.pad5.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -107,15 +107,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad7:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad7:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4, pad5, pad6]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes' && needs.pad5.outputs.started != 'yes' && needs.pad6.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -124,15 +124,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad8:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad8:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4, pad5, pad6, pad7]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes' && needs.pad5.outputs.started != 'yes' && needs.pad6.outputs.started != 'yes' && needs.pad7.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -141,15 +141,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad9:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad9:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4, pad5, pad6, pad7, pad8]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes' && needs.pad5.outputs.started != 'yes' && needs.pad6.outputs.started != 'yes' && needs.pad7.outputs.started != 'yes' && needs.pad8.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -158,15 +158,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad10:
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  pad10:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8, ipad9]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes' && needs.ipad9.outputs.started != 'yes'
+    needs: [pad1, pad2, pad3, pad4, pad5, pad6, pad7, pad8, pad9]
+    if: always() && needs.pad1.outputs.started != 'yes' && needs.pad2.outputs.started != 'yes' && needs.pad3.outputs.started != 'yes' && needs.pad4.outputs.started != 'yes' && needs.pad5.outputs.started != 'yes' && needs.pad6.outputs.started != 'yes' && needs.pad7.outputs.started != 'yes' && needs.pad8.outputs.started != 'yes' && needs.pad9.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -175,7 +175,175 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh ab iOS "iPad Pro 13-inch (M5)" ipad.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPad Pro 13-inch (M5)" pad.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+        with: { name: 'pad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone1:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone2:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1]
+    if: always() && needs.phone1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone3:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone4:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone5:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone6:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4, phone5]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes' && needs.phone5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone7:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4, phone5, phone6]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes' && needs.phone5.outputs.started != 'yes' && needs.phone6.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone8:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4, phone5, phone6, phone7]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes' && needs.phone5.outputs.started != 'yes' && needs.phone6.outputs.started != 'yes' && needs.phone7.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone9:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4, phone5, phone6, phone7, phone8]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes' && needs.phone5.outputs.started != 'yes' && needs.phone6.outputs.started != 'yes' && needs.phone7.outputs.started != 'yes' && needs.phone8.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  phone10:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [phone1, phone2, phone3, phone4, phone5, phone6, phone7, phone8, phone9]
+    if: always() && needs.phone1.outputs.started != 'yes' && needs.phone2.outputs.started != 'yes' && needs.phone3.outputs.started != 'yes' && needs.phone4.outputs.started != 'yes' && needs.phone5.outputs.started != 'yes' && needs.phone6.outputs.started != 'yes' && needs.phone7.outputs.started != 'yes' && needs.phone8.outputs.started != 'yes' && needs.phone9.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }

@@ -7,6 +7,7 @@ import PigShared
 import PigState
 import PlayerCore
 import PlayerUI
+import RecordingsCore
 import SportCore
 import SportUI
 
@@ -21,11 +22,13 @@ nonisolated enum SettingsMenu {
     /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories)
     /// where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
     /// 1.9.0 (iPad, SPEC-1.9.0 G3): on touch too (the Guide's Edit categories… opens it), drawn for touch.
-    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV) -> [SettingsPage] {
+    static func pages(sportFollows: Bool, guideCategories: Bool = false, notifications: Bool = false,
+                      isTV: Bool = isTV) -> [SettingsPage] {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
             case .tvGuide: guideCategories
+            case .notifications: notifications && !isTV
             case .diagnostics: isTV
             default: true
             }
@@ -195,7 +198,8 @@ package struct LibrarySettings: View {
 
     private var pages: [SettingsPage] {
         SettingsMenu.pages(sportFollows: model.browse?.sportFollowsEnabled == true,
-                           guideCategories: model.browse?.guideCategoriesEnabled == true)
+                           guideCategories: model.browse?.guideCategoriesEnabled == true,
+                           notifications: AlertCenter.shared.available)
     }
 
     private var compact: Bool {
@@ -544,6 +548,8 @@ package struct LibrarySettings: View {
                 SettingsSummaryLine(label: toggle.title,
                                     value: (toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")
             }
+        case .notifications:
+            return [] // not on the Apple TV
         case .diagnostics:
             return [SettingsSummaryLine(label: "Home screen row", value: "When PigTV last updated it"),
                     SettingsSummaryLine(label: "Apple TV", value: "When it last asked for it")]
@@ -563,7 +569,8 @@ package struct LibrarySettings: View {
         SettingsMenuFacts(sportFollows: sportFollows, guideShown: model.categories.count, guideLoaded: model.categoriesLoaded,
                           user: model.user?.username, server: model.serverText, appearance: appearance,
                           labsOn: Set(Labs.toggles.map(\.key).filter { $0 == Labs.streamInfo ? streamInfo : Labs.isOn($0) }),
-                          appBuild: Self.appBuild, serverInfo: model.serverInfo)
+                          appBuild: Self.appBuild, serverInfo: model.serverInfo,
+                          alertsOn: AlertCenter.shared.deviceOn)
     }
 
     package static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
@@ -587,6 +594,12 @@ package struct LibrarySettings: View {
             #else
             // 1.9.0: the same list for touch (switches, and the shown ones dragged into their order).
             if let browse = model.browse { GuideCategoriesTouchPage(model: browse.guideCategories, oneColumn: compact) }
+            #endif
+        case .notifications:
+            #if os(iOS)
+            NotificationsSettingsPage(showsTitle: !compact)
+            #else
+            EmptyView() // not on the Apple TV
             #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
@@ -825,6 +838,9 @@ struct SettingsAccountPage: View {
         SettingsPageBody(title: "Account", showsTitle: showsTitle) {
             #if os(iOS)
             if PadIdiom.isPad { padAccount } else { accountRows }
+            if let unseen = model.unseenDownloads {
+                Section { UnseenDownloadsRow(unseen: unseen) { model.deleteUnseenDownloads($0) } }
+            }
             #else
             accountRows
             #endif
@@ -997,6 +1013,12 @@ struct SettingsAccountPage: View {
                  : "You will need to pair or sign in again on this device.")
                 .font(SettingsType.confirmBody).foregroundStyle(Color.pigSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if model.keepsDownloadsAtSignOut {
+                Text("Your downloads stay on this device, hidden, and come back when you sign in again.")
+                    .font(SettingsType.confirmBody).foregroundStyle(Color.pigSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings.account.downloadsStay")
+            }
             HStack(spacing: PigSpacing.s) {
                 confirmButtons(reason)
             }
@@ -1016,6 +1038,103 @@ struct SettingsAccountPage: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.account.confirm")
+    }
+}
+
+#if os(iOS)
+/// The downloads on this device that this account cannot see: how many and how large, never what they are. Delete asks in
+/// the row, as Sign out does.
+struct UnseenDownloadsRow: View {
+    let unseen: RecordingDownloads.Unseen
+    let delete: (RecordingDownloads.Unseen) -> Void
+    /// What the row is asking about: what it says, and what Delete deletes.
+    @State private var asking: RecordingDownloads.Unseen?
+
+    var body: some View {
+        Group {
+            // Only while it is still what is there (the list may read again, or a sign-in may tell whose they are).
+            if let asking, asking == unseen { question(asking) } else { summary }
+        }
+        .listRowBackground(Color.pigRaised)
+    }
+
+    private var summary: some View {
+        HStack(spacing: PigSpacing.m) {
+            VStack(alignment: .leading, spacing: PigSpacing.xxs) {
+                Text(UnseenDownloadsText.title(unseen)).foregroundStyle(Color.pigText)
+                Text(UnseenDownloadsText.detail(unseen)).font(.subheadline).pigFigures().foregroundStyle(Color.pigSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings.account.unseenDownloads")
+            Button("Delete") { ask(unseen) }
+                .buttonStyle(SettingsPadButtonStyle(width: SettingsPadButtons.rowAction))
+                .accessibilityLabel("Delete: \(UnseenDownloadsText.title(unseen))")
+                .accessibilityIdentifier("settings.account.deleteDownloads")
+        }
+    }
+
+    private func question(_ asked: RecordingDownloads.Unseen) -> some View {
+        let width = PadIdiom.isPad ? SettingsPadButtons.pair : SettingsPadButtons.phonePair
+        return VStack(alignment: .leading, spacing: SettingsMetrics.confirmSpacing) {
+            Text(UnseenDownloadsText.question(asked)).font(SettingsType.confirmTitle).foregroundStyle(Color.pigText)
+                .accessibilityAddTraits(.isHeader)
+            Text(UnseenDownloadsText.consequence(asked)).font(SettingsType.confirmBody).foregroundStyle(Color.pigSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            SettingsPadPair {
+                Button("Keep") { ask(nil) }
+                    .buttonStyle(SettingsPadButtonStyle(width: width, primary: true))
+                    .accessibilityIdentifier("settings.account.keepDownloads")
+                Button("Delete") {
+                    ask(nil)
+                    delete(asked)
+                }
+                .buttonStyle(SettingsPadButtonStyle(width: width))
+                .accessibilityIdentifier("settings.account.confirmDeleteDownloads")
+            }
+        }
+        .padding(SettingsMetrics.confirmPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.account.deleteDownloads.confirm")
+    }
+
+    private func ask(_ asked: RecordingDownloads.Unseen?) {
+        withAnimation(PigMotion.standard) { asking = asked }
+    }
+}
+#endif
+
+/// The words for the downloads this account cannot see: never a title.
+nonisolated enum UnseenDownloadsText {
+    static func title(_ unseen: RecordingDownloads.Unseen) -> String {
+        switch unseen {
+        case .others: "Downloads from another account or server"
+        case .unreadable: "Downloads that can’t be read"
+        }
+    }
+
+    static func detail(_ unseen: RecordingDownloads.Unseen) -> String {
+        switch unseen {
+        case .others(let count, let bytes): "\(count) · \(RecordingDownloadRules.bytes(bytes))"
+        case .unreadable: "This device couldn’t read its list of downloads."
+        }
+    }
+
+    static func question(_ unseen: RecordingDownloads.Unseen) -> String {
+        switch unseen {
+        case .others(count: 1, bytes: _): "Delete 1 download?"
+        case .others(let count, _): "Delete \(count) downloads?"
+        case .unreadable: "Delete every download on this device?"
+        }
+    }
+
+    static func consequence(_ unseen: RecordingDownloads.Unseen) -> String {
+        switch unseen {
+        case .others: "Downloaded with another account or at another server address. Nothing is deleted from the server."
+        case .unreadable: "Yours too: PigTV can’t tell whose they are. Nothing is deleted from the server."
+        }
     }
 }
 

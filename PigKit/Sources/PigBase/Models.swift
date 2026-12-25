@@ -10,6 +10,10 @@ package struct ServerInfo: Decodable {
     package var identity: String { display ?? (version.map { "v\($0)" } ?? "PigTV") + (build.map { " · build \($0)" } ?? "") }
     package let apiVersion: Int
     package let features: Features
+    /// #645: the server's lasting id: the same data, whatever address it is reached at. Nil on an older server, or when it
+    /// could not say. Anyone can claim one, so it never decides where a saved sign-in is sent.
+    package var serverId: String? = nil
+
     /// The flags this app decodes. A flag that is `true` on every server from `minimumBuild` on is not asked for
     /// (D-53); decoding ignores it.
     package struct Features: Decodable {
@@ -59,6 +63,8 @@ package struct ServerInfo: Decodable {
         // followed season, paged by cursor (Upcoming loads more as it scrolls). Without it Upcoming keeps `/front`'s
         // near window.
         package var sportUpcoming: Bool? = nil
+        // C-AD (server D-95): `/api/alerts`, PigTV's own alerts on the iPhone and iPad.
+        package var alerts: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
@@ -172,7 +178,20 @@ package struct Channel: Decodable, Identifiable, Equatable {
     // Durable local key: the reorder-stable identity when the server sends
     // one, else the position-based id. Also equal for every listing of a
     // channel that appears in several categories.
-    package var identityKey: String { stableId.map { "\(sourceId):s:\($0)" } ?? id }
+    package var identityKey: String { stableId.map { Self.identityKey(sourceId: sourceId, stableId: $0) } ?? id }
+    package static func identityKey(sourceId: Int, stableId: String) -> String { "\(sourceId):s:\(stableId)" }
+    /// #646: the same channel, wherever each was listed: by the stable identity when both have one, else by the position.
+    package func isSame(as other: Channel) -> Bool {
+        guard stableId != nil, other.stableId != nil else { return id == other.id }
+        return identityKey == other.identityKey
+    }
+    /// #646: the same listing of the same channel: a position that another channel has taken since is not.
+    package func isSameListing(as other: Channel) -> Bool { id == other.id && isSame(as: other) }
+    /// #646: the same rule for a guide row.
+    package func isSame(as row: GuideChannel) -> Bool {
+        guard stableId != nil, row.stableId != nil else { return id == row.id }
+        return identityKey == row.identityKey
+    }
     package enum CodingKeys: String, CodingKey {
         case rawID = "id", sourceId, name, logo, category, now, next, stableId, number, unavailable, measured
     }
@@ -464,6 +483,9 @@ package struct ResolveBody: Encodable {
     /// #348: the C-I event id of the game the play came from (a Sport card, Watch another channel, the hero); absent
     /// otherwise. The server uses it only when that event is live and lists the channel.
     package var eventId: String? = nil
+    /// #646 (server 1136, #377): the channel's own identity, which decides over `channelId`, a position another channel may
+    /// have taken since; absent when the app does not know it.
+    package var stableId: String? = nil
 
     package init(
         sourceId: Int,
@@ -471,8 +493,10 @@ package struct ResolveBody: Encodable {
         capabilities: [String: Bool],
         force: Bool = false,
         audioEncode: Bool? = nil,
-        eventId: String? = nil
+        eventId: String? = nil,
+        stableId: String? = nil
     ) {
+        self.stableId = stableId
         self.sourceId = sourceId
         self.channelId = channelId
         self.capabilities = capabilities

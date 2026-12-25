@@ -153,6 +153,86 @@ final class PlayerRecordTests: XCTestCase {
         XCTAssertTrue(http.requests(path: "/api/recordings/schedule").isEmpty)
     }
 
+    /// The Guide opened on today, then moved to a later day, then the channel at its first place played and Record pressed.
+    /// `changed`: the guide changed before the move (its programmes' titles begin with its version), and Record waits until
+    /// today has been read again. `playing`: the stable id the player's channel has, the guide's unless given ("": none).
+    private func recordAfterAJump(stableId: String?, playing: String? = nil, changed: Bool = false) async throws -> (notice: String, sent: [String: Any]?) {
+        let made = #"{"id":9,"title":"P","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
+        let moved = Locked(false)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/library/guide"):
+                let query = URLComponents(string: "?" + (request.query ?? ""))?.queryItems ?? []
+                let start = query.first { $0.name == "start" }?.value.flatMap(Double.init) ?? 0
+                let programmes = (0..<24).map { hour in
+                    let from = start + Double(hour) * 3_600_000
+                    return #"{"title":"v\#(moved.value ? 2 : 1) \#(Int64(from))","startTime":\#(Int64(from)),"endTime":\#(Int64(from) + 3_600_000)}"#
+                }
+                return .json(#"{"total":1,"channels":[{"id":"11","sourceId":1,"name":"Fox Sports 506"\#(stableId.map { #","stableId":"\#($0)""# } ?? ""),"programmes":[\#(programmes.joined(separator: ","))]}]}"#)
+            case ("GET", "/api/library/guide/version"): return .json(#"{"version":"\#(moved.value ? 2 : 1)"}"#)
+            case ("POST", "/api/recordings/schedule"): return .json(made, status: 201)
+            case ("GET", "/api/recordings/scheduled"), ("GET", "/api/recordings"): return .json("[]")
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let client = APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)
+        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let browse = BrowseModel(client: client, accountID: 1, guideCacheDirectory: cache)
+        browse.publishesTopShelf = false
+        browse.window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
+        await browse.loadGuide()
+        moved.value = changed
+        await browse.loadGuide(keepVisible: true, day: browse.window.addingTimeInterval(27 * 3600))
+        XCTAssertGreaterThan(browse.window, Date())
+        let row = try XCTUnwrap(browse.guide.first)
+        let own = playing ?? stableId
+        let channel = Channel(rawID: row.rawID, sourceId: row.sourceId, name: row.name, logo: nil, category: nil, now: nil, next: nil,
+                              stableId: own == "" ? nil : own, number: nil)
+        func onNow() -> GuideProgramme? { GuideNavigation.programme(in: browse.programmes(for: channel), at: Date()) }
+        if changed {
+            for _ in 0..<500 where onNow()?.title.hasPrefix("v2") != true { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        let playback = PlaybackModel(channel: channel, client: client, programmes: browse.programmes(for: channel))
+        let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: nil)
+        let request = http.requests(path: "/api/recordings/schedule").first
+        return (notice, try request.map { try XCTUnwrap(JSONSerialization.jsonObject(with: $0.body) as? [String: Any]) })
+    }
+
+    /// #639: Record books what is on now, not nothing; after a change of the guide, what the new one has.
+    func testRecordAfterTheGuideMovedToALaterDay() async throws {
+        for changed in [false, true] {
+            let pressed = try await recordAfterAJump(stableId: "s1", changed: changed)
+            XCTAssertTrue(pressed.notice.hasPrefix("Recording "), pressed.notice)
+            let start = try XCTUnwrap(pressed.sent?["programStart"] as? Double)
+            XCTAssertLessThanOrEqual(start, Date().timeIntervalSince1970 * 1000, "the programme on now, not the later day's")
+            XCTAssertEqual((pressed.sent?["title"] as? String)?.hasPrefix(changed ? "v2" : "v1"), true)
+        }
+    }
+
+    /// Codex (#639, high): without a stable id a channel is only its place in the playlist, which may be another channel's in
+    /// the later day's guide: what was on at that place is never booked.
+    func testNothingIsRecordedByPlaceAlone() async throws {
+        // Neither has one; the player's has none and its place now belongs to a channel with one; the two differ.
+        for (listed, playing) in [(nil, nil), ("s2", ""), ("s2", "s1")] as [(String?, String?)] {
+            let pressed = try await recordAfterAJump(stableId: listed, playing: playing)
+            XCTAssertEqual(pressed.notice, "No programme information to record")
+            XCTAssertNil(pressed.sent)
+        }
+    }
+
+    /// Codex (#639): the recording of the channel that took the playing one's place is not offered as its Start over.
+    func testStartOverIsThePlayingChannelsOwn() throws {
+        let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture", accountID: 1)
+        let browse = BrowseModel(client: client, accountID: 1)
+        let other = Self.row(stableId: "s2")
+        browse.guide = [other]
+        XCTAssertNotNil(PlayerButtonsFixture.recordNow(browse.asChannel(other), in: browse))
+        XCTAssertNotNil(browse.startOverRecording(channel: browse.asChannel(other), at: Date()))
+        XCTAssertNil(browse.startOverRecording(channel: browse.asChannel(Self.row(stableId: "s1")), at: Date()))
+    }
+
     func testOnlyTheGameOfThisProgrammeIsNamed() throws {
         func named(_ games: [[String: Any]], eventID: String? = nil, stableId: String? = nil) throws -> String? {
             PlayerCommands.recordedGame(try Self.front(games), eventID: eventID, channel: Self.row(stableId: stableId), programme: Self.programme)

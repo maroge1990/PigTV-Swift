@@ -888,8 +888,9 @@ struct SportHomePage: View {
                                              failureThen: { action in
                                                  // #452 (Codex R1, high): only this opening, with nothing over it.
                                                  guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,
-                                                                                      sportPageUp: presenter?.presented != nil) else { return }
+                                                                                      sportPageUp: presenter?.presented != nil) else { return false }
                                                  action()
+                                                 return true
                                              }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action
@@ -910,7 +911,7 @@ struct SportHomePage: View {
             #if os(tvOS)
             let grid = SportLiveGridRules.tv(count: games.count)
             SportLiveGridTVCard(title: title, count: SportHomeRules.gamesCount(games.count), pills: pills, games: games,
-                                grid: grid, arriveAt: arrival) { game in
+                                now: front.now, grid: grid, arriveAt: arrival) { game in
                 listTile(game, front: front, grid: grid)
             }
             #else

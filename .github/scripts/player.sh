@@ -29,10 +29,14 @@ again() { # what failed in $1, target $2, once more
   run "again-$1" "${o[@]}"; ! grep -q '^FAILED' "out/again-$1.txt" || bad=1; }
 only() { sed "s/^/-only-testing:$1\//" "$2" | tr '\n' ' '; }
 case "$mode" in
-ab) t=PigTVUITests/TouchPlayerButtonsUITests/testARecordingsSkipBreakIsAtTheBarsEndAndAHeldPressOutlastsTheIdleTimer
-  for i in 1 2 3; do run "new-$i" "-only-testing:$t"; grep -E "error:|t = .*(Tap|Wait|Check|Synth|Find)" "out/new-$i.log" | cut -c1-170 | tail -45; done
-  git apply .github/scripts/base.patch && compile -destination "id=$id" -derivedDataPath build || exit 1
-  for i in 1 2 3; do run "base-$i" "-only-testing:$t"; done; uptime ;;
+diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; grep -h DIAG out/diag.log | cut -c1-900
+  for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
+pad) ui="-only-testing:PigTVUITests/PadPlayerUITests -only-testing:PigTVUITests/TouchPlayerButtonsUITests"
+  run new-calm $ui
+  busy() { for _ in 1 2 3 4 5 6; do yes > /dev/null & done; }
+  busy; run new-busy-1 $ui; run new-busy-2 $ui; kill $(jobs -p)
+  git apply .github/scripts/old-ui.patch && compile -destination "id=$id" -derivedDataPath build || exit 1
+  busy; run old-busy-1 $ui; run old-busy-2 $ui; kill $(jobs -p) ;;
 quick) run units $(only PigTVTests $H/quick.txt); again units PigTVTests ;;
 proof) run proof $(only PigTVTests $H/$E)
   while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/$E ;;

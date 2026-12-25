@@ -24,9 +24,9 @@ final class PlayerGamesTests: XCTestCase {
     private static func game(_ id: String, league: String = "NFL", status: String = "live", followed: Bool = false,
                              competitors: [[String: Any]]? = nil, scores: [String]? = ["7", "3"],
                              channels: [[String: Any]]? = nil, recording: [String: Any]? = nil,
-                             onAir: Bool? = nil, freshness: String = "fresh") -> [String: Any] {
+                             onAir: Bool? = nil, freshness: String = "fresh", start: Double = now - 600_000) -> [String: Any] {
         var game: [String: Any] = [
-            "id": id, "league": league, "title": "Game \(id)", "start": now - 600_000, "status": status,
+            "id": id, "league": league, "title": "Game \(id)", "start": start, "status": status,
             "freshness": freshness, "progress": ["clock": "5:00", "period": 2],
             "availability": "matched", "broadcastStatus": "on-tv",
             "channels": channels ?? [channel("ch-\(id)", "Channel \(id)")], "events": [], "canWatch": true,
@@ -52,7 +52,7 @@ final class PlayerGamesTests: XCTestCase {
         let front = try Self.front([
             Self.game("live"), Self.game("break", status: "break"), Self.game("suspended", status: "suspended"),
             Self.game("onair", status: "scheduled", onAir: true),
-            Self.game("later", status: "scheduled"), Self.game("done", status: "finished"),
+            Self.game("later", status: "scheduled", start: Self.now + 600_000), Self.game("done", status: "finished"),
             Self.game("nochannel", channels: []),
         ])
         XCTAssertEqual(PlayerGames.list(front, hidden: false).map(\.id), ["live", "break", "suspended", "onair"])

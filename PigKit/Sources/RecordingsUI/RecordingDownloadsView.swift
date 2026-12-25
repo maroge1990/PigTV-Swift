@@ -24,11 +24,15 @@ package struct RecordingDownloadsPage: View {
     package var credential: String?
     /// Shown as Done in the bar when the page is presented on its own (the Offline screen).
     package var close: (() -> Void)? = nil
+    /// The signed-in server's own recordings (none offline).
+    private let recordings: [Recording]
     @State private var playing: RecordingDownloadPlay?
     private var downloads: RecordingDownloads { .shared }
 
-    package init(client: APIClient, offline: Bool = false, credential: String? = nil, close: (() -> Void)? = nil) {
+    package init(client: APIClient, recordings: [Recording] = [], offline: Bool = false, credential: String? = nil,
+                 close: (() -> Void)? = nil) {
         self.client = client
+        self.recordings = recordings
         self.offline = offline
         self.credential = credential
         self.close = close
@@ -73,6 +77,8 @@ package struct RecordingDownloadsPage: View {
         .fullScreenCover(item: $playing) { play in
             RecordingPlayerScreen(recording: play.recording, client: play.client, download: play.media)
         }
+        // A play started from outside (a tapped alert) cannot show over this cover.
+        .closesForOutsidePlay { playing = nil }
     }
 
     private func row(_ item: RecordingDownload) -> some View {
@@ -101,7 +107,15 @@ package struct RecordingDownloadsPage: View {
     }
 
     private func open(_ item: RecordingDownload) {
+        // #645: made at another address, and not among this server's recordings: it plays from the file only, and its
+        // position stays with the address it came from.
+        let foreign = !offline && !downloads.matches(item, client: client, recordings: recordings)
         switch item.state {
+        case .done where foreign:
+            guard let media = downloads.media(item, offline: true),
+                  let address = RecordingDownloadRules.address(scope: item.scope).flatMap({ try? ServerAddress($0) }) else { return }
+            let player = APIClient(address: address, token: nil, accountID: RecordingDownloadRules.accountID(scope: item.scope))
+            playing = RecordingDownloadPlay(recording: item.recording, media: media, client: player)
         case .done:
             guard let media = downloads.media(item, offline: offline) else { return }
             // Offline: a client for this account's saved positions only (no token: it asks the server nothing).
@@ -109,7 +123,7 @@ package struct RecordingDownloadsPage: View {
                 ? APIClient(address: client.address, token: nil, accountID: RecordingDownloadRules.accountID(scope: item.scope))
                 : client
             playing = RecordingDownloadPlay(recording: item.recording, media: media, client: player)
-        case .failed where !offline:
+        case .failed where !offline && !foreign:
             downloads.download(item.recording, client: client)
         default: break
         }
@@ -148,7 +162,8 @@ struct RecordingDownloadButton: View {
                     .accessibilityIdentifier("recording.download.stop")
                 case .failed:
                     Button { downloads.download(recording, client: client) } label: {
-                        Text(item?.resumable == true ? "Resume download" : "Download again")
+                        // One that stopped at the server's other address starts again (#645, `mayStart`).
+                        Text(item?.resumable == true && item?.scope == RecordingDownloads.scope(client) ? "Resume download" : "Download again")
                             .frame(maxWidth: fills ? .infinity : nil)
                     }
                     .accessibilityIdentifier("recording.download.retry")
@@ -169,7 +184,7 @@ struct RecordingDownloadButton: View {
 /// Words and symbols for the downloads (pure, `RecordingDownloadsTests`).
 nonisolated enum RecordingDownloadsText {
     /// The downloads list on this device could not be read (Codex round 7 of #374): kept as it is, nothing deleted.
-    static let unreadable = "This device couldn’t read its list of downloads. They’re kept as they are; signing out removes them."
+    static let unreadable = "This device couldn’t read its list of downloads. They’re kept as they are. When you’re connected, you can delete them in Settings › Account."
 
     static func progress(_ item: RecordingDownload?) -> String {
         guard let item, item.state == .downloading, let fraction = item.fraction else { return "Preparing…" }

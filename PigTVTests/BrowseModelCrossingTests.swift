@@ -31,11 +31,12 @@ final class BrowseModelCrossingTests: XCTestCase {
         }
         defer { http.stop() }
         let load = Task { await model.loadRecordings() }
-        await waitUntil { log.value.contains("/api/recordings") }
+        await waitUntil { log.value.count == 2 }
         model.retirePrivateCaches()
         held.value = false
         await load.value
-        XCTAssertEqual(log.value, ["/api/recordings"], "the scheduled list is not asked for on a retired session's token")
+        XCTAssertEqual(log.value.sorted(), ["/api/recordings", "/api/recordings/scheduled"],
+                       "the two asked for together before the sign-out (#620), nothing on a retired session's token")
         XCTAssertFalse(model.recordingStore.loaded)
         XCTAssertNil(model.recordingsError, "a sign-out is not a failure")
     }

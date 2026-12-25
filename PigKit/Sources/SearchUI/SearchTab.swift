@@ -119,6 +119,17 @@ nonisolated enum SearchTabList {
     /// "Teams · 3", "Channels · 0".
     static func pillTitle(_ filter: SearchTabFilter, count: Int) -> String { "\(filter.title) · \(count)" }
 
+    /// The same, "20+" where the server's answer stops at its limit for a kind (#643): the count is not the total.
+    static func pillTitle(_ filter: SearchTabFilter, in results: LibrarySearchResults) -> String {
+        pillTitle(filter, count: count(filter, in: results)) + (more(filter.section, in: results) ? "+" : "")
+    }
+
+    /// The server may have more of the kind (nil: of any) than it sent.
+    static func more(_ section: LibrarySearchSection?, in results: LibrarySearchResults) -> Bool {
+        guard results.source == .server else { return false }
+        return (section.map { [$0] } ?? LibrarySearchSection.allCases).contains { results.count($0) >= LibrarySearchRunner.serverLimit }
+    }
+
     /// A kind with no results stays as a pill but cannot be focused; All always can.
     static func isFocusable(_ filter: SearchTabFilter, count: Int) -> Bool { filter == .all || count > 0 }
 
@@ -283,14 +294,14 @@ package struct SearchTabPage: View {
         // Only the answer for the query on screen: an earlier query's rows are never shown under a newer one.
         let results = runner.results(for: query)
         let state = PageState.search(query: query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                     guide: runner.usesGuide ? browse.guideState : .content)
+                                     guide: runner.usesGuide ? browse.guideState : .content,
+                                     serverFailed: results?.serverFailed ?? false)
         if trimmed.count < LibrarySearchRunner.minimumLength {
             recentSearches
         } else if state == .loading {
             SearchResultsPlaceholder()
         } else if let failure = state.failure {
-            PigErrorState(failure: failure, retry: { await browse.retryGuide() }, identifier: "search.error",
-                          schedule: browse.guideStore.schedule)
+            GuideSearchPage.failure(failure, runner: runner, query: query, model: browse)
         } else if state == .empty {
             PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? trimmed),
                           text: results?.source == .server ? PageWords.searchNothingAnywhereText : PageWords.searchNothingText,
@@ -331,7 +342,7 @@ package struct SearchTabPage: View {
             ForEach(SearchTabFilter.allCases) { kind in
                 let count = SearchTabList.count(kind, in: results)
                 let enabled = SearchTabList.isFocusable(kind, count: count)
-                Button(SearchTabList.pillTitle(kind, count: count)) { filter = kind }
+                Button(SearchTabList.pillTitle(kind, in: results)) { filter = kind }
                     .buttonStyle(GuideFilterStyle(selected: shown == kind))
                     .pigFigures()
                     .disabled(!enabled)
@@ -426,7 +437,7 @@ package struct SearchTabPage: View {
     }
 
     private func rowAction(_ item: SearchTabItem, now: Date) -> SearchTabAction? {
-        SearchTabList.action(for: item, now: now, followed: isFollowed(item), canFollow: canToggle(item),
+        SearchPadList.action(for: item, now: now, followed: isFollowed(item), canFollow: canToggle(item),
                              scheduled: isScheduled(item))
     }
 
@@ -446,7 +457,7 @@ package struct SearchTabPage: View {
                      recording.status == "recording" ? "Recording now" : nil]
         case .channel(let channel):
             // The loaded guide's copy has the schedule (the search's row may not).
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             let current = OnNowRow.make(programmes: programmes, now: now).current
             parts = ["Channel", current.map { "On now: \($0.title)" }]
         case .programme(let hit):
@@ -550,7 +561,9 @@ package struct SearchTabPage: View {
             Button("Watch") { remember(); actions.watchChannel(channel) }
             Button("Channel schedule") { remember(); open(channel) }
         case .recording(let recording):
-            Button("Play") { remember(); actions.playRecording(recording) }
+            if SearchPadList.play(recording) != nil {
+                Button("Play") { remember(); actions.playRecording(recording) }
+            }
         }
     }
 
@@ -563,7 +576,7 @@ package struct SearchTabPage: View {
             break
         case (.game(let event), .watch?):
             // Codex on build 2: checked again at the press: a row drawn while the game was on never tunes after it ends.
-            guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
+            guard let onAir = SportCardRules.playable(event, now: Date()) else { return runner.recheck(query) }
             remember()
             actions.watchGame(onAir)
         case (.game(let event), .record?):
@@ -572,7 +585,7 @@ package struct SearchTabPage: View {
         case (.game, _):
             break
         case (.programme(let hit), .watch?):
-            guard hit.programme.isLive(at: Date()) else { return }
+            guard hit.programme.isLive(at: Date()) else { return runner.recheck(query) }
             remember()
             actions.watchChannel(hit.channel)
         case (.programme(let hit), .record?):
@@ -585,6 +598,7 @@ package struct SearchTabPage: View {
             remember()
             actions.watchChannel(channel)
         case (.recording(let recording), _):
+            guard SearchPadList.play(recording) != nil else { return runner.recheck(query) }
             remember()
             actions.playRecording(recording)
         }

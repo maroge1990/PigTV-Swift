@@ -753,6 +753,51 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// TRIAL ONLY: how often a pause made as the time runs out is not seen, and what the player's rate did.
+    func testDiagLatePause() async throws {
+        try requireFixture()
+        let held = Locked(true)
+        let server = try heldMediaServer(held)
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242)) }
+        var failed = [0, 0]
+        for n in 0..<120 {
+            let settle = n % 2
+            UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
+            let late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+            late.startTimeout = 2
+            let began = Date()
+            var seen: [String] = []
+            func note(_ what: String) {
+                seen.append(String(format: "%.3f %@ rate %.0f status %d", Date().timeIntervalSince(began), what, late.player.rate,
+                                   late.player.timeControlStatus.rawValue))
+            }
+            late.start()
+            try await waitFor("the player to be handed the recording") { late.ready }
+            note("ready")
+            if settle == 1 {
+                try await waitFor("waiting") { late.player.timeControlStatus == .waitingToPlayAtSpecifiedRate }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            usleep(2_500_000)
+            note("held")
+            late.pause()
+            note("paused")
+            for _ in 0..<40 {
+                await Task.yield()
+                note(late.error == nil ? "-" : "ERROR")
+                if late.error != nil { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            if late.error != nil { failed[settle] += 1 }
+            var short: [String] = []
+            for line in seen where short.last?.split(separator: " ", maxSplits: 1).last != line.split(separator: " ", maxSplits: 1).last { short.append(line) }
+            if late.error != nil || n < 4 { print("DIAG \(n) settle \(settle): " + short.joined(separator: " | ")) }
+            await late.stop()
+        }
+        print("DIAG SUM failed without settling \(failed[0]) of 60, with \(failed[1]) of 60")
+        server.http.stop()
+    }
+
     /// #541: a pause before the first picture is the viewer's and is not timed; playing on begins the wait again. Once a
     /// recording has played, no start wait is left to end it.
     func testTheStartWaitFollowsThePlayer() async throws {
@@ -779,6 +824,10 @@ final class RealPlaybackTests: XCTestCase {
         late.startTimeout = 2
         late.start()
         try await waitFor("the player to be handed the recording") { late.ready }
+        // Its report of having been asked to play lands first: held up with the rest, it made the paused player look as if
+        // it were still to play as the time ran out (3 of about 25 runs on GitHub's Macs).
+        try await waitFor("the player to wait for the media") { late.player.timeControlStatus == .waitingToPlayAtSpecifiedRate }
+        try await Task.sleep(for: .milliseconds(300))
         usleep(2_500_000)
         late.pause()
         try await Task.sleep(for: .seconds(1))
@@ -1680,6 +1729,30 @@ final class RealPlaybackTests: XCTestCase {
         await app.endPlayback(second)
         XCTAssertNil(app.playback)
         XCTAssertFalse(app.playbackBusy, "and the next Watch works")
+    }
+
+    /// C-AD: a tapped alert does not wait for a closed play's release before it opens its page.
+    func testATappedAlertDoesNotWaitForAClosedPlaysRelease() async throws {
+        try requireFixture()
+        let server = try slowFirstServer(delay: 5)
+        defer { server.http.stop() }
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .milliseconds(50)
+        defer { AppModel.coverCloseDelay = delay }
+        let app = AppModel()
+        let client = try server.client()
+        let browse = BrowseModel(client: client, accountID: 1)
+        app.configureClientForTesting(client, browse: browse)
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let asked = Date()
+        await app.arrive(AlertTap(kind: "providerDown"), in: browse, app.handoffGeneration)
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 3)
+        XCTAssertEqual(app.requestedTab, "settings")
+        await closed.value
     }
 
     func testTheSameChannelChosenAgainWhileItsClosedPlayStillTunesPlays() async throws {

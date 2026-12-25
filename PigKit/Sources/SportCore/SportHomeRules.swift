@@ -55,7 +55,7 @@ nonisolated package enum SportHomeRules {
 
     // MARK: Which items, in what order
 
-    /// Live now: every game under way or on air in the front page's row (any sport), followed teams' games first, then
+    /// Live now: every game under way or on air (`SportFrontText.inLiveNow`) in the front page's row (any sport), followed teams' games first, then
     /// the most recent start first (the row's order, `SportFrontBannerRules.tvRow`).
     package static func live(_ front: SportFront) -> [SportsGame] {
         let row = SportFrontBannerRules.tvRow(front).live
@@ -67,10 +67,16 @@ nonisolated package enum SportHomeRules {
     package static func comingUp(_ front: SportFront) -> [SportsGame] {
         front.games
             // Codex 1.14.0 R1 (medium): a quiet league's next-round fixture has no press or hold action, so it is left out.
-            .filter { !$0.terminal && !SportFrontText.showsLive($0) && SportFrontBannerRules.inRow($0) && $0.start >= front.now
-                && $0.nextRound != true }
-            .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+            // PigTV#621: a fixture past its listed start stays here until it is in Live now or over (a card made from the
+            // guide alone leaves at its start, as before).
+            .filter { !$0.terminal && !SportFrontText.inLiveNow($0, at: front.now) && SportFrontBannerRules.inRow($0)
+                && ($0.start >= front.now || $0.dataSource != "guide") && $0.nextRound != true }
+            .sorted { (overdue($0, at: front.now) ? 1 : 0, $0.start, $0.id) < (overdue($1, at: front.now) ? 1 : 0, $1.start, $1.id) }
     }
+
+    /// PigTV#652: an hour past its start and still not in Live now (ESPN out for a while, a long delay): it goes after the
+    /// games to come, so it never fills the home's few cards. One that has just started keeps its place (#621).
+    package static func overdue(_ game: SportsGame, at now: Double) -> Bool { game.start < now - 3_600_000 }
 
     /// Catch up: this login's sport recordings (those linked to a game) that are unwatched or partly watched and can be
     /// played (finished, or still recording and playable from the start), newest first. `removing`: one whose Delete is
@@ -257,7 +263,11 @@ nonisolated package enum SportHomeRules {
 
     /// A league's numbered round or week ("Round 20", "Week 5"): never on a card (as the row's tiles, D3).
     package static func leagueRound(_ stage: String) -> Bool {
-        stage.range(of: #"^(round|week) \d+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        // By hand (PigTV#622): asked for every row of a season, where a regular expression costs more than the row.
+        guard let space = stage.firstIndex(of: " ") else { return false }
+        let number = stage[stage.index(after: space)...].unicodeScalars
+        return !number.isEmpty && number.allSatisfy { $0.properties.generalCategory == .decimalNumber }
+            && ["round", "week"].contains(stage[..<space].lowercased())
     }
 
     /// A single event (F1, UFC, a tennis session): its title and, when it has one, the session ("Practice 1").
@@ -267,16 +277,24 @@ nonisolated package enum SportHomeRules {
         return (game.title, nil)
     }
 
+    /// The short weekdays and months of `when`'s day, as Australian English writes them, without full stops.
+    private static let dayNames: (weekdays: [String], months: [String]) = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_AU")
+        func plain(_ names: [String]) -> [String] { names.map { $0.replacingOccurrences(of: ".", with: "") } }
+        return (plain(formatter.shortWeekdaySymbols), plain(formatter.shortMonthSymbols))
+    }()
+
     /// Coming up's bottom line: the day ("Fri 5 Mar") and, bold beside it, the time ("12:30 pm").
     /// `timed` false (ESPN gives only the day): no time.
     package static func when(_ start: Double, timed: Bool = true, calendar: Calendar = .current) -> (day: String, time: String) {
         let date = SportFrontText.date(start)
         // Mock 4: "Fri 5 Mar" whatever the region's order or punctuation (en_US would give "Fri, Mar 5").
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_AU")
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "EEE d MMM"
-        let day = formatter.string(from: date).replacingOccurrences(of: ".", with: "")
+        // PigTV#622: from names made once, never a formatter for every row.
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.weekday, .day, .month], from: date)
+        let day = "\(dayNames.weekdays[(parts.weekday ?? 1) - 1]) \(parts.day ?? 0) \(dayNames.months[(parts.month ?? 1) - 1])"
         guard timed else { return (day, "") }
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
         return (day, time.lowercased())

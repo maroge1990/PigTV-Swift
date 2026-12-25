@@ -70,15 +70,15 @@ final class GuideCategoriesTests: XCTestCase {
                      GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "kids", programmes: []),
                      GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "Films", programmes: []),
                      GuideChannel(rawID: "c", sourceId: 2, name: "Cinema", logo: nil, category: "films", programmes: [])]
-        let all = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false, favouriteKeys: [],
+        let all = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false, favourites: ChannelSet(),
                                       hidden: [kids])
         XCTAssertEqual(all.map(\.category), ["news", "Films", "films"],
                        "the kids listing leaves All; the same channel's other listing stays")
         let favourites = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: true,
-                                             favouriteKeys: Set(guide.map(\.id)), hidden: [kids])
+                                             favourites: ChannelSet(guide), hidden: [kids])
         XCTAssertTrue(favourites.contains { $0.rawID == "b" }, "Favourites keep a channel in a hidden category")
         XCTAssertEqual(GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false,
-                                           favouriteKeys: []).count, 4, "nothing hidden: everything")
+                                           favourites: ChannelSet()).count, 4, "nothing hidden: everything")
     }
 
     func testThePanelSaysTheEpisodeTitleUnderTheProgrammeAndChannel() {
@@ -99,6 +99,24 @@ final class GuideCategoriesTests: XCTestCase {
         XCTAssertEqual(empty.title, "Cinema")
         XCTAssertEqual(empty.line, "Cinema 4")
         XCTAssertNil(empty.mark, "no programme: no mark")
+    }
+
+    /// The panel is hidden while its title is empty (nothing focused): a programme sent without one still shows it.
+    func testAProgrammeWithoutATitleIsUnderItsChannelsName() {
+        let blank = GuideProgramme(title: " ", description: "Late news.", startTime: 0, endTime: 1)
+        let text = GuidePanelContent.make(channel: "ABC TV", number: 2, programme: blank)
+        XCTAssertEqual(text.title, "ABC TV")
+        XCTAssertEqual(text.line, "ABC TV 2")
+        XCTAssertEqual(text.description, "Late news.")
+        let empty = GuideProgramme(title: "", description: nil, startTime: 0, endTime: 1)
+        XCTAssertEqual(GuidePanelContent.make(channel: "ABC TV", number: 2, programme: empty).title, "ABC TV", "hidden before")
+        XCTAssertEqual(GuidePanelContent.make(channel: "", number: 2, programme: empty).title.trimmingCharacters(in: .whitespaces),
+                       "2", "a channel with no name either")
+        let episode = GuideProgramme(title: "", description: nil, startTime: 0, endTime: 1, subtitle: "The Star Beast")
+        let named = GuidePanelContent.make(channel: "ABC TV", number: 2, programme: episode)
+        XCTAssertEqual(named.title, "The Star Beast")
+        XCTAssertEqual(named.line, "ABC TV 2", "no stray dot before the channel")
+        XCTAssertEqual(GuidePanelContent.make(channel: nil, number: nil, programme: nil).title, "", "nothing focused: hidden")
     }
 
     #if os(tvOS)

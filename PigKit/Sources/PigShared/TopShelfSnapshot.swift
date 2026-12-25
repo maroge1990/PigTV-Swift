@@ -5,13 +5,15 @@ import os
 // Group container whenever the guide or favourites load; extensions only
 // read it and never touch the network. Nothing secret goes in: channel
 // identity, name, number, an absolute logo URL (served unauthenticated by
-// the server's /api/logo route, or the provider's own URL) and now/next
+// the server's /api/logo route, or the provider's own URL) and a day of programme
 // titles and times.
 
 nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
     public static let appGroup = AppGroupStorage.appGroup
     public static let fileName = "topshelf-snapshot.json"
     public static let limit = 12
+    /// #649: how far ahead a channel's programmes are kept.
+    public static let programmeSpan: TimeInterval = 24 * 3600
 
     /// "favourites" or "channels" (the first rows of the lineup).
     public var kind: String
@@ -37,12 +39,15 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
         public var name: String
         public var number: Int?
         public var logo: URL?
-        /// Now, then next (either may be missing).
+        /// Now, then what follows for about a day (`programmeSpan`), in order; any may be missing.
         public var programmes: [Slot]
         /// Build 32 (tvOS): card images the app rendered for this channel,
         /// in the App Group's `Library/Caches/topshelf/`. Absent in older
         /// snapshots and when rendering failed (the logo URL is used then).
         public var cards: [Card]? = nil
+        /// #646: the channel's own identity, for the play link: `id` is a position in the provider's list, which another
+        /// channel may have by the time it is pressed. Absent in older snapshots and from an older server.
+        public var stableId: String? = nil
 
         /// The item's title: the channel name. Build 29 dropped the "503 · "
         /// prefix (Mark: channel numbers are not important to him); the number
@@ -54,7 +59,7 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
             programmes.first { $0.start <= date && date < $0.end }
         }
 
-        public var playURL: URL { PigTVLink.playURL(sourceId: sourceId, id: id, name: name, number: number) }
+        public var playURL: URL { PigTVLink.playURL(sourceId: sourceId, id: id, name: name, number: number, stableId: stableId) }
 
         /// The card for `date`: the one drawn for the programme on then, or
         /// the channel's own card (no programme) when there is one.
@@ -83,8 +88,10 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
             number: Int? = nil,
             logo: URL? = nil,
             programmes: [Slot],
-            cards: [Card]? = nil
+            cards: [Card]? = nil,
+            stableId: String? = nil
         ) {
+            self.stableId = stableId
             self.id = id
             self.sourceId = sourceId
             self.name = name
@@ -161,8 +168,11 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
             public var id: String
             public var name: String
             public var number: Int?
+            /// #646: as `Entry.stableId`.
+            public var stableId: String? = nil
 
-            public init(sourceId: Int, id: String, name: String, number: Int? = nil) {
+            public init(sourceId: Int, id: String, name: String, number: Int? = nil, stableId: String? = nil) {
+                self.stableId = stableId
                 self.sourceId = sourceId
                 self.id = id
                 self.name = name
@@ -190,7 +200,8 @@ nonisolated public struct TopShelfSnapshot: Codable, Equatable, Sendable {
         /// Play: the best channel; without one, the game.
         public var playURL: URL {
             guard let channel else { return gameURL }
-            return PigTVLink.playURL(sourceId: channel.sourceId, id: channel.id, name: channel.name, number: channel.number)
+            return PigTVLink.playURL(sourceId: channel.sourceId, id: channel.id, name: channel.name, number: channel.number,
+                                     stableId: channel.stableId)
         }
 
         /// The game's card in the app.
@@ -438,7 +449,8 @@ nonisolated public enum TopShelfLog {
     public static let logger = Logger(subsystem: subsystem, category: Bundle.main.bundleIdentifier ?? "unknown")
 }
 
-/// `pigtv://play?sourceId=…&id=…[&name=…&number=…]`: from Top Shelf items.
+/// `pigtv://play?sourceId=…&id=…[&name=…&number=…&stableId=…]`: from Top Shelf items. `stableId` (#646) names the channel
+/// itself, wherever the provider lists it now; a link without one (from an older snapshot) names its position.
 /// Name and number let the app build a channel when
 /// the guide has not loaded yet.
 nonisolated public enum PigTVLink {
@@ -449,17 +461,20 @@ nonisolated public enum PigTVLink {
         public var id: String
         public var name: String?
         public var number: Int?
-        /// The app's channel identity ("sourceId:id").
+        public var stableId: String? = nil
+        /// The channel's position in the app ("sourceId:id").
         public var channelKey: String { "\(sourceId):\(id)" }
     }
 
-    public static func playURL(sourceId: Int, id: String, name: String? = nil, number: Int? = nil) -> URL {
+    public static func playURL(sourceId: Int, id: String, name: String? = nil, number: Int? = nil,
+                               stableId: String? = nil) -> URL {
         var parts = URLComponents()
         parts.scheme = scheme
         parts.host = "play"
         var items = [URLQueryItem(name: "sourceId", value: String(sourceId)), URLQueryItem(name: "id", value: id)]
         if let name { items.append(URLQueryItem(name: "name", value: name)) }
         if let number { items.append(URLQueryItem(name: "number", value: String(number))) }
+        if let stableId { items.append(URLQueryItem(name: "stableId", value: stableId)) }
         parts.queryItems = items
         // `+` is legal in a query but read as a space by some parsers; encode it.
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
@@ -500,7 +515,7 @@ nonisolated public enum PigTVLink {
         guard let sourceText = value("sourceId"), let sourceId = Int(sourceText), let id = value("id") else { return nil }
         let number = value("number").flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
         let name = value("name").map { String($0.prefix(200)) }
-        return Play(sourceId: sourceId, id: id, name: name, number: number)
+        return Play(sourceId: sourceId, id: id, name: name, number: number, stableId: value("stableId"))
     }
 }
 

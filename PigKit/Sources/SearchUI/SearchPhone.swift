@@ -46,6 +46,8 @@ nonisolated enum SearchPhoneRules {
         let section: LibrarySearchSection
         let title: String
         let count: Int
+        /// The heading's count: "20+" where the server's answer stops at its limit.
+        let shown: String
         /// The first few, or every one once expanded.
         let items: [SearchTabItem]
         let offersAll: Bool
@@ -59,6 +61,7 @@ nonisolated enum SearchPhoneRules {
             guard !all.isEmpty else { return nil }
             let open = expanded.contains(section)
             return Group(section: section, title: title(section), count: all.count,
+                         shown: "\(all.count)\(SearchTabList.more(section, in: results) ? "+" : "")",
                          items: Array(all.prefix(LibrarySearchLayout.visible(all.count, expanded: open))),
                          offersAll: LibrarySearchLayout.offersShowAll(all.count, expanded: open))
         }
@@ -224,14 +227,14 @@ package struct SearchPhonePage: View {
     private var page: some View {
         let results = runner.results(for: search.query)
         let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                     guide: runner.usesGuide ? browse.guideState : .content)
+                                     guide: runner.usesGuide ? browse.guideState : .content,
+                                     serverFailed: results?.serverFailed ?? false)
         if search.trimmed.count < LibrarySearchRunner.minimumLength {
             scroll("search.recent") { recentSearches }
         } else if state == .loading {
             SearchResultsPlaceholder().padding(.horizontal, M.margin)
         } else if let failure = state.failure {
-            PigErrorState(failure: failure, retry: { await browse.retryGuide() }, identifier: "search.error",
-                          schedule: browse.guideStore.schedule)
+            GuideSearchPage.failure(failure, runner: runner, query: search.query, model: browse)
         } else if state == .empty {
             PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? search.trimmed), text: "",
                           action: PigStateAction(label: PageWords.clearSearch, prominent: false) {
@@ -286,11 +289,11 @@ package struct SearchPhonePage: View {
 
     // MARK: Results
 
-    private func heading(_ title: String, count: Int? = nil) -> some View {
+    private func heading(_ title: String, count: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: PigSpacing.s) {
             Text(title).font(.system(size: M.heading, weight: .bold))
             if let count {
-                Text("\(count)").font(.system(size: M.count)).foregroundStyle(Color.pigSecondary).pigFigures()
+                Text(count).font(.system(size: M.count)).foregroundStyle(Color.pigSecondary).pigFigures()
             }
         }
         .lineLimit(1)
@@ -312,7 +315,7 @@ package struct SearchPhonePage: View {
             }
             ForEach(SearchPhoneRules.groups(results, expanded: expanded)) { group in
                 VStack(alignment: .leading, spacing: M.gap) {
-                    heading(group.title, count: group.count)
+                    heading(group.title, count: group.shown)
                         .accessibilityIdentifier("search.group.\(group.id)")
                     ForEach(group.items) { row($0, now: now) }
                     if group.offersAll {
@@ -506,7 +509,7 @@ struct SearchPhoneLook {
             mark = PigScheduleMark.state(status: browse.activeSchedule(channel: hit.channel, programme: hit.programme)?.status)
         case .channel(let channel):
             art = .tile(logo: browse.logo(for: channel), name: channel.name)
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             line = OnNowRow.make(programmes: programmes, now: now).current.map(\.title) ?? ""
         }
     }

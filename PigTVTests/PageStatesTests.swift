@@ -173,6 +173,11 @@ final class PageStatesTests: XCTestCase {
         XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: false, guide: .content), .empty)
         XCTAssertEqual(PageState.search(query: "curling", searched: "curl", found: true, guide: .stale(since: nil)), .content,
                        "while the next search waits, the last results stay")
+        // #641: said "Nothing found" with a team, a game or a recording never looked for.
+        XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: false, guide: .content, serverFailed: true),
+                       .failed(PageWords.searchFailed))
+        XCTAssertEqual(PageState.search(query: "curling", searched: "curling", found: true, guide: .content, serverFailed: true), .content,
+                       "the guide's results, marked as the guide's only")
         XCTAssertEqual(PageWords.searchNothingTitle("curling"), "Nothing found for “curling”", "D-66's words")
         XCTAssertEqual(PageWords.clearSearch, "Clear search")
     }
@@ -533,7 +538,7 @@ final class PageStatesTests: XCTestCase {
                        "Too late to change the padding.", "a sentence the server wrote to be shown is kept")
         XCTAssertNil(BrowseModel.actionText(PageWords.actionFailed, CancellationError()), "a cancelled request is not a failure")
         // Review of 206 (low 8): an account the server refuses is not told to try again.
-        XCTAssertEqual(BrowseModel.actionText(PageWords.deleteFailed, PigTVError.forbidden), PigTVError.forbidden.errorDescription)
+        XCTAssertEqual(BrowseModel.actionText(PageWords.actionFailed, PigTVError.forbidden), PigTVError.forbidden.errorDescription)
     }
 
     // MARK: The words

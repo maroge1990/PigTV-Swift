@@ -96,7 +96,8 @@ final class TopShelfCardTests: XCTestCase {
                                                        container: container, now: now)
         XCTAssertEqual(loads, 1, "one logo load per channel")
         let cards = try XCTUnwrap(rendered.channels[0].cards)
-        XCTAssertEqual(cards.count, 2, "now and next")
+        XCTAssertEqual(cards.count, 3, "now, next, and the channel alone")
+        XCTAssertNil(cards[2].start)
         XCTAssertEqual(rendered.channels[1].cards?.count, 1, "a channel card without programme data")
         XCTAssertNil(rendered.channels[1].cards?[0].start)
         let directory = try XCTUnwrap(TopShelfCards.directory(in: container))
@@ -112,9 +113,11 @@ final class TopShelfCardTests: XCTestCase {
         XCTAssertEqual(rendered.channels[0].imageURL(at: now, container: container), file)
         XCTAssertEqual(rendered.channels[0].imageURL(at: now.addingTimeInterval(4000), container: container),
                        TopShelfCards.fileURL(cards[1].file, in: container))
-        XCTAssertEqual(rendered.channels[0].imageURL(at: now.addingTimeInterval(9000), container: container), logoURL)
+        // #649: once both have ended, the channel's own card (before: the logo, stretched to the card's shape).
+        XCTAssertEqual(rendered.channels[0].imageURL(at: now.addingTimeInterval(9000), container: container),
+                       TopShelfCards.fileURL(cards[2].file, in: container))
         XCTAssertNotNil(rendered.channels[1].imageURL(at: now.addingTimeInterval(9000), container: container))
-        XCTAssertEqual(TopShelfCards.renderedCount(for: rendered, in: container), 3)
+        XCTAssertEqual(TopShelfCards.renderedCount(for: rendered, in: container), 4)
         // A second run with the same content renders nothing new.
         let again = await TopShelfCardExport.render(snapshot, logoSources: ["1:fox": "/api/logo/fox"], loader: loader,
                                                     container: container, now: now)
@@ -126,7 +129,7 @@ final class TopShelfCardTests: XCTestCase {
         XCTAssertTrue(TopShelfCards.write(Data("old".utf8), named: "1_old-000000.png", in: container))
         let keep = Set(rendered.channels.flatMap { $0.cards ?? [] }.map(\.file))
         XCTAssertEqual(TopShelfCards.prune(keeping: keep, in: container), 1)
-        XCTAssertEqual(TopShelfCards.renderedCount(for: rendered, in: container), 3)
+        XCTAssertEqual(TopShelfCards.renderedCount(for: rendered, in: container), 4)
         // A missing file falls back to the logo URL.
         try FileManager.default.removeItem(at: file)
         XCTAssertEqual(rendered.channels[0].imageURL(at: now, container: container), logoURL)

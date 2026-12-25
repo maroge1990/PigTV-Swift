@@ -238,14 +238,14 @@ package struct SearchTabPad: View {
     private func below(_ layout: SearchPadLayout) -> some View {
         let results = runner.results(for: search.query)
         let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
-                                     guide: runner.usesGuide ? browse.guideState : .content)
+                                     guide: runner.usesGuide ? browse.guideState : .content,
+                                     serverFailed: results?.serverFailed ?? false)
         if search.trimmed.count < LibrarySearchRunner.minimumLength {
             recentSearches
         } else if state == .loading {
             SearchResultsPlaceholder()
         } else if let failure = state.failure {
-            PigErrorState(failure: failure, retry: { await browse.retryGuide() }, identifier: "search.error",
-                          schedule: browse.guideStore.schedule)
+            GuideSearchPage.failure(failure, runner: runner, query: search.query, model: browse)
         } else if state == .empty {
             // The title says it; no explanatory sentence.
             PigEmptyState(title: PageWords.searchNothingTitle(runner.searched ?? search.trimmed), text: "",
@@ -277,7 +277,7 @@ package struct SearchTabPad: View {
                 let count = SearchTabList.count(kind, in: results)
                 let enabled = SearchTabList.isFocusable(kind, count: count)
                 Button { filter = kind } label: {
-                    Text(SearchTabList.pillTitle(kind, count: count)).pigFigures().lineLimit(1)
+                    Text(SearchTabList.pillTitle(kind, in: results)).pigFigures().lineLimit(1)
                         // A6: a 36 pt pill (the style's 8 pt above and below).
                         .frame(height: CGFloat(SearchPadLayout.pillHeight) - 2 * 8)
                 }

@@ -9,14 +9,25 @@ nonisolated package enum RecordingsTV {
     /// The Sport game a recording is of: the one it links to (#345 `gameId`), else a loaded game whose two competitors
     /// are the title's two sides.
     package static func game(for item: Recording, in games: [SportsGame]) -> SportsGame? {
+        game(for: item, in: games, names: names(games))
+    }
+
+    /// #619: each game's competitors' names, ready to compare: made once for many recordings.
+    package static func names(_ games: [SportsGame]) -> [[RecordingTeams.Name]] {
+        games.map { $0.competitors.map { RecordingTeams.Name($0.name) } }
+    }
+
+    /// `names`: `names(games)`.
+    package static func game(for item: Recording, in games: [SportsGame], names: @autoclosure () -> [[RecordingTeams.Name]]) -> SportsGame? {
         if let id = item.gameId, let linked = games.first(where: { $0.id == id }) { return linked }
         guard let (a, b) = RecordingTeams.sides(item.title) else { return nil }
-        return games.first { game in
+        let one = RecordingTeams.Name(a), two = RecordingTeams.Name(b)
+        return zip(games, names()).first { game, names in
             guard game.competitors.count == 2,
-                  let first = game.competitors.first(where: { RecordingTeams.same($0.name, a) }),
-                  let second = game.competitors.first(where: { RecordingTeams.same($0.name, b) }) else { return false }
-            return first.id != second.id
-        }
+                  let first = names.firstIndex(where: { RecordingTeams.same($0, one) }),
+                  let second = names.firstIndex(where: { RecordingTeams.same($0, two) }) else { return false }
+            return game.competitors[first].id != game.competitors[second].id
+        }?.0
     }
 
     /// The league the row names (R53: "Premier League"), when the recording's game is known.

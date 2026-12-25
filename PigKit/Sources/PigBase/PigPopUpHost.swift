@@ -50,6 +50,46 @@ final package class PigPopUpEntry {
     }
 }
 
+/// #618: whether anything opened over the pages is on screen now, whoever opened it: a hold menu, a card, a detail page. A
+/// line told at the foot of the screen (`AppPresenter.notice`) waits for it: under a cover its time would run out unseen,
+/// and over a card it would hide the card's buttons.
+@Observable @MainActor
+final package class PigPopUpsUp {
+    package static let shared = PigPopUpsUp()
+    private struct Host { weak var host: PigPopUpHost? }
+    /// The hosts that have opened a pop-up: each says for itself whether one is up, and one that has gone has none.
+    private var hosts: [Host] = []
+    /// The covers and sheets on screen (`pigCountsAsUp`).
+    private var covers: Set<UUID> = []
+
+    package var any: Bool { !covers.isEmpty || hosts.contains { $0.host?.entry != nil } }
+
+    fileprivate func opens(_ host: PigPopUpHost) {
+        guard !hosts.contains(where: { $0.host === host }) else { return }
+        hosts.removeAll { $0.host == nil }
+        hosts.append(Host(host: host))
+    }
+
+    fileprivate func cover(_ id: UUID, up: Bool) {
+        if up { covers.insert(id) } else { covers.remove(id) }
+    }
+}
+
+private struct PigCountsAsUp: ViewModifier {
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { PigPopUpsUp.shared.cover(id, up: true) }
+            .onDisappear { PigPopUpsUp.shared.cover(id, up: false) }
+    }
+}
+
+extension View {
+    /// On a cover's or a sheet's content: it counts as up while it is on screen (`PigPopUpsUp`).
+    package func pigCountsAsUp() -> some View { modifier(PigCountsAsUp()) }
+}
+
 /// The iPad's one pop-up slot (`PigPopUpFlow`) and its motion's stage. Installed once at the root (`pigPopUpHost`) and
 /// reached through the environment (`pigPopUpHost`).
 @Observable @MainActor
@@ -230,6 +270,7 @@ final package class PigPopUpHost {
         if let parent = flow.parent, let current = entry, current.token == parent { under = current }
         dismissDisabled = false
         stage = .before
+        PigPopUpsUp.shared.opens(self)
         entry = next
         #if os(iOS)
         // Codex round 2: the page's text field (Search's) gives up the keyboard, so typing never edits the page under the
@@ -1023,7 +1064,7 @@ private struct PigPopUpItem<Item: Identifiable, Card: View>: ViewModifier {
             // 1.12.0 (item 3): the TV's cover, with the pop-up's fade and grow.
             content.modifier(PigPopUpTVCover(item: $item, onDismiss: onDismiss, afterClose: afterClose, card: card))
             #else
-            content.fullScreenCover(item: $item, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose), content: card)
+            content.fullScreenCover(item: $item, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose)) { card($0).pigCountsAsUp() }
             #endif
         }
     }
@@ -1075,8 +1116,9 @@ private struct PigPopUpFlag<Card: View>: ViewModifier {
                                                                                  set: { flag.wrappedValue = $0 != nil }),
                                              onDismiss: onDismiss, afterClose: afterClose, card: { _ in card() }))
             #else
-            content.fullScreenCover(isPresented: $isPresented, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose),
-                                    content: card)
+            content.fullScreenCover(isPresented: $isPresented, onDismiss: pigPopUpCoverDismissal(onDismiss, afterClose)) {
+                card().pigCountsAsUp()
+            }
             #endif
         }
     }
@@ -1263,6 +1305,7 @@ private struct PigPopUpCoverContent<Card: View>: View {
             }
             .onExitCommand(perform: close)
             .onAppear { cover.appeared() }
+            .pigCountsAsUp()
     }
 }
 #endif

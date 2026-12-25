@@ -180,8 +180,9 @@ final package class APIClient {
     }
 
     package func request<T: Decodable>(_ path: String, method: String = "GET",
-                               query: [URLQueryItem] = [], body: (any Encodable)? = nil) async throws -> T {
-        let data = try await send(path, method: method, query: query, body: body)
+                               query: [URLQueryItem] = [], body: (any Encodable)? = nil,
+                               timeout: TimeInterval? = nil) async throws -> T {
+        let data = try await response(path, method: method, query: query, body: body, timeout: timeout).data
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw PigTVError.decoding }
     }
@@ -236,6 +237,9 @@ final package class APIClient {
         // C-L: "not watchable" says whether it has finished; recordingWatch reads it.
         case 409 where path.hasPrefix("recordings/") && path.hasSuffix("/watch"):
             return Response(status: 409, data: data, retryAfter: nil)
+        // C-AD: the registration's refusal says which in its `code`.
+        case 409 where method == "PUT" && path.hasPrefix("alerts/devices/"):
+            return Response(status: 409, data: data, retryAfter: nil)
         default:
             // Parse only known, actionable server errors. Never display raw
             // upstream errors, which may contain subscription URLs/passwords.
@@ -251,6 +255,19 @@ final package class APIClient {
             if method == "POST", path == "recordings/schedule", response.statusCode == 409,
                let code = serverError?.code, ["cancelling", "slotTaken"].contains(code) {
                 throw PigTVError.scheduleRefused(code: code, scheduleId: serverError?.scheduleId)
+            }
+            // #479 (C-M since 1154): a schedule or series rule that names its channel by identity is refused, with nothing
+            // made, when that channel has left the list, and answers 503 while its playlist is being read again.
+            if method == "POST", path == "recordings/schedule", response.statusCode == 409, serverError?.code == "channel_gone" {
+                throw PigTVError.serverMessage(PageWords.channelGoneText, status: 409)
+            }
+            if method == "POST", path == "recordings/rules", response.statusCode == 400,
+               serverError?.error == "that channel is not in the playlist" {
+                throw PigTVError.serverMessage(PageWords.channelGoneText, status: 400)
+            }
+            if method == "POST", ["recordings/schedule", "recordings/rules"].contains(path), response.statusCode == 503,
+               serverError?.error != nil {
+                throw PigTVError.serverMessage(PageWords.listUpdatingText, status: 503)
             }
             // C-M since 0444: a padding change the server refuses (400 a bad value, 409 not now) says why, in its words.
             // #329: so is a move ("Record on B instead") it refuses.

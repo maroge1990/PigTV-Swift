@@ -47,7 +47,8 @@ struct ContentView: View {
                 ProviderReminderBanner(reminders: model.providerReminders)
             }
             // #49 groundwork: the Undo toast (AppPresenter), over whatever shows.
-            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
+            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter, covered: model.pagesCovered) }
+            .watchReminderAlert(model)
             // C-K: launch (once signed in), foreground, and after playback. 1.6.2: not under the launch splash's animation
             // (the banner would slide in over it); once it has landed.
             .task(id: model.loggedIn) { await checkRemindersAfterSplash() }
@@ -116,6 +117,7 @@ struct ContentView: View {
             }
             .pigPopUpOverPage()
         }
+        .closesForOutsidePlay { offlineDownloads = nil } // nor over the Offline screen's downloads
         #endif
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
@@ -125,9 +127,9 @@ struct ContentView: View {
             // no splash (LaunchStep), and this returns at once. The splash holds its own length (#342) and lands on the
             // header of the tab Home opens on.
             #if DEBUG
-            if await !model.restoreLaunchFixture() { await model.restore() }
+            if await !model.restoreLaunchFixture() { await model.restore(timeout: AppModel.launchTimeout) }
             #else
-            await model.restore()
+            await model.restore(timeout: AppModel.launchTimeout)
             #endif
             if let browse = model.browse, model.loggedIn {
                 splash.landingTitle = LibraryView.title(of: LibraryView.openingTab(sportEnabled: browse.sportEnabled))
@@ -158,6 +160,7 @@ struct ContentView: View {
             // launch frame, which waits for it; the passes after it wait for the splash to land.
             await AppRootCover.keepFresh(browse, model: model, splash: splash)
         }
+        .modifier(AlertsRoot(model: model, links: $links))
         // A4.1: Top Shelf items open pigtv://play: at once while the scene is active; one that arrives before it is active
         // waits for it and for the trip to the background's clean-up, which would otherwise cancel it (LinkGate).
         .onOpenURL { url in links.receive(url, into: model) }
@@ -245,6 +248,8 @@ struct UnreachableView: View {
     /// The title and sentence (the server could not be reached, or it answered that it could not sign in yet).
     let notice: OfflineNotice
     @State private var showSignIn = false
+    /// The try "Try again" began: given up by "Use a different server" (the automatic one ends with this screen's task).
+    @State private var trying: Task<Void, Never>?
     /// When the countdown to the next attempt began (the last attempt, or this screen opening).
     @State private var started = Date()
     /// iPad offline downloads, presented by `ContentView` (the automatic retry waits while they are open).
@@ -253,7 +258,11 @@ struct UnreachableView: View {
 
     var body: some View {
         if showSignIn {
-            OnboardingView(model: model)
+            OnboardingView(model: model) {
+                model.backToOffline()
+                started = Date() // a whole wait before the next try
+                showSignIn = false
+            }
         } else {
             ZStack {
                 PigPageBackground()
@@ -286,11 +295,12 @@ struct UnreachableView: View {
     @ViewBuilder
     private var actions: some View {
         // The ring is hidden from VoiceOver, so the button says a try is under way (as `PigErrorState`).
-        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { Task { await attempt() } }
+        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { trying = Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
         let other = Button("Use a different server") {
+            trying?.cancel()
             model.signInAtServer = true
             showSignIn = true
         }
@@ -644,6 +654,7 @@ struct AppRootCover: ViewModifier {
     @discardableResult
     static func sceneChanged(to phase: ScenePhase, model: AppModel,
                              exportOnBackground: (BrowseModel) -> Void = { AppFreshness.exportOnBackground($0) }) -> Task<Void, Never>? {
+        model.pairingHeld = phase == .background // #648: at once, so a quick return is never held after it
         model.playback?.sceneActive = phase == .active // #239: the conflict poll rests while the app is not active
         if phase == .background {
             model.presenter.commitPendingUndo() // #49: an action waiting on its Undo is done before the app is suspended

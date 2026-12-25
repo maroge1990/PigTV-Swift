@@ -113,6 +113,8 @@ private struct PigHoldSheet<Items: View>: ViewModifier {
                 .accessibilityIdentifier("hold.menu")
                 .pigPopUpPresentation(width: .narrow)
             }
+            // Something opened from outside (a tapped alert) closes the menu with the other pop-ups.
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in shown = false }
     }
 }
 

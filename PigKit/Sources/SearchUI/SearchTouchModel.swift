@@ -39,7 +39,7 @@ final class SearchTouchModel {
     func current(_ item: SearchTabItem) -> SearchTabItem {
         switch item {
         case .programme(let hit):
-            guard let channel = browse.guideChannel(id: hit.channel.id) else { return item }
+            guard let channel = browse.guideRow(for: hit.channel) else { return item }
             return .programme(GuideSearchHit(channel: channel, programme: GuideAiring.current(hit.programme, in: channel.programmes) ?? hit.programme))
         case .recording(let recording):
             // The search may be the newer of the two: what it says has finished stays so.
@@ -52,7 +52,7 @@ final class SearchTouchModel {
 
     /// A programme the loaded guide no longer has where the search put it: something else may be on. Its channel's list tells.
     func moved(_ item: SearchTabItem) -> GuideChannel? {
-        guard case .programme(let hit) = item, let channel = browse.guideChannel(id: hit.channel.id),
+        guard case .programme(let hit) = item, let channel = browse.guideRow(for: hit.channel),
               GuideAiring.current(hit.programme, in: channel.programmes) == nil else { return nil }
         return channel
     }
@@ -114,7 +114,7 @@ final class SearchTouchModel {
             parts = ["Recording", recording.started.map { DetailText.day($0, now: now) }, recording.channel_name,
                      recording.status == "recording" ? "Recording now" : nil]
         case .channel(let channel):
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             let current = OnNowRow.make(programmes: programmes, now: now).current
             parts = ["Channel", current.map { "On now: \($0.title)" }]
         case .programme(let hit):
@@ -139,30 +139,20 @@ final class SearchTouchModel {
         }
     }
 
-    /// A finished recording in its player; one being made from its start in the in-progress player (as Recordings' and
-    /// the details page's Watch from start); nothing while it cannot be watched yet.
-    private func play(_ recording: Recording) {
-        switch SearchPadList.play(recording) {
-        case .play: actions.playRecording(recording)
-        case .playFromStart: app.presenter.present(.recordingPlayer(recording))
-        default: break
-        }
-    }
-
     /// The action, as the TV tab's Select (checked again at the press).
     func perform(_ item: SearchTabItem, _ action: SearchTabAction) {
         switch (item, action) {
         case (.team(let team), .follow), (.team(let team), .following):
             toggleFollow(team)
         case (.game(let event), .watch):
-            guard let onAir = SportCardRules.playable(event, now: Date()) else { return }
+            guard let onAir = SportCardRules.playable(event, now: Date()) else { return runner.recheck(query) }
             remember()
             actions.watchGame(onAir)
         case (.game(let event), .record):
             remember()
             actions.recordGame(event)
         case (.programme(let hit), .watch):
-            guard hit.programme.isLive(at: Date()) else { return }
+            guard hit.programme.isLive(at: Date()) else { return runner.recheck(query) }
             remember()
             actions.watchChannel(hit.channel)
         case (.programme(let hit), .record):
@@ -174,7 +164,7 @@ final class SearchTouchModel {
         case (.recording(let recording), _):
             guard SearchPadList.play(recording) != nil else { return }
             remember()
-            play(recording)
+            actions.playRecording(recording)
         default:
             break
         }
