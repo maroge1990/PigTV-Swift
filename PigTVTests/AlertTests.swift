@@ -282,6 +282,9 @@ final class AlertTests: XCTestCase {
         XCTAssertEqual(AlertTap(kind: "gameStarting", count: 3).destination, .tab("sport"))
         XCTAssertEqual(AlertTap(kind: "diskLow").destination, .tab("settings"))
         XCTAssertEqual(AlertTap(kind: "recorderOff").destination, .tab("settings"))
+        XCTAssertEqual(AlertTap(kind: "updates").destination, .tab("settings"))
+        let updates = AlertPageRows.sections([.init(id: "updates", on: true)], downloadsOn: false).flatMap(\.rows)
+        XCTAssertTrue(updates.contains { $0.title == "Channel and guide updates" })
         XCTAssertEqual(AlertTap(kind: "gameNoChannel", gameID: "g").destination, .tab("recordings"))
         XCTAssertEqual(AlertTap(kind: "test").destination, .nowhere)
     }
