@@ -418,7 +418,7 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertFalse(cameBack, "never back on the page")
         XCTAssertEqual(shownIDs(model), [])
         XCTAssertNil(model.actionError, "it was deleted: nothing went wrong")
-        XCTAssertEqual(model.actionMessage, "Recording deleted.")
+        XCTAssertNil(model.actionMessage, "#682: a plain success says nothing")
         XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty)
     }
 
@@ -452,7 +452,7 @@ final class RecordedDeleteTests: XCTestCase {
         await waitUntil { model.recordingStore.uncertainRemovals.isEmpty }
         XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty)
         XCTAssertNil(model.actionError, "its failure is no longer said")
-        XCTAssertEqual(model.actionMessage, "Recording deleted.")
+        XCTAssertNil(model.actionMessage, "#682: a plain success says nothing")
     }
 
     /// #620: the delete never reached the server: the row is back with the reason, and the recordings (never the scheduled
