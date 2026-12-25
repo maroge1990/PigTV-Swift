@@ -599,7 +599,8 @@ enum PlayerCommands {
     /// finish-late minutes, and the game's id when the Sport front names it, so the recording ends with the game. Without it (no
     /// answer, a league not followed) it is the Guide's Record: the programme and the minutes after.
     /// `eventID`: the game the play began with (`AppModel.sportPlay`), nil for a play not from Sport.
-    static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String {
+    /// The notice to show; nil when it simply worked (#682: a plain success says nothing).
+    static func recordNow(playback: PlaybackModel, browse: BrowseModel, eventID: String?) async -> String? {
         // The programmes on now, also while the Guide shows a later day (#639).
         guard let channel = guideRow(of: playback.channel, browse: browse).map({ $0.withProgrammes(browse.programmesNow(on: $0, of: playback.channel)) }),
               let programme = GuideNavigation.programme(in: channel.programmes, at: Date()) else {
@@ -614,7 +615,7 @@ enum PlayerCommands {
         guard ok else { return browse.actionError ?? "Couldn't schedule the recording" }
         if let already = browse.scheduleAlready { return already } // #329
         // #148 (D-28): a clash is said at once, in the player too.
-        return browse.scheduleClash.map { "Recording \(programme.title). \($0)" } ?? "Recording \(programme.title)"
+        return browse.scheduleClash.map { "Recording \(programme.title). \($0)" }
     }
 }
 
