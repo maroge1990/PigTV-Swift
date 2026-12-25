@@ -74,27 +74,27 @@ final class SettingsPadTests: XCTestCase {
     func testADeeperStepReplacesTheRightSideWithABackLink() {
         var detail = SettingsPadDetail()
         XCTAssertEqual(detail.shown, .nothing)
-        detail.open(.addSport)
+        detail.open(.follow("Tennis"))
         XCTAssertEqual(detail.shown, .nothing, "no step without a page")
         detail.choose(.sport)
         XCTAssertEqual(detail.shown, .page(.sport), "the live page, no summary first")
-        detail.open(.sport("Football"))
-        XCTAssertEqual(detail.shown, .step(.sport("Football"), back: "Sport"))
-        detail.open(.sport("Football"))
-        XCTAssertEqual(detail.steps, [.sport("Football")], "the same step twice opens once")
         detail.open(.follow("Football"))
-        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Football"), "back to the sport's page")
+        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Sport"))
+        detail.open(.follow("Football"))
+        XCTAssertEqual(detail.steps, [.follow("Football")], "the same step twice opens once")
+        detail.open(.follow("Cricket"))
+        XCTAssertEqual(detail.shown, .step(.follow("Cricket"), back: "Football"), "back to the step under it")
         detail.back()
-        XCTAssertEqual(detail.shown, .step(.sport("Football"), back: "Sport"))
+        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Sport"))
         detail.back()
         XCTAssertEqual(detail.shown, .page(.sport))
         detail.back()
         XCTAssertEqual(detail.shown, .page(.sport), "nothing further back than the page")
-        detail.open(.addSport)
-        XCTAssertEqual(detail.shown, .step(.addSport, back: "Sport"))
+        detail.open(.follow("Tennis"))
+        XCTAssertEqual(detail.shown, .step(.follow("Tennis"), back: "Sport"))
         detail.choose(.account)
         XCTAssertEqual(detail.shown, .page(.account), "a menu row opens its page at its top")
-        XCTAssertEqual(SettingsPadStep.addSport.title, "Add a sport")
+        XCTAssertEqual(SettingsPadStep.follow("Tennis").title, "Tennis")
     }
 
     /// Codex r1: a step's finish (a slow save completing) closes only the step it came from, and only once.
@@ -103,32 +103,32 @@ final class SettingsPadTests: XCTestCase {
         var detail = SettingsPadDetail()
         detail.choose(.sport)
         XCTAssertNil(detail.currentID, "the page itself has no step to close")
-        detail.open(.addSport)
-        let addSport = try XCTUnwrap(detail.currentID)
+        detail.open(.follow("Tennis"))
+        let tennis = try XCTUnwrap(detail.currentID)
         // Back during the save, then another step opens: the old save's finish leaves it alone.
         detail.back()
-        detail.open(.sport("Football"))
-        detail.close(addSport)
-        XCTAssertEqual(detail.shown, .step(.sport("Football"), back: "Sport"), "closing A while B is shown changes nothing")
+        detail.open(.follow("Football"))
+        detail.close(tennis)
+        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Sport"), "closing A while B is shown changes nothing")
         // The same step closed and opened again is a new opening: the old finish leaves it too.
         let football = try XCTUnwrap(detail.currentID)
         detail.back()
-        detail.open(.sport("Football"))
-        detail.close(football)
-        XCTAssertEqual(detail.shown, .step(.sport("Football"), back: "Sport"))
-        // Stop following: the model's change and the task's completion both close it; it goes back once.
-        let again = try XCTUnwrap(detail.currentID)
         detail.open(.follow("Football"))
+        detail.close(football)
+        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Sport"))
+        // Closed from two places at once: it goes back once.
+        let again = try XCTUnwrap(detail.currentID)
+        detail.open(.follow("Cricket"))
         detail.close(again)
-        XCTAssertEqual(detail.steps, [.sport("Football"), .follow("Football")], "a step under the one shown stays")
+        XCTAssertEqual(detail.steps, [.follow("Football"), .follow("Cricket")], "a step under the one shown stays")
         let follow = try XCTUnwrap(detail.currentID)
         detail.close(follow)
         detail.close(follow)
-        XCTAssertEqual(detail.shown, .step(.sport("Football"), back: "Sport"), "closing twice goes back once")
+        XCTAssertEqual(detail.shown, .step(.follow("Football"), back: "Sport"), "closing twice goes back once")
         detail.close(again)
         detail.close(again)
         XCTAssertEqual(detail.shown, .page(.sport), "and never past the page")
-        detail.open(.addSport)
+        detail.open(.follow("Tennis"))
         let added = try XCTUnwrap(detail.currentID)
         detail.choose(.account)
         detail.close(added)
@@ -187,25 +187,12 @@ final class SettingsPadTests: XCTestCase {
         XCTAssertEqual(GuideCategoryColumns.split(drag.order ?? shown).left, ["a", "b"], "the original order")
     }
 
-    /// Codex r2: a sport's page is gone once the follows are read and the sport is not among them (checked on appear
-    /// too, so Back from its Follow search never shows a blank page); before the follows are read it stays.
-    func testASportsPageIsGoneOnlyOnceTheSportIsNoLongerFollowed() {
-        let follows = SportFollows(spoilerFree: false, sports: [.init(sport: "Football", leagues: ["Premier League"], teams: [])])
-        XCTAssertFalse(SportFollowLogic.pageGone("Football", follows: follows))
-        XCTAssertTrue(SportFollowLogic.pageGone("Cricket", follows: follows))
-        XCTAssertFalse(SportFollowLogic.pageGone("Cricket", follows: nil), "not read yet")
-    }
-
     /// Codex r1: no red confirmation on the iPad (red only for live and Recording); Cancel stays the safe default there,
     /// and the Apple TV and the iPhone keep their destructive role.
     func testThePadsSportQuestionsAreNotRed() {
-        let entry = SportFollows.Entry(sport: "Football", leagues: ["Premier League"], teams: ["Liverpool"])
-        let stop = SportFollowLogic.stopFollowingQuestion(entry)
-        let remove = SportFollowLogic.removeLeagueQuestion(orphans: ["Liverpool"], sport: "Football", label: "Premier League")
-        for q in [stop, remove, SportFollowLogic.stopRecordingQuestion("Liverpool")] {
-            XCTAssertTrue(q.roles(isPad: true) == (.plain, .cancel), q.title)
-            XCTAssertTrue(q.roles(isPad: false) == (.destructive, .cancel), q.title)
-        }
+        let stop = SportFollowLogic.stopRecordingQuestion("Liverpool")
+        XCTAssertTrue(stop.roles(isPad: true) == (.plain, .cancel))
+        XCTAssertTrue(stop.roles(isPad: false) == (.destructive, .cancel))
         let keep = SportFollowLogic.keepRecordingQuestion("Liverpool")
         XCTAssertTrue(keep.roles(isPad: true) == (.cancel, .plain))
         XCTAssertTrue(keep.roles(isPad: false) == (.cancel, .destructive))

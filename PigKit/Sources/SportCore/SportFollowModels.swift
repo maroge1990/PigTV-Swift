@@ -614,7 +614,7 @@ nonisolated package enum SportFollowLogic {
         "\(s.label) has \(s.team) games too (the first \(day(s.start, calendar: calendar)))."
     }
 
-    /// What `forgetRules` left behind: rules that could not be stopped, or the rules could not be read at all.
+    /// What an unfollow left behind: rules that could not be stopped, or the rules could not be read at all.
     nonisolated package struct Leftover: Equatable, Sendable {
         package var failed: [String] = []
         package var unknown = false
@@ -630,18 +630,6 @@ nonisolated package enum SportFollowLogic {
     }
 
     // MARK: Questions (the web's confirm texts)
-
-    package static func stopFollowingQuestion(_ entry: SportFollows.Entry) -> SportQuestion {
-        SportQuestion(title: "Stop following \(entry.sport)\(entry.teams.isEmpty ? "" : " and \(entry.teams.joined(separator: ", "))")?",
-                      message: nil, confirm: "Stop following", cancel: "Cancel", confirmIsDestructive: true, dismissAnswer: false)
-    }
-
-    package static func removeLeagueQuestion(orphans: [String], sport: String, label: String) -> SportQuestion {
-        let one = orphans.count == 1
-        return SportQuestion(title: "Remove \(label)?",
-                             message: "\(orphans.joined(separator: ", ")) \(one ? "plays" : "play") in no other league you follow in \(sport), so \(one ? "it" : "they") will be unfollowed too.",
-                             confirm: "Remove", cancel: "Cancel", confirmIsDestructive: true, dismissAnswer: false)
-    }
 
     /// Unfollowing a name with "Record every game" on: kept unless "Stop recording" is chosen (Menu keeps it).
     package static func keepRecordingQuestion(_ name: String) -> SportQuestion {
