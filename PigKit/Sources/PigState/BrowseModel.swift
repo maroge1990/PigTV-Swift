@@ -99,6 +99,8 @@ final package class BrowseModel {
     package func guideRow(id: String, identityKey: String) -> GuideChannel? { guideData.guideRow(id: id, identityKey: identityKey) }
     package func guideRow(for channel: GuideChannel) -> GuideChannel? { guideData.guideRow(for: channel) }
     package func programmes(of channel: GuideChannel) -> [GuideProgramme] { guideData.programmes(of: channel) }
+    package func programmes(of channel: GuideChannel, near programme: GuideProgramme) -> [GuideProgramme] { guideData.programmes(of: channel, near: programme) }
+    package func schedule(of channel: GuideChannel) -> [GuideProgramme] { guideData.schedule(of: channel) }
     package var guideCategoriesEnabled: Bool { guideData.guideCategoriesEnabled }
     package var guideCategories: GuideCategoriesModel { guideData.guideCategories }
     #if DEBUG
