@@ -75,7 +75,8 @@ final class TouchLayoutUITests: XCTestCase {
                     XCTAssertTrue(extra.waitForExistence(timeout: 5), "back to the rows")
                     XCTAssertEqual(save.waitForExistence(timeout: 2), saves, "Save after \(step)")
                 }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                // The page above the sheet, clear of the status bar: iOS keeps a tap there for itself.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
                 XCTAssertTrue(button.waitForNonExistence(timeout: 5), "a tap outside closes it")
                 XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "and changes nothing")
             }
@@ -135,6 +136,7 @@ final class TouchLayoutUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launchEnvironment["PIGTV_UI_TEST_SETTINGS_SPORT_STATE"] = "many" // the usual four sports fit the screen: nothing to scroll
         app.launch()
         let menu = app.descendants(matching: .any)["settings.menu.sport"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "the menu")
@@ -155,8 +157,9 @@ final class TouchLayoutUITests: XCTestCase {
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
         XCTAssertTrue(waitUntil(5) { menu.exists && menu.isHittable && !football.exists }, "the edge swipe did not go back")
-        // Nothing to go back to from the menu: the swipe leaves it working.
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        // Nothing to go back to from the menu: the swipe leaves it working. Beside its heading, where no row takes the press.
+        let heading = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.09))
+        heading.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.09)))
         menu.tap()
         XCTAssertTrue(football.waitForExistence(timeout: 5), "the menu stopped answering")
     }
