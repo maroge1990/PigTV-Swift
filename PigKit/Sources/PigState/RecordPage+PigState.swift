@@ -15,6 +15,31 @@ extension BrowseModel {
                       schedule: bindableSchedule(channel: channel, programme: programme))
     }
 
+    /// #681: Change recording of a booking, from Recordings › Scheduled. A game whose Sport card carries this booking
+    /// opens that card's page (its other channels too); anything else opens the booking's own channel and times. Nil for
+    /// a booking that is not active or is being cancelled, or whose channel the server does not identify.
+    package func changeRequest(for schedule: ScheduledRecording, now: Date = Date()) -> RecordRequest? {
+        guard schedule.canChangeRecording, !cancellationInProgress(schedule), let source = schedule.source_id else { return nil }
+        if let game = sportFront.front?.game(schedule.game), let event = SportFrontText.event(game) {
+            let mine = event.channels.map { recordingRow(event, on: $0) }.first { Self.identifiesChannel(schedule, $0) }
+            if let request = recordRequest(event: event, game: game, now: now, preferredChannel: mine?.id),
+               request.schedule?.id == schedule.id {
+                return request
+            }
+        }
+        let channel = guide.first { Self.identifiesChannel(schedule, $0) }
+            ?? GuideChannel(rawID: schedule.channel_item_id ?? "", sourceId: source, name: schedule.channel_name ?? "", logo: nil,
+                            category: nil, programmes: [], stableId: schedule.channel_stable_id)
+        let programme = GuideProgramme(title: schedule.title, description: nil, startTime: schedule.program_start,
+                                       endTime: schedule.guideEnd)
+        var request = RecordRequest(title: schedule.title, airings: [.init(channel: channel, programme: programme,
+                                                                           quality: quality(of: channel),
+                                                                           measured: channel.measured?.known, nameKey: channel.nameKey)],
+                                    gameId: schedule.game, isGame: schedule.game != nil, schedule: schedule)
+        request.fromBooking = true
+        return request
+    }
+
     /// A Sport event (with its C-O/C-R card when there is one: the game's id, its teams and their logos): every channel
     /// carrying it that has not ended, best first; Change recording on the channel that is scheduled (`RecordPlan.bind`),
     /// or on `preferredChannel` when it is, else a new recording there.
