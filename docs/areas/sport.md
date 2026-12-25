@@ -25,7 +25,7 @@ C-P/C-Q/C-S/C-T/C-V pages.
 - Banners: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportScheduleMemoTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
-- Remind me, failures said late: `WatchReminderTests`, `AppNoticeTests`
+- Remind me, failures said late: `WatchReminderTests`, `AppNoticeTests`, `QuickRecordPressReadTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
 **Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`,

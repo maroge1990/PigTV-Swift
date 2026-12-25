@@ -192,7 +192,7 @@ struct SportHomeListRequest: Identifiable, Equatable {
 /// the opening's `closeThen` check: an answer that came after the viewer closed Upcoming and opened another Record card
 /// closed that card and queued the error for the old game. Now it shows only while the opening that sent it is still the
 /// list up and nothing is over it (the app presenter idle: nothing open, closing or waiting; no Choose quality); else it
-/// is dropped (the session simply stays unmarked), never closing or replacing a newer pop-up.
+/// never closes or replaces a newer pop-up: it is said once that has gone (PigTV#623, `SportRecordFlow.sayNotSet`).
 enum SportUpcomingLateFailure {
     static func shows(opening: Int, current: SportHomeListRequest?, presenter: AppPresenter, sportPageUp: Bool) -> Bool {
         guard let current, current.list == .comingUp, current.generation == opening else { return false }
@@ -888,8 +888,9 @@ struct SportHomePage: View {
                                              failureThen: { action in
                                                  // #452 (Codex R1, high): only this opening, with nothing over it.
                                                  guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,
-                                                                                      sportPageUp: presenter?.presented != nil) else { return }
+                                                                                      sportPageUp: presenter?.presented != nil) else { return false }
                                                  action()
+                                                 return true
                                              }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action

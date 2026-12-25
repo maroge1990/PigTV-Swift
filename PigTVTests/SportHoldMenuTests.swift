@@ -230,7 +230,7 @@ final class SportHoldMenuTests: XCTestCase {
                                                       presenter: AppPresenter(), sportPageUp: false))
         // The card's failure goes through the gate, never straight to `app.record`.
         let upcoming = try SourceFiles.text("SportScheduleViews.swift")
-        XCTAssertTrue(upcoming.contains("failureThen? { app.record(event, game: game, error: error) }"))
+        XCTAssertTrue(upcoming.contains("if failureThen?({ app.record(event, game: game, error: error) }) != true {"))
         let home = try SourceFiles.text("SportHomePage.swift")
         XCTAssertTrue(home.contains("guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,"))
     }
@@ -322,7 +322,7 @@ final class SportHoldMenuTests: XCTestCase {
                                                        browse: browse, current: browse))
         let flow = try SourceFiles.text("SportGameCard.swift")
         XCTAssertTrue(flow.contains("let pagesPressed = pages?.generation"))
-        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else { return }").count - 1, 2)
+        XCTAssertEqual(flow.components(separatedBy: "pages: pages, pagesPressed: pagesPressed) else {").count - 1, 2)
     }
 
     /// Fails before the 1.19.0 Codex R1 fix (medium): the held row reached only the Apple TV's focus code, so on the iPad
