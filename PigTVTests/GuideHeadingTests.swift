@@ -65,8 +65,74 @@ final class GuideHeadingTests: XCTestCase {
         controller.applyForTesting(rows: [ordinary("a"), ordinary("b")], revision: GuideGridRevision(programmes: 2, loadedAt: nil))
         XCTAssertGreaterThan(controller.refocusTarget(in: 0, start: -1).item, 0)
         XCTAssertEqual(controller.refocusTarget(in: 0, start: nil).item, 0, "the tile stays the tile")
-        XCTAssertEqual(controller.refocusTarget(in: 0, start: 1).item, 0, "a programme that has gone")
+        XCTAssertEqual(controller.refocusTarget(in: 0, start: Date().timeIntervalSince1970 * 1000).item, 0, "a programme that has gone")
     }
+
+    #if os(tvOS)
+    /// #642: the grid went back to now after a long watch, but the focus to a programme of hours later, off the screen:
+    /// whether the player's close is handled before the move, with it or after it, and when today's rows replace
+    /// another day's.
+    func testTheFocusGoesToNowWithTheGrid() throws {
+        let now = Date()
+        let origin = GuideNavigation.rounded(now).addingTimeInterval(-GuideNavigation.leadIn)
+        let model = BrowseModel(client: try APIClient(address: ServerAddress("http://tv.local:3000"), token: "t"))
+        /// Two-hour programmes from `first` hours after the loaded day begins: the second is on now when it is 0.
+        func row(_ first: Double) -> GuideChannel {
+            let programmes = (0..<8).map { index in
+                let start = origin.timeIntervalSince1970 * 1000 + (first + Double(index) * 2) * Self.hour
+                return GuideProgramme(title: "P\(index)", description: nil, startTime: start, endTime: start + 2 * Self.hour)
+            }
+            return GuideChannel(rawID: "a", sourceId: 1, name: "A", logo: nil, category: nil, programmes: programmes, number: nil)
+        }
+        func grid(_ rows: [GuideChannel], version: Int = 1, request: GuideGridRequest?, restore: Int) -> GuideGridView {
+            GuideGridView(rows: rows, rowsVersion: version, model: model, origin: origin, loadedDuration: 24 * 3600, clock: now,
+                          scheduled: [:], recording: [], request: request, resetToken: 0, focusRestoreToken: restore,
+                          actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in },
+                                                    viewportChanged: { _ in }))
+        }
+        let later = GuideGridRequest(viewport: origin.addingTimeInterval(8 * 3600))
+        let back = GuideGridRequest(viewport: GuideNavigation.rounded(now), focus: false)
+        /// Focus on the programme eight hours in, as left by the viewer; the steps after it, then the cell focus goes to.
+        func after(_ steps: (GuideGridViewController) -> Void) throws -> IndexPath {
+            let controller = GuideGridViewController()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            controller.loadViewIfNeeded()
+            controller.view.layoutIfNeeded()
+            controller.update(from: grid([row(0)], request: nil, restore: 0))
+            controller.update(from: grid([row(0)], request: later, restore: 0))
+            XCTAssertEqual(controller.pendingFocusForTesting?.item, 5)
+            controller.reportFocusForTesting(section: 0, item: 5)
+            steps(controller)
+            return try XCTUnwrap(controller.pendingFocusForTesting)
+        }
+        XCTAssertEqual(try after { $0.update(from: grid([row(0)], request: later, restore: 1)) }.item, 5, "a short break")
+        XCTAssertEqual(try after {
+            $0.update(from: grid([row(0)], request: later, restore: 1))
+            $0.update(from: grid([row(0)], request: back, restore: 1))
+        }.item, 2, "the player's close first")
+        XCTAssertEqual(try after {
+            $0.update(from: grid([row(0)], request: back, restore: 0))
+            $0.update(from: grid([row(0)], request: back, restore: 1))
+        }.item, 2, "the move first")
+        XCTAssertEqual(try after { $0.update(from: grid([row(0)], request: back, restore: 1)) }.item, 2, "together")
+        XCTAssertEqual(try after {
+            $0.revisionForTesting = GuideGridRevision(programmes: 2, loadedAt: nil)
+            $0.update(from: grid([row(8)], version: 2, request: back, restore: 0))
+            $0.revisionForTesting = GuideGridRevision(programmes: 3, loadedAt: nil)
+            $0.update(from: grid([row(0)], version: 3, request: back, restore: 1))
+        }.item, 2, "today's rows after another day's")
+        XCTAssertEqual(try after {
+            $0.revisionForTesting = GuideGridRevision(programmes: 2, loadedAt: nil)
+            $0.update(from: grid([row(49)], version: 2, request: back, restore: 0))
+            $0.reportFocusForTesting(section: 0, item: 1)
+            $0.revisionForTesting = GuideGridRevision(programmes: 3, loadedAt: nil)
+            $0.update(from: grid([row(0)], version: 3, request: back, restore: 1))
+        }.item, 2, "today's rows after a day with none of the same programmes")
+    }
+    #endif
 
     func testHeadingsAreSlimBandsAcrossTheGridThatNeverTakeFocus() throws {
         let (controller, window) = hostGrid(headed)

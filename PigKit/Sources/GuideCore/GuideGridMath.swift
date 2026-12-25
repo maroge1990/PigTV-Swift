@@ -31,6 +31,18 @@ extension GuideGridMetrics {
     #endif
 }
 
+/// Where the Apple TV's Guide opens when the viewer comes back to it (#642): after a long time away always at now, whatever
+/// day was shown (Mark's choice). Sooner, a later day keeps its place, and today's moves only once now has left the screen. Pure.
+nonisolated package enum GuideReturn {
+    package static let away: TimeInterval = 3600
+
+    /// `shown`: the time at the grid's left edge; `seen`: when the Guide was last on screen.
+    package static func atNow(shown: Date, seen: Date, now: Date) -> Bool {
+        guard GuideNavigation.rounded(now) != shown else { return false }
+        return now.timeIntervalSince(seen) >= away || now >= shown.addingTimeInterval(GuideNavigation.visibleDuration)
+    }
+}
+
 nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     // Same numbers as GuideView (R16): one 8 pt gap everywhere. Round 53: the television's rows are on an 84 pitch (two
     // lines: the title, then the times and tags).

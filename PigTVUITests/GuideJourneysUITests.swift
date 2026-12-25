@@ -144,6 +144,54 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
         XCTAssertEqual(focusedLabel(app), tileLabel, "the focus was not on the programme on now")
     }
 
+    /// #642: back on the Guide's tab after hours away: at now, also when a later day was being looked at.
+    @MainActor
+    func testTheGuideComesBackAtNowWhateverDayWasShown() throws {
+        startClearOfTheHalfHour()
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
+        app.launchEnvironment["PIGTV_UI_TEST_GUIDE_AWAY"] = "3"
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["TV Guide"].waitForExistence(timeout: 15))
+        let grid = app.collectionViews["guide.grid"]
+        let onBar = { app.tabBars.buttons["TV Guide"].hasFocus || app.tabBars.buttons["Recordings"].hasFocus || app.tabBars.buttons["Sport"].hasFocus }
+        func tab(_ name: String) {
+            for _ in 0..<6 where !onBar() { press(.up) }
+            for _ in 0..<4 where !app.tabBars.buttons[name].hasFocus {
+                press(name == "Recordings" || app.tabBars.buttons["Sport"].hasFocus ? .right : .left)
+            }
+            XCTAssertTrue(app.tabBars.buttons[name].hasFocus, "\(name): \(focusedLabel(app))")
+        }
+        tab("TV Guide")
+        XCTAssertTrue(grid.waitForExistence(timeout: 10))
+        let iso = ISO8601DateFormatter()
+        let atNow = { self.viewport(app) == self.currentHalfHour() }
+        XCTAssertTrue(waitUntil(5, atNow))
+        /// Down to the day buttons, along to the one `steps` right of Now, and Select.
+        func choose(_ steps: Int) {
+            for _ in 0..<6 where !focusedID(app).hasPrefix("guide.day.") { press(.down) }
+            for _ in 0..<8 where focusedID(app) != "guide.day.Now" { press(.left) }
+            press(.right, steps)
+            XCTAssertTrue(focusedID(app).hasPrefix("guide.day."), focusedID(app))
+            let before = viewport(app)
+            press(.select)
+            XCTAssertTrue(waitUntil(5) { viewport(app) != before }, "the grid did not move")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        func leaveAndComeBack() {
+            tab("Recordings")
+            XCTAssertTrue(waitUntil(10) { !grid.exists || !grid.isHittable }, "the Guide did not go")
+            tab("TV Guide")
+            XCTAssertTrue(waitUntil(10, atNow), "back at now, not \(viewport(app))")
+        }
+        choose(1)
+        leaveAndComeBack()
+        choose(3)
+        let later = viewport(app)
+        XCTAssertFalse(Calendar.current.isDateInToday(try XCTUnwrap(iso.date(from: later))), "not a later day: \(later)")
+        leaveAndComeBack()
+    }
+
     /// TV3: the programme's card swaps for its channel's without the grid taking the focus; the hold menu opens on Record
     /// and each of its pages closes with Menu back onto the programme.
     @MainActor
