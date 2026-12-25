@@ -56,7 +56,6 @@ package struct CustomPlayerView: View {
     /// from these, then finds that game in the list read at the press (Codex round 1: never from the fresh list).
     @State private var drawnGames: [String] = []
     @State private var conveyor = PlayerConveyor(at: 0)
-    @State private var paused = false
     @State private var lastInput = Date()
     @State private var notice: String?
     @State private var favourite = false
@@ -78,6 +77,8 @@ package struct CustomPlayerView: View {
     // #268: Labs → Sync marker button.
     @AppStorage(Labs.syncMarker) private var syncMarker = false
 
+    /// A scan holds the player paused under it; that is not a pause.
+    private var paused: Bool { playback.paused && !transport.scanning }
     private var browse: BrowseModel? { app.browse }
     private var channels: [Channel] { app.playerChannels }
     /// #334: the switcher holds the live games (a play from Sport).
@@ -376,10 +377,7 @@ package struct CustomPlayerView: View {
         setChrome(.scrub)
     }
 
-    private func play() {
-        playback.player.play()
-        paused = false
-    }
+    private func play() { playback.play() }
 
     // MARK: Select, Play/Pause, Back
 
@@ -491,7 +489,7 @@ package struct CustomPlayerView: View {
 
     private func pauseOrPlay() {
         if playback.player.rate == 0 { play() }
-        else { playback.player.pause(); paused = true }
+        else { playback.pause() }
     }
 
     /// The info opens on the row's first button (#335: never Go to live); already open, it stays where it is.
@@ -535,7 +533,7 @@ package struct CustomPlayerView: View {
             qualityCursor = PlayerQualityList.openingRow(qualityFeeds.map { $0.id }, playing: playback.channel.id)
             setChrome(.quality)
         case .goLive:
-            playback.goToLive(); paused = false
+            playback.goToLive()
             notice = "Back to live"
             settle()
         case .lastChannel:
