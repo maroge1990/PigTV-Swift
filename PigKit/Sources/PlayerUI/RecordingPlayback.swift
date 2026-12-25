@@ -436,12 +436,14 @@ final class RecordingPlayerModel: ObservableObject {
     private func liveEnded(generation: UUID) {
         guard watchingLive, !stopped, error == nil, self.generation == generation else { return }
         let place = place // cleared with the player
-        let position = place.stopped(at: clearPlayer() ?? startChoice)
+        let final = clearPlayer()
+        let position = place.stopped(at: final ?? startChoice)
         // #17: a live join that has not happened yet is tried again at the edge, not carried on at the start.
         startChoice = liveJoinPending ? nil : position
         watchingLive = false
         liveRestarts += 1
         guard liveRestarts <= Self.maxLiveRestarts else {
+            if let final, savesToServer { sendPosition(final) }
             error = Self.stoppedText
             canRetry = true
             return
@@ -518,7 +520,7 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// PigTV #614: once it has played, a wait for more of the recording says "Buffering…", then ends as a stop. A viewer's
-    /// pause is not a wait. Read now, as the start's.
+    /// pause is not a wait. One still being made only says so: more comes when its channel is back. Read now, as the start's.
     private func updateStallTimer(generation: UUID) {
         guard hasPlayed, error == nil, player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
             stallTimer?.cancel()
@@ -532,12 +534,13 @@ final class RecordingPlayerModel: ObservableObject {
             try? await Task.sleep(for: .seconds(hint))
             guard !Task.isCancelled, let self, self.generation == generation else { return }
             self.buffering = true
+            guard !self.watchingLive else { return }
             try? await Task.sleep(for: .seconds(max(0, limit - hint)))
             guard !Task.isCancelled, !self.stopped, self.generation == generation else { return }
             self.stallTimer = nil
             // Played on, or paused, and not reported yet.
             guard self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
-            if self.watchingLive { self.liveEnded(generation: generation) } else { self.stoppedPlaying() }
+            self.stoppedPlaying()
         }
     }
 
@@ -571,11 +574,15 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// PigTV #628: watched while it was being made, up to the end of what it has: over only if the server says it has
-    /// finished. While it is still being made the player stays, as it does when the viewer has gone back meanwhile.
+    /// finished, or that nothing more is being recorded (its file is still being made then). While it is still being made the player stays, as it does when the viewer has gone back meanwhile.
     private func livePlayedToEnd(generation: UUID) {
         let client = client, id = recording.id
         Task { [weak self] in
-            guard case .finished? = try? await client.recordingWatch(id: id, timeout: 10) else { return }
+            switch try? await client.recordingWatch(id: id, timeout: 10) {
+            case .finished?: break
+            case .watch(let watch)? where watch.recording == false: break
+            default: return
+            }
             guard let self, !self.stopped, self.generation == generation, self.error == nil, let item = self.player.currentItem,
                   RecordingResume.reachedEnd(clock: item.currentTime().seconds, duration: item.duration.seconds) else { return }
             self.finished = true
@@ -693,16 +700,21 @@ final class RecordingPlayerModel: ObservableObject {
 
     func seek(toFraction fraction: Double) {
         guard let timeline = timeline() else { return }
-        aimStart(at: timeline.end * min(1, max(0, fraction)))
-        player.seek(to: CMTime(seconds: timeline.end * min(1, max(0, fraction)), preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+        let target = viewersTarget(timeline.end * min(1, max(0, fraction)), in: timeline)
+        aimStart(at: target)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func skip(_ seconds: Double) {
         guard let timeline = timeline() else { return }
-        let target = RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end)
+        let target = viewersTarget(RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end), in: timeline)
         aimStart(at: target)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /// PigTV #628: the end closes the player, so going too far while looking for a moment stops short of it.
+    private func viewersTarget(_ time: Double, in timeline: RecordingTimeline) -> Double {
+        watchingLive ? time : RecordingTimeline.shortOfTheEnd(time, current: timeline.elapsed, end: timeline.end)
     }
 
     var paused: Bool { player.rate == 0 }
@@ -718,7 +730,7 @@ final class RecordingPlayerModel: ObservableObject {
     /// step or a scrub's preview.
     func seek(toTime time: Double, exact: Bool = true) {
         guard let timeline = timeline(), time.isFinite else { return }
-        let target = min(max(0, time), timeline.end)
+        let target = viewersTarget(min(max(0, time), timeline.end), in: timeline)
         aimStart(at: target)
         guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendSeek(send)
