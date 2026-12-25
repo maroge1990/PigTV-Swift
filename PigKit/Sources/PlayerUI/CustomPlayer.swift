@@ -44,7 +44,7 @@ enum PlayerChrome: Equatable {
 package struct CustomPlayerView: View {
     /// The switcher's rows: `PlayerSwitcherLayout.rowWidth`.
     package static let channelListWidth: CGFloat = PlayerSwitcherLayout.rowWidth
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package let app: AppModel
     package let exit: () -> Void
     @State private var chrome: PlayerChrome = .info
@@ -145,6 +145,8 @@ package struct CustomPlayerView: View {
     package var body: some View {
         // A Button owns the primary (Select) action: on tvOS this fires on the first click, where `.onTapGesture` needed
         // a second press and felt slow. Held and swiped presses are read in UIKit (`PlayerRemoteInput`).
+        // The tracks are drawn only inside the once-a-second timeline: read here too, so a change is drawn at once.
+        let _ = (playback.audioTracks, playback.subtitleTracks)
         Button(action: select) {
             ZStack {
                 PlayerLayerView(player: playback.player, criteria: playback.displayCriteria, mode: playback.displayCriteriaMode,
@@ -823,7 +825,7 @@ package struct CustomPlayerView: View {
     }
 
     package init(playback: PlaybackModel, app: AppModel, exit: @escaping () -> Void) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
         self.app = app
         self.exit = exit
     }
@@ -833,7 +835,7 @@ package struct CustomPlayerView: View {
 // dropped frames, stalls, the server's route and build, refreshed every
 // second while the info card is up (the task ends when it hides).
 private struct StreamInfoLine: View {
-    @ObservedObject var playback: PlaybackModel
+    let playback: PlaybackModel
     @State private var stats: StreamStats?
     var body: some View {
         Text(stats?.line ?? " ")

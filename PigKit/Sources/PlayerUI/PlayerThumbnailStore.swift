@@ -4,7 +4,7 @@ import RecordingsCore
 import SportCore
 #if canImport(UIKit)
 import UIKit
-import Combine
+import Observation
 import ImageIO
 
 /// #378: a finished recording's scrub previews for the player. `start()` asks for the manifest (asking again while the
@@ -13,25 +13,25 @@ import ImageIO
 /// time; `revision` changes when a sheet arrives so the view asks again. A sheet answered 404 belongs to a superseded
 /// generation: the manifest is dropped (nil, so the player moves the paused picture instead) and asked for again, at
 /// most `ThumbnailSheetFailure.maxRefetches` times. URLs and the token are never logged.
-@MainActor
-final class PlayerThumbnailStore: ObservableObject {
-    @Published private(set) var manifest: RecordingThumbnails?
+@MainActor @Observable
+final class PlayerThumbnailStore {
+    private(set) var manifest: RecordingThumbnails?
     /// Bumped each time a sheet arrives.
-    @Published private(set) var revision = 0
+    private(set) var revision = 0
 
     static let maxManifestTries = 24
     static let maxConcurrentLoads = 2
 
     private let client: APIClient
     private let recordingID: Int
-    private var manifestTask: Task<Void, Never>?
-    private var stopped = false
+    @ObservationIgnored private var manifestTask: Task<Void, Never>?
+    @ObservationIgnored private var stopped = false
     /// Manifests dropped after a stale (404) sheet in this player.
-    private var refetches = 0
+    @ObservationIgnored private var refetches = 0
     /// Stale sheets came back too often: no previews in this player, and `start()` asks no more.
-    private var gaveUp = false
+    @ObservationIgnored private var gaveUp = false
     /// Bumped whenever the manifest is dropped: a load or manifest answer from before is ignored.
-    private var generation = 0
+    @ObservationIgnored private var generation = 0
     /// Decoded sheets (about 23 MB each at 3200 x 1800), charged by their decoded bytes: only a few are kept; an
     /// evicted one is decoded again from its JPEG, which is kept longer.
     private let sheets: NSCache<NSNumber, UIImage> = {
@@ -52,10 +52,10 @@ final class PlayerThumbnailStore: ObservableObject {
         cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
-    private var loading: [Int: Task<Void, Never>] = [:]
-    private var queued: [Int] = []
+    @ObservationIgnored private var loading: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored private var queued: [Int] = []
     /// Sheets that failed once (other than a stale 404): not asked for again for this manifest.
-    private var failed: Set<Int> = []
+    @ObservationIgnored private var failed: Set<Int> = []
 
     init(client: APIClient, recordingID: Int) {
         self.client = client

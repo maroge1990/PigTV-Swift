@@ -32,7 +32,7 @@ import AVFoundation
 private enum RecordingChrome: Equatable { case hidden, scrub, info, tracks }
 
 struct RecordingPlayerView: View {
-    @ObservedObject var model: RecordingPlayerModel
+    let model: RecordingPlayerModel
     let close: () -> Void
     @State private var chrome: RecordingChrome = .info
     /// Where the remote is in the row and on the progress row (#58).
@@ -59,6 +59,8 @@ struct RecordingPlayerView: View {
     private var allTracks: [PlaybackModel.MediaTrack] { model.audioTracks + model.subtitleTracks }
 
     var body: some View {
+        // Drawn only inside the once-a-second timeline: read here too, so a change is drawn at once.
+        let _ = (model.autoSkip, model.goLiveUndo, model.audioTracks, model.subtitleTracks)
         Button(action: select) {
             ZStack {
                 PlayerLayerView(player: model.player, criteria: model.displayCriteria).ignoresSafeArea()
@@ -406,7 +408,7 @@ private struct PlayerThumbnailReader<Content: View>: View {
     }
 
     private struct Observed: View {
-        @ObservedObject var store: PlayerThumbnailStore
+        let store: PlayerThumbnailStore
         let time: Double?
         let content: (UIImage?) -> Content
         var body: some View {
