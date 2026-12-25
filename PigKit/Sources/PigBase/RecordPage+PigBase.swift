@@ -87,6 +87,9 @@ nonisolated package struct RecordRequest: Identifiable, Sendable {
     package var listedAirings: [Airing]? = nil
     /// Change recording: the active schedule this is.
     package var schedule: ScheduledRecording? = nil
+    /// #681: opened from the booking itself (Recordings › Scheduled), not from a programme or a game: `schedule` is bound
+    /// by its own id, whatever the guide lists at its time.
+    package var fromBooking = false
     /// C-R #353: the card's `recordingCancelling` (its game's schedules being cancelled, with their guide slots); nil when
     /// the card has none or the server is older (then the client's own inference decides Cancelling…).
     package var serverCancelling: [SportsGame.CancellingSlot]? = nil
