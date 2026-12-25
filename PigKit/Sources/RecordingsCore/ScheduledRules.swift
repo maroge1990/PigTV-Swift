@@ -126,9 +126,10 @@ nonisolated package enum ScheduledRules {
 
     // MARK: Booking options (item 2)
 
-    /// The one action a booking's pop-up offers, and (a clash it loses, still to start) "Record this one instead".
+    /// The one action a booking's pop-up offers, Change recording (#681), and (a clash it loses, still to start) "Record
+    /// this one instead".
     package enum Action: String, Equatable, Sendable, Identifiable {
-        case skip, cancel, stop, chooseInstead
+        case skip, cancel, stop, change, chooseInstead
         package var id: String { rawValue }
     }
 
@@ -139,12 +140,14 @@ nonisolated package enum ScheduledRules {
     }
 
     /// The pop-up's actions, its one action first (focused): Stop recording while it records (brief default), Skip for a
-    /// rule's booking, Cancel recording for a one-off (and a game waiting for its channel); a clash it loses adds
-    /// "Record this one instead" (today's choice, which still asks). Nothing while it is being cancelled.
+    /// rule's booking, Cancel recording for a one-off (and a game waiting for its channel); then Change recording where
+    /// there is a booking to change (#681); a clash it loses adds "Record this one instead" (today's choice, which still
+    /// asks). Nothing while it is being cancelled.
     package static func actions(_ item: ScheduledRecording, rules: [RecordingRule]) -> [Action] {
         if item.isCancelling { return [] }
-        if item.status == "recording" { return [.stop] }
-        var out: [Action] = [isRuleBooking(item, rules: rules) ? .skip : .cancel]
+        let change: [Action] = item.canChangeRecording ? [.change] : []
+        if item.status == "recording" { return [.stop] + change }
+        var out: [Action] = [isRuleBooking(item, rules: rules) ? .skip : .cancel] + change
         if item.canChoose { out.append(.chooseInstead) }
         return out
     }
@@ -166,6 +169,7 @@ nonisolated package enum ScheduledRules {
             }
         case .cancel: return "Cancel recording"
         case .stop: return "Stop recording"
+        case .change: return "Change recording"
         case .chooseInstead: return "Record this one instead"
         }
     }
@@ -175,7 +179,7 @@ nonisolated package enum ScheduledRules {
         switch action {
         case .skip: return "\(item.title) skipped"
         case .cancel: return "\(item.title) cancelled"
-        case .stop, .chooseInstead: return ""
+        case .stop, .change, .chooseInstead: return ""
         }
     }
 
@@ -188,11 +192,12 @@ nonisolated package enum ScheduledRules {
     /// What a press on the booking pop-up's action does (the view does exactly this, `RecordingsScheduledSection.picked`):
     /// Stop asks, then (answered) stops now, with no Undo and not waiting for the pop-up to close; Skip and Cancel go with
     /// Undo; the clash choice asks its own question.
-    package enum PickOutcome: Equatable, Sendable { case ask, stopNow, withUndo(String), chooseInstead }
+    package enum PickOutcome: Equatable, Sendable { case ask, stopNow, withUndo(String), change, chooseInstead }
     package static func outcome(_ action: Action, _ item: ScheduledRecording, confirming: Bool) -> PickOutcome {
         switch action {
         case .stop: return confirming ? .stopNow : .ask
         case .skip, .cancel: return .withUndo(undoWords(action, item))
+        case .change: return .change
         case .chooseInstead: return .chooseInstead
         }
     }
