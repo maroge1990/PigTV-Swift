@@ -43,7 +43,7 @@ SOURCES=""
 for name in Models.swift FixtureText.swift ChannelQuality.swift DVRModels.swift RecordingThumbnails.swift APIClient.swift PrivateCaches.swift \
     PlaybackCapabilities.swift Labs.swift ProviderReminders.swift PageState.swift \
     SportModels.swift FeedQualityLabel.swift SportsGameModels.swift SportPagePreferences.swift SportBannerModels.swift \
-    SportFrontBannerModels.swift SportFrontModels.swift CricketNations.swift \
+    SportFrontModels.swift CricketNations.swift \
     SportFollowModels.swift SportSkeletonModels.swift LibrarySearchModels.swift; do
     path="$(src "$name")"
     SOURCES="$SOURCES $path"

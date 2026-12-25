@@ -583,7 +583,7 @@ controls are not used for live play.
   `HideScoresModelTests`, `SportSpoiler*Tests`. The server's sport pages (C-P, C-Q, C-S, C-T, C-V) are for earlier versions
   of the app: this one reads none of them (#624).
 
-### Sport home (C-R, C-Z)
+### Sport home (C-R)
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
@@ -628,11 +628,9 @@ controls are not used for live play.
 - **All coming up › All events, a competition chosen (#544)**: the sport and league filters offer every followed competition,
   with rows or not (`SportScheduleRules.competitions`), and a chosen one has pages of its own (`league=`, C-AC: its whole
   season, where the list without one stops at 14 days). They own the list's paging, its spinner and its Try again.
-- **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
-  `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
-  `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
-  buttons, watched dots, result chips. The model asks C-Z beside C-R (`SportFrontModel.load`); a failed C-Z refresh keeps
-  the cards without results, scores or ladders (`banners(previous:refreshed:)`), whatever C-R's outcome.
+- **A Top Shelf game link** (`SportFrontModel.requestHero`): the page goes to the game when it has it (`reveal`,
+  `SportFrontBannerRules.shows`: a followed name's game, or one on now or soon); a game in neither is dropped with the next
+  answer. C-Z's banners (`sports/front/banners`) are for earlier versions of the app: this one never asks (#624).
 - **A game card's select and hold (#345, Mark 18 Nov)**: one rule for every card (front page, league, fixture and event
   pages, the cricket page's other competitions, F1's session tiles, the iPhone's carousel and rows), pure in
   `SportCardRules`, decided again at the press (`SportGamePress`). Live means on air on any of its channels: select
