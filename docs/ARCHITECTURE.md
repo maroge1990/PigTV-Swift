@@ -619,7 +619,8 @@ controls are not used for live play.
   clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab.
 - **Sport home on the iPhone (iPhone design spec, 1)**: the same `SportHomePage` in one column that scrolls
   (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
-  (`SportHomeRules.phoneLanes`), three full-width cards each (`SportLiveGridRules.phone`) and the button into the full
+  (`SportHomeRules.phoneLanes`), three full-width cards each (up to five when Coming up is alone;
+  `SportLiveGridRules.phone`) and the button into the full
   list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
   over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
   A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
