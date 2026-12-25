@@ -31,8 +31,8 @@ final class LiveReconnectTests: XCTestCase {
                 let master = String(decoding: HLSFixture.contents[name] ?? Data(), as: UTF8.self)
                 let lines = master.split(separator: "\n").flatMap { line -> [String] in
                     guard line.hasPrefix("#EXT-X-STREAM-INF") else { return [String(line)] }
-                    return [("English", "en"), ("French", "fr")].map {
-                        #"#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="\#($0.0)",LANGUAGE="\#($0.1)",DEFAULT=NO,AUTOSELECT=YES,URI="subs-\#($0.1).m3u8""#
+                    return [("English", "en", "YES"), ("French", "fr", "NO")].map {
+                        #"#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="\#($0.0)",LANGUAGE="\#($0.1)",DEFAULT=\#($0.2),AUTOSELECT=YES,URI="subs-\#($0.1).m3u8""#
                     } + [String(line) + #",SUBTITLES="subs""#]
                 }
                 return text(lines.joined(separator: "\n") + "\n", playlist)

@@ -134,6 +134,10 @@ final class PlayerSharedTests: XCTestCase {
         XCTAssertEqual(LivePause.resume(after: 2 * 60, rewound: 4 * 60), .toLive)
         XCTAssertEqual(LivePause.resume(after: 60, rewound: 4 * 60), .inPlace)
         XCTAssertEqual(LivePause.resume(after: 3, rewound: 5 * 60 + 30), .inPlace)
+        XCTAssertEqual(LivePause.resume(after: 40, placed: 0.5, rewound: 5 * 60 + 30), .inPlace, "a slow scan back to the start")
+        XCTAssertEqual(LivePause.resume(after: 10 * 60, placed: 2, rewound: 2 * 60), .inPlace, "moved again since a long pause")
+        XCTAssertEqual(LivePause.resume(after: 5 * 60, placed: 2 * 60, rewound: 4 * 60), .toLive)
+        XCTAssertEqual(LivePause.resume(after: 30 * 60, placed: 2), .again, "the server ended the stream")
         XCTAssertEqual(LivePause.resume(after: 5 * 60, rewound: -20), .inPlace, "nearer live than usual has no more of it")
         XCTAssertEqual(LivePause.resume(after: 30 * 60, rewound: 4 * 60), .again)
     }
