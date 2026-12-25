@@ -654,6 +654,7 @@ struct AppRootCover: ViewModifier {
     @discardableResult
     static func sceneChanged(to phase: ScenePhase, model: AppModel,
                              exportOnBackground: (BrowseModel) -> Void = { AppFreshness.exportOnBackground($0) }) -> Task<Void, Never>? {
+        model.pairingHeld = phase == .background // #648: at once, so a quick return is never held after it
         model.playback?.sceneActive = phase == .active // #239: the conflict poll rests while the app is not active
         if phase == .background {
             model.presenter.commitPendingUndo() // #49: an action waiting on its Undo is done before the app is suspended
