@@ -340,12 +340,13 @@ nonisolated package enum LivePause {
 
     package enum Resume: Equatable { case inPlace, toLive, again }
 
-    /// `rewound` (PigTV #616): how much further behind live than usual (`PlayerSeekWindow.liveOffset`) it was paused; the
-    /// window has that much less left. Not for a short pause: a scrub back to the window's start pauses too, and the player
-    /// still holds that picture.
-    package static func resume(after paused: TimeInterval, rewound: TimeInterval = 0) -> Resume {
+    /// PigTV #616. `placed`: how long ago the paused picture was put where it is, when the viewer has moved it since the
+    /// pause. `rewound`: how much further behind live than usual (`PlayerSeekWindow.liveOffset`) it was then; the window has
+    /// that much less left. Not at once: the window's start, which a scan or a scrub goes back to, is still in it then.
+    package static func resume(after paused: TimeInterval, placed: TimeInterval? = nil, rewound: TimeInterval = 0) -> Resume {
         if paused >= maxSeconds { return .again }
-        return paused + (paused >= shortSeconds ? max(0, rewound) : 0) >= windowSeconds ? .toLive : .inPlace
+        let placed = placed ?? paused
+        return placed + (placed >= shortSeconds ? max(0, rewound) : 0) >= windowSeconds ? .toLive : .inPlace
     }
     private static let shortSeconds: TimeInterval = 10
 

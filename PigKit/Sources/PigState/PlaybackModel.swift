@@ -205,6 +205,8 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// #37 (C-W): what the player says during a long pause ("the stream stops in 2 minutes"), else nil.
     @Published private(set) package var pauseNotice: String?
     private var pausedAt: Date?
+    /// When the paused picture was put where it is: at the pause, or by the viewer's last seek since.
+    private var placedAt: Date?
     /// PigTV #616: the live edge then, in the item's seconds.
     private var pausedEdge: Double?
     private var pauseTimer: Task<Void, Never>?
@@ -303,6 +305,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         // #159: the seek window's own rule (a play still building its hold, build 72, is never moved back).
         guard let window = seekWindow() else { return }
         let target = window.skipTarget(seconds)
+        viewerSought()
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
     }
@@ -329,6 +332,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     package func seek(toFraction fraction: Double) {
         guard let window = seekWindow() else { return }
         let target = window.scrubTarget(at: fraction) // #159
+        viewerSought()
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         behindLive = !window.isLive(at: fraction)
     }
@@ -351,6 +355,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                         PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
         let target = min(max(time, window.start), upper)
         behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
+        viewerSought()
         guard let send = transportSeekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendTransportSeek(send)
     }
@@ -673,6 +678,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                     self.error = hasPlayed ? "The stream ended. \(words ?? plain)" : words
                     canRetry = true
                 }
+                if !reconnecting { player.replaceCurrentItem(with: nil) } // no picture is coming (`clearItem`)
                 // Keep the session ID if cleanup fails so Retry/stop can retry release.
                 if let sessionID {
                     do { try await client.release(sessionID); self.sessionID = nil }
@@ -979,7 +985,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if paused {
             guard itemPlayed, pausedAt == nil else { return }
             pausedAt = now
-            pausedEdge = seekWindow().flatMap { $0.live ? $0.end : nil }
+            place(at: now)
             if let sessionID { wantPause(sessionID, true) }
             pauseTimer?.cancel()
             pauseTimer = Task { [weak self] in
@@ -993,24 +999,38 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             return
         }
         guard let at = pausedAt else { return }
+        let placed = now.timeIntervalSince(placedAt ?? at)
         pausedAt = nil
+        placedAt = nil
         pauseTimer?.cancel()
         pauseTimer = nil
         pauseNotice = nil
         // PigTV #616: from where it is now: the paused picture can have been scrubbed since.
         let behind = pausedEdge.map { $0 - player.currentTime().seconds } ?? 0
         pausedEdge = nil
-        switch LivePause.resume(after: now.timeIntervalSince(at), rewound: behind.isFinite ? behind - PlayerSeekWindow.liveOffset : 0) {
+        switch LivePause.resume(after: now.timeIntervalSince(at), placed: placed,
+                                rewound: behind.isFinite ? behind - PlayerSeekWindow.liveOffset : 0) {
         case .inPlace:
             if let sessionID { wantPause(sessionID, false) }
         case .toLive:
             if let sessionID { wantPause(sessionID, false) }
             goToLive()
         case .again:
-            // The server has ended the stream: back to live on a new one.
-            clearItem()
+            // The server has ended the stream: back to live on a new one. As a reconnect, so Picture in Picture stays.
+            reconnecting = hasPlayed
+            clearItem(reconnecting: true)
             start()
         }
+    }
+
+    private func place(at now: Date) {
+        placedAt = now
+        pausedEdge = seekWindow().flatMap { $0.live ? $0.end : nil }
+    }
+
+    /// The viewer moved the picture: while it is paused, its place in the window is counted from now.
+    private func viewerSought() {
+        if pausedAt != nil { place(at: Date()) }
     }
 
     /// For tests: whether a pause is being timed.
@@ -1242,6 +1262,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if takenOver {
             sessionID = nil
             reconnecting = false
+            player.replaceCurrentItem(with: nil)
             error = "Playback moved to another device."
             canRetry = false
         } else { start() }
@@ -1271,6 +1292,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     private func clearItem(reconnecting: Bool = false) {
         // #37: a pause belongs to the item it paused
         pausedAt = nil
+        placedAt = nil
         pausedEdge = nil
         pauseTimer?.cancel()
         pauseTimer = nil
