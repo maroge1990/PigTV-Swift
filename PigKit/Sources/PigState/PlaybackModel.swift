@@ -575,10 +575,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 firstPlayReported = false
                 watchedSeconds = 0
                 stalls = 0
-                try await Task.detached(priority: .userInitiated) {
-                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                    try AVAudioSession.sharedInstance().setActive(true)
-                }.value
+                try await PlayerAudioSession.shared.use(by: id)
                 guard !ended else { return }
                 installItem(url: url, strategy: decision.strategy,
                             mode: DisplayMode.make(videoMode: decision.videoMode, info: decision.info),
@@ -1374,9 +1371,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 replaced = nil
                 if await old.stop() != nil { adoptUnreleased(from: old) }
             }
-            await Task.detached(priority: .utility) {
-                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            }.value
+            await PlayerAudioSession.shared.letGo(by: id)
             if let sessionID {
                 do { try await client.release(sessionID) }
                 catch PigTVError.http(404) { /* session already expired */ }
