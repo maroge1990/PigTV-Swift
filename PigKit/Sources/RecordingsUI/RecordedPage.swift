@@ -184,7 +184,7 @@ struct RecordedPage<Other: View>: View {
     let phone: Bool
     @ViewBuilder let other: () -> Other
 
-    @ObservedObject private var navigation: RecordingsNavigation
+    private let navigation: RecordingsNavigation
     /// The Sport data the cards and the filter read (Codex R1: loaded here too, so the iPad has it without Sport first).
     private let sport: SportFrontModel
     @State private var panel: RecordedPanel?
@@ -229,7 +229,7 @@ struct RecordedPage<Other: View>: View {
         self.openDownloads = openDownloads
         self.phone = phone
         self.other = other
-        _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
+        navigation = model.recordingsNavigation
         sport = model.sportFront
     }
 
