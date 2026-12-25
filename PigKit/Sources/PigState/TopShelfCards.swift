@@ -224,7 +224,7 @@ package struct TopShelfCardView: View {
             HStack(spacing: PigSpacing.s) {
                 if content.live {
                     // S1 (D-85): the red dot and words in the live-text red, no badge. "On now", whatever is on (Mark, 25 Dec
-                    // 2026): "Live" is for a live broadcast.
+                    // 2026): the word Live is for a live broadcast.
                     PigLiveLabel(text: "On now", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
                 }
                 if !content.line.isEmpty {
