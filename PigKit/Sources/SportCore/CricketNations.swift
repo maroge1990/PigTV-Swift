@@ -2,7 +2,7 @@ import Foundation
 import PigBase
 
 // Which international cricket games are in the Sport front's row, and the ICC's full members (moved out of
-// SportFrontBannerRules in 1.11.1, unchanged, so CricketPageModels and Tools/test-contracts.sh need only this file).
+// SportFrontBannerRules in 1.11.1, unchanged, so Tools/test-contracts.sh needs only this file).
 nonisolated package enum CricketNations {
     /// Mark, 9 Dec 2026 (on 426: "Canada v Italy, Jersey v Uganda"): an international cricket game is in the row when
     /// it is followed or both sides are full members (the twelve Test nations); the associates' games stay on the

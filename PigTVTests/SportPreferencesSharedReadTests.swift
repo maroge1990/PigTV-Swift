@@ -63,7 +63,6 @@ private final class CountingPreferencesRoutes: URLProtocol, @unchecked Sendable 
             Self.lock.unlock()
             body = Self.preferences(spoilerFree: reply.spoilerFree)
         } else if path.hasSuffix("sports/front") { body = Self.fixture("sport-front-0381.json") }
-        else if path.hasSuffix("sports/pages/nfl") { body = Self.fixture("nfl-page-0379.json") }
         else { body = Data(#"{"available":false}"#.utf8) }
         let status = reply.status
         let send = { [self] in
@@ -101,8 +100,8 @@ final class SportPreferencesSharedReadTests: XCTestCase {
         return APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture", session: URLSession(configuration: configuration))
     }
 
-    private func makePreferences(_ client: APIClient) -> F1PageModel {
-        F1PageModel(client: client)
+    private func makePreferences(_ client: APIClient) -> HideScoresModel {
+        HideScoresModel(client: client)
     }
 
     private func waitFor(_ seconds: TimeInterval = 5, _ condition: @MainActor () -> Bool) async -> Bool {
@@ -123,7 +122,7 @@ final class SportPreferencesSharedReadTests: XCTestCase {
     }
 
     /// `count` askers at once, each recording whether the scores were hidden when it returned.
-    private func concurrentAskers(_ count: Int, script: CountingPreferencesRoutes.Reply) async throws -> (gets: Int, hidden: [Bool], prefs: F1PageModel) {
+    private func concurrentAskers(_ count: Int, script: CountingPreferencesRoutes.Reply) async throws -> (gets: Int, hidden: [Bool], prefs: HideScoresModel) {
         CountingPreferencesRoutes.reset(otherwise: script)
         let prefs = makePreferences(try makeClient())
         let seen = Askers()
@@ -170,28 +169,26 @@ final class SportPreferencesSharedReadTests: XCTestCase {
         XCTAssertTrue(result.prefs.hidesSpoilers)
     }
 
-    /// A real page tick: the Sport front page's poller and the NFL page's, on one preferences model, refreshed together.
-    func testAFrontPageAndItsNFLPageTickingTogetherSendOnePreferencesRequest() async throws {
+    /// A real page tick: the Sport front page's poller and a player's read (`PlayerGamesReader`), on one model, together.
+    func testAFrontPageAndAPlayerTickingTogetherSendOnePreferencesRequest() async throws {
         CountingPreferencesRoutes.reset(otherwise: .init(spoilerFree: false, held: true))
         let client = try makeClient()
         let prefs = makePreferences(client)
         let front = SportFrontModel(client: client)
-        let nfl = NFLPageModel(client: client)
         let seen = Askers()
         let frontTick = Task { @MainActor in seen.started += 1; await front.refresh(preferences: prefs); seen.done += 1 }
-        let nflTick = Task { @MainActor in seen.started += 1; await nfl.refresh(preferences: prefs); seen.done += 1 }
+        let playerTick = Task { @MainActor in seen.started += 1; await prefs.revalidatePreferences(); seen.done += 1 }
         let allStarted = await waitFor { seen.started == 2 }
         XCTAssertTrue(allStarted)
         let arrived = await waitFor { CountingPreferencesRoutes.heldCount >= 1 }
         XCTAssertTrue(arrived)
-        XCTAssertNil(nfl.page, "the NFL page waits for the preferences before it publishes")
+        XCTAssertNil(front.front, "the front page waits for the preferences before it publishes")
         let finished = await releaseUntil { seen.done == 2 }
         XCTAssertTrue(finished)
         await frontTick.value
-        await nflTick.value
+        await playerTick.value
         XCTAssertEqual(CountingPreferencesRoutes.getCount, 1, "one preferences request for the two pollers' tick")
         XCTAssertNotNil(front.front)
-        XCTAssertNotNil(nfl.page)
         XCTAssertFalse(prefs.hidesSpoilers)
     }
 
