@@ -463,7 +463,7 @@ final class BrandRulesTests: XCTestCase {
     }
 
     // 1.12.0 (item 4, T17; tuning-screen TC1, TC4): the tuning card draws no "Next" row, Apple TV has no Close player
-    // under either of the player screen's tuning cards (the card holds the focus; Menu closes), and its text on the
+    // under the player screen's tuning card (the card holds the focus; Menu closes), and its text on the
     // television is at least 23 pt (the badge's letters excepted). Behaviour: PlayerTuningCardTests.
     func testTheTuningCardShowsTheGameAndNoNextOrCloseOnTheTelevision() throws {
         let shared = try SourceFiles.text("PlayerShared.swift")
@@ -473,7 +473,7 @@ final class BrandRulesTests: XCTestCase {
         XCTAssertTrue(card.body.contains("TuningCardContent.make("), "the card's content comes from TuningCardContent")
         let screen = try SourceFiles.text("ContentView.swift")
         let cards = screen.components(separatedBy: "TuningCard(playback:").count - 1
-        XCTAssertEqual(cards, 2, "the tuning and reconnecting cards")
+        XCTAssertEqual(cards, 1, "one card, tuning and reconnecting")
         XCTAssertEqual(screen.components(separatedBy: "if TuningCardContent.showsClose {").count - 1, cards,
                        "a Close player under a tuning card on Apple TV")
         XCTAssertEqual(screen.components(separatedBy: ".tuningCardFocus($stateFocus)").count - 1, cards,
