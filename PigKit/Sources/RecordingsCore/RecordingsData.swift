@@ -237,11 +237,24 @@ final package class RecordingsData {
             }
             if files != recordings { recordings = files }
             recordingsPublishedAt = Date()
+            clearOldPositions(listed: loaded)
             return nil
         } catch {
             return error
         }
     }
+
+    /// #650: once a session, from the server's own list; an empty one is left alone (it may be a server just restored).
+    private func clearOldPositions(listed: [Recording]) {
+        guard !clearedOldPositions, let first = listed.first, let key = client.localResumeKey(first.id) else { return }
+        clearedOldPositions = true
+        var kept = Set(listed.map(\.id))
+        #if os(iOS)
+        kept.formUnion(RecordingDownloads.shared.items.values.map(\.recording.id)) // a download outlives its recording
+        #endif
+        RecordingResume.clearOld(like: key, kept: kept)
+    }
+    private var clearedOldPositions = false
 
     private func fetchRecordings(quietly: Bool, began: Date, files: Task<Error?, Never>) async {
         let sp = PigTVSignpost.begin("RecordingsLoad"); defer { PigTVSignpost.end("RecordingsLoad", sp) }

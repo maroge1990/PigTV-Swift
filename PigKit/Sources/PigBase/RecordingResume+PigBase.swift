@@ -87,6 +87,18 @@ nonisolated package enum RecordingResume {
         defaults.removeObject(forKey: offlineKey(resumeKey))
     }
 
+    /// #650: this device's saved positions of recordings that are gone (`kept`: those listed, and the downloads' own) are
+    /// cleared out; they only ever grew. Only this account's on this server (`anyKey`: one of its keys), and never a
+    /// position still waiting to be sent.
+    package static func clearOld(like anyKey: String, kept: Set<Int>, defaults: UserDefaults = .standard) {
+        guard let end = anyKey.lastIndex(of: ".") else { return }
+        let scope = anyKey[...end]
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(scope) {
+            guard let id = Int(key.dropFirst(scope.count)), !kept.contains(id) else { continue }
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     package static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }
         return (local, false)

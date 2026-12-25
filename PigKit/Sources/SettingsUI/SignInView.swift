@@ -159,6 +159,14 @@ package struct OnboardingView: View {
         #endif
     }
 
+    /// Opened from the Offline screen, a saved server that still does not answer goes back there, which says so.
+    private func useSavedSignIn() {
+        Task {
+            await model.restoreSaved()
+            if !model.loggedIn, model.signInError == nil, model.unreachable != nil { back?() }
+        }
+    }
+
     private func continueToMethod() {
         Task { if await model.checkServer() { go(.method) } }
     }
@@ -233,7 +241,7 @@ package struct OnboardingView: View {
             // #280: a saved sign-in that was refused is tried again from its note ("Try again"); otherwise it is offered
             // (also under a note about another attempt, whose own "Try again" retries that attempt: review of 205, M2).
             if model.canRestore && model.signInRetry != .saved {
-                Button("Use saved sign-in") { Task { await model.restore() } }
+                Button("Use saved sign-in", action: useSavedSignIn)
                     .disabled(model.authBusy)
             }
             if model.authBusy { SignInWait("Connecting…") }
@@ -298,7 +306,7 @@ package struct OnboardingView: View {
         switch model.signInRetry {
         case .saved?:
             guard model.canRestore else { return nil }
-            return { Task { await model.restore() } }
+            return { useSavedSignIn() }
         case .server?: return { continueToMethod() }
         case .password?: return { Task { await model.login() } }
         case .pairing?: return { model.startPairing() }
