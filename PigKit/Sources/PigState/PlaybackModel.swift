@@ -146,6 +146,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     package var serverIdentity: String? { client.info?.identity }
     /// The play has shown a picture (the tuning card covers the player until then).
     @Published private(set) package var hasPlayed = false
+    /// PigTV #616: the player is paused, whoever paused it (the viewer, a call, a stream started again): the Apple TV
+    /// player's icon and strip follow it.
+    @Published private(set) package var paused = false
     /// Mid-play, the player has been waiting for data for `bufferingAfter` seconds.
     @Published private(set) package var buffering = false
     // #6: nothing on screen for `startTimeout` after the item is installed is a failed start (reported as
@@ -276,6 +279,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         catchingUp = false // the seek lands on the held offset
         player.defaultRate = 1
         player.rate = 1
+        setPaused(false)
         behindLive = false
     }
 
@@ -890,6 +894,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// viewer's and times nothing.
     package func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
         guard !ended else { return }
+        setPaused(status == .paused)
         updateWatchTime(playing: status == .playing)
         livePauseChanged(paused: status == .paused)
         switch status {
@@ -937,6 +942,21 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             guard itemGeneration == generation, player.currentItem != nil else { return }
             player.play()
         }
+    }
+
+    /// The viewer's Play and Pause: shown at once, before the player's own report.
+    package func play() {
+        player.play()
+        setPaused(false)
+    }
+
+    package func pause() {
+        player.pause()
+        setPaused(true)
+    }
+
+    private func setPaused(_ now: Bool) {
+        if paused != now { paused = now }
     }
 
     /// #37 (C-W): a viewer's pause after the first picture tells the server (it keeps the stream up to 30 min) and
@@ -1256,6 +1276,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         conflictTask?.cancel()
         conflictTask = nil
         cancelWaitTimers()
+        setPaused(false)
         clearTracks()
         itemPlayed = false
         recordingPrompt = nil
