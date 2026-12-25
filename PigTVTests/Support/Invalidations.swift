@@ -21,14 +21,19 @@ final class Invalidations {
     private var publishers: [AnyCancellable] = []
     private let reads: @MainActor () -> Void
     private var stopped = false
-    /// Run on the main queue just after each counted property change has been made (it is counted as it is about to be).
+    /// Run on the main queue just after each counted change has been made (it is counted as it is about to be): when a
+    /// screen would draw it, for either kind of model.
     var afterEachChange: (@MainActor () -> Void)?
 
     init(observing objects: [AnyObject] = [], reads: @escaping @MainActor () -> Void) {
         self.reads = reads
         for object in objects {
             if let published = object as? any ObservableObject {
-                publishers.append(Self.sink(published) { [weak self] in self?.count += 1 })
+                publishers.append(Self.sink(published) { [weak self] in
+                    guard let self else { return }
+                    self.count += 1
+                    if let after = self.afterEachChange { DispatchQueue.main.async { after() } }
+                })
             }
         }
         track()
