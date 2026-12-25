@@ -24,10 +24,11 @@ func pausePlayer(_ app: XCUIApplication, _ id: String) {
         // one at its place brings them back.
         if let frame = (try? button.snapshot())?.frame {
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+            _ = paused.waitForExistence(timeout: 6)
         } else {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            _ = button.waitForExistence(timeout: 3) // pressed as soon as it is there, before the controls go again
         }
-        _ = paused.waitForExistence(timeout: 3)
     }
     XCTAssertTrue(paused.exists, "not paused with the controls up")
 }

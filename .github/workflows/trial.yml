@@ -190,7 +190,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -207,7 +207,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -224,7 +224,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -241,7 +241,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -258,7 +258,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -275,7 +275,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -292,7 +292,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -309,7 +309,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -326,7 +326,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -343,7 +343,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh diag iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh pad iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
