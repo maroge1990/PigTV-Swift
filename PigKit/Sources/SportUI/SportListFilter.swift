@@ -105,6 +105,9 @@ struct SportListFilterPill: View {
     /// The row chosen in it, applied once it has gone: new words could swap the header's layout (`ViewThatFits`) and take
     /// the pill, and the cover it presents, away while it is up.
     @State private var picked: SportListFilter.Option?
+    /// The choices as they are now: the pop-up's close runs with the pill as it was when it opened, and a choice can come or
+    /// go while it is up (#579).
+    @State private var latest: [String] = []
 
     private var options: [SportListFilter.Option] {
         SportListFilter.options(all: kind.all, choices: choices, value: value)
@@ -125,6 +128,10 @@ struct SportListFilterPill: View {
     }
 
     var body: some View {
+        pill.onChange(of: choices, initial: true) { _, now in latest = now }
+    }
+
+    @ViewBuilder private var pill: some View {
         #if os(tvOS)
         // #451 (1.21.0): a plain button (`SportListFilter.presentation(tv: true)`), so the S5 pill style draws it; the
         // cover gives the focus back to it when the pop-up closes.
@@ -188,7 +195,7 @@ struct SportListFilterPill: View {
     private func applyPicked() {
         guard let option = picked else { return }
         picked = nil
-        set(SportListFilter.applied(option, choices: choices))
+        set(SportListFilter.applied(option, choices: latest))
     }
 }
 
