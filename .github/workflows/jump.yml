@@ -26,8 +26,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -48,8 +47,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -70,8 +68,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -92,8 +89,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -114,8 +110,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -136,8 +131,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -158,8 +152,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -180,8 +173,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -202,8 +194,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -224,8 +215,7 @@ jobs:
       - name: The same tests on the old code
         if: always()
         run: |
-          git checkout 233f817f51362872e632ca90142e665b0483d7f2 -- PigKit/Sources
-          sed -i '' '/GuideData.todayRetry/d' PigTVTests/GuideLoadReviewTests.swift
+          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old

@@ -48,6 +48,31 @@ final class IPadSearchUITests: XCTestCase {
     private var device: String { max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) >= 1300 ? "ipad-13" : "ipad-11" }
     #endif
 
+    /// #641: a search the server failed says so, with Try again, never "Nothing found".
+    @MainActor
+    func testAFailedSearchSaysSoAndTryAgainSearchesAgain() throws {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad layout only") }
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-search"
+        app.launchEnvironment["PIGTV_UI_TEST_LIBRARY_SEARCH"] = "fails"
+        app.launch()
+        let field = app.descendants(matching: .any)["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.tap()
+        field.typeText("zzqqzz")
+        let again = app.buttons["search.error.retry"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10), "no Try again")
+        XCTAssertFalse(app.buttons["search.empty.action"].exists)
+        attach(app, "search-failed-\(device)")
+        again.tap()
+        XCTAssertTrue(app.buttons["search.empty.action"].waitForExistence(timeout: 30), "the server's answer: nothing found")
+        XCTAssertFalse(again.exists)
+        #else
+        throw XCTSkip("iPad layout only")
+        #endif
+    }
+
     @MainActor
     func testTypingShowsTheFivePillsWithCountsAndNoJumpTo() throws {
         #if os(iOS)

@@ -2,6 +2,7 @@ import XCTest
 @testable import GuideUI
 @testable import PigBase
 @testable import PigKit
+@testable import PigState
 @testable import SearchCore
 @testable import SearchUI
 @testable import SportCore
@@ -223,7 +224,7 @@ final class LibrarySearchTests: XCTestCase {
 
     // MARK: Running a search
 
-    private final class Calls { var fetched: [String] = []; var fallbacks: [String] = [] }
+    private final class Calls { var fetched: [String] = []; var fallbacks: [String] = []; weak var runner: LibrarySearchRunner? }
 
     private func waitFor(_ condition: @escaping () -> Bool, timeout: TimeInterval = 15) async {
         let end = Date().addingTimeInterval(timeout)
@@ -355,6 +356,55 @@ final class LibrarySearchTests: XCTestCase {
         runner.update("sport")
         await waitFor { runner.searched == "sport" }
         XCTAssertEqual(calls.fetched, ["news", "sport"])
+    }
+
+    /// #641: Try again waits for the server's answer; the failure stays till then.
+    func testTryAgainAsksTheServerAgain() async {
+        let calls = Calls()
+        let runner = LibrarySearchRunner(fetch: { text in
+            calls.fetched.append(text)
+            if calls.fetched.count == 1 { throw PigTVError.http(500) }
+            XCTAssertEqual(calls.runner?.results(for: "news")?.serverFailed, true)
+            return try JSONDecoder().decode(LibrarySearchResponse.self, from: Data(#"{}"#.utf8))
+        }, fallback: { text, failed in self.guideResults(text, failed: failed) }, debounce: .zero)
+        calls.runner = runner
+        runner.update("news")
+        await waitFor { runner.searched == "news" }
+        await runner.retry("news")
+        XCTAssertEqual(calls.fetched, ["news", "news"])
+        XCTAssertEqual(runner.results(for: "news")?.source, .server)
+        XCTAssertEqual(runner.results(for: "news")?.serverFailed, false)
+    }
+
+    /// #643: coming back to Search hours later showed the old answer.
+    func testComingBackAfterAWhileSearchesAgain() async {
+        let calls = Calls()
+        let runner = LibrarySearchRunner(fetch: { text in
+            calls.fetched.append(text)
+            return LibrarySearchResponse(q: text)
+        }, fallback: { text, failed in self.guideResults(text, failed: failed) }, debounce: .zero)
+        runner.update("news")
+        await waitFor { runner.searched == "news" && !runner.busy }
+        runner.resume("news")
+        XCTAssertFalse(runner.busy, "just answered")
+        runner.resume("news", now: Date().addingTimeInterval(3600))
+        XCTAssertTrue(runner.busy)
+        XCTAssertNotNil(runner.results(for: "news"), "behind the rows")
+        await waitFor { !runner.busy }
+        XCTAssertEqual(calls.fetched, ["news", "news"])
+    }
+
+    /// #643: the Apple TV sent a recording still being made to the finished one's player, which the server refuses.
+    func testARecordingBeingMadeOpensItsOwnPlayer() throws {
+        let app = AppModel()
+        app.injectHomeFixture()
+        let actions = SearchActions.app(app, browse: try XCTUnwrap(app.browse))
+        func recording(_ json: String) throws -> Recording { try JSONDecoder().decode(Recording.self, from: Data(json.utf8)) }
+        actions.playRecording(try recording(#"{"id":6,"title":"Final","status":"recording"}"#))
+        XCTAssertNil(app.presenter.presented, "nothing to watch yet")
+        let watchable = try recording(#"{"id":5,"title":"Final","status":"recording","watch_live":true}"#)
+        actions.playRecording(watchable)
+        XCTAssertEqual(app.presenter.presented?.id, AppPresentation.recordingPlayer(watchable).id)
     }
 
     func testNoServerSearchUsesTheGuide() async {

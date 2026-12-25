@@ -159,7 +159,7 @@ extension APIClient {
 @MainActor
 final package class LibrarySearchRunner: ObservableObject {
     package static let minimumLength = 2
-    package static let serverLimit = 20
+    nonisolated package static let serverLimit = 20
 
     package typealias Fetch = @MainActor (String) async throws -> LibrarySearchResponse
     package typealias Fallback = @MainActor (String, _ serverFailed: Bool) async -> LibrarySearchResults
@@ -180,6 +180,8 @@ final package class LibrarySearchRunner: ObservableObject {
     private let debounce: Duration
     private var task: Task<Void, Never>?
     private var generation = 0
+    private var answeredAt = Date.distantPast
+    package static let staleAfter: TimeInterval = 60
 
     /// `fetch` nil: no server search at all (the offline fixtures).
     package init(fetch: Fetch?, fallback: @escaping Fallback, debounce: Duration = .milliseconds(300)) {
@@ -217,12 +219,19 @@ final package class LibrarySearchRunner: ObservableObject {
             self.busy = false
             if keeping, found.serverFailed { return }
             self.results = found
+            self.answeredAt = Date()
             self.searched = text
         }
     }
 
     /// Searches again now (the guide finished loading, or a retry).
     package func refresh(_ query: String) { update(query) }
+
+    /// Try again on a search that failed (#641): the failure stays until the answer is here.
+    package func retry(_ query: String) async {
+        update(query)
+        await task?.value
+    }
 
     /// The results for `query` as it is on screen, or nil: an answer for an earlier query is never shown (or acted on)
     /// under a newer one; the page shows that it is searching instead.
@@ -233,11 +242,12 @@ final package class LibrarySearchRunner: ObservableObject {
     }
 
     /// The page is back on screen (a result's page was popped): a query whose search was interrupted (`cancel` on
-    /// leaving) and has no results of its own is searched again.
-    package func resume(_ query: String) {
+    /// leaving) and has no results of its own is searched again; so is one answered over a minute ago (#643), behind its rows.
+    package func resume(_ query: String, now: Date = Date()) {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count >= Self.minimumLength, results(for: text) == nil, !busy else { return }
-        update(query)
+        guard text.count >= Self.minimumLength, !busy else { return }
+        if results(for: text) == nil { update(query) }
+        else if now.timeIntervalSince(answeredAt) > Self.staleAfter { recheck(query) }
     }
 
     package func cancel() {

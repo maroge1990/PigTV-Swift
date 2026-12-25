@@ -2,7 +2,7 @@ import XCTest
 
 #if os(iOS)
 /// #58 option B on iPad and iPhone (Apple 406-407; run by the `ios` tier on one iPad and one iPhone): Skip break and Go to
-/// live at the scrub bar's end with the controls up, Auto-skip breaks there and working, Start over and Go to live on the
+/// live at the scrub bar's end with the controls up, Auto-skip breaks there and working, Go to live on the
 /// live bar; and (Codex review of 406) a finger held on Skip break past the 4 s idle deadline keeps the controls, so the
 /// press still skips. Needs the review movie (Tools/generate-brand-review-media.sh).
 final class TouchPlayerButtonsUITests: XCTestCase {
@@ -29,26 +29,43 @@ final class TouchPlayerButtonsUITests: XCTestCase {
         XCTAssertLessThan(abs(button.frame.midY - bar.frame.midY), 30, "\(name) \(button.frame) is not on the bar's line \(bar.frame)")
     }
 
-    private func showControls(_ app: XCUIApplication, _ id: String) {
-        if !app.buttons[id].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
-        XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3), "the controls did not show")
+    /// Pauses, which keeps the controls up. They hide after 4 idle seconds, and a tap on the picture shows or hides them,
+    /// so on a slow machine they can go between looking for Pause and the tap on it: tried again until it reads Play.
+    private func pause(_ app: XCUIApplication, _ id: String) {
+        let button = app.buttons[id]
+        let paused = app.buttons.matching(identifier: id).matching(NSPredicate(format: "label == 'Play'")).firstMatch
+        for _ in 0..<8 where !paused.exists {
+            // Its place from one reading: a tap on the element itself fails the test when the controls have just gone, while
+            // one at its place brings them back.
+            if let frame = (try? button.snapshot())?.frame {
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            }
+            _ = paused.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(paused.exists, "not paused with the controls up")
     }
 
     @MainActor
     func testARecordingsSkipBreakIsAtTheBarsEndAndAHeldPressOutlastsTheIdleTimer() throws {
         let app = try launch("recording-player")
-        // The controls hide after 4 idle seconds; the break (10-20 s) brings the floating Skip break.
-        XCTAssertTrue(app.buttons["recording.skipBreak"].waitForExistence(timeout: 30), "no break")
-        showControls(app, "recording.playPause")
+        // Paused, then moved to the start of the break (10-20 s of 120): waiting for it to come round leaves a slow machine
+        // too little of it to pause in.
+        pause(app, "recording.playPause")
+        app.descendants(matching: .any)["player.scrub"].coordinate(withNormalizedOffset: CGVector(dx: 11.0 / 120, dy: 0.5)).tap()
         let skip = app.buttons["recording.skipBreak"]
-        XCTAssertTrue(skip.exists && skip.isHittable, "Skip break with the controls up")
+        XCTAssertTrue(skip.waitForExistence(timeout: 10), "no Skip break with the controls up")
+        XCTAssertTrue(skip.isHittable, "Skip break can't be pressed: \(skip.frame)")
         atBarsEnd(skip, app.descendants(matching: .any)["player.scrub"], "Skip break")
         XCTAssertTrue(app.buttons["recording.autoSkip"].exists, "Auto-skip breaks on touch (#369)")
-        // Held past the idle deadline: the controls stay, and the release skips the break.
+        // Playing, held past the idle deadline: the controls stay, and the release skips the break.
+        app.buttons["recording.playPause"].tap()
         skip.press(forDuration: 5.5)
-        XCTAssertTrue(waitUntil(3) { !app.buttons["recording.skipBreak"].exists }, "the held press did not skip the break")
         XCTAssertTrue(app.buttons["recording.playPause"].exists, "the controls hid under the finger")
+        XCTAssertTrue(waitUntil(3) { !app.buttons["recording.skipBreak"].exists }, "the held press did not skip the break")
         // Auto-skip flips.
+        pause(app, "recording.playPause")
         let auto = app.buttons["recording.autoSkip"]
         XCTAssertTrue(auto.label.hasSuffix("Off"), auto.label)
         auto.tap()
@@ -61,14 +78,8 @@ final class TouchPlayerButtonsUITests: XCTestCase {
     func testARecordingStillBeingMadeHasGoToLiveAtTheBarsEnd() throws {
         let app = try launch("recording-player-golive")
         let live = app.buttons["recording.goLive"]
-        // The controls hide after 4 idle seconds, which can pass before the movie is ready: tap them back up while waiting.
-        let shown = waitUntil(20) {
-            if live.exists { return true }
-            if !app.buttons["recording.playPause"].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
-            return false
-        }
-        XCTAssertTrue(shown, "no Go to live: \(app.buttons.allElementsBoundByIndex.map(\.identifier))")
-        app.buttons["recording.playPause"].tap() // paused: the controls stay
+        pause(app, "recording.playPause")
+        XCTAssertTrue(live.waitForExistence(timeout: 20), "no Go to live: \(app.buttons.allElementsBoundByIndex.map(\.identifier))")
         XCTAssertTrue(live.isHittable)
         atBarsEnd(live, app.descendants(matching: .any)["player.scrub"], "Go to live")
         XCTAssertFalse(app.descendants(matching: .any)["recording.goLive"].frame.minY < app.frame.height * 0.3,
@@ -77,20 +88,17 @@ final class TouchPlayerButtonsUITests: XCTestCase {
     }
 
     @MainActor
-    func testLiveTVHasStartOverAtTheBarsStartAndGoToLiveAtItsEnd() throws {
-        // 1.10.0 (SPEC-1.10.0): the iPad player has no Start over (PadPlayerUITests covers its card).
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("no Start over on the iPad player (1.10.0)") }
-        let app = try launch("player", ["PIGTV_UI_TEST_START_OVER": "1"])
-        let pause = app.buttons["player.playPause"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 20))
-        if !pause.isHittable { showControls(app, "player.playPause") }
-        pause.tap() // paused: the controls stay, and the play is behind live
-        let bar = app.descendants(matching: .any)["player.scrub"]
-        let startOver = app.buttons["player.startOver"], goLive = app.buttons["player.goToLive"]
-        XCTAssertTrue(startOver.waitForExistence(timeout: 5), "no Start over (#308)")
+    func testLiveTVBehindLiveHasGoToLiveAtTheBarsEnd() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone only") }
+        let app = try launch("player")
+        pause(app, "player.playPause") // and the play is behind live
+        let goLive = app.buttons["player.goToLive"]
         XCTAssertTrue(goLive.waitForExistence(timeout: 5), "no Go to live")
-        XCTAssertLessThanOrEqual(startOver.frame.maxX, bar.frame.minX + 1, "Start over \(startOver.frame) is not before the bar \(bar.frame)")
-        atBarsEnd(goLive, bar, "Go to live")
+        atBarsEnd(goLive, app.descendants(matching: .any)["player.scrub"], "Go to live")
+        // Its middle: the 44 pt it answers to reach a little past the card's edge.
+        let card = app.descendants(matching: .any)["player.pad.card"].firstMatch.frame
+        XCTAssertTrue(card.contains(CGPoint(x: goLive.frame.midX, y: goLive.frame.midY)), "\(goLive.frame) is not on the card \(card)")
+        XCTAssertFalse(app.buttons["player.startOver"].exists, "the iPad has no Start over, nor does the iPhone")
         app.terminate()
     }
 }

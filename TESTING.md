@@ -152,7 +152,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   reaches Go to live then Start over on the bar, Up returns, and Start over ends the live play (fixture
   `PIGTV_UI_TEST_START_OVER=1`); a recording's card opens on the progress bar, where Right seeks and Select plays or skips a
   break, Up reaches Pause, Down Skip break then Go to live; from the row a break starting selects Skip break. `TouchPlayerButtonsUITests` (`ios` tier, iPad and iPhone, Apple 407): Skip break and Go to
-  live at the scrub bar's end, Auto-skip breaks flips, Start over and Go to live on the live bar, and Skip break held past
+  live at the scrub bar's end, Auto-skip breaks flips, Go to live on the live bar, and Skip break held past
   the idle deadline still skips.
 - `GuideFastScrollUITests` (build 46): on 300 channels, holding Down then Up leaves focus on a row on screen, not pulled
   back to the starting row (the fast swipe's landing scroll was clamped to a stale planned row).

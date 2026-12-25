@@ -9,6 +9,21 @@ for t in "sh Tools/test-contracts.sh" "sh Tools/test_contracts_test.sh" "python3
   else echo "FAILED $t" | tee -a "$GITHUB_STEP_SUMMARY"; tail -40 step.log; echo "::warning title=FAILED::$t"; fi
 done
 sign=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=)
+screens() { # the screen tests of this area, with the build that is there: platform, simulator name, its id
+  local tests=()
+  [ "$MODE" = fix ] || return 0
+  case "$2" in
+    Apple*) tests=(SearchTabUITests GuideJourneysUITests) ;;
+    iPad*) tests=(IPadSearchUITests) ;;
+    *) return 0 ;;
+  esac
+  rm -rf "screens-$1.xcresult"
+  xcodebuild test-without-building -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$3" \
+    -derivedDataPath "build-$1" "${tests[@]/#/-only-testing:PigTVUITests/}" -resultBundlePath "screens-$1.xcresult" > "screens-$1.log" 2>&1 || true
+  xcrun xcresulttool get test-results tests --path "screens-$1.xcresult" > "screens-$1.json" \
+    && python3 .github/scripts/units-report.py "$GITHUB_STEP_SUMMARY" "screens-$1.json" "$2 screens" || tail -40 "screens-$1.log"
+}
+MODE="$1"
 one() { # platform, simulator name
   local id
   id="$(xcrun simctl list devices available --json | jq -r --arg p "$1" --arg m "$2" \
@@ -25,6 +40,7 @@ one() { # platform, simulator name
   xcrun simctl bootstatus "$id" -b > /dev/null
   xcodebuild test-without-building "${args[@]}" "${only[@]}" \
     -skip-testing:PigTVTests/PigTVTests/testServerContracts -resultBundlePath "units-$1.xcresult" > "test-$1.log" 2>&1 || true
+  screens "$1" "$2" "$id"
   xcrun simctl shutdown "$id" || true
   [ -d "units-$1.xcresult" ] || { tail -40 "test-$1.log"; return 1; }
   xcrun xcresulttool get test-results tests --path "units-$1.xcresult" > "tests-$1.json" || return 1
