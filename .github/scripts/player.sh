@@ -12,6 +12,10 @@ if [ "$mode" = quick ]; then sh Tools/test-contracts.sh > out/contracts.log 2>&1
 if [ "$mode" = quick ]; then compile -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 -derivedDataPath build-tv || bad=1; rm -rf build-tv; fi
 id="$(xcrun simctl list devices available --json | jq -r --arg p "$p" --arg m "$m" '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$p))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$m or (.name|startswith($m+" (")))|.udid' | head -1)"
 [ -n "$id" ] || { xcrun simctl list devices available; exit 1; }
+if [ "$mode" != proof ]; then # the players' screen tests skip without the review movie
+  command -v ffmpeg >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > out/brew.log 2>&1
+  zsh Tools/generate-brand-review-media.sh > out/media.log 2>&1; [ -f /private/tmp/pig-deep-media/review.mp4 ] || { echo "FAILED no review movie"; tail -5 out/media.log; exit 1; }
+fi
 args=(-project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -destination "id=$id" -derivedDataPath build)
 compile -destination "id=$id" -derivedDataPath build || exit 1
 xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b > /dev/null
@@ -28,6 +32,8 @@ case "$mode" in
 quick) run units $(only PigTVTests $H/quick.txt); again units PigTVTests ;;
 proof) run proof $(only PigTVTests $H/$E)
   while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/$E ;;
+screens) run screens $(only PigTVUITests $H/screens.txt); again screens PigTVUITests
+  run units -only-testing:PigTVTests/TopShelfGamesTests; again units PigTVTests ;;
 full) run screens $(only PigTVUITests $H/screens.txt); again screens PigTVUITests
   run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests ;;
 esac
