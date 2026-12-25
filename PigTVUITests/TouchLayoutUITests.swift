@@ -75,7 +75,8 @@ final class TouchLayoutUITests: XCTestCase {
                     XCTAssertTrue(extra.waitForExistence(timeout: 5), "back to the rows")
                     XCTAssertEqual(save.waitForExistence(timeout: 2), saves, "Save after \(step)")
                 }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                // The page above the sheet, clear of the status bar: iOS keeps a tap there for itself.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
                 XCTAssertTrue(button.waitForNonExistence(timeout: 5), "a tap outside closes it")
                 XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "and changes nothing")
             }
@@ -148,8 +149,13 @@ final class TouchLayoutUITests: XCTestCase {
         let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         XCTAssertEqual(handles.count, rows.count, "every sport shows its reorder handle: \(app.buttons.allElementsBoundByIndex.map(\.label))")
         let before = rows.allElementsBoundByIndex.map(\.identifier)
-        handles.element(boundBy: 1).press(forDuration: 0.8, thenDragTo: handles.element(boundBy: 0), withVelocity: .slow,
-                                             thenHoldForDuration: 0.5)
+        // Let go near the top of the first row. Its middle is where the list changes its mind when that row is the taller
+        // one (Football's words wrap beside its teams on a narrow iPhone), so the order there was down to timing.
+        let topHandle = handles.element(boundBy: 0), top = rows.element(boundBy: 0).frame.minY
+        let target = topHandle.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: topHandle.frame.width / 2, dy: top + 8 - topHandle.frame.minY))
+        handles.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.8, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
         XCTAssertTrue(waitUntil(5) { rows.allElementsBoundByIndex.map(\.identifier) == [before[1], before[0]] + before.dropFirst(2) },
                       "not reordered: \(rows.allElementsBoundByIndex.map(\.identifier))")
         attach(app, "iphone-sport-drag")
@@ -171,10 +177,17 @@ final class TouchLayoutUITests: XCTestCase {
 
         // In edit mode a NavigationLink does not open: every row that pushes a page still does.
         let follow = app.buttons["settings.sport.follow"]
-        for _ in 0..<6 where !(follow.exists && follow.isHittable) { app.swipeUp() }
-        XCTAssertTrue(follow.isHittable, "Follow a team… not found")
+        // By its place on the screen: asking whether a row is hittable while it leaves the screen fails the test.
+        let bounds = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 100)
+        func shows(_ row: XCUIElement) -> Bool { row.exists && bounds.contains(CGPoint(x: row.frame.midX, y: row.frame.midY)) }
+        for _ in 0..<6 where !shows(follow) {
+            app.swipeUp()
+            sleep(1)
+        }
+        XCTAssertTrue(follow.exists, "Follow a team… not found")
         follow.tap()
-        XCTAssertTrue(waitUntil(5) { !follow.exists || !follow.isHittable }, "Follow a team… did not open")
+        XCTAssertTrue(app.descendants(matching: .any)["settings.sport.search.field"].firstMatch.waitForExistence(timeout: 5),
+                      "Follow a team… did not open")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(follow.waitForExistence(timeout: 5), "back on Football")
         app.navigationBars.buttons.firstMatch.tap()
@@ -186,7 +199,10 @@ final class TouchLayoutUITests: XCTestCase {
         let delay = app.buttons["settings.sport.delay"]
         XCTAssertTrue(delay.waitForExistence(timeout: 5), "back on Settings › Sport")
         // Round 53: Score delay sits with Hide scores at the top.
-        for _ in 0..<6 where !delay.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !shows(delay) {
+            app.swipeDown()
+            sleep(1)
+        }
         delay.tap()
         XCTAssertTrue(app.navigationBars["Score delay"].waitForExistence(timeout: 5), "Score delay did not open")
     }
