@@ -116,12 +116,12 @@ final class SportSpoilersTests: XCTestCase {
     }
 
     /// Every read of an input that decides drawing is an argument to `SportSpoilers.hidden(` on that line. Allowed
-    /// otherwise: the Sport home's seam `scoresHidden(preference:front:)`, the preference's own definition (`F1PageModel.swift`), the environment key's definition and the one
+    /// otherwise: the Sport home's seam `scoresHidden(preference:front:)`, the preference's own definition (`HideScoresModel.swift`), the environment key's definition and the one
     /// place a page sets it (`.environment(\.sportHidesSpoilers, ...)`, a decided value), the `@Environment` declarations,
     /// and `.onChange(of: ...)` (a reload, not a drawing decision).
     func testEveryDecisionCallsTheOneFunction() throws {
         let found = try sourceLines().filter { line in
-            guard line.file != "F1PageModel.swift", Self.inputs.contains(where: { line.text.contains($0) }) else { return false }
+            guard line.file != "HideScoresModel.swift", Self.inputs.contains(where: { line.text.contains($0) }) else { return false }
             let text = line.text
             if text.contains("SportSpoilers.hidden(") { return false }
             if text.contains(".onChange(of:") { return false }

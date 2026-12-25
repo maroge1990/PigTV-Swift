@@ -63,7 +63,7 @@ package struct PadLivePlayerChrome: View {
                 let screen = PadScreen(size: geometry.size, safe: safe.safeAreaInsets)
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     if sportMode {
-                        PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+                        PlayerGamesReader(front: browse.sportFront, preferences: browse.hideScores) { games in
                             content(screen: screen, now: context.date, games: games)
                         }
                     } else {
@@ -82,11 +82,11 @@ package struct PadLivePlayerChrome: View {
         // #334: the live games are read again when a play from Sport begins, and kept fresh while Live games is open.
         .task(id: app.sportPlay(of: playback)) {
             guard sportMode else { return }
-            await browse.sportFront.refresh(preferences: browse.f1Page)
+            await browse.sportFront.refresh(preferences: browse.hideScores)
         }
         .task(id: state.list == .liveGames) {
             guard state.list == .liveGames else { return }
-            await browse.sportFront.keepFresh(preferences: browse.f1Page)
+            await browse.sportFront.keepFresh(preferences: browse.hideScores)
         }
         .onChange(of: app.playerNotice) { _, text in
             guard let text else { return }

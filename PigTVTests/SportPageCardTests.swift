@@ -5,51 +5,19 @@ import XCTest
 @testable import SportCore
 @testable import SportUI
 
-// #347 (Apple part): a sport page's own items (C-P F1 sessions, C-Q and C-T games, C-S matches) carry `card`, the front
-// page's card id for the same game, whether or not the front page still shows it. Recording from such an item sends it
-// as `gameId`; a finished item's recording is found by it; a fixture with a `card` is its front card exactly or none;
-// while an earlier recording of the same game (or this channel's overlapping airing) is being cancelled, Record waits
-// (Mark, 19 Nov 2026). Before this change no page item read `card` (these tests fail to compile on 319: no `card`
-// fields, SportCardID, CricketPageText.playsRecording or cancellingEarlier).
+// #347 (Apple part): a game is known by its front card's id (`card`), whether or not the front page still shows it.
+// Recording it sends that as `gameId`; a finished game's recording is found by it; while an earlier recording of the same game (or this channel's overlapping airing) is being cancelled, Record waits
+// (Mark, 19 Nov 2026).
 @MainActor
 final class SportPageCardTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
     }
 
-    func testEveryPageItemReadsItsCardAdditively() throws {
-        func f1(_ extra: String) -> String { #"{"id":"race","name":"Race","start":1,"end":2,"status":"done"\#(extra)}"# }
-        XCTAssertEqual(try decode(F1Session.self, f1(#","card":"espn:racing/f1:600052""#)).card, "espn:racing/f1:600052")
-        XCTAssertNil(try decode(F1Session.self, f1("")).card, "an older server")
-        XCTAssertNil(try decode(F1Session.self, f1(#","card":null"#)).card)
-        XCTAssertNil(try decode(F1Session.self, f1(#","card":42"#)).card, "another type: absent, the item still decodes")
-        XCTAssertNil(try decode(F1Session.self, f1(#","card":"  ""#)).card)
-        let league = #"{"id":"5","start":1,"status":"done","home":{"abbr":"COLL"},"away":{"abbr":"RICH"},"card":"espn:australian-football/afl:5"}"#
-        XCTAssertEqual(try decode(LeagueGame.self, league).card, "espn:australian-football/afl:5")
-        let nfl = #"{"id":"401","start":1,"status":"done","home":{"abbr":"GB"},"away":{"abbr":"CHI"},"card":"espn:football/nfl:401"}"#
-        XCTAssertEqual(try decode(NFLGame.self, nfl).card, "espn:football/nfl:401")
-        let lead = #"{"id":"1","status":"done","teams":[],"card":"espn:cricket/123:1"}"#
-        XCTAssertEqual(try decode(CricketLead.self, lead).card, "espn:cricket/123:1")
-        XCTAssertEqual(try decode(CricketSeries.Match.self, #"{"id":"2","status":"done","card":"espn:cricket/123:2"}"#).card,
-                       "espn:cricket/123:2")
-        let other = #"{"id":"3","status":"done","teams":[],"scores":[],"channels":[],"card":"espn:cricket/9:3"}"#
-        XCTAssertEqual(try decode(CricketOther.self, other).card, "espn:cricket/9:3")
+    func testAScheduleReadsItsGame() throws {
         XCTAssertEqual(try decode(ScheduledRecording.self,
             #"{"id":7,"title":"T","program_start":1,"program_end":2,"status":"scheduled","gameId":"espn:cricket/123:1"}"#).game,
                        "espn:cricket/123:1")
-    }
-
-    func testAFixtureWithACardIsItsFrontCardOrNone() throws {
-        let league = FixtureText.league(try SportPagesFixture.part(["leagues", "AFL"]), league: "AFL", following: [], spoilerFree: false)
-        let front = try SportPagesFixture.front()
-        var live = try XCTUnwrap(league.rounds[1].games.first { $0.status == "live" })
-        XCTAssertEqual(FixtureText.card(for: live, league: "AFL", in: front)?.id, "espn:australian-football/afl:5",
-                       "no card (an older server): matched by its teams and start")
-        live.card = "espn:australian-football/afl:5"
-        XCTAssertEqual(FixtureText.card(for: live, league: "AFL", in: front)?.id, "espn:australian-football/afl:5", "by its id")
-        live.card = "espn:australian-football/afl:999"
-        XCTAssertNil(FixtureText.card(for: live, league: "AFL", in: front),
-                     "a card the front page does not have: none, never another game of the same teams and time")
     }
 
     /// Codex review of 320 (high): the fixture says the game is over while the front page's cached card still says live:
@@ -88,17 +56,6 @@ final class SportPageCardTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(browse.recordRequest(event: event, now: now)).gameId, "no card: no game, as before")
         XCTAssertEqual(try XCTUnwrap(browse.recordRequest(event: event, now: now, card: "espn:cricket/123:1")).gameId,
                        "espn:cricket/123:1")
-    }
-
-    func testAFinishedMatchPlaysItsRecordingOnlyWhenThereIsOne() throws {
-        let recording = try decode(Recording.self,
-            #"{"id":5,"title":"Australia v India","status":"completed","started_at":1794999150000,"duration_sec":3600,"is_partial":0,"gameId":"espn:cricket/123:1"}"#)
-        XCTAssertTrue(CricketPageText.playsRecording(card: "espn:cricket/123:1", finished: true, recordings: [recording]))
-        XCTAssertFalse(CricketPageText.playsRecording(card: "espn:cricket/123:2", finished: true, recordings: [recording]),
-                       "another match's recording")
-        XCTAssertFalse(CricketPageText.playsRecording(card: nil, finished: true, recordings: [recording]), "no card")
-        XCTAssertFalse(CricketPageText.playsRecording(card: "espn:cricket/123:1", finished: false, recordings: [recording]),
-                       "not over: its channels, never the recording")
     }
 
     // MARK: Record waits while an earlier recording of it is being cancelled (Mark, 19 Nov 2026)

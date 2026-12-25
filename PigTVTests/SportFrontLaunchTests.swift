@@ -57,16 +57,16 @@ private final class TimedSportRoutes: URLProtocol, @unchecked Sendable {
 /// before.
 @MainActor
 final class SportFrontLaunchTests: XCTestCase {
-    private func models() throws -> (SportFrontModel, F1PageModel) {
+    private func models() throws -> (SportFrontModel, HideScoresModel) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [TimedSportRoutes.self]
         let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
                                session: URLSession(configuration: configuration))
-        return (SportFrontModel(client: client), F1PageModel(client: client))
+        return (SportFrontModel(client: client), HideScoresModel(client: client))
     }
 
     /// The page's first refresh, as the launch runs it (`keepFresh`'s first pass), and how long it took.
-    private func firstRefresh(_ front: SportFrontModel, _ prefs: F1PageModel) async -> TimeInterval {
+    private func firstRefresh(_ front: SportFrontModel, _ prefs: HideScoresModel) async -> TimeInterval {
         prefs.invalidatePreferences()
         let began = Date()
         await front.refresh(preferences: prefs)
@@ -143,7 +143,7 @@ final class SportFrontLaunchTests: XCTestCase {
     /// Overlapping callers while the preferences are pending: `second` runs 150 ms into a refresh whose preferences take
     /// 600 ms. Exactly one front page request and one publish (6eece63 sent the front page ahead without registering the
     /// load, so the second caller sent its own).
-    private func overlap(_ second: @escaping @MainActor (SportFrontModel, F1PageModel) async -> Void) async throws {
+    private func overlap(_ second: @escaping @MainActor (SportFrontModel, HideScoresModel) async -> Void) async throws {
         TimedSportRoutes.reset(preferences: .init(delay: 0.6), front: .init(delay: 0.05))
         let (front, prefs) = try models()
         var publishes = 0

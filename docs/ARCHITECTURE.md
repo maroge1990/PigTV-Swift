@@ -537,7 +537,7 @@ controls are not used for live play.
   games list `PlayerGames.list`: followed teams' games first, at most 10), written into the same snapshot (`games`,
   `gamesAt`; absent in older snapshots). Title: both teams, the score between them only when allowed; above it the
   league, the clock (`SportFrontText.cardClock`) and "Recording" for a game anyone in the household records (C-R
-  `recording`, any form), which never shows its score. Scores follow Hide scores (`F1PageModel.hidesSpoilers`, unknown
+  `recording`, any form), which never shows its score. Scores follow Hide scores (`HideScoresModel.hidesSpoilers`, unknown
   hides; the answer's `spoilerFree` too); switching it (`onSpoilerFreeChange`) rewrites the saved file without scores at
   once (`TopShelfExport.hideScores`), then exports again once the choice is read. Picture: a 960×540 pt card at scale 2
   (`TopShelfGameCardView`: both badges, logo on a light disc or the team code, the names; no score or clock, so it is
@@ -545,7 +545,7 @@ controls are not used for live play.
   `pigtv://game?id=…` (`AppModel.showGame`: an open player is closed first through `endPlayback`, then the Sport tab with
   that game as the hero, as a long press would). The extension shows the games only while their answer is under 15 min
   old, else the channels; the foreground minute pass asks for the front page when it is older than 55 s (tvOS,
-  `sportFront` servers) and, once per session, for Hide scores (`F1PageModel.revalidatePreferences`; a failure hides). Tests `TopShelfGamesTests`.
+  `sportFront` servers) and, once per session, for Hide scores (`HideScoresModel.revalidatePreferences`; a failure hides). Tests `TopShelfGamesTests`.
 
 ## Sport
 
@@ -572,17 +572,16 @@ controls are not used for live play.
   height, quality buttons in columns of one width, focus rules in `SportChannelCardRules`, tests
   `SportChannelCardTests`); iPhone keeps `SportChannelPicker`.
 
-### Sport pages: Formula 1 (C-P, builds 74–75)
+### Airing times and Hide scores
 
 - **Per-channel airing times (build 74, #20).** `SportEventChannel` decodes C-I's per-channel `start`/`end` (server 0337);
   `SportEvent.airing(on:)` answers the chosen channel's times, else the event's (an older server). The Watch-now rule
   (`SportRows.playsChannelNow(_:on:now:)`), `watchWhenStarts`, `recordingRow`/`isScheduled` and every `RecordSheet` use it,
   so a channel showing a session late is never played or recorded on another channel's hour.
-- **F1 and NFL data (C-P, C-Q).** `F1PageModels.swift` decodes C-P tolerantly (`F1Page`, sessions in time order, a
-  broken session or row dropped) and holds the pure rules (`F1PageText`: the focus session, "Sat 31 Oct · 5:30 am", the
-  session as a C-I `SportEvent`); `NFLPageModels.swift` does the same for C-Q. `F1PageModel` (`BrowseModel.f1Page`)
-  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. No page draws either since the
-  sport pages went (Mark, 22 Dec 2026); Hide scores is still read from `F1PageModel`. Tests `F1PageTests`.
+- **Hide scores.** `HideScoresModel` (`BrowseModel.hideScores`) reads the account's preferences
+  (`sports/pages/preferences`), and hides scores until they are known; only Settings › Sport writes them. Tests
+  `HideScoresModelTests`, `SportSpoiler*Tests`. The server's sport pages (C-P, C-Q, C-S, C-T, C-V) are for earlier versions
+  of the app: this one reads none of them (#624).
 
 ### Sport home (C-R, C-Z)
 
@@ -719,7 +718,7 @@ controls are not used for live play.
   one after another, each built from the state its turn finds; the server's answer is what shows ("Not saved: …" and a
   re-read otherwise). Unfollowing asks whether to keep a "Record every game" (`forgetRules`). Questions are alerts on the
   screen that asked (`SportQuestionPresenter`). A spoiler-free change makes the sport pages' preferences
-  (`BrowseModel.f1Page`) unknown until read again. The last answer is kept per server and account (`UserDefaults`, key
+  (`BrowseModel.hideScores`) unknown until read again. The last answer is kept per server and account (`UserDefaults`, key
   `sportFollows.lastCopy.<CacheScope digest>`): offline it is shown read-only. Fixture `PIGTV_UI_TEST_SCREEN=settings-sport`
   (`SportFollowFixtures`); tests `SportFollowLogicTests`, `SportFollowSettingsModelTests`, `SportSettingsUITests`.
 
