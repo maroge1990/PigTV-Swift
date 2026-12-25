@@ -66,6 +66,9 @@ struct GuideGridView: UIViewControllerRepresentable {
     let rows: [GuideChannel]
     /// Bumped by GuideView whenever `rows` is recomputed.
     let rowsVersion: Int
+    /// The guide `rows` were made from. A large guide is filtered off the main actor, so a page can come between the two:
+    /// the model's own revision would keep the older rows' lists for the newer ones (#367). nil: the model's.
+    var rowsRevision: GuideGridRevision? = nil
     let model: BrowseModel
     /// Start of the loaded day (BrowseModel.window).
     let origin: Date
@@ -111,6 +114,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
     private var scheduled: [String: String] = [:]
     private var recording: Set<String> = []
     private var rowsVersion = Int.min
+    private var rowsRevision: GuideGridRevision?
     private var requestID: UUID?
     private var resetToken = Int.min
     private var restoreToken = Int.min
@@ -290,6 +294,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         }
         if view.rowsVersion != rowsVersion {
             rowsVersion = view.rowsVersion
+            rowsRevision = view.rowsRevision
             apply(rows: view.rows)
         }
         if let duration = view.visibleDuration, duration != layout.visibleDuration {
@@ -453,7 +458,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         #if DEBUG
         if let revisionForTesting { return revisionForTesting }
         #endif
-        return GuideGridRevision(programmes: model?.guideProgrammesVersion ?? 0, loadedAt: model?.guideLoadedAt)
+        return rowsRevision ?? GuideGridRevision(programmes: model?.guideProgrammesVersion ?? 0, loadedAt: model?.guideLoadedAt)
     }
 
     private func apply(rows: [GuideChannel]) {
@@ -524,13 +529,26 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         // row gives the data source exactly what it did (`unchangedForDataSource`): a corrected row (starts A, B, C becoming
         // A, B, B is one item fewer) under a trailing insert made the batch declare only the insert while that section's
         // count changed, which UIKit rejects (an exception). Any change to an existing row takes the full reload below.
-        // Without rows added, the same-shape correction keeps its in-place path (A4).
-        let appendOnly = sameHeadings && !old.isEmpty && rows.count >= old.count && (rows.count > old.count
-            ? zip(old, rows).allSatisfy { GuideGridStore.unchangedForDataSource($0, $1) }
-            : zip(old, rows).allSatisfy { a, b in
-                a.id == b.id && a.programmes.count == b.programmes.count
-                    && a.programmes.first?.startTime == b.programmes.first?.startTime
-            })
+        // Without rows added, the same-shape correction keeps its in-place path (A4). #367: its shape is its items', as the
+        // data source counts them, never the raw programmes': the same three with two starts alike are one item fewer.
+        var lists = primed
+        var recounted = IndexSet()
+        var sameStarts = sameHeadings && !old.isEmpty && rows.count == old.count && zip(old, rows).allSatisfy { $0.id == $1.id }
+        if sameStarts {
+            for index in rows.indices where old[index].programmes != rows[index].programmes {
+                let was = store.programmes(in: index)
+                let items = lists[rows[index].id] ?? GuideGridStore.items(of: rows[index])
+                lists[rows[index].id] = items // into the store with the rows: ordered once
+                if was.first?.startTime != items.first?.startTime { sameStarts = false; break }
+                if was.count != items.count { recounted.insert(index) }
+            }
+        }
+        if !recounted.isEmpty { // a channel listed twice has one list: both rows changed
+            let changed = Set(recounted.map { rows[$0].id })
+            recounted = IndexSet(rows.indices.filter { changed.contains(rows[$0].id) })
+        }
+        let appendOnly = sameStarts ? recounted.isEmpty : sameHeadings && !old.isEmpty && rows.count > old.count
+            && zip(old, rows).allSatisfy { GuideGridStore.unchangedForDataSource($0, $1) }
         // A4 (build 48): rows of the same shape whose content was corrected (a title, an end time):
         // their visible cells are reconfigured in place and the layout redone at once - the cells
         // (and focus) stay, but nothing waits for the next clock tick to show the correction.
@@ -555,7 +573,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
                     insert()
                 }
             } else {
-                store.setRows(rows, revision: revision, primed: primed, headings: headings)
+                store.setRows(rows, revision: revision, primed: lists, headings: headings)
             }
             GuidePerf.applyStep(&measured, \.updateMs)
             refresh(corrected)
@@ -568,19 +586,15 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         // itself. UIKit requires `reloadSections` once a section's item
         // count changes, but only for the sections that actually did;
         // scroll position and every other row's focus/cells are untouched.
-        let extendedOnly = sameHeadings && !old.isEmpty && rows.count == old.count && zip(old, rows).allSatisfy { a, b in
-            a.id == b.id && a.programmes.first?.startTime == b.programmes.first?.startTime
-        }
-        if extendedOnly {
+        if sameStarts {
             kind = "extend"
-            let changedSections = IndexSet(rows.indices.filter { rows[$0].programmes.count != old[$0].programmes.count })
-            store.setRows(rows, revision: revision, primed: primed, headings: headings)
-            refresh(corrected.subtracting(changedSections)) // A4: same count, corrected content
-            guard !changedSections.isEmpty else { layout.invalidateLayout(); return }
-            let refocus = focused.map { changedSections.contains($0.section) } ?? false
+            let refocus = focused.map { recounted.contains($0.section) } ?? false
+            // The new counts and their sections, told in one step (#367): never a layout between the two.
             collectionView.performBatchUpdates {
-                collectionView.reloadSections(changedSections)
+                store.setRows(rows, revision: revision, primed: lists, headings: headings)
+                collectionView.reloadSections(recounted)
             }
+            refresh(corrected.subtracting(recounted)) // A4: same count, corrected content
             if refocus, let identity = focusIdentity,
                let section = rows.firstIndex(where: { $0.id == identity.channel }) {
                 requestFocus(refocusTarget(in: section, start: identity.start))
@@ -592,7 +606,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         // screen: a heading appearing or going above it (the small first page giving way to the whole guide, a channel
         // whose programmes arrived) would otherwise move every row under a still offset.
         let kept = store.geometry.hasHeadings || !headings.rows.isEmpty ? screenAnchor() : nil
-        store.setRows(rows, revision: revision, primed: primed, headings: headings)
+        store.setRows(rows, revision: revision, primed: lists, headings: headings)
         focused = nil
         collectionView.reloadData()
         if let kept { keepOnScreen(kept) }

@@ -112,6 +112,7 @@ package struct GuideView: View {
     // build 27. Its focus is `moment.focus` (#360).
     @State private var gridRequest: GuideGridRequest?
     @State private var rowsVersion = 0
+    @State private var rowsRevision = GuideGridRevision()
     /// Where the guide `rows` were filtered from begins: a large one is filtered a moment after it loads.
     @State private var rowsWindow = Date.distantPast
     @State private var gridReady = false
@@ -462,7 +463,7 @@ package struct GuideView: View {
             if gridReady {
                 // #360 (G5): the clock's reader re-runs only this (the grid's update) at a tick, not GuideView.body.
                 GuideClockReader(clock: clock) { now in
-                GuideGridView(rows: rows, rowsVersion: rowsVersion, model: model, origin: model.window,
+                GuideGridView(rows: rows, rowsVersion: rowsVersion, rowsRevision: rowsRevision, model: model, origin: model.window,
                     loadedDuration: model.guideLoadedUntil.timeIntervalSince(model.window), clock: now,
                     scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
@@ -854,6 +855,7 @@ package struct GuideView: View {
         // is shown once in the Favourites filter (server 0097 semantics).
         let guide = model.guide
         let window = model.window
+        let revision = GuideGridRevision(programmes: model.guideProgrammesVersion, loadedAt: model.guideLoadedAt)
         let categories = filterCategories
         // D-44 (Apple 110): Search is its own page now; the rows are no longer filtered by channel name.
         let search = ""
@@ -868,6 +870,7 @@ package struct GuideView: View {
             rows = GuideRowFilter.rows(from: guide, categories: categories, search: search,
                                        onlyFavourites: onlyFavourites, favourites: favourites, hidden: hidden)
             rowsWindow = window
+            rowsRevision = revision
             rowsVersion += 1
             return
         }
@@ -880,6 +883,7 @@ package struct GuideView: View {
             rowsRefresh = nil
             rows = filtered
             rowsWindow = window
+            rowsRevision = revision
             rowsVersion += 1
             if rowsInput != input { scheduleRowsRefresh(after: .milliseconds(400)) } // a page that came meanwhile
         }
