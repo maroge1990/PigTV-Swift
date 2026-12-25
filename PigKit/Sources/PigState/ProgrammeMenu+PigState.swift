@@ -94,6 +94,16 @@ extension BrowseModel {
     package func stillBinds(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
         request.airings.contains { activeSchedule(channel: $0.channel, programme: $0.programme, gameId: request.gameId)?.id == schedule.id }
             || movedHere(schedule, request)
+            || openedAsBooking(schedule, request)
+    }
+
+    /// #681: the page was opened from this booking: it is still the one while the list has it, active, on the channel it
+    /// opened with (by the server's identity).
+    private func openedAsBooking(_ schedule: ScheduledRecording, _ request: RecordRequest) -> Bool {
+        guard request.fromBooking, let opened = request.schedule, opened.id == schedule.id,
+              schedules.contains(where: { $0.id == schedule.id && $0.isActive }),
+              recordingStore.tombstones[PendingRemoval.key(.cancelSchedule, schedule.id)] == nil else { return false }
+        return request.airings.contains { Self.identifiesChannel(schedule, $0.channel) }
     }
 
     /// The page's own booking, whose start alone has changed since it opened: the same id, on the channel it was bound to by

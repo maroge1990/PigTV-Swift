@@ -184,6 +184,12 @@ nonisolated package struct ScheduledRecording: Decodable, Identifiable, Equatabl
     package var isWaitingForChannel: Bool { status == Self.waitingForChannelStatus }
     package static let waitingForChannelStatus = "listing"
     package static let waitingForChannelWords = "Waiting for a channel"
+    /// #681: a booking Change recording can open: active, and its channel named by the server's identity (a game still
+    /// waiting for its channel has no schedule to change).
+    package var canChangeRecording: Bool {
+        guard isActive, source_id != nil else { return false }
+        return !(channel_stable_id ?? "").isEmpty || !(channel_item_id ?? "").isEmpty
+    }
     /// Server 0324 (#12, C-M): up to ten other schedules this one clashes with; nil when none.
     package var conflictsWith: [Int]? = nil
     package var statusLabel: String {
