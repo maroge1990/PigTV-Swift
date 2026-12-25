@@ -490,9 +490,17 @@ struct SportUpcomingCard: View {
         }
         // #451 (1.20.1, G3): 8 pt (iPad) / 14 pt (TV) between the controls.
         let controls = HStack(spacing: SportUpcomingMetrics.controlGap) { scopeSwitch; filters }
+        #if os(tvOS)
+        // PigTV#672: always the title, then the controls, each filter at its own width (`SportListFilter.tvWidth`): a choice
+        // moves nothing.
+        let arranged = VStack(alignment: .leading, spacing: PigSpacing.s) {
+            title
+            controls
+        }
+        #else
         // Codex 1.15.0 (Mac run, medium): a narrow iPad window, or long chosen names, never push a filter out of the card:
         // the controls go under the title, then the filters under the scope, and last a filter's words are cut.
-        return ViewThatFits(in: .horizontal) {
+        let arranged = ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: PigSpacing.m) {
                 title
                 Spacer(minLength: PigSpacing.m)
@@ -508,6 +516,8 @@ struct SportUpcomingCard: View {
                 filters
             }
         }
+        #endif
+        return arranged
         #if os(tvOS)
         .focusSection()
         #endif
