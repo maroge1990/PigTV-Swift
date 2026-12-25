@@ -27,34 +27,44 @@ private struct GuideFocus: Hashable {
 }
 
 /// maroge1990/PigTV#360 (G1): what changes on every press in the grid, held where GuideView.body does not observe it.
-/// GuideView keeps this in `@State` (a reference: SwiftUI does not subscribe to it there), so a focus move or a sideways
-/// scroll re-evaluates nothing of the page. Only the Apple TV's panel observes `focus` (`GuideFocusedPanel`).
-@MainActor private final class GuideMoment: ObservableObject {
-    /// The UIKit grid's focus (it reports it; nothing here assigns it).
-    @Published var focus: GuideFocus?
-    /// The committed half-hour the grid shows (not published: read when it is needed).
-    var viewport = GuideNavigation.rounded(Date())
+/// GuideView holds it and never reads `focus` in its body, so a focus move or a sideways scroll re-evaluates nothing of
+/// the page. Only the Apple TV's panel reads `focus` (`GuideFocusedPanel`).
+@MainActor @Observable private final class GuideMoment {
+    /// The UIKit grid's focus (it reports it, through `report`). Only the panel may read it: a body that does is
+    /// re-evaluated by every focus move.
+    private(set) var focus: GuideFocus?
+    /// The last one reported, for comparing: the grid may report while SwiftUI updates it, and reading `focus` there would
+    /// make the whole grid follow the focus.
+    @ObservationIgnored private var reported: GuideFocus?
+    /// The committed half-hour the grid shows (not observed: read when it is needed).
+    @ObservationIgnored var viewport = GuideNavigation.rounded(Date())
     /// maroge1990/PigTV#393: the time the grid shows at its left edge, as the grid reports it (`shownChanged`): the
     /// committed viewport once the grid is there, short of it while a move waits for data that is slow or failed. The day
     /// chips read this, never `viewport`, which loading keeps reading.
-    var shown = GuideNavigation.rounded(Date())
+    @ObservationIgnored var shown = GuideNavigation.rounded(Date())
     /// When the Guide was last on screen (#642).
-    var seen = Date()
+    @ObservationIgnored var seen = Date()
     /// 1.11.1 (item 11): the live left edge of touch's day buttons while the grid scrolls (not the committed viewport: that is written
     /// only by the commit path). Cleared by the commit.
-    var stripEdge: Date?
+    @ObservationIgnored var stripEdge: Date?
+
+    func report(_ value: GuideFocus?) {
+        guard value != reported else { return }
+        reported = value
+        focus = value
+    }
 }
 
 /// #360 (G5): the Guide's clock, ticked every 30 s while it is on screen. GuideView holds it without observing it, so a
 /// tick re-evaluates only what draws the time: the grid's update (`GuideClockReader`, then only the cells whose drawing
 /// changed), the focus strip and the iPhone's On now list.
-@MainActor private final class GuideClock: ObservableObject {
-    @Published var now = Date()
+@MainActor @Observable private final class GuideClock {
+    var now = Date()
 }
 
 /// Reads the clock for `content`, so its tick re-evaluates `content` alone.
 private struct GuideClockReader<Content: View>: View {
-    @ObservedObject var clock: GuideClock
+    let clock: GuideClock
     @ViewBuilder let content: (Date) -> Content
     var body: some View { content(clock.now) }
 }
@@ -306,7 +316,7 @@ package struct GuideView: View {
             // reappeared. Coalesced (R18); the grid returns to the top row and
             // the live baseline once taps settle.
             .onChange(of: filter) {
-                moment.focus = nil
+                moment.report(nil)
                 filterResetPending = true
                 scheduleRowsRefresh(after: .milliseconds(250))
             }
@@ -479,7 +489,7 @@ package struct GuideView: View {
                         // #360 (G1): only the strip observes this; the body is not re-evaluated by a move.
                         focusChanged: { channel, start in
                             let value = GuideFocus(channel: channel, start: start)
-                            if moment.focus != value { moment.focus = value }
+                            moment.report(value)
                         },
                         viewportChanged: { setViewport($0) },
                         leaveUp: { headerNowFocused = true },
@@ -1141,11 +1151,11 @@ package struct GuideView: View {
 /// Round 53, F2 A: the focused programme's panel, observing the focus alone (as GuideFocusedStrip, #360 G1). Display
 /// only: no button, never a focus stop.
 private struct GuideFocusedPanel: View {
-    @ObservedObject var moment: GuideMoment
+    let moment: GuideMoment
     let guideStore: GuideStore
     let marks: ScheduleMarks
     let model: BrowseModel
-    @ObservedObject var clock: GuideClock
+    let clock: GuideClock
 
     var body: some View {
         let channel = moment.focus.flatMap { model.guideChannel(id: $0.channel) }
