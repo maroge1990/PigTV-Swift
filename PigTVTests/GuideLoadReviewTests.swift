@@ -741,7 +741,7 @@ final class GuideLoadReviewTests: XCTestCase {
         m.favourites = [Channel(rawID: row.rawID, sourceId: row.sourceId, name: row.name, logo: nil, category: nil,
                                 now: nil, next: nil, stableId: row.stableId)]
         let shown = try XCTUnwrap(m.topShelfSnapshot()).channels.flatMap(\.programmes)
-        XCTAssertTrue(shown.allSatisfy { $0.start < later }, "\(shown)")
+        XCTAssertTrue(shown.allSatisfy { $0.start < today.addingTimeInterval(24 * 3600) }, "\(shown)")
         m.favourites = []
     }
 

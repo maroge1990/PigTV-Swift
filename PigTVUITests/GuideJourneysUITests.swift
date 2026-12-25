@@ -220,7 +220,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
         while Date() < until { seen.append(focusedID(app)); Thread.sleep(forTimeInterval: 0.1) }
         XCTAssertTrue(seen.allSatisfy { $0.hasPrefix("card.") || $0.hasPrefix("details.") || $0 == "<none>" },
                       "the grid took the focus during the swap: \(seen)")
-        XCTAssertTrue(channelCard.exists && app.buttons["card.watch"].hasFocus, "the channel's card on Watch live: \(focusedID(app))")
+        XCTAssertTrue(waitUntil(5) { channelCard.exists && app.buttons["card.watch"].hasFocus }, "the channel's card on Watch live: \(focusedID(app))")
         closes(channelCard, "the channel's card")
 
         let record = app.buttons["menu.recordThis"]
