@@ -373,8 +373,7 @@ final class SportCardRulesTests: XCTestCase {
                                  accountID: 1)
         let first = await browse.freshRecordings(maxAge: SportGamePress.recordingsMaxAge)
         XCTAssertEqual(first?.map(\.id), [7])
-        // The load asks for its scheduled list only once its `/recordings` answer has landed, after the press returned:
-        // wait for that request (it was read the instant the press returned, and was sometimes not out yet).
+        // The load asks for its scheduled list with its `/recordings` (#620): wait for that request, in case it is not out yet.
         let asked = Date()
         while http.requests(path: "/api/recordings/scheduled").isEmpty, Date().timeIntervalSince(asked) < 2 {
             try await Task.sleep(nanoseconds: 20_000_000)
