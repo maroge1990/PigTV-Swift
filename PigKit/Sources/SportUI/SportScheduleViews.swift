@@ -212,8 +212,8 @@ struct SportUpcomingCard: View {
     /// #437 (1.20.0, C-AC): the scope's pages from `sports/upcoming` (to the end of each followed season), and a
     /// followed team's when the team filter names one (`team=`). Without the server's `sportUpcoming` (or on a 404)
     /// both stay `fallback` and the rows come from the front page's cards, as before.
-    @StateObject private var pages: SportUpcomingLoader
-    @StateObject private var teamPages: SportUpcomingLoader
+    @State private var pages: SportUpcomingLoader
+    @State private var teamPages: SportUpcomingLoader
     @State private var allMemo = SportScheduleMemo()
     @State private var teamMemo = SportScheduleMemo()
 
@@ -242,8 +242,8 @@ struct SportUpcomingCard: View {
         #endif
         _filter = State(initialValue: opening)
         let fetch = SportUpcomingLoader.fetch(for: browse.client)
-        _pages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
-        _teamPages = StateObject(wrappedValue: SportUpcomingLoader(fetch: fetch))
+        _pages = State(initialValue: SportUpcomingLoader(fetch: fetch))
+        _teamPages = State(initialValue: SportUpcomingLoader(fetch: fetch))
     }
 
     private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
