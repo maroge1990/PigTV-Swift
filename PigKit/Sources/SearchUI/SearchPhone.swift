@@ -123,7 +123,7 @@ nonisolated enum SearchPhoneRules {
 #if os(iOS)
 package struct SearchPhonePage: View {
     @State private var search: SearchTouchModel
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     @State private var expanded: Set<LibrarySearchSection> = []
     @State private var team: SearchPhoneTeam?
     @FocusState private var typing: Bool
@@ -138,7 +138,7 @@ package struct SearchPhonePage: View {
 
     init(_ search: SearchTouchModel, close: @escaping () -> Void) {
         _search = State(initialValue: search)
-        _runner = StateObject(wrappedValue: search.runner)
+        _runner = State(initialValue: search.runner)
         self.close = close
     }
 

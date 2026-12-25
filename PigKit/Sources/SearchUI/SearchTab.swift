@@ -214,7 +214,7 @@ package struct SearchTabPage: View {
     @State private var query = ""
     @State private var filter: SearchTabFilter = .all
     /// The server's search (debounced, stale answers dropped), or the loaded guide's on an older server.
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     @State private var recent: [String] = []
     @State private var followBusy: Set<String> = []
     /// What the account follows (Settings › Sport's model, kept in step with it): a team row's star, and what Select does.
@@ -230,7 +230,7 @@ package struct SearchTabPage: View {
     package init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
-        _runner = StateObject(wrappedValue: GuideSearchPage.runner(for: browse))
+        _runner = State(initialValue: GuideSearchPage.runner(for: browse))
     }
 
     package var body: some View {
