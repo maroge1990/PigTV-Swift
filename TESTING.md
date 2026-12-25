@@ -46,10 +46,6 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   is sized to fit by UIKit (`preferredLayoutAttributesFitting` returns the layout's attributes; Apple 390). `ChannelArtworkTests`: a logo in memory draws on the
   first frame and stays drawn if the cache evicts it; fetches stop when no view waits; a stale end of display (on a
   reload) leaves a visible Guide tile loading its logo.
-- `ChannelWarmerTests` (audit R11, predictive warming): the player's warm policy with a hand-moved clock (off by default, dwell, one in
-  flight, cancel on background/real play start, the player's previous-or-next choice, the 60 s refresh); `RealPlaybackTests` warm cases use
-  the fake server's `/api/playback/warm` (the player's next channel warms with resolve's body, a zap there adopts it and play-start carries
-  `warm`).
 - `ProviderFailoverTests` (build 36, multi-provider client): C-J provider on resolve and in the stream info line, C-K reminders (once per
   local day, never during playback, auto-dismiss), the renewed recovery allowance with an injected clock.
 - Pure logic: `GuideGridMathTests`, `GuideModelTests` (indexed lookup, cursor paging; build 33: `extendGuideForward` merges a
