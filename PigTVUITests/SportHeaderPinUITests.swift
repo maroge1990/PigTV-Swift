@@ -78,6 +78,11 @@ final class SportHeaderPinUITests: XCTestCase {
         #endif
         Thread.sleep(forTimeInterval: 1.5)
         let before = title.frame
+        // #579: the lowest part of the page on screen, to prove below that the page moved.
+        let parts = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sport.home.'"))
+        let all = parts.allElementsBoundByIndex, names = all.map(\.identifier)
+        let part = try XCTUnwrap(all.last { part in part.isHittable && names.filter { $0 == part.identifier }.count == 1 }, "nothing on the page")
+        let partName = part.identifier, partTop = part.frame.minY
         // The header's row: 20 points through the middle of the title, across the screen (the pig and the scores chip
         // share it). The title's frame is taller than its words: above them is the tab bar's focus glow, below them the
         // page's faded top edge, and both change as focus moves.
@@ -97,6 +102,9 @@ final class SportHeaderPinUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         attach(app, "263-after-scroll")
 
+        let moved = app.descendants(matching: .any).matching(identifier: partName).firstMatch
+        XCTAssertTrue(parts.firstMatch.exists, "the page has gone")
+        XCTAssertTrue(!moved.exists || moved.frame.minY < partTop - 40, "the page did not move: \(partName)")
         XCTAssertTrue(title.exists && title.isHittable, "the header is still on screen")
         let after = title.frame
         print(String(format: "HEADER263 before y %.1f after y %.1f", before.minY, after.minY))
