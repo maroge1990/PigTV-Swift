@@ -658,18 +658,22 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// #232: the Sport tab's front page with the game as its hero (its card, with Watch and Record). Open pages close,
-    /// and a player that is up is closed first the normal way (`endPlayback`, as its own close does). A game the next
+    /// and a player that is up is closed the normal way (`closePlayer`, as its own close does). A game the next
     /// answer does not have leaves the hero as the server chose it.
     package func showGame(_ id: String) {
         guard let browse else { return }
         cancelHandoff() // a Top Shelf play still waiting for pages to close loses to this newer link
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         presenter.dismiss()
-        guard let playing = currentPlayback else { revealGame(id, in: browse); return }
-        Task { [weak self] in
-            await self?.endPlayback(playing)
-            self?.revealGame(id, in: browse)
-        }
+        if let shownPlayback { closePlayer(shownPlayback) }
+        revealGame(id, in: browse)
+    }
+
+    /// Closes the player at once and ends its play behind it (PigTV #616: the server can take up to half a minute to answer
+    /// for a stream; the Apple TV showed a black screen until then).
+    package func closePlayer(_ model: PlaybackModel) {
+        if currentPlayback === model { playerPresented = false }
+        Task { await endPlayback(model) }
     }
 
     /// #308: the live player's Start over: the play ends the normal way (as its own close), then `recording`, the one
