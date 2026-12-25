@@ -534,11 +534,11 @@ final class GuideLoadReviewTests: XCTestCase {
             ReviewServer.failsVersion = !answers
             let asked = ReviewServer.guideRequests
             await m.refreshGuideIfStale()
-            try await eventually { ReviewServer.guideRequests == asked + 3 }
+            try await eventually { ReviewServer.guideRequests == asked + 4 }
             try await Task.sleep(for: .milliseconds(300))
             await m.refreshGuideIfStale()
             try await Task.sleep(for: .milliseconds(300))
-            XCTAssertEqual(ReviewServer.guideRequests, asked + 3, "today's three pages, once")
+            XCTAssertEqual(ReviewServer.guideRequests, asked + 5, "today's three pages, once; the later day's stopped page at each pass")
         }
     }
 
@@ -556,6 +556,146 @@ final class GuideLoadReviewTests: XCTestCase {
         await next.guideData.loadCachedGuide()
         XCTAssertEqual(next.guide.count, 1250)
         XCTAssertEqual(next.window, today)
+    }
+
+    // MARK: #640: a page that fails part-way
+
+    /// The channels after it stayed missing until Try again, or for four hours.
+    func testALoadThatStoppedCarriesOnAtTheNextPass() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        ReviewServer.failCursor = "500"
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive }
+        XCTAssertEqual(m.guide.count, 500)
+        ReviewServer.failCursor = nil
+        let asked = ReviewServer.guideRequests
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.guide.count, 1250)
+        XCTAssertNil(m.guideError)
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 2, "from the page that failed")
+        await m.refreshGuideIfStale()
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 2, "whole: nothing more to ask")
+    }
+
+    /// Its cursor is a place in the guide it came from: a changed one is loaded again, behind the channels on screen.
+    func testAStoppedLoadOfAGuideThatChangedIsLoadedAgainWhole() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        ReviewServer.failCursor = "500"
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive }
+        ReviewServer.version = "review-2"
+        let asked = ReviewServer.guideRequests
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive }
+        XCTAssertEqual(m.guide.count, 500, "the second stopped too: what was here stays")
+        ReviewServer.failCursor = nil
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 4, "two of the new guide's, the second failing; then its last two")
+        XCTAssertEqual(m.guide.count, 1250)
+        XCTAssertEqual(m.guideCacheVersion, "review-2")
+    }
+
+    /// Its reload can fail on the first page: still due at the next pass, not in four hours. So is a staged one's.
+    func testAReloadThatFailsAtOnceIsAskedForAgainAtTheNextPass() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        ReviewServer.failCursor = "500"
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive }
+        ReviewServer.version = "review-2"
+        ReviewServer.failFullPages = true
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive }
+        XCTAssertEqual(m.guide.count, 500)
+        XCTAssertFalse(m.guideHasMore)
+        ReviewServer.failFullPages = false // page 1 comes, page 2 not; then the guide changes again
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive }
+        XCTAssertTrue(m.guideHasMore)
+        ReviewServer.version = "review-3"
+        ReviewServer.failCursor = nil
+        let asked = ReviewServer.guideRequests
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.guide.count, 1250)
+        XCTAssertEqual(ReviewServer.guideRequests, asked + 3, "the third guide's, whole: never pages of two")
+        XCTAssertEqual(m.guideCacheVersion, "review-3")
+    }
+
+    /// Back on today, a channel whose page is still to come keeps what is on now.
+    func testAJumpBackToTodayKnowsWhatIsOnNowBeforeEveryPageIsHere() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let channel = m.asChannel(m.guide[1249])
+        try await jump(m, to: today.addingTimeInterval(27 * 3600))
+        ReviewServer.failCursor = "500"
+        await m.loadGuide(keepVisible: true, day: today)
+        try await eventually { !m.guidePagingActive }
+        XCTAssertNotNil(GuideNavigation.programme(in: m.programmes(for: channel), at: Date()))
+    }
+
+    /// A jump left the first page's 500 channels, and for good when the second failed.
+    func testAJumpNeverHasFewerChannelsThanBefore() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let ids = m.guide.map(\.id), tomorrow = today.addingTimeInterval(27 * 3600)
+        ReviewServer.failCursor = "500"
+        await m.loadGuide(keepVisible: true, day: tomorrow)
+        XCTAssertEqual(m.guide.map(\.id), ids, "after its first page")
+        try await eventually { !m.guidePagingActive }
+        XCTAssertNotNil(m.guideError)
+        XCTAssertEqual(m.window, tomorrow)
+        XCTAssertEqual(m.guide.map(\.id), ids)
+        XCTAssertEqual(m.guide.last?.programmes, [], "never the old day's under the new one")
+        ReviewServer.failCursor = "1000"
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive }
+        XCTAssertEqual(m.guide.map(\.id), ids, "the second page in its place")
+        XCTAssertEqual(m.guide.dropFirst(999).first?.programmes.isEmpty, false)
+        ReviewServer.failCursor = nil
+        let told = m.guideProgrammesVersion
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.guide.map(\.id), ids)
+        XCTAssertEqual(m.guide.last?.programmes, ProductionGuideFixture.channels(count: 1250, window: tomorrow)[1249].programmes)
+        XCTAssertGreaterThan(m.guideProgrammesVersion, told, "the same channels: the Guide is told")
+    }
+
+    /// The saved guide a launch opens with stays whole until the new one is.
+    func testALaunchWithASavedGuideNeverHasFewerChannels() async throws {
+        BrowseModel.guidePageRetryDelaysOverride = []
+        let first = try model()
+        first.window = today
+        await first.loadGuide()
+        try await eventually { !first.guidePagingActive && !first.guideHasMore }
+        try await eventually(60) { !((try? FileManager.default.contentsOfDirectory(at: self.cacheDirectory, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.isEmpty }
+        ReviewServer.version = "review-2"
+        ReviewServer.failCursor = "500"
+        let m = try model()
+        await m.loadInitialGuide()
+        XCTAssertEqual(m.guide.count, 1250)
+        try await eventually { !m.guidePagingActive }
+        XCTAssertNotNil(m.guideError)
+        XCTAssertEqual(m.guide.count, 1250, "the new guide's second page failed")
+        ReviewServer.failCursor = nil
+        await m.refreshGuideIfStale()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        XCTAssertEqual(m.guide.count, 1250)
+        XCTAssertFalse(m.fromCache)
+        XCTAssertEqual(m.guideCacheVersion, "review-2")
     }
 
     /// The Top Shelf's card logos during the launch's small first page: a favourite with a different logo from its preview

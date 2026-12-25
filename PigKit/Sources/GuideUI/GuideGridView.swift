@@ -391,6 +391,13 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         return store.indexPath(section: section, start: programme.startTime) ?? IndexPath(item: 0, section: section)
     }
 
+    /// Where focus goes after new rows: the same programme or tile. #640: a row that had no programmes (its page was still
+    /// to come) has them now: the one under the anchor, not the tile.
+    func refocusTarget(in section: Int, start: Double?) -> IndexPath {
+        store.indexPath(section: section, start: start)
+            ?? ((start ?? 0) < 0 ? target(in: section, at: anchor) : IndexPath(item: 0, section: section))
+    }
+
     /// After the player or a details cover closes: back to the last focused
     /// programme or tile (or, if that programme has finished meanwhile, to
     /// what is on now in its row).
@@ -398,7 +405,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
         guard let identity = focusIdentity,
               let row = store.rows.firstIndex(where: { $0.id == identity.channel }),
               let section = store.geometry.nearestChannel(to: row, count: store.rows.count) else { return } // #372
-        var target = store.indexPath(section: section, start: identity.start) ?? IndexPath(item: 0, section: section)
+        var target = refocusTarget(in: section, start: identity.start)
         if let programme = store.programme(at: target), programme.end <= Date() {
             target = self.target(in: section, at: Date())
         }
@@ -563,7 +570,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
             }
             if refocus, let identity = focusIdentity,
                let section = rows.firstIndex(where: { $0.id == identity.channel }) {
-                requestFocus(store.indexPath(section: section, start: identity.start) ?? IndexPath(item: 0, section: section))
+                requestFocus(refocusTarget(in: section, start: identity.start))
             }
             return
         }
@@ -582,7 +589,7 @@ final class GuideGridViewController: UIViewController, UICollectionViewDataSourc
            let section = store.geometry.nearestChannel(to: row, count: rows.count) {
             // A channel that became a heading hands focus to the nearest channel, under the same time.
             let target = section == row
-                ? store.indexPath(section: section, start: identity.start) ?? IndexPath(item: 0, section: section)
+                ? refocusTarget(in: section, start: identity.start)
                 : target(in: section, at: anchor)
             requestFocus(target)
         }
