@@ -56,10 +56,9 @@ final class SportFrontLayoutTests: XCTestCase {
         XCTAssertEqual(SportFrontLayout.sections(moved).map(\.sport), ["Basketball", "Football", "Motorsport"])
     }
 
-    func testASportWithNoRailIsStillAmongTheSports() throws {
+    func testASportWithNoRailAndNothingNextHasNoLine() throws {
         let f = try Self.front()
-        XCTAssertNil(SportFrontLayout.alsoLine("Tennis", in: f, now: Date(timeIntervalSince1970: f.now / 1000)), "nothing next")
-        XCTAssertEqual(SportFrontLayout.sports(f), ["Football", "Motorsport", "Basketball", "Tennis"])
+        XCTAssertNil(SportFrontLayout.alsoLine("Tennis", in: f, now: Date(timeIntervalSince1970: f.now / 1000)))
     }
 
     func testTheHeaderLineAndTheHeroWords() throws {

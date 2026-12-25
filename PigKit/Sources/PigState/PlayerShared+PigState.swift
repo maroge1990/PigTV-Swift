@@ -308,7 +308,7 @@ nonisolated package enum PlayerGames {
 
 extension PlayerGames {
     /// The list from the models as they are now (the TV player's remote reads it at the moment of a press).
-    @MainActor package static func current(front: SportFrontModel, preferences: F1PageModel) -> [PlayerGame] {
+    @MainActor package static func current(front: SportFrontModel, preferences: HideScoresModel) -> [PlayerGame] {
         let hidden = SportSpoilers.hidden(preference: preferences.hidesSpoilers, answer: front.front?.spoilerFree, page: false)
         return list(front.front, hidden: hidden, labels: front.labels, sportOrder: front.front?.sportOrder)
     }

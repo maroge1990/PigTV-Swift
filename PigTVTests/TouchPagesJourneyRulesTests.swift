@@ -332,16 +332,11 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         let pages = try Self.json("sport-pages-d43.json")
         var sent = try XCTUnwrap(pages["front"] as? [String: Any])
         if spoilerFree { sent["spoilerFree"] = true }
-        let leagues = pages["leagues"] as? [String: Any] ?? [:], events = pages["events"] as? [String: Any] ?? [:]
         let app = AppModel()
-        app.injectHomeFixture(sportFront: true, cricket: true, pageLeagues: leagues.keys.sorted(), events: true)
+        app.injectHomeFixture(sportFront: true)
         let browse = try XCTUnwrap(app.browse)
         browse.sportFront.setFixture(try Self.decode(sent))
-        for (name, value) in leagues { browse.leaguePages.setFixture(try Self.decode(value), league: name) }
-        for (name, value) in events { browse.eventPages.setFixture(try Self.decode(value), league: name) }
-        browse.cricketPage.setFixture(try Self.decode(pages["cricket"]))
-        browse.f1Page.setFixture(F1PageFixtures.page(live: false, guide: browse.guide))
-        browse.nflPage.setFixture(try Self.decode(Self.json("nfl-page-0379.json")))
+        browse.hideScores.setFixture()
         let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
         try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the page")

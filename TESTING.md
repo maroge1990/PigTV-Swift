@@ -128,7 +128,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   fixtures (#358: What, the Channel page best first, Extra time's left/right steppers, Set to record's Done and Cancel
   recording with Undo); `TouchLayoutUITests` draws each page on iPhone and iPad. `RecordPageTests` and `RecordSheetTests`
   (unit) cover its choices (Extra time's words, usual values and bounds) and the requests it sends on a `LocalHTTPServer` (`gameId`; the
-  `PUT recordings/scheduled/:id` and its 404/405/409 answers). #347: `SportPageCardTests` (sport page items' `card`,
+  `PUT recordings/scheduled/:id` and its 404/405/409 answers). #347: `SportPageCardTests` (a game's `card`,
   Cancelling… and the lost-cancel reconciliation against a local server, binding by channel identity, a name-only row only
   once the guide has loaded), `CardSlotsCancellingTests` (`slots`, `recordingCancelling`, `guideEnd`, the bound airing),
   `ScheduleReadAfterWriteTests` and `ScheduleTicketsTests` (the scheduled list's reads after a write and their order).
@@ -272,7 +272,6 @@ data, not the real feed.
 | `PIGTV_UI_TEST_FRONT_JSON` | The Sport front page's answer, base64 (with `front`, `home` or `tab-*`); without it `home` and `tab-*` read `PigTVTests/Fixtures/sport-front-0381.json` from the source tree |
 | `PIGTV_UI_TEST_DASHBOARD_PLAY` | `1` (with `home` or `tab-*`): a play reaches the real player, which stays tuning (TEST-NET resolve; `OutsidePlayUITests`) |
 | `PIGTV_UI_TEST_CLASH` | `1`: the Recordings fixture adds two schedules that clash; one loses (`beatenBy`) and offers "Record this one instead" (#12) |
-| `PIGTV_UI_TEST_FRONT_F1` | `1` (with `front`): the Motorsport page embeds the F1 fixture's weekend |
 | `PIGTV_UI_TEST_GAME_LINK` | `<game id>` (with `front`): each Darwin notification `au.markrogers.PigTV.uiTest.gameLink` delivers `pigtv://game?id=<game id>` as the Top Shelf's game button does (`SportHomeUITests`, #412) |
 | `PIGTV_UI_TEST_UPCOMING_JSON` | #437: Upcoming's `sports/upcoming` pages, base64 `{ "<scope>[\|team:<follow name>]": [page, …] }`, each `nextCursor` the next page's index or null; a query with no key answers 404 (today's Upcoming). `SportUpcomingPagedUITests` |
 | `PIGTV_UI_TEST_UPCOMING_TEAM` | #437: Upcoming opens with this team chosen in its team filter (a competitor's name, e.g. `Packers`) |
