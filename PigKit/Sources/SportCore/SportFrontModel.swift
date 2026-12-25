@@ -1,33 +1,33 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 
 /// C-R (#21, D-39): the Sport front page's data and its hero (the Sport tab). One per signed-in session, owned by
 /// BrowseModel. Loaded when the page opens, then every 20 s while a game is under way or
 /// within an hour of its start (#261) and every 60 s otherwise, while the page is on screen.
-@MainActor
-final package class SportFrontModel: ObservableObject {
+@MainActor @Observable
+final package class SportFrontModel {
     package static let refreshInterval: Duration = .seconds(60)
     package static let liveRefreshInterval: Duration = .seconds(20)
 
-    @Published private(set) package var front: SportFront?
-    @Published private(set) package var loaded = false
-    @Published private(set) package var error: String?
+    private(set) package var front: SportFront?
+    private(set) package var loaded = false
+    private(set) package var error: String?
     /// The last refresh failed: what is shown is an older answer (`updatedAt`).
-    @Published private(set) package var stale = false
+    private(set) package var stale = false
     /// When the answer shown was received.
-    @Published private(set) package var updatedAt: Date?
+    private(set) package var updatedAt: Date?
     /// 1.15.0 (Codex fix check, medium): when that answer arrived from the server, before the preferences it was
     /// published with: a scheduled list asked for after this is newer than its recording marks (Upcoming's
     /// Cancelling…). Nil for a fixture.
     private(set) package var receivedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
-    @Published private(set) package var schedule: RefreshSchedule?
+    private(set) package var schedule: RefreshSchedule?
     /// The game the hero band shows (`SportFrontHero`).
-    @Published private(set) package var heroID: String?
+    private(set) package var heroID: String?
     /// The follow the viewer flipped the hero to, by key (league and name), so a list reordered on another device keeps
     /// it (nil: the server's hero, kept while it is on).
-    @Published private(set) package var selectedFollowKey: String?
+    private(set) package var selectedFollowKey: String?
     /// Its index in the current answer.
     package var selectedFollow: Int? {
         guard let selectedFollowKey else { return nil }
@@ -35,17 +35,17 @@ final package class SportFrontModel: ObservableObject {
     }
     /// Codex round 1 (medium): the game the Top Shelf asked for (`requestHero`), once the answer on screen has it for the
     /// Sport home to show. The page clears it once shown (`revealed()`).
-    @Published private(set) package var reveal: SportsGame.ID?
+    private(set) package var reveal: SportsGame.ID?
     /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
-    private var revealPending: SportsGame.ID?
+    @ObservationIgnored private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
-    @Published private(set) package var pinned: SportsGame.ID?
+    private(set) package var pinned: SportsGame.ID?
     /// D-43: the catalogue's league labels ("EPL" → "Premier League"), read once per session with `sportFollows`.
-    @Published private(set) package var labels: [String: String] = [:]
-    private var labelsLoaded = false
-    package var isFixture = false
+    private(set) package var labels: [String: String] = [:]
+    @ObservationIgnored private var labelsLoaded = false
+    @ObservationIgnored package var isFixture = false
     package let client: APIClient
-    private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
 
     package init(client: APIClient) { self.client = client }
 
@@ -109,7 +109,7 @@ final package class SportFrontModel: ObservableObject {
     }
 
     /// #232: a game asked for from outside the page (the Top Shelf's game button) before the answer that has it.
-    private(set) package var requestedHero: SportsGame.ID?
+    @ObservationIgnored private(set) package var requestedHero: SportsGame.ID?
 
     /// #232: makes `id` the hero, as a long press would: now when the answer has it, else when the next answer does (an
     /// answer without it drops the request).
@@ -200,7 +200,7 @@ final package class SportFrontModel: ObservableObject {
     }
 
     /// 1.4.2 (TestFlight 1.4.1 item 14): the reloads asked for by a change to the schedules or rules (tests read it).
-    private(set) package var changeReloads = 0
+    @ObservationIgnored private(set) package var changeReloads = 0
 
     /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a card):
     /// the cards' record marks come from this answer, which was reloaded only on appearing and on its
@@ -269,7 +269,7 @@ final package class SportFrontModel: ObservableObject {
 
     #if DEBUG
     /// #280: a fixture that stays loading (`PIGTV_UI_TEST_SPORT_STATE=loading`).
-    private var holdsLoading = false
+    @ObservationIgnored private var holdsLoading = false
 
     package func setLabels(_ labels: [String: String]) { self.labels = labels }
 

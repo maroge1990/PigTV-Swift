@@ -119,7 +119,7 @@ struct RuleRequest: Identifiable {
 struct RecordingsScheduledSection: View {
     let model: BrowseModel
     let presenter: AppPresenter
-    @ObservedObject var sport: SportFrontModel
+    let sport: SportFrontModel
     /// The bookings, as the strip counts them (RecordedPage).
     let bookings: [ScheduledRecording]
     /// The iPhone's rows: two lines and the time, no columns.
@@ -585,7 +585,7 @@ private struct ChooseInsteadCard: View {
 struct RecordingsRecurringSection: View {
     let model: BrowseModel
     let presenter: AppPresenter
-    @ObservedObject var sport: SportFrontModel
+    let sport: SportFrontModel
     var phone = false
     @State private var request: RuleRequest?
     @State private var after = PigPopUpDeferredChoice<@MainActor () -> Void>()
