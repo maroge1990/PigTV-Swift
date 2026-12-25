@@ -8,6 +8,16 @@ import PigBase
 // Spoiler-free (the answer's or the account's, unknown counts as on: #192) hides every score, in the words and in what
 // VoiceOver reads. Pure (tests `SportPhoneLayoutTests`).
 
+/// PigTV#675: how a row of the iPhone's full lists (All live games, All coming up) stands on its sheet, as the iPad's and the
+/// Apple TV's rows do: a followed team's or event's game on the follow tint, every other with no backing and a line under it
+/// (none under the last).
+nonisolated package enum SportPhoneRowLook: Equatable, Sendable {
+    case followed
+    case plain(line: Bool)
+
+    package static func of(followed: Bool, last: Bool) -> SportPhoneRowLook { followed ? .followed : .plain(line: !last) }
+}
+
 /// #254: a long score ("245/6 (48.2)", AFL's "9.6 (60)") split into what fits between two names and the rest.
 nonisolated package enum SportScoreText {
     /// One side's score: (main, detail). Cricket keeps runs/wickets and moves the overs; AFL shows its total points
