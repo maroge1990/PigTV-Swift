@@ -277,7 +277,7 @@ struct RecordingPlayerView: View {
             model.seek(toTime: time)
             model.play()
         case .cancel(let origin):
-            model.seek(toTime: origin)
+            model.seek(toTime: origin, back: true)
             if pausedToScrub { model.play() }
         }
         model.transportActive = transport.scanning || transport.scrubbing
