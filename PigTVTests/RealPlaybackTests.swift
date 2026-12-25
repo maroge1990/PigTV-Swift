@@ -775,22 +775,30 @@ final class RealPlaybackTests: XCTestCase {
 
         // Paused as the time runs out: the main thread is held past the limit, so the end of the wait is already queued
         // when the pause is made and runs before the player's report of it.
-        // On a slow Mac the time can run out before this looks again, so before any pause: that start is over, rightly, and
-        // another is made. Nothing runs between the look and the pause.
-        var late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
-        for start in 1...5 {
-            late.startTimeout = 2
-            late.start()
-            try await waitFor("the player to be handed the recording") { late.ready || late.error != nil }
-            usleep(2_500_000)
-            if late.error == nil { break }
-            print("the start's time ran out before the pause could be made (start \(start))")
-            await late.stop()
-            late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        let late = RecordingPlayerModel(recording: try harnessRecording(), client: try server.client())
+        late.startTimeout = 2
+        late.start()
+        try await waitFor("the player to be handed the recording") { late.ready }
+        let from = Date()
+        let seen = Locked<[String]>([])
+        let rates = late.player.observe(\.rate, options: [.new]) { player, _ in
+            seen.value.append(String(format: "rate %.1f at %.3f", player.rate, Date().timeIntervalSince(from)))
         }
+        let states = late.player.observe(\.timeControlStatus, options: [.new]) { player, _ in
+            seen.value.append(String(format: "status %d at %.3f", player.timeControlStatus.rawValue, Date().timeIntervalSince(from)))
+        }
+        usleep(2_500_000)
+        let before = "before: error \(late.error ?? "none") rate \(late.player.rate) status \(late.player.timeControlStatus.rawValue)"
         late.pause()
-        try await Task.sleep(for: .seconds(1))
-        XCTAssertNil(late.error, "the pause came first")
+        let after = "after: rate \(late.player.rate) status \(late.player.timeControlStatus.rawValue) at \(Date().timeIntervalSince(from))"
+        var ended = "no error"
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(10))
+            if late.error != nil { ended = "error seen at \(Date().timeIntervalSince(from)), rate \(late.player.rate)"; break }
+        }
+        let story = "\(before) | \(after) | \(ended) | \(seen.value.joined(separator: ", "))"
+        withExtendedLifetime((rates, states)) {}
+        XCTAssertNil(late.error, "the pause came first: DIAG \(story)")
         XCTAssertNotNil(late.player.currentItem, "the recording is still there to play on")
         late.play()
         try await waitFor("the error once that one is to play again", timeout: 10) { late.error != nil }

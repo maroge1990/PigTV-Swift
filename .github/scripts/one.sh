@@ -20,7 +20,7 @@ xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b > /dev/null
 only=(-only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts)
 if [ -n "$ONLY" ]; then only=(); for c in $ONLY; do only+=("-only-testing:PigTVTests/$c"); done; fi
 xcodebuild test-without-building "${args[@]}" "${only[@]}" ${REPEAT:+-test-iterations "$REPEAT"} -resultBundlePath units.xcresult > test.log 2>&1 || true
-[ -z "${REPEAT:-}" ] || grep -E "ran out before the pause|^Test Case.*(passed|failed)|error: -" test.log | cut -c1-300
+[ -z "${REPEAT:-}" ] || grep -E "ran out before the pause|^Test Case.*(passed|failed)|error: -" test.log | cut -c1-900
 xcrun simctl shutdown "$id" || true
 [ -d units.xcresult ] || { tail -40 test.log; exit 1; }
 xcrun xcresulttool get test-results tests --path units.xcresult > tests.json || exit 1

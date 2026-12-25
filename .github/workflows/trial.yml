@@ -11,19 +11,24 @@ env:
 jobs:
   start-wait:
     runs-on: xcode-27
-    timeout-minutes: 80
-    env: { REPEAT: '10' }
+    timeout-minutes: 100
+    env: { REPEAT: '20' }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - name: with the steps
-        run: bash .github/scripts/one.sh iOS "iPad Pro 13-inch" RealPlaybackTests/testTheStartWaitFollowsThePlayer
       - name: before the steps
         if: always()
         run: |
           git rm -rq PigKit PigTVTests
-          git checkout 80f73603645594cf33b566c5940629e5cbded464 -- PigKit PigTVTests
+          git checkout b42aaa5cad76c8c127df42121c09802a82334b27 -- PigKit PigTVTests
+          rm -rf units.xcresult
+          bash .github/scripts/one.sh iOS "iPad Pro 13-inch" RealPlaybackTests/testTheStartWaitFollowsThePlayer
+      - name: with the steps
+        if: always()
+        run: |
+          git rm -rq PigKit PigTVTests
+          git checkout 506f17989bc20852f637b1d4fe71fd1bac6071a9 -- PigKit PigTVTests
           rm -rf units.xcresult
           bash .github/scripts/one.sh iOS "iPad Pro 13-inch" RealPlaybackTests/testTheStartWaitFollowsThePlayer
