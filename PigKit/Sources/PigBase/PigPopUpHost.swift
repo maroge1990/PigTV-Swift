@@ -326,8 +326,8 @@ final package class PigPopUpHost {
     @ObservationIgnored package var cardWidth: PadCardWidth?
     /// #453 (UI tests): the appearance the card is drawn in, as the card reported it.
     @ObservationIgnored package var cardScheme: ColorScheme?
-    /// #402 (1.21.0, UI tests): where the page's scrim and the blurred page start, in window points (0: up under the
-    /// status bar, so nothing of the window shows in the top strip).
+    /// #402 (1.21.0, UI tests): where the scrim's frame and the blurred page start, in window points (the page at 0:
+    /// up under the status bar, so nothing of the window shows in the top strip).
     @ObservationIgnored package var scrimTop: CGFloat?
     @ObservationIgnored package var pageTop: CGFloat?
 
@@ -365,7 +365,7 @@ final package class PigPopUpHost {
         line += " tabs=\(tabBar.hiddenNow.map { $0 ? "hidden" : "shown" } ?? "none")"
         // #402 (1.21.0): for a run on a real iPad: how the tab bar controller was found (anchor: up a tab page's
         // responder chain; window: the walk of the host's own window; waiting: no window yet; none), how often the host hid and showed it,
-        // and where the scrim and the blurred page start (0: under the status bar too).
+        // and where the scrim's frame and the blurred page start (0: under the status bar too).
         line += " tabsVia=\(tabBar.via) tabsHides=\(tabBar.hides) tabsShows=\(tabBar.shows)"
         line += " scrimTop=\(scrimTop.map { String(format: "%.0f", $0) } ?? "none")"
         line += " pageTop=\(pageTop.map { String(format: "%.0f", $0) } ?? "none")"
@@ -556,25 +556,32 @@ private struct PigPopUpPageHost: ViewModifier {
 private struct PigPopUpRoot: ViewModifier {
     let host: PigPopUpHost
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The window's edges outside the page's frame (the status bar, the home indicator).
+    @State private var outside = EdgeInsets()
 
     func body(content: Content) -> some View {
         // #452: the page stays blurred while a pop-up over a list comes and goes.
         let stage = host.backdropStage
         content
+            // #402: an opaque blur cuts the picture off at the frame it is given, so what the tabs draw under the status bar
+            // was lost and a flat strip showed there. It is given the whole window; the padding taken off again after it
+            // leaves the page where it was.
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { outside = $0 }
+            .padding(outside)
             // S16: the real page, blurred (none under Reduce Transparency: the fallback dim is solid).
             .animation(PigMotion.popUp(PigPopUpMotion.backdropCurve(into: stage))) {
                 $0.blur(radius: CGFloat(PigPopUpMotion.blur(stage, reduceTransparency: reduceTransparency)), opaque: true)
             }
-            // #402 (1.21.0): behind the blurred page and up under the status bar, the page's canvas while a pop-up is up:
-            // an opaque blur stops at the page's frame, and the top strip then showed the window's grey through the
-            // scrim. No layout changes (a background).
+            #if DEBUG
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { host.pageTop = $0 }
+            #endif
+            .padding(EdgeInsets(top: -outside.top, leading: -outside.leading, bottom: -outside.bottom, trailing: -outside.trailing))
+            // #402 (1.21.0): behind the page and up under the status bar, the page's canvas while a pop-up is up, never
+            // the window's grey. No layout changes (a background).
             .background { if host.entry != nil { Color.pigCanvas.ignoresSafeArea() } }
             .accessibilityHidden(host.blocksPage)
             .overlay { PigPopUpLayer(host: host) }
             .environment(\.pigPopUpHost, host)
-            #if DEBUG
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { host.pageTop = $0 }
-            #endif
             #if os(iOS)
             // #402 (1.20.1): the real tab bar goes while a pop-up is up (a list and the one over it, #452) and comes
             // back as the last one starts to close.
@@ -603,7 +610,7 @@ private struct PigPopUpLayer: View {
                 // #452: under a list, the page's backdrop stays open while the pop-up over the list comes and goes.
                 backdrop(host.backdropStage)
                     #if DEBUG
-                    // #402 (1.21.0): the probe's scrimTop (0: the scrim reaches under the status bar).
+                    // #402 (1.21.0): the probe's scrimTop (its frame's; the scrim draws on past it, under the status bar).
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { host.scrimTop = $0 }
                     #endif
             }

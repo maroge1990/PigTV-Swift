@@ -61,17 +61,14 @@ final class IPadPopUpMotionUITests: XCTestCase {
     }
 
     /// #402 (1.20.1): the real tab bar hidden by the tab bar controller (`tabs=hidden`), and no tab answering a tap.
-    /// #402 (1.21.0): also how the controller was found (`tabsVia`: `anchor` or `window`) and that the scrim starts at the
-    /// window's top (`scrimTop` 0: under the status bar too), so a run on a real iPad says which of the two causes it is.
+    /// #402 (1.21.0): also how the controller was found (`tabsVia`: `anchor` or `window`) and that the blurred page starts at the
+    /// window's top (`pageTop` 0: under the status bar too).
     private func assertBarHidden(_ app: XCUIApplication, _ what: String) {
         let values = probe(app)
         XCTAssertTrue(["anchor", "window"].contains(values["tabsVia"] ?? ""), "\(what): the tab bar controller found (\(values))")
-        // #402 stays open: on the iPad Pro 13-inch simulator in landscape the page and its scrim both start 32 pt down
-        // (gate 21 Dec: scrimTop 32, pageTop 32), so the strip above them is not drawn by the app. Recorded, not
-        // asserted, until the cause is known; the run on the real iPad reads the same values.
-        let scrimTop = Double(values["scrimTop"] ?? "") ?? 99
-        XCTContext.runActivity(named: "#402 \(what): scrimTop \(values["scrimTop"] ?? "none"), pageTop \(values["pageTop"] ?? "none")") { _ in }
-        if scrimTop > 0.5 { print("PIGTV-402 \(what): the scrim starts \(scrimTop) pt down (\(values))") }
+        // #402: what is blurred starts at the window's top, up under the status bar (32 pt down before, which left a strip).
+        // The scrim reaches there too, though its reading is its frame's (32): it draws past it.
+        XCTAssertEqual(Double(values["pageTop"] ?? "") ?? 99, 0, accuracy: 0.5, "\(what): the blurred page starts at the top (\(values))")
         XCTAssertEqual(probe(app)["tabs"], "hidden", "\(what): the real tab bar hidden (\(probe(app)))")
         let tabs = ["Sport", "TV Guide", "Recordings", "Search", "Settings"].map { app.buttons[$0].firstMatch }
         XCTAssertFalse(tabs.contains { $0.exists && $0.isHittable }, "\(what): no tab answers a tap")
