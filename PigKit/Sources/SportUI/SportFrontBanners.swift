@@ -47,8 +47,9 @@ extension SportGamePress {
                               asksLive: Bool = false, app: AppModel) -> Task<Void, Never>? {
         guard let browse = app.browse else { return nil }
         return Task {
+            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return tellUnread(app, browse) }
             // Codex round 1 (medium): never one whose Delete is waiting on its Undo (or done).
-            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge), app.browse === browse,
+            guard app.browse === browse,
                   // Codex validate of round 1 (medium): the pressed copy went into Undo meanwhile: no other copy.
                   !(recordingId.map { browse.recordingRemovalKeys.contains(PendingRemoval.key(.recording, $0)) } ?? false),
                   let play = SportFrontBannerRules.play(action, gameId: gameId, recordingId: recordingId,
