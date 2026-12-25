@@ -915,7 +915,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         guard !ended else { return }
         setPaused(status == .paused)
         updateWatchTime(playing: status == .playing)
+        let item = itemGeneration
         livePauseChanged(paused: status == .paused)
+        guard itemGeneration == item else { return } // the stream is starting again: this was the old one's
         switch status {
         case .playing:
             cancelWaitTimers()

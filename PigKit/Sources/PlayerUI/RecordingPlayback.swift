@@ -712,9 +712,10 @@ final class RecordingPlayerModel: ObservableObject {
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// PigTV #628: the end closes the player, so going too far while looking for a moment stops short of it.
+    /// PigTV #628: the end closes the player, so going too far while looking for a moment stops short of it. A recording that
+    /// is still growing has no end yet.
     private func viewersTarget(_ time: Double, in timeline: RecordingTimeline) -> Double {
-        watchingLive ? time : RecordingTimeline.shortOfTheEnd(time, current: timeline.elapsed, end: timeline.end)
+        watchingLive && player.currentItem?.duration.isNumeric != true ? time : RecordingTimeline.shortOfTheEnd(time, current: timeline.elapsed, end: timeline.end)
     }
 
     var paused: Bool { player.rate == 0 }
@@ -727,10 +728,11 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// #378: seeks to `time` inside the recording: exact for a click, a commit or a cancel; within a second for a scan's
-    /// step or a scrub's preview.
-    func seek(toTime time: Double, exact: Bool = true) {
+    /// step or a scrub's preview. `back`: to where it was before a scrub, so with no margin at the end.
+    func seek(toTime time: Double, exact: Bool = true, back: Bool = false) {
         guard let timeline = timeline(), time.isFinite else { return }
-        let target = viewersTarget(min(max(0, time), timeline.end), in: timeline)
+        let within = min(max(0, time), timeline.end)
+        let target = back ? within : viewersTarget(within, in: timeline)
         aimStart(at: target)
         guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendSeek(send)
