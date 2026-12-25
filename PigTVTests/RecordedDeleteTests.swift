@@ -338,6 +338,91 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(model.actionError, "Day 40 has started recording again, so it was kept.")
     }
 
+    /// #579: before the library and the schedules have loaded, the title is the one the server just gave. Before: "That
+    /// recording has started again, so it was kept."
+    func testALeftOverDeleteThatWasKeptIsNamedBeforeTheLibraryHasLoaded() async throws {
+        let schedule = #"{"id":7,"title":"Cup final","channel_name":"ABC TV","program_start":1000,"program_end":2000,"status":"recording"}"#
+        for (kind, id, title) in [(PendingRemoval.Kind.recording, 40, "Day 40"), (.deleteSchedule, 7, "Cup final")] {
+            let http = try LocalHTTPServer { request in
+                switch request.path {
+                case "/api/recordings": .json(#"[{"id":40,"title":"Day 40","status":"recording"}]"#)
+                case "/api/recordings/scheduled": .json("[\(schedule)]")
+                default: .json("[]")
+                }
+            }
+            defer { http.stop() }
+            let model = try model(http)
+            model.removalLog.add(PendingRemoval(kind: kind, id: id, scope: try XCTUnwrap(model.removalScope)))
+            model.replayPendingRemovals()
+            await waitUntil { model.actionError != nil && !model.mutationBusy }
+            XCTAssertEqual(model.actionError, "\(title) has started recording again, so it was kept.")
+            XCTAssertFalse(http.requests.contains { $0.method == "DELETE" })
+        }
+    }
+
+    /// #579: a newer delete that failed while the left-over ones were still being sent. Before: the left-over one's words
+    /// took its place.
+    func testALeftOverDeletesWordsNeverReplaceANewerDeletes() async throws {
+        let held = Locked(true)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("GET", "/api/recordings"):
+                var answer = LocalHTTPServer.Response.json(#"[{"id":40,"title":"Day 40","status":"recording"},{"id":43,"title":"Day 43","status":"completed"}]"#)
+                answer.held = held
+                return answer
+            default: return .json("[]")
+            }
+        }
+        defer { held.value = false; http.stop() }
+        let model = try model(http)
+        model.recordings = try [40, 43].map(recording)
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: try XCTUnwrap(model.removalScope)))
+        model.replayPendingRemovals()
+        await waitUntil { !http.requests(path: "/api/recordings").isEmpty }
+        model.actionError = "Day 43 couldn’t be removed." // what a newer delete says, while the first is still asked about
+        held.value = false
+        await waitUntil { model.removalLog.all().isEmpty && model.removalLog.inFlight.isEmpty && !model.mutationBusy }
+        XCTAssertEqual(model.actionError, "Day 43 couldn’t be removed. Day 40 has started recording again, so it was kept.")
+
+        // A newer change that worked, and said something.
+        held.value = true
+        model.actionError = nil
+        let asked = http.requests(path: "/api/recordings").count
+        model.removalLog.add(PendingRemoval(kind: .recording, id: 40, scope: try XCTUnwrap(model.removalScope)))
+        model.replayPendingRemovals()
+        await waitUntil { http.requests(path: "/api/recordings").count > asked }
+        model.actionMessage = "It clashes with News."
+        held.value = false
+        await waitUntil { model.removalLog.all().isEmpty && model.removalLog.inFlight.isEmpty && !model.mutationBusy }
+        XCTAssertEqual(model.actionError, "It clashes with News. Day 40 has started recording again, so it was kept.")
+    }
+
+    /// #579: a server that takes the question and never answers holds up Record and Delete once, for the short wait, not
+    /// 35 s for each left-over delete.
+    func testAServerThatHangsHoldsUpLeftOverDeletesOnlyOnce() async throws {
+        let held = Locked(true)
+        let http = try LocalHTTPServer { request in
+            var answer = LocalHTTPServer.Response.json("[]")
+            answer.held = held
+            return answer
+        }
+        defer { held.value = false; http.stop() }
+        let model = try model(http)
+        XCTAssertEqual(model.recordingsData.replayAskTimeout, 8)
+        model.recordingsData.replayAskTimeout = 1
+        let scope = try XCTUnwrap(model.removalScope)
+        for id in [40, 41, 42] { model.removalLog.add(PendingRemoval(kind: .recording, id: id, scope: scope)) }
+        let began = Date()
+        model.replayPendingRemovals()
+        await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy } // at most 5 s
+        XCTAssertTrue(model.removalLog.all().isEmpty, "all answered")
+        XCTAssertLessThan(Date().timeIntervalSince(began), 4.5)
+        XCTAssertEqual(http.requests(path: "/api/recordings", method: "GET").count, 1, "the others are not asked about")
+        XCTAssertFalse(http.requests.contains { $0.method == "DELETE" }, "nothing is deleted unasked")
+        XCTAssertTrue(model.recordingStore.pendingRemovals.isEmpty, "they are back")
+        XCTAssertNotNil(model.actionError, "and it says so")
+    }
+
     /// Codex's check of the fixes (medium): the library could not be read (404 or 503) before a delete: none is sent and it is
     /// not counted as gone; while Sign out ends the session it stays logged for the next one.
     func testADeleteWhoseCheckFailsIsNotCountedAsDone() async throws {
