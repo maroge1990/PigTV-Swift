@@ -510,7 +510,8 @@ controls are not used for live play.
   logo stays small), on a light plate only when it is a dark mark on a transparent background; programme title 44 pt bold,
   2 lines; a LIVE capsule and "7:30 – 9:00 pm"; a thin pink progress bar (the only pink). No logo: the pig and the name.
   **Cards per channel:** the programme on now (progress at render time, in 5 % steps) and the next (drawn as it will look
-  while on); a channel card without programme data. `Entry.cards` (`[Card(file, start, end)]`, optional so older
+  while on), then always the channel alone (#649), for a shelf read after both have ended; the snapshot itself keeps about a
+  day of programmes, so the titles stay right. `Entry.cards` (`[Card(file, start, end)]`, optional so older
   snapshots decode) and `Entry.imageURL(at:)` (Shared) pick the card whose programme covers the time, else the channel card,
   else the logo URL (old behaviour); the extension just calls it. **Logos:** `BrowseModel.topShelfLogoImage`: the server's
   full size `GET /api/logo/:key?size=full` for `/api/logo/` paths (`fullSizeLogo`; an older server ignores the query),
