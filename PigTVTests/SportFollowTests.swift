@@ -109,12 +109,6 @@ final class SportFollowLogicTests: XCTestCase {
         utc.timeZone = TimeZone(identifier: "UTC")!
         let s = SportSuggestions.Suggestion(sport: "Football", team: "Arsenal", league: "League Cup", label: "League Cup", start: 1_793_750_400_000)
         XCTAssertEqual(L.suggestionText(s, calendar: utc), "League Cup has Arsenal games too (the first Wed 4 Nov).")
-        XCTAssertEqual(L.stopFollowingQuestion(state.sports[0]).title, "Stop following Football and Arsenal, Real Madrid?")
-        XCTAssertEqual(L.stopFollowingQuestion(state.sports[1]).title, "Stop following Cricket?")
-        XCTAssertEqual(L.removeLeagueQuestion(orphans: ["Real Madrid"], sport: "Football", label: "Champions League").message,
-                       "Real Madrid plays in no other league you follow in Football, so it will be unfollowed too.")
-        XCTAssertEqual(L.removeLeagueQuestion(orphans: ["A", "B"], sport: "Football", label: "X").message,
-                       "A, B play in no other league you follow in Football, so they will be unfollowed too.")
         let keep = L.keepRecordingQuestion("Arsenal")
         XCTAssertEqual(keep.title, "Keep recording every Arsenal game?")
         XCTAssertTrue(keep.dismissAnswer, "Menu keeps the rule")
@@ -515,32 +509,6 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertNotEqual(later.cacheKey, try model(try LocalHTTPServer { _ in .notFound }).cacheKey, "the copy is per server")
     }
 
-    func testUnfollowingKeepsTheRuleUnlessStopIsChosen() async throws {
-        let account = Account()
-        let http = try server(account)
-        defer { http.stop() }
-        let model = try model(http)
-        await model.load()
-        XCTAssertTrue(model.rulesKnown)
-        var asked: [String] = []
-        await model.unfollow("Football", "Arsenal") { asked.append($0.title); return true }
-        XCTAssertEqual(asked, ["Keep recording every Arsenal game?"])
-        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty, "kept: not deleted")
-        XCTAssertEqual(model.follows?.entry("Football")?.teams, [])
-        XCTAssertEqual(model.message, "Unfollowed Arsenal.")
-
-        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"]}]}"#
-        await model.load()
-        await model.unfollow("Football", "Arsenal") { _ in false }
-        XCTAssertEqual(http.requests(path: "/api/recordings/rules/3", method: "DELETE").count, 1, "Stop recording deletes it")
-
-        account.follows.value = #"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"]}]}"#
-        await model.load()
-        account.rulesStatus.value = 500
-        await model.unfollow("Football", "Arsenal") { _ in XCTFail("nothing to ask about"); return false }
-        XCTAssertTrue(model.message.contains("The recording rules could not be read"), model.message)
-    }
-
     /// Codex high (1.3.1): Search's Unfollow deleted a "Record every game" rule before a follows save that then failed, so
     /// the team stayed followed and stopped recording. Now the rule goes only after the save has taken the name out.
     func testSearchUnfollowKeepsTheRuleWhenTheFollowsSaveFails() async throws {
@@ -658,6 +626,22 @@ final class SportFollowSettingsModelTests: XCTestCase {
         }
         XCTAssertNotNil(line)
         XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty)
+    }
+
+    /// "Keep recording" keeps the rule: the team goes, nothing is deleted.
+    func testSearchUnfollowKeepsTheRuleWhenAskedTo() async throws {
+        let account = Account()
+        let http = try server(account)
+        defer { http.stop() }
+        let model = try model(http)
+        await model.load()
+        var asked: [String] = []
+        let result = await model.unfollowTeam("Football", "Arsenal") { asked.append($0.title); return true }
+        XCTAssertEqual(asked, ["Keep recording every Arsenal game?"])
+        XCTAssertTrue(result.done)
+        XCTAssertNil(result.warning)
+        XCTAssertEqual(model.follows?.entry("Football")?.teams, [])
+        XCTAssertTrue(http.requests(path: "/api/recordings/rules/3", method: "DELETE").isEmpty, "kept: not deleted")
     }
 
     /// Codex (1.3.1): the Unfollow's answer is lost but the list read again shows it was kept: the rule chosen then goes.
@@ -849,16 +833,6 @@ final class SportFollowSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.message, "Scores are hidden.")
     }
 
-    func testRemovingTheLastLeagueIsRefusedWithoutAsking() async throws {
-        let account = Account()
-        let http = try server(account)
-        defer { http.stop() }
-        let model = try model(http)
-        await model.load()
-        await model.removeLeague("Football", "Premier League") { _ in XCTFail("no question"); return true }
-        XCTAssertEqual(model.message, "A sport needs at least one league: remove the sport instead.")
-        XCTAssertTrue(account.puts.value.isEmpty)
-    }
 }
 
 extension SportFollowLogicTests {
