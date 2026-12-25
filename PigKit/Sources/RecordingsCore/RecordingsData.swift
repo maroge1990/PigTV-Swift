@@ -271,6 +271,7 @@ final package class RecordingsData {
         let filesFailure = await files.value
         if filesFailure == nil { settleTombstones(loadedSince: began) { $0.hasPrefix(Self.recordingKeys) } }
         let scheduleFailure = await scheduled.value
+        guard !isRetired else { return } // signed out meanwhile: neither loaded nor failed
         if scheduleFailure == nil {
             settleTombstones(loadedSince: began) { !$0.hasPrefix("rule:") && !$0.hasPrefix(Self.recordingKeys) }
         }

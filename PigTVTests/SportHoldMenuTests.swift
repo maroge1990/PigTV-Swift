@@ -331,7 +331,7 @@ final class SportHoldMenuTests: XCTestCase {
     /// the failure is told, naming its game. Fails before: the failure was dropped, so the game looked booked.
     func testALateFailureIsToldOnceTheNewerCardHasGone() async throws {
         let app = AppModel()
-        app.configureClientForTesting(APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        app.injectHomeFixture()
         let browse = try XCTUnwrap(app.browse)
         let newer = recordCard("Lions v Hawks", channel: "fox-new")
         app.presenter.present(.record(newer))
@@ -347,7 +347,7 @@ final class SportHoldMenuTests: XCTestCase {
     /// #618: the screen's own sport page (Choose quality) is waited for too, and an ended session says nothing.
     func testALateFailureWaitsForTheSportPageAndNeverOutlivesItsSession() async throws {
         let app = AppModel()
-        app.configureClientForTesting(APIClient(address: try ServerAddress("http://tv.local:3000"), token: "t"))
+        app.injectHomeFixture()
         let browse = try XCTUnwrap(app.browse)
         let pages = SportPresenter(app: app)
         pages.open(SportEvent(id: "e2", title: "Lions v Hawks", league: "AFL", startTime: 1, endTime: 2, channels: []), .channels)

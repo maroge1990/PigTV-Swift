@@ -141,7 +141,7 @@ final class RecordedMatchesTests: XCTestCase {
         XCTAssertEqual(matches.worked, 1)
     }
 
-    /// The page itself: drawn again (a message at its top, as a move of the remote draws it), it works nothing out.
+    /// The page itself: drawn again (something hidden that is not on it, as a move of the remote draws it), it works nothing out.
     func testThePageDrawnAgainWorksNothingOut() async throws {
         let app = AppModel()
         app.injectHomeFixture(sportFront: true)
@@ -157,10 +157,10 @@ final class RecordedMatchesTests: XCTestCase {
         XCTAssertGreaterThan(worked, 0)
         for turn in 0..<3 {
             let draws = RecordedPageMatches.drawsForTesting
-            browse.actionMessage = "Message \(turn)"
+            browse.recordingStore.pendingRemovals.insert("rule:\(9000 + turn)")
             try await screen.until("the page is drawn again") { RecordedPageMatches.drawsForTesting > draws }
             try await Task.sleep(for: .milliseconds(200))
         }
-        XCTAssertEqual(RecordedPageMatches.workedForTesting, worked, "nothing changed but the message")
+        XCTAssertEqual(RecordedPageMatches.workedForTesting, worked, "nothing on it changed")
     }
 }
