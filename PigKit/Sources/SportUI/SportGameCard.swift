@@ -199,10 +199,18 @@ package enum SportGamePress {
     private static func choose(from browse: BrowseModel, app: AppModel,
                                _ rule: @escaping ([Recording]) -> SportCardRules.Select) -> Task<Void, Never> {
         Task {
-            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return }
+            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return tellUnread(app, browse) }
             guard app.browse === browse else { return }
             play(rule(fresh), app: app, in: fresh)
         }
+    }
+
+    package static let unreadWords = "Your recordings couldn’t be read, so nothing was opened. Try again in a moment."
+
+    /// PigTV#623: the recordings list could not be read at the press, so nothing plays: say so (before, a press did nothing).
+    static func tellUnread(_ app: AppModel, _ browse: BrowseModel) {
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.tell(unreadWords)
     }
 
     /// How old the recordings list may be when a finished game's card is pressed.
