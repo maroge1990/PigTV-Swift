@@ -39,7 +39,8 @@
    "IPadSportUpcomingPagedUITests",
    "IPadSportUpcomingUITests",
    "PadPlayerShotsUITests",
-   "PadPlayerUITests"
+   "PadPlayerUITests",
+   "TouchColumnsUITests"
   ],
   "tvos": [
    "IPadGuideUITests",
