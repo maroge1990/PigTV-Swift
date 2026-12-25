@@ -533,7 +533,7 @@ final class PageStatesTests: XCTestCase {
                        "Too late to change the padding.", "a sentence the server wrote to be shown is kept")
         XCTAssertNil(BrowseModel.actionText(PageWords.actionFailed, CancellationError()), "a cancelled request is not a failure")
         // Review of 206 (low 8): an account the server refuses is not told to try again.
-        XCTAssertEqual(BrowseModel.actionText(PageWords.deleteFailed, PigTVError.forbidden), PigTVError.forbidden.errorDescription)
+        XCTAssertEqual(BrowseModel.actionText(PageWords.actionFailed, PigTVError.forbidden), PigTVError.forbidden.errorDescription)
     }
 
     // MARK: The words
