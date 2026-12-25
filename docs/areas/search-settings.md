@@ -18,6 +18,6 @@
 - Sign in: `SignIn*Tests`, `SessionTeardownTests`, `MinimumServerTests`, `ClientIdentityTests`
 
 **Screen tests:** `SearchTabUITests`, `IPadSearchUITests`, `SettingsUITests`, `IPadSettingsUITests`, `SettingsSportPopUpsUITests`, `SignInUITests`,
-`OfflineUITests`.
+`OfflineUITests`, `OfflineTouchUITests`.
 
 **Watch for:** pairing and sign-in always need the Codex review (AGENTS.md › Rules).

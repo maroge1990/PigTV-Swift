@@ -184,11 +184,17 @@
    ],
    "asserts": "Upcoming; Record opens over it; Search's game rows"
   },
+  "OfflineTouchUITests": {
+   "areas": [
+    "SettingsUI"
+   ],
+   "asserts": "no server: the server step and Back"
+  },
   "OfflineUITests": {
    "areas": [
     "SettingsUI"
    ],
-   "asserts": "no server: countdown, then sign-in"
+   "asserts": "no server: countdown, then sign-in and Menu back"
   },
   "OutsidePlayUITests": {
    "areas": [
