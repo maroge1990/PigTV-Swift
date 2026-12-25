@@ -57,7 +57,8 @@ extension AppModel {
         // As `playOverCovers` (#613): a play already closed is not waited for; the next play answers for its release,
         // as it does for one that could not be released here.
         if let shownPlayback {
-            if await !endPlayback(shownPlayback) { closedBeforeHandoff = shownPlayback }
+            // A switch made while waiting took the release over: only a play still ours to answer for is kept.
+            if await !endPlayback(shownPlayback), currentPlayback == nil { closedBeforeHandoff = shownPlayback }
         } else if let closingPlayback {
             closedBeforeHandoff = closingPlayback
         }
