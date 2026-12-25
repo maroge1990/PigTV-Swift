@@ -72,6 +72,8 @@ final class SportStartCheckTests: XCTestCase {
         let rain = check(try front(moved: 2 * Self.hour, on: [("w1", 0, 3)]))
         XCTAssertEqual([rain.what, rain.channel], ["later", "w1"])
         XCTAssertEqual(rain.start, Self.start + 2 * Self.hour)
+        XCTAssertEqual(check(try front("live", moved: 2 * Self.hour, on: [("w1", 0, 3)])).what, "now", "under way, whatever its start says")
+        XCTAssertEqual(check(try front(moved: 2 * Self.hour, on: [("w1", 1, 5)])).start, Self.start + Self.hour, "the new listing's build-up")
         // Coverage that starts an hour before play is not a delay.
         XCTAssertEqual(check(try front(moved: Self.hour, on: [("w1", 0, 3)]), was: Self.start + Self.hour).what, "now")
         XCTAssertEqual(check(try front(moved: Self.hour, on: [("w1", 0, 3)]), was: nil).what, "now", "start not known")

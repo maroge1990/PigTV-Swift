@@ -44,8 +44,16 @@ nonisolated package enum SportStartCheck {
             let ahead = game.start / 1000 - now.timeIntervalSince1970 > slack
             // Put back, though the guide may still list the old time (a rain delay): waited for at its new one, and looked up
             // again then. Never judged by the broadcast's own start, which may be well before play.
-            if ahead, let start = card.start, game.start - start > movedBy * 1000 { return .later(moved(event, to: game, on: channel), untimed(channel)) }
-            if let fresh = SportFrontText.event(game) {
+            // With the guide moved too, its new listing decides (below).
+            let fresh = SportFrontText.event(game)
+            let relisted = fresh.map { fresh in
+                fresh.channels.contains { same($0, channel) && fresh.start(on: $0).timeIntervalSince(now) > slack }
+            } ?? false
+            if ahead, !relisted, game.status == "scheduled" || game.status == "unknown", let start = card.start,
+               game.start - start > movedBy * 1000 {
+                return .later(moved(event, to: game, on: channel), untimed(channel))
+            }
+            if let fresh {
                 // The server's clock a little behind this one: it leaves out a channel that starts now while another is on.
                 if !fresh.channels.contains(where: { same($0, channel) }), event.airing(on: channel).start > front.now { return .now(event, channel) }
                 return place(fresh, asked: channel, now: now)
