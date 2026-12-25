@@ -834,9 +834,9 @@ private struct PlannedNotice {
     let words: String
 }
 
-/// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
+/// #540: hears this device's Record when it's listed answers (apart from the list's own redraw).
 private struct SportAnswersReader: View {
-    @ObservedObject var presenter: SportPresenter
+    let presenter: SportPresenter
     let changed: () -> Void
 
     var body: some View {

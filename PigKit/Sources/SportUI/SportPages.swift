@@ -21,13 +21,13 @@ private struct SportPages: ViewModifier {
     let app: AppModel
     let browse: BrowseModel
     let clock: Date
-    @StateObject private var presenter: SportPresenter
+    @State private var presenter: SportPresenter
 
     init(app: AppModel, browse: BrowseModel, clock: Date, origin: String?) {
         self.app = app
         self.browse = browse
         self.clock = clock
-        _presenter = StateObject(wrappedValue: SportPresenter(app: app, origin: origin))
+        _presenter = State(initialValue: SportPresenter(app: app, origin: origin))
     }
 
     func body(content: Content) -> some View {
@@ -132,7 +132,7 @@ extension View {
 /// #452 (1.20.1): `sportPagesOver`: claims the presenter's pages while it is in the window, and draws them as
 /// `SportPages.page` does on the Apple TV.
 private struct SportPagesLayer: ViewModifier {
-    @ObservedObject var presenter: SportPresenter
+    let presenter: SportPresenter
     let app: AppModel
     let browse: BrowseModel
     let dismissed: () -> Void
