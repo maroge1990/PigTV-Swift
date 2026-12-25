@@ -4,6 +4,7 @@ import XCTest
 @testable import PigBase
 @testable import PigShared
 @testable import PigState
+@testable import RecordingsCore
 @testable import SettingsUI
 @testable import SportCore
 @testable import SportUI
@@ -182,6 +183,30 @@ final class SettingsPhoneTests: XCTestCase {
         XCTAssertLessThanOrEqual(leave.maxX, 390 - 16)
         try await press(screen, "settings.account.stay")
         try await screen.until("the row is back") { screen.exists("settings.account.signOut") }
+        XCTAssertFalse(screen.exists("settings.account.unseenDownloads"), "nothing hidden on this device")
+    }
+
+    /// Another account's downloads: how many and how large, never a title, and Delete asks in the row.
+    func testDownloadsThisAccountCannotSeeAreDeletedOnlyAfterAsking() async throws {
+        XCTAssertEqual(UnseenDownloadsText.title(.others(count: 6, bytes: 12_000_000_000)), "Downloads from another account or server")
+        XCTAssertTrue(UnseenDownloadsText.detail(.others(count: 6, bytes: 12_000_000_000)).hasPrefix("6 · 12"))
+        XCTAssertEqual(UnseenDownloadsText.question(.others(count: 6, bytes: 1)), "Delete 6 downloads?")
+        XCTAssertEqual(UnseenDownloadsText.question(.others(count: 1, bytes: 1)), "Delete 1 download?")
+        XCTAssertTrue(UnseenDownloadsText.consequence(.unreadable).hasPrefix("Yours too"))
+
+        let there = RecordingDownloads.Unseen.others(count: 6, bytes: 12_000_000_000)
+        var deleted: [RecordingDownloads.Unseen] = []
+        let shown = try HostedScreen(Form { UnseenDownloadsRow(unseen: there) { deleted.append($0) } }, size: CGSize(width: 390, height: 844))
+        screen = shown
+        let row = try await shown.find("settings.account.unseenDownloads")
+        XCTAssertTrue(row.label.contains("another account or server") && row.label.contains("6 · 12"), row.label)
+        try await press(shown, "settings.account.deleteDownloads")
+        try await press(shown, "settings.account.keepDownloads")
+        try await shown.until("the row is back") { shown.exists("settings.account.unseenDownloads") }
+        XCTAssertTrue(deleted.isEmpty)
+        try await press(shown, "settings.account.deleteDownloads")
+        try await press(shown, "settings.account.confirmDeleteDownloads")
+        XCTAssertEqual(deleted, [there])
     }
 }
 #endif

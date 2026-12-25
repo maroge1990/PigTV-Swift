@@ -331,7 +331,7 @@ final package class AppModel: ChangeSuppressing {
         self.browse?.presenter = presenter
         self.user = resolvedUser
         #if os(iOS)
-        RecordingDownloads.shared.signedIn(candidate, username: resolvedUser.username) // a different account's downloads go
+        RecordingDownloads.shared.signedIn(candidate, username: resolvedUser.username) // a different account's downloads are not shown
         #endif
         if pendingAlert != nil { openPendingLink() } // C-AD: only an alert waits for a sign-in by hand
         password = ""
@@ -494,6 +494,30 @@ final package class AppModel: ChangeSuppressing {
         return APIClient.fingerprint(token: token)
     }
 
+    /// Settings › Account: the downloads on this device that this account cannot see (nil: none, and on the Apple TV).
+    package var unseenDownloads: RecordingDownloads.Unseen? {
+        #if os(iOS)
+        RecordingDownloads.shared.unseen
+        #else
+        nil
+        #endif
+    }
+
+    package func deleteUnseenDownloads(_ asked: RecordingDownloads.Unseen) {
+        if !RecordingDownloads.shared.delete(asked) {
+            error = "This device couldn’t delete all of the downloads. Free some space, then try again."
+        }
+    }
+
+    /// Sign out's question says that this account's downloads stay.
+    package var keepsDownloadsAtSignOut: Bool {
+        #if os(iOS)
+        RecordingDownloads.shared.ownCount > 0
+        #else
+        false
+        #endif
+    }
+
     /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
     package func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
@@ -508,7 +532,7 @@ final package class AppModel: ChangeSuppressing {
             AlertCenter.shared.signedOut() // C-AD: this account's alerts stop on this device
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)
-            RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
+            RecordingDownloads.shared.signOut() // the downloads stay, shown to nobody until their account is back
             #endif
             clearSession()
             if chooseServer { signInAtServer = true }
