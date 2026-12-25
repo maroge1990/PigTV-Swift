@@ -75,7 +75,10 @@ final class TouchLayoutUITests: XCTestCase {
                     XCTAssertTrue(extra.waitForExistence(timeout: 5), "back to the rows")
                     XCTAssertEqual(save.waitForExistence(timeout: 2), saves, "Save after \(step)")
                 }
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+                // The page above the sheet, clear of the status bar: iOS keeps a tap there for itself.
+                XCTAssertGreaterThan(app.descendants(matching: .any)["record.page"].frame.minY, app.frame.height * 0.2 + 1,
+                                     "the page shows above the sheet")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
                 XCTAssertTrue(button.waitForNonExistence(timeout: 5), "a tap outside closes it")
                 XCTAssertFalse(app.descendants(matching: .any)["undo.toast"].exists, "and changes nothing")
             }

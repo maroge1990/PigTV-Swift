@@ -40,6 +40,8 @@ final class RecordPopUpRulesTests: XCTestCase {
             XCTAssertLessThanOrEqual(pill * 3 + 2 * 18, 976 + 0.001, "the row stays inside the card")
         }
         XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 600, width: nil, count: 3, spacing: 18), 3, "no width offered")
+        XCTAssertEqual(RecordPopUpRules.pillsPerRow(widest: 150, width: 358, count: 3, spacing: 8, stacked: true), 1, "the iPhone's sheet: one to a row")
+        XCTAssertEqual(RecordPopUpRules.pillWidth(widest: 150, width: 358, perRow: 1, spacing: 8, stacked: true), 358, "the full width")
         XCTAssertGreaterThan(RecordPopUpRules.pillMinimumScale, 0)
         XCTAssertLessThan(RecordPopUpRules.pillMinimumScale, 1, "the words may shrink rather than be cut")
     }
