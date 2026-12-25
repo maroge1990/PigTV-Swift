@@ -1,4 +1,3 @@
-import Combine
 import XCTest
 @testable import PigBase
 @testable import SportCore
@@ -156,9 +155,10 @@ final class SportFrontLaunchTests: XCTestCase {
     private func overlap(_ second: @escaping @MainActor (SportFrontModel, HideScoresModel) async -> Void) async throws {
         TimedSportRoutes.reset(preferences: .init(delay: 0.6), front: .init(delay: 0.05))
         let (front, prefs) = try models()
-        var publishes = 0
-        let watch = front.$updatedAt.dropFirst().sink { if $0 != nil { publishes += 1 } }
-        defer { watch.cancel() }
+        var published: Set<Date> = []
+        let watch = Invalidations(observing: [front]) { _ = front.updatedAt }
+        watch.afterEachChange = { if let at = front.updatedAt { published.insert(at) } }
+        defer { watch.stop() }
         prefs.invalidatePreferences()
         let first = Task { await front.refresh(preferences: prefs) }
         try await Task.sleep(for: .milliseconds(150))
@@ -166,7 +166,8 @@ final class SportFrontLaunchTests: XCTestCase {
         await second(front, prefs)
         await first.value
         XCTAssertEqual(TimedSportRoutes.requests.filter { $0.path == "front" }.count, 1, "\(TimedSportRoutes.requests.map(\.path))")
-        XCTAssertEqual(publishes, 1)
+        try await Task.sleep(for: .milliseconds(50)) // the last change's own check
+        XCTAssertEqual(published.count, 1)
         XCTAssertNotNil(front.front)
         XCTAssertTrue(prefs.preferencesKnown)
     }

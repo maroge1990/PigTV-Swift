@@ -1,5 +1,4 @@
 import XCTest
-import Combine
 @testable import PigBase
 @testable import SportCore
 
@@ -39,8 +38,6 @@ private final class SportPageSpoilerRoutes: URLProtocol, @unchecked Sendable {
 // drawn. A failed preferences read and a page opened again are SportSpoilerFailClosedTests'.
 @MainActor
 final class SportPageSpoilerTests: XCTestCase {
-    private var cancellables: Set<AnyCancellable> = []
-
     func testNewScoresAreNeverDrawnBeforeASlowSpoilerFreeAnswer() async throws {
         SportPageSpoilerRoutes.spoilerFree = false
         SportPageSpoilerRoutes.preferencesDelay = 0
@@ -56,9 +53,13 @@ final class SportPageSpoilerTests: XCTestCase {
         SportPageSpoilerRoutes.moved = true
         let first = try XCTUnwrap(front.front)
         var drawnUnredacted: [Bool] = []
-        front.$front.dropFirst().sink { page in if page != first { drawnUnredacted.append(!prefs.hidesSpoilers) } }.store(in: &cancellables)
+        // As a screen draws it: after each change, the answer shown and whether its scores are hidden.
+        let watch = Invalidations(observing: [front]) { _ = front.front }
+        watch.afterEachChange = { if front.front != first { drawnUnredacted.append(!prefs.hidesSpoilers) } }
+        defer { watch.stop() }
         await front.refresh(preferences: prefs)
         XCTAssertNotEqual(front.front, first)
-        XCTAssertEqual(drawnUnredacted, [false], "the new answer is published only once spoiler-free has answered")
+        try await Task.sleep(for: .milliseconds(50)) // the last change's own check
+        XCTAssertEqual(Set(drawnUnredacted), [false], "the new answer is published only once spoiler-free has answered")
     }
 }

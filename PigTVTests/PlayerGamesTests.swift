@@ -1,6 +1,5 @@
 import XCTest
 import SwiftUI
-import Combine
 @testable import GuideUI
 @testable import PigBase
 @testable import PigState
@@ -115,7 +114,7 @@ final class PlayerGamesTests: XCTestCase {
 
     /// Codex review of 478 (finding F): the touch panel's header (its section pills and "· N live") and its rows come
     /// from one snapshot of the observed Sport model. A refresh that turns a pre-game fixture live tells the observers
-    /// (`objectWillChange`, which `PlayerGamesReader` follows) and the snapshot then has the Live games pill and the new
+    /// (a change to what `PlayerGamesReader` reads) and the snapshot then has the Live games pill and the new
     /// count.
     func testARefreshThatTurnsAPreGameLiveReachesTheHeader() throws {
         let server = try FakePigTVServer()
@@ -131,11 +130,10 @@ final class PlayerGamesTests: XCTestCase {
         }
         XCTAssertEqual(header().sections, [], "control: before the refresh only the game playing is listed")
         XCTAssertEqual(header().live, 1)
-        var told = 0
-        let watch = browse.sportFront.objectWillChange.sink { _ in told += 1 }
-        defer { watch.cancel() }
+        let watch = Invalidations(observing: [browse.sportFront]) { _ = header() }
+        defer { watch.stop() }
         browse.sportFront.setFixture(try Self.front([Self.game("g"), Self.game("later")]))
-        XCTAssertGreaterThan(told, 0, "the refresh tells the observers, so the reader redraws the header with the rows")
+        XCTAssertGreaterThan(watch.count, 0, "the refresh tells the observers, so the reader redraws the header with the rows")
         XCTAssertEqual(header().sections, [.liveGames], "the Live games pill appears")
         XCTAssertEqual(header().live, 2, "the live count follows the refreshed rows")
     }
