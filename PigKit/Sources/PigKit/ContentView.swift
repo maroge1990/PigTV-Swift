@@ -116,6 +116,7 @@ struct ContentView: View {
             }
             .pigPopUpOverPage()
         }
+        .closesForOutsidePlay { offlineDownloads = nil } // nor over the Offline screen's downloads
         #endif
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
