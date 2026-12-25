@@ -9,7 +9,7 @@ import XCTest
 
 /// #646 and #479: what the app holds about a channel is its position in the provider's list and, from a current server, the
 /// channel's own identity. After the provider reorders its list the position is another channel's, so everything that names
-/// a channel (Play, a warm-up, a favourite, a recording, a series rule, a Top Shelf card) names its identity too, and the
+/// a channel (Play, a favourite, a recording, a series rule, a Top Shelf card) names its identity too, and the
 /// app looks channels up by it. Before, a Top Shelf card or a stale page could play or record the wrong channel.
 @MainActor
 final class ChannelIdentityTests: XCTestCase {
