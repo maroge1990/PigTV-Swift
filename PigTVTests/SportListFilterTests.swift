@@ -183,3 +183,74 @@ final class SportListFilterTests: XCTestCase {
         XCTAssertFalse(home.contains("struct SportHomeListPills"), "one definition")
     }
 }
+
+#if os(iOS)
+/// The pill and its pop-up as an iPhone draws them.
+@MainActor
+final class SportListFilterHostedTests: XCTestCase {
+    private var wasPad = false
+    private var screen: HostedScreen?
+
+    override func setUp() async throws {
+        wasPad = PadIdiom.isPad
+        PadIdiom.isPad = false
+    }
+
+    override func tearDown() async throws {
+        screen?.close()
+        screen = nil
+        PadIdiom.isPad = wasPad
+    }
+
+    @Observable final class List {
+        var teams = ["Arsenal"]
+        var set: [String?] = []
+    }
+
+    private struct Page: View {
+        let list: List
+        let host: PigPopUpHost
+        var body: some View {
+            SportListFilterPill(kind: .team, choices: list.teams, value: nil, identifier: "pill") { list.set.append($0) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .pigPopUpHost(host)
+        }
+    }
+
+    /// #579: a choice that arrived while the pop-up was up. Before: it was checked against the choices the pop-up opened
+    /// with, so choosing it went back to All.
+    func testAChoiceThatArrivesWhileThePopUpIsUpCanBeChosen() async throws {
+        let list = List()
+        let shown = try HostedScreen(Page(list: list, host: PigPopUpHost()), size: CGSize(width: 390, height: 844))
+        screen = shown
+        let pill = try await shown.find("pill")
+        XCTAssertTrue(pill.press())
+        try await shown.find("sport.filter.option.value:Arsenal")
+        list.teams = ["Arsenal", "Chelsea"] // the first page has come
+        let chelsea = try await shown.find("sport.filter.option.value:Chelsea")
+        XCTAssertTrue(chelsea.press())
+        try await shown.until("the choice is made") { !list.set.isEmpty }
+        XCTAssertEqual(list.set, ["Chelsea"])
+    }
+
+    /// #579: one that went while the pop-up was closing. Before: it was applied, and the list was empty.
+    func testAChoiceThatGoesWhileThePopUpClosesIsAll() async throws {
+        let list = List(), host = PigPopUpHost()
+        let shown = try HostedScreen(Page(list: list, host: host), size: CGSize(width: 390, height: 844))
+        screen = shown
+        let pill = try await shown.find("pill")
+        XCTAssertTrue(pill.press())
+        let arsenal = try await shown.find("sport.filter.option.value:Arsenal")
+        // The close waits until the choice has gone.
+        let closing = Locked(true)
+        host.sleep = { _ in while closing.value { try await Task.sleep(for: .milliseconds(20)) } }
+        XCTAssertTrue(arsenal.press())
+        list.teams = ["Chelsea"]
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(list.set.isEmpty, "still closing")
+        closing.value = false
+        try await shown.until("the choice is made") { !list.set.isEmpty }
+        XCTAssertEqual(list.set, [nil])
+    }
+}
+#endif
