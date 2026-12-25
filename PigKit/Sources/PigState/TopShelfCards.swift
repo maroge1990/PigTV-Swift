@@ -402,6 +402,7 @@ package enum TopShelfCardExport {
                     } else {
                         var image: UIImage?
                         if let source = logoSources["\(entry.sourceId):\(entry.id)"] { image = await loader(source) }
+                        if Task.isCancelled { return snapshot } // a load cut short: no card without its logo under its name
                         logo = LoadedLogo(image: image, look: image?.cgImage.map(TopShelfLogoLook.analyse))
                         logos[logoKey] = logo
                     }
@@ -429,6 +430,7 @@ package enum TopShelfCardExport {
                     guard let source = side.logo else { images.append(nil); continue }
                     if let loaded = logos[source] { images.append(loaded.image); continue }
                     let image = await loader(source)
+                    if Task.isCancelled { return snapshot } // as above
                     logos[source] = LoadedLogo(image: image, look: nil)
                     images.append(image)
                 }
@@ -516,21 +518,26 @@ extension BrowseModel {
         return parts.url?.absoluteString
     }
 
-    /// The logo at the best resolution available: full size, else the
-    /// plain URL, else the thumbnail already decoded for the guide.
+    /// Where a card's logo may be had, best first: full size, then the URL as it is. A light-page logo is asked for once,
+    /// then its plain one the same way: the cards wait for each answer.
+    nonisolated package static func logoCandidates(_ logo: String, relativeTo base: URL?) -> [String] {
+        let plain = ArtworkKey.offLight(logo) ?? logo
+        let light = plain == logo ? nil : fullSizeLogo(logo, relativeTo: base)
+        return [light, fullSizeLogo(plain, relativeTo: base), plain].compactMap { $0 }
+    }
+
+    /// The logo at the best resolution available (`logoCandidates`), else the thumbnail already decoded for the guide.
     package func topShelfLogoImage(_ logo: String) async -> UIImage? {
         #if DEBUG
         if isFixture { return GuideFixtures.topShelfLogo(logo) ?? ChannelArtwork.cachedImage(for: logo, address: client.address) }
         #endif
-        var candidates: [String] = []
-        if let full = Self.fullSizeLogo(logo, relativeTo: client.address.url) { candidates.append(full) }
-        candidates.append(logo)
-        for candidate in candidates {
-            guard let data = await withTimeout(seconds: 8, { [client] in try? await client.artworkData(candidate) }) ?? nil
+        for candidate in Self.logoCandidates(logo, relativeTo: client.address.url) {
+            guard let data = await withTimeout(seconds: 8, { [client] in try? await client.artworkData(candidate, cancellable: true) }) ?? nil
             else { continue }
             if let image = await Task.detached(priority: .utility, operation: { Self.decodeLogo(data) }).value { return image }
         }
-        return ChannelArtwork.cachedImage(for: logo, address: client.address)
+        return [logo, ArtworkKey.offLight(logo)].compactMap { $0 }
+            .compactMap { ChannelArtwork.cachedImage(for: $0, address: client.address) }.first
     }
 
     /// Decodes at native size (capped at 2048 px, never enlarged).

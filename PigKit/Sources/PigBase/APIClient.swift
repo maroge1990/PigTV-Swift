@@ -511,7 +511,7 @@ final package class APIClient {
     // so the guide does not re-download every channel's artwork each cold
     // start (only decoding is repeated).
     /// `cancellable` (#360 G4, the channel logos): cancelling the caller stops the fetch when no other caller waits.
-    /// Other callers (the Top Shelf, Sport banners) leave it running to the end, as before.
+    /// So does the Top Shelf's time limit. Other callers (Sport banners) leave it running to the end, as before.
     package func artworkData(_ logo: String, cancellable: Bool = false) async throws -> Data? {
         guard let request = artworkRequest(logo), let url = request.url else { return nil }
         let key = ArtworkKey.canonical(url)
