@@ -102,6 +102,13 @@ nonisolated package enum ArtworkKey {
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
         return canonical(url)
     }
+
+    /// PigTV#673: where the server's logo cache keeps `logo` as drawn for a light page (its own key, so both are kept);
+    /// nil for any other address.
+    package static func onLight(_ logo: String) -> String? {
+        guard logo.hasPrefix("/api/logo/") else { return nil }
+        return logo + (logo.contains("?") ? "&" : "?") + "on=light"
+    }
 }
 
 /// Tests only: a callback a test sets and clears while the app's own store may be reading it in the background (#444). One

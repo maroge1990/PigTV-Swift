@@ -33,7 +33,22 @@ package struct SportBadge: View {
     /// The decoded badge's opaque pixels (#448 item 9: `PigLogoContrast.Sample`), kept by logo; the backing is decided
     /// against `surface` each draw, so a change of card colour or appearance is never judged on an old card.
     @State private var sample: PigLogoContrast.Sample?
+    /// The logo that `decoded` and `failed` are about: a change of appearance keeps what is drawn until the other version
+    /// is here.
+    @State private var askedLogo: String?
     @Environment(\.colorScheme) private var scheme
+
+    /// What to load: the logo and, on a light card, where its light-page version is.
+    nonisolated package struct Wanted: Equatable, Sendable {
+        package let logo: String?
+        package let light: String?
+    }
+
+    package static func wanted(logo: String?, surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground, league: String,
+                               dark: Bool, client: APIClient?) -> Wanted {
+        let light = card(surface: surface, ground: ground, league: league, dark: dark).map(PigLogoContrast.isLight) ?? false
+        return Wanted(logo: logo, light: light ? logo.flatMap { client?.logoOnLight($0) } : nil)
+    }
 
     /// The competition logo to load: only once the team logo is known to be missing.
     private var competitionToLoad: String? {
@@ -42,6 +57,7 @@ package struct SportBadge: View {
     }
 
     package var body: some View {
+        let wanted = Self.wanted(logo: logo, surface: surface, ground: ground, league: league, dark: scheme == .dark, client: client)
         let backing = Self.backing(sample, surface: surface, ground: ground, league: league, dark: scheme == .dark)
         let choice = SportBadgeRules.choice(logo: logo, decoded: decoded != nil, failed: failed, fallback: fallback,
                                             competitionDecoded: competition != nil, competitionFailed: competitionFailed)
@@ -77,20 +93,27 @@ package struct SportBadge: View {
             }
         }
         .accessibilityHidden(true)
-        .task(id: logo) {
-            decoded = nil
-            sample = nil
-            failed = false
-            guard let logo, let client, let key = client.artworkKey(logo) else {
+        .task(id: wanted) {
+            if askedLogo != wanted.logo {
+                decoded = nil
+                sample = nil
+                failed = false
+                askedLogo = wanted.logo
+            }
+            guard let logo = wanted.logo, let client else {
                 failed = true
                 return
             }
-            let result = await ChannelArtwork.decodedLogo(key: key, logo: logo, client: client)
+            let result = await Self.load(logo, light: wanted.light, client: client)
             guard !Task.isCancelled else { return }
-            // A 24 x 24 draw, once per logo.
-            if let image = result?.image.cgImage { sample = PigLogoContrast.sample(image) }
+            guard let result else {
+                failed = decoded == nil // the logo's other version, already drawn, stays
+                return
+            }
+            // A 24 x 24 draw, once per version of a logo.
+            sample = result.image.cgImage.flatMap { PigLogoContrast.sample($0) }
             decoded = result
-            failed = result == nil
+            failed = false
         }
         .task(id: competitionToLoad) {
             competition = nil
@@ -107,25 +130,37 @@ package struct SportBadge: View {
         }
     }
 
+    /// PigTV#673: a team's logo: its light-page version where one is asked for, else (or when that cannot be had) the logo
+    /// as the server names it, which is drawn for a dark page and may then need its backing.
+    package static func load(_ logo: String, light: String?, client: APIClient) async -> DecodedLogo? {
+        for address in [light, logo].compactMap({ $0 }) {
+            guard !Task.isCancelled, let key = client.artworkKey(address) else { continue }
+            if let result = await ChannelArtwork.decodedLogo(key: key, logo: address, client: client) { return result }
+        }
+        return nil
+    }
+
     /// #425, #459: the backing a badge (its `sample`) needs: against the card's colour under it (`surface`), else its
     /// ground in this appearance; a league-gradient card is estimated (`SportHomeCardSurface`: the raised surface, or the
     /// surface in light appearance, with the league's colour at about the strength it has beside the badge).
     package static func backing(_ sample: PigLogoContrast.Sample?, surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground,
                         league: String, dark: Bool) -> PigLogoContrast.Backing? {
-        guard let sample else { return nil }
-        if let surface { return PigLogoContrast.backing(sample: sample, card: surface) }
-        if ground == .leagueCard {
-            guard let card = leagueCard(league, dark: dark) else { return nil }
-            return PigLogoContrast.backing(sample: sample, card: card)
-        }
-        return PigLogoContrast.backing(sample: sample, ground: ground, dark: dark)
+        guard let sample, let card = Self.card(surface: surface, ground: ground, league: league, dark: dark) else { return nil }
+        return PigLogoContrast.backing(sample: sample, card: card)
+    }
+
+    /// The colour under a badge, as `backing` judges it; nil only for a league card whose colours are missing.
+    package static func card(surface: PigLogoContrast.RGB?, ground: PigLogoContrast.Ground, league: String,
+                             dark: Bool) -> PigLogoContrast.RGB? {
+        surface ?? (ground == .leagueCard ? leagueCard(league, dark: dark) : PigLogoContrast.groundColour(ground, dark: dark))
     }
 
     /// The league-gradient card's estimate, from the catalogue's colours in that appearance (`PigLogoContrast.leagueCard`).
     package static func leagueCard(_ league: String, dark: Bool) -> PigLogoContrast.RGB? {
         let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
         func rgb(_ name: String) -> PigLogoContrast.RGB? {
-            guard let colour = UIColor(named: name, in: .main, compatibleWith: traits) else { return nil }
+            // Resolved for `dark`: a catalogue colour read as it is takes the device's own appearance, whatever `compatibleWith` says.
+            guard let colour = UIColor(named: name, in: .main, compatibleWith: nil)?.resolvedColor(with: traits) else { return nil }
             var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
             guard colour.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
             return PigLogoContrast.RGB(red: Double(red), green: Double(green), blue: Double(blue))
