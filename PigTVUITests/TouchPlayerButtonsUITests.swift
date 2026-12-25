@@ -79,7 +79,13 @@ final class TouchPlayerButtonsUITests: XCTestCase {
         let app = try launch("recording-player-golive")
         let live = app.buttons["recording.goLive"]
         pause(app, "recording.playPause")
-        XCTAssertTrue(live.waitForExistence(timeout: 20), "no Go to live: \(app.buttons.allElementsBoundByIndex.map(\.identifier))")
+        // Back to 30 s of the 120, past the break: a slow machine may have played on to near the live point, where Go to
+        // live is rightly not offered.
+        let bar = app.descendants(matching: .any)["player.scrub"]
+        let reached = bar.value as? String ?? "no time"
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+        XCTAssertTrue(live.waitForExistence(timeout: 20), "no Go to live, paused at \(reached), now \(bar.value ?? "no time"): "
+                      + "\(app.buttons.allElementsBoundByIndex.map(\.identifier))")
         XCTAssertTrue(live.isHittable)
         atBarsEnd(live, app.descendants(matching: .any)["player.scrub"], "Go to live")
         XCTAssertFalse(app.descendants(matching: .any)["recording.goLive"].frame.minY < app.frame.height * 0.3,
