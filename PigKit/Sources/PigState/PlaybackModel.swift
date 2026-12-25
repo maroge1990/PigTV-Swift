@@ -50,6 +50,11 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// 1.12.0 Codex R2 #6: the play a switch replaces (`replacing`). Its stop is the prerequisite; a stream release it could
     /// not confirm stops this play before its resolve.
     private var replaced: PlaybackModel?
+    /// PigTV #616: this play's stop has ended without the server confirming its stream's release.
+    private var releaseFailed = false
+    /// The play replaced had already failed to release its stream when this one was made, however long ago: it is asked again
+    /// before that failure is this play's.
+    private var asksReleaseAgain = false
 
     /// 1.12.0 Codex R2 #6: a switch (Quality, a zap, This game): `old` stops, and its stream is released, before this
     /// play resolves. When the server does not confirm that release, nothing is resolved: this play takes over the
@@ -57,6 +62,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// release does) and only then resolves.
     package func replacing(_ old: PlaybackModel) {
         replaced = old
+        asksReleaseAgain = old.releaseFailed
         prerequisite = Task { _ = await old.stop() }
     }
 
@@ -68,6 +74,17 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         sessionID = left
         old.sessionID = nil
     }
+
+    /// Asks for the release of the session taken over. -> whether nothing is left of it.
+    private func releaseAdopted() async -> Bool {
+        guard let left = sessionID else { return true }
+        do { try await client.release(left) }
+        catch PigTVError.http(404) { /* expired session */ }
+        catch { return false }
+        sessionID = nil
+        return true
+    }
+
     /// R11: told while this play is resolving, so no warm request runs then.
     weak package var warmer: ChannelWarmer?
     /// R11: the resolve adopted a stream the app warmed earlier.
@@ -554,10 +571,14 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 if let failure = await old.stop() {
                     adoptUnreleased(from: old)
                     guard !ended else { return }
-                    reconnecting = false
-                    error = failure
-                    canRetry = true
-                    return
+                    let released = asksReleaseAgain ? await releaseAdopted() : false
+                    guard !ended else { return }
+                    if !released {
+                        reconnecting = false
+                        error = failure
+                        canRetry = true
+                        return
+                    }
                 }
             }
             guard !ended else { return }
@@ -1469,7 +1490,10 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             if let sessionID {
                 do { try await client.release(sessionID) }
                 catch PigTVError.http(404) { /* session already expired */ }
-                catch { return "Playback stopped on this device, but the server did not confirm releasing its stream. Check PigTV before starting another stream." }
+                catch {
+                    releaseFailed = true
+                    return "Playback stopped on this device, but the server did not confirm releasing its stream. Check PigTV before starting another stream."
+                }
                 self.sessionID = nil
             }
             return nil

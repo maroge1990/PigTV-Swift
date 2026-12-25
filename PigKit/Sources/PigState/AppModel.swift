@@ -732,7 +732,7 @@ final package class AppModel: ChangeSuppressing {
     /// (its failure is shown, as `endPlayback` reports it), as a switch made at once stops before its resolve. Before, a
     /// switch waiting for the release played whatever its answer.
     private func afterStartOverRelease(needsRelease: Bool = false, _ play: @escaping @MainActor (AppModel) -> Void) -> Bool {
-        guard let release = startOverRelease?.task else { return false }
+        guard let (release, leaving) = startOverRelease.map({ ($0.task, $0.playback) }) else { return false }
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
@@ -741,6 +741,7 @@ final package class AppModel: ChangeSuppressing {
             guard let self, self.handoffGeneration == generation, !Task.isCancelled, !self.sessionEnding else { return }
             self.pendingHandoff = nil
             if needsRelease && !released { return }
+            if !released { self.closedBeforeHandoff = leaving } // PigTV #616: the play made now answers for it first
             play(self)
         }
         return true
