@@ -502,6 +502,7 @@
    "areas": [
     "SportCore",
     "SportUI",
+    "GuideUI",
     "PlayerCore",
     "PlayerUI"
    ],
