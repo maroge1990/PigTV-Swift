@@ -61,6 +61,9 @@ final class RecordingPlayerModel: ObservableObject {
     var markersBudget: Duration = .seconds(3)
     private var lastSkipped: Int?
     private var generation = UUID()
+    #if os(iOS)
+    private var interruptions: InterruptionWatch?
+    #endif
     /// This player in `PlayerAudioSession`.
     private let soundID = UUID()
     private var lastServerSave: Double?
@@ -204,9 +207,23 @@ final class RecordingPlayerModel: ObservableObject {
     }
     #endif
 
+    /// PigTV #627: after a phone call or Siri that stopped it.
+    private func playAfterInterruption() {
+        let generation = generation
+        Task {
+            try? await PlayerAudioSession.shared.use(by: soundID)
+            guard !stopped else { await PlayerAudioSession.shared.letGo(by: soundID); return }
+            guard self.generation == generation, error == nil else { return }
+            play()
+        }
+    }
+
     func start() {
         guard !started, !stopped else { return }
         started = true
+        #if os(iOS)
+        if interruptions == nil { interruptions = InterruptionWatch(player) { [weak self] in self?.playAfterInterruption() } }
+        #endif
         error = nil
         canRetry = false
         let generation = UUID()
@@ -917,6 +934,9 @@ final class RecordingPlayerModel: ObservableObject {
 
     func stop() async {
         stopped = true
+        #if os(iOS)
+        interruptions?.stop()
+        #endif
         thumbnails?.stop()
         let pending = startupTask
         pending?.cancel()
