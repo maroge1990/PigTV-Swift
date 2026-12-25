@@ -1,0 +1,55 @@
+# Advisory, on this trial branch only (never merged, not a gate).
+name: Settings audit fixes, quick
+on:
+  push:
+    branches: ['claude/project-thread-lwjzio']
+permissions:
+  contents: read
+concurrency:
+  group: rest-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  try1:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/quick.sh
+  try2:
+    needs: try1
+    if: always() && needs.try1.result != 'skipped' && needs.try1.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/quick.sh
+  try3:
+    needs: try2
+    if: always() && needs.try2.result != 'skipped' && needs.try2.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/quick.sh
+  try4:
+    needs: try3
+    if: always() && needs.try3.result != 'skipped' && needs.try3.outputs.ran != '1'
+    runs-on: xcode-27
+    timeout-minutes: 170
+    outputs: { ran: '${{ steps.ran.outputs.ran }}' }
+    steps:
+      - id: ran
+        run: echo ran=1 >> $GITHUB_OUTPUT
+      - uses: actions/checkout@v5
+      - run: bash .github/scripts/quick.sh
