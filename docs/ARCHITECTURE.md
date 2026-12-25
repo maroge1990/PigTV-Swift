@@ -671,6 +671,9 @@ controls are not used for live play.
   reaches `/api/info` (`AppModel.checkServer`), and step 2, the server as a chip (a check once reached) with Change and two
   tiles: Pair with browser (recommended, the one rose primary, focused) and
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
+  Pairing asks every 2 s until the code runs out: a check with no answer, or a server error, is asked again, and so is the
+  sign-in with the token, which the server gives once (#648; it goes on for a minute, also past the code's own time). The code stays while the app is in the background, where
+  nothing is asked (`AppModel.pairingHeld`), and is checked at once on return.
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
   (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
   (the rose primary) and Use a different server, whose server step goes back to it (#647: Back, or Menu on the TV; the
