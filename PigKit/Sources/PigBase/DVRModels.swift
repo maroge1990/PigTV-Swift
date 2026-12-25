@@ -1003,6 +1003,12 @@ nonisolated package struct RecordingTimeline: Equatable, Sendable {
         min(max(0, current + seconds), max(0, end))
     }
 
+    /// Where a viewer's own seek lands in a finished recording: never in its last 10 s, unless it is there already (then no
+    /// further on). One shorter than a minute has no such margin.
+    package static func shortOfTheEnd(_ time: Double, current: Double, end: Double) -> Double {
+        end < 60 ? time : min(time, max(end - 10, current))
+    }
+
     /// "1:02:03" from an hour, else "2:03".
     package static func clock(_ seconds: Double) -> String {
         let total = max(0, Int(seconds.isFinite ? seconds.rounded(.down) : 0))

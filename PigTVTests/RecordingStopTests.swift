@@ -11,9 +11,11 @@ import SwiftUI
 /// from a socket on 127.0.0.1 (as `RealPlaybackTests`).
 @MainActor
 final class RecordingStopTests: XCTestCase {
-    /// A 90 s recording in 45 two-second pieces, whose pieces from `arriving` on never arrive.
+    /// A 90 s recording in 45 two-second pieces, whose pieces from `arriving` on arrive after `hold` seconds.
     private final class File: @unchecked Sendable {
         let arriving = Locked(Int.max)
+        /// How long those take, asked for now.
+        let hold = Locked(120.0)
         static let pieces = 45
 
         static var playlist: Data {
@@ -34,7 +36,7 @@ final class RecordingStopTests: XCTestCase {
             if name == "file.m3u8" { return .init(status: 200, contentType: HLSFixture.contentType(name), body: Self.playlist) }
             guard name.hasPrefix("piece-"), let n = Int(name.dropFirst(6).dropLast(4)),
                   let data = HLSFixture.contents["fixture-seg\(n % 3).m4s"] else { return nil }
-            return .init(status: 200, contentType: HLSFixture.contentType(name), body: data, delay: n >= arriving.value ? 120 : 0)
+            return .init(status: 200, contentType: HLSFixture.contentType(name), body: data, delay: n >= arriving.value ? hold.value : 0)
         }
     }
 
@@ -83,6 +85,9 @@ final class RecordingStopTests: XCTestCase {
 
     private func clock(_ playback: RecordingPlayerModel) -> Double { playback.player.currentTime().seconds }
 
+    nonisolated private static func live(recording: Bool) -> String {
+        #"{"url":"/api/recordings/4242/file.m3u8","container":"hls","recording":\#(recording),"videoRange":"SDR","fps":"25/1","durationSec":90}"#
+    }
     nonisolated private static let finished = #"{"error":"Recording is finished: play it instead","finished":true}"#
 
     /// PigTV #615: only a play resumed from its card carried on where it was: a Sport card's, Start again and Watch from
@@ -142,18 +147,55 @@ final class RecordingStopTests: XCTestCase {
         await playback.stop()
     }
 
-    /// PigTV #614: a wait that ends in time plays on by itself, and a viewer's pause, also one made during a wait, is not
-    /// timed.
-    func testAShortWaitPlaysOnAndAPauseIsNotTimed() async throws {
+    /// PigTV #614: a wait that ends in time plays on by itself.
+    func testAShortWaitPlaysOn() async throws {
+        let file = File()
+        file.arriving.value = 4 // 8 s of it, then the next piece after 16 s
+        file.hold.value = 16
+        let playback = RecordingPlayerModel(recording: try recording(), client: try server(file).client(), fromBeginning: true)
+        playback.autoSkip = false
+        playback.bufferingAfter = 0.5
+        playback.start()
+        try await waitFor("Buffering", timeout: 30) { playback.buffering }
+        file.arriving.value = .max
+        try await waitFor("playing on by itself", timeout: 30) { self.clock(playback) > 9 && !playback.buffering }
+        XCTAssertNil(playback.error)
+        await playback.stop()
+    }
+
+    /// PigTV #614: one still being made waits as long as it takes (its channel may be off for a while): no error, and no
+    /// new start, which would have nothing to play.
+    func testARecordingStillBeingMadeWaitsForMore() async throws {
+        let file = File()
+        file.arriving.value = 4
+        file.hold.value = 22
+        let server = try server(file, watch: { _ in .json(Self.live(recording: true)) })
+        let playback = RecordingPlayerModel(recording: try recording("recording"), client: try server.client(), fromStart: true)
+        playback.autoSkip = false
+        playback.bufferingAfter = 0.5
+        playback.stallTimeout = 2
+        playback.start()
+        try await waitFor("Buffering", timeout: 30) { playback.buffering }
+        let item = playback.player.currentItem
+        try await Task.sleep(for: .seconds(4))
+        XCTAssertNil(playback.error)
+        XCTAssertTrue(playback.player.currentItem === item, "not started again")
+        file.arriving.value = .max
+        try await waitFor("playing on by itself", timeout: 30) { self.clock(playback) > 9 && !playback.buffering }
+        await playback.stop()
+    }
+
+    /// PigTV #614: a viewer's pause, also one made during a wait, is not timed.
+    func testAPauseIsNotTimed() async throws {
         let server = try server(File())
         let playback = RecordingPlayerModel(recording: try recording(), client: try server.client(), fromBeginning: true)
         playback.autoSkip = false
         playback.bufferingAfter = 0.2
-        playback.stallTimeout = 2
+        playback.stallTimeout = 6
         playback.start()
         try await waitFor("playing") { playback.hasPlayed }
         playback.pause()
-        try await Task.sleep(for: .seconds(3.5))
+        try await Task.sleep(for: .seconds(7.5))
         XCTAssertNil(playback.error, "a pause is not timed")
         XCTAssertFalse(playback.buffering)
         playback.play()
@@ -195,6 +237,7 @@ final class RecordingStopTests: XCTestCase {
     }
 
     /// PigTV #628: a finished recording that plays to its end closes the player, its place (the end) sent to the server.
+    /// Going too far while looking for a moment does not: it lands 10 s short.
     func testARecordingThatPlaysToItsEndFinishes() async throws {
         let server = try server(File())
         let playback = RecordingPlayerModel(recording: try recording(), client: try server.client(), fromBeginning: true)
@@ -202,7 +245,10 @@ final class RecordingStopTests: XCTestCase {
         playback.start()
         try await waitFor("playing") { playback.hasPlayed && playback.timeline() != nil }
         XCTAssertFalse(playback.finished)
-        playback.seek(toTime: 87)
+        playback.seek(toTime: 90)
+        try await waitFor("the seek") { self.clock(playback) > 70 }
+        XCTAssertLessThan(clock(playback), 84)
+        XCTAssertFalse(playback.finished)
         try await waitFor("the end", timeout: 30) { playback.finished }
         XCTAssertNil(playback.error)
         await playback.stop()
@@ -226,27 +272,28 @@ final class RecordingStopTests: XCTestCase {
     }
 
     /// PigTV #628: a recording still being made never closes the player at the end of what there is; once the server says
-    /// it has finished, it does.
+    /// it has finished, or that its file is being made, it does.
     func testARecordingStillBeingMadeDoesNotCloseThePlayer() async throws {
-        let done = Locked(false)
-        let live = #"{"url":"/api/recordings/4242/file.m3u8","container":"hls","recording":true,"videoRange":"SDR","fps":"25/1","durationSec":90}"#
-        let server = try server(File(), watch: { _ in done.value ? .json(Self.finished, status: 409) : .json(live) })
-        let playback = RecordingPlayerModel(recording: try recording("recording"), client: try server.client(), fromStart: true)
-        playback.autoSkip = false
-        playback.start()
-        try await waitFor("playing") { playback.hasPlayed && playback.timeline() != nil }
-        XCTAssertTrue(playback.watchingLive)
-        playback.seek(toTime: 87)
-        try await waitFor("the end of what there is", timeout: 30) { self.clock(playback) > 89.5 && playback.paused }
-        try await waitFor("the server asked") { server.http.requests(path: "/api/recordings/4242/watch").count >= 2 }
-        try await Task.sleep(for: .seconds(1))
-        XCTAssertFalse(playback.finished, "still being made")
-        XCTAssertNil(playback.error)
-        done.value = true
-        playback.seek(toTime: 87)
-        playback.play()
-        try await waitFor("the end once it has finished", timeout: 30) { playback.finished }
-        await playback.stop()
+        for ending in [LocalHTTPServer.Response.json(Self.live(recording: false)), .json(Self.finished, status: 409)] {
+            let done = Locked(false)
+            let server = try server(File(), watch: { _ in done.value ? ending : .json(Self.live(recording: true)) })
+            let playback = RecordingPlayerModel(recording: try recording("recording"), client: try server.client(), fromStart: true)
+            playback.autoSkip = false
+            playback.start()
+            try await waitFor("playing") { playback.hasPlayed && playback.timeline() != nil }
+            XCTAssertTrue(playback.watchingLive)
+            playback.seek(toTime: 87)
+            try await waitFor("the end of what there is", timeout: 30) { self.clock(playback) > 89.5 && playback.paused }
+            try await waitFor("the server asked") { server.http.requests(path: "/api/recordings/4242/watch").count >= 2 }
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertFalse(playback.finished, "still being made")
+            XCTAssertNil(playback.error)
+            done.value = true
+            playback.seek(toTime: 87)
+            playback.play()
+            try await waitFor("the end once nothing more is recorded", timeout: 30) { playback.finished }
+            await playback.stop()
+        }
     }
 
     /// PigTV #628: the real screen goes back to its page by itself, once its place has been sent.
