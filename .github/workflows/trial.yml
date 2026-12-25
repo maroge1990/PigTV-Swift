@@ -179,3 +179,171 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'quick', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof1:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof2:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1]
+    if: always() && needs.proof1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof3:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof4:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof5:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof6:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4, proof5]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes' && needs.proof5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof7:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4, proof5, proof6]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes' && needs.proof5.outputs.started != 'yes' && needs.proof6.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof8:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4, proof5, proof6, proof7]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes' && needs.proof5.outputs.started != 'yes' && needs.proof6.outputs.started != 'yes' && needs.proof7.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof9:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4, proof5, proof6, proof7, proof8]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes' && needs.proof5.outputs.started != 'yes' && needs.proof6.outputs.started != 'yes' && needs.proof7.outputs.started != 'yes' && needs.proof8.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  proof10:
+    runs-on: xcode-27
+    timeout-minutes: 180
+    needs: [proof1, proof2, proof3, proof4, proof5, proof6, proof7, proof8, proof9]
+    if: always() && needs.proof1.outputs.started != 'yes' && needs.proof2.outputs.started != 'yes' && needs.proof3.outputs.started != 'yes' && needs.proof4.outputs.started != 'yes' && needs.proof5.outputs.started != 'yes' && needs.proof6.outputs.started != 'yes' && needs.proof7.outputs.started != 'yes' && needs.proof8.outputs.started != 'yes' && needs.proof9.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
+      - run: bash .github/scripts/player.sh proof iOS "iPhone 17e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'proof', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
