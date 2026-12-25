@@ -103,6 +103,38 @@ final class PlayerCoverTests: XCTestCase {
         }
     }
 
+    /// PigTV #616: the player's own Close goes at once. Before, the Apple TV's cover stayed, black, until the server had
+    /// answered for the stream; a game opened from the Top Shelf waited for that too.
+    func testClosingDoesNotWaitForTheServer() async throws {
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            guard request.method == "DELETE" else { return nil }
+            var answer = LocalHTTPServer.Response.json(#"{"success":true}"#)
+            answer.delay = 3
+            return answer
+        }))
+        defer { server.http.stop() }
+        for byAGame in [false, true] {
+            let app = AppModel()
+            app.injectHomeFixture(sportFront: true)
+            let browse = try XCTUnwrap(app.browse)
+            app.configureClientForTesting(try server.client(), browse: browse)
+            app.beginPlayback(browse.asChannel(browse.guide[0]))
+            let playing = try XCTUnwrap(app.playback)
+            app.playerAppeared(playing)
+            playing.start()
+            try await until { playing.ready }
+            XCTAssertTrue(playing.ready, "control: it has a stream to release")
+            if byAGame { app.showGame("espn:football/nfl:401") } else { app.closePlayer(playing) }
+            XCTAssertFalse(app.playerPresented, "closed at once")
+            if byAGame { XCTAssertEqual(app.requestedTab, AppModel.homeLinkTab, "the game's page too") }
+            try await until { playing.stopping }
+            XCTAssertTrue(playing.stopping, "and its play ends behind it")
+            XCTAssertNotNil(app.playback, "control: the server has not answered yet")
+            for _ in 0..<100 where app.playback != nil { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertNil(app.playback)
+        }
+    }
+
     /// Second Codex round of #613: a player whose window or page tree is taken away with the player still wanted ends its play
     /// and releases its stream, as before.
     func testAPlayerWhoseWindowGoesEndsItsPlay() async throws {
