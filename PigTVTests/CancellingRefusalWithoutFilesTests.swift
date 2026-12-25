@@ -5,7 +5,7 @@ import XCTest
 @testable import SportCore
 
 // #347 finding 2 (Codex sign-off, medium): a 409 "cancelling" dropped its scheduleId and relied on a recordings reload to
-// show Cancelling…, but that reload stops at a failed `/recordings` before it reads the scheduled list, so Record stayed
+// show Cancelling…, but that reload stopped (until #620) at a failed `/recordings` before it read the scheduled list, so Record stayed
 // offered. Now the refused schedule is in progress at once, and its own scheduled-list reads go on until one shows the
 // cancellation has ended.
 @MainActor
