@@ -12,7 +12,7 @@
 #   tokens/PigColors.xcassets/Pig{Success,Warning,Danger,Hover}.colorset -> same names in the app catalogue
 #   AppleTV/dark/.../*.brandassets     -> "App Icon & Top Shelf Image.brandassets" (tvOS icon and Top Shelf; dark only)
 #   Apple/IconComposer/*               -> PigTV/AppIcon.icon/Assets (halo-*.png, body.svg, face.svg, body-mono.svg, face-mono.svg)
-# Renders: LaunchBrand.imageset (transparent: static halo + mark) with Tools/render-launch.swift + PigTV/BrandLayout.swift.
+# Renders: LaunchBrand.imageset (transparent: static halo + mark) with Tools/render-launch.swift + PigBase's BrandLayout.swift.
 # PigTV/AppIcon.icon/icon.json is hand-maintained (Icon Composer) and is never touched. So are the playback and shadow
 # colours (PigMedia*.colorset, PigShadow.colorset): the kit has them as tokens (media.*, glass shadows), not as PigColors.
 
@@ -67,14 +67,12 @@ cp "$src/Apple/IconComposer/layer-2-face.svg" "$icon/face.svg"
 cp "$src/Apple/IconComposer/mono/layer-1-body.svg" "$icon/body-mono.svg"
 cp "$src/Apple/IconComposer/mono/layer-2-face.svg" "$icon/face-mono.svg"
 
-# Launch image: static halo + mark on a transparent background, sized from PigTV/BrandLayout.swift.
+# Launch image: static halo + mark on a transparent background, sized from PigBase's BrandLayout.swift.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp Tools/render-launch.swift "$tmp/main.swift"
-# Restructure (phase 2): BrandLayout.swift is in PigTV/ or the package's PigBase target, exactly one of them (declared
-# roots only, Codex R1).
-layout=$(ls PigTV/BrandLayout.swift PigKit/Sources/PigBase/BrandLayout.swift 2>/dev/null || true)
-[ "$(printf '%s\n' "$layout" | grep -c .)" = 1 ] || { echo "sync-brand: BrandLayout.swift must be in exactly one source folder: $layout" >&2; exit 1; }
+layout=PigKit/Sources/PigBase/BrandLayout.swift
+[ -f "$layout" ] || { echo "sync-brand: no $layout" >&2; exit 1; }
 swiftc -O -package-name pigkit "$layout" "$tmp/main.swift" -o "$tmp/render-launch"
 mkdir -p "$assets/LaunchBrand.imageset"
 rm -f "$assets/LaunchBrand.imageset"/*.png
