@@ -81,6 +81,20 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertNil(presenter.notice, "nothing from a session that is ending")
     }
 
+    /// PigTV#623: the answer to a press never comes back later: covered (the press after it opened a page), it goes in its
+    /// time; a failure told does wait.
+    func testAnAnswerToAPressDoesNotOutliveIt() async throws {
+        let presenter = AppPresenter()
+        presenter.answer("Try again.", within: .milliseconds(200))
+        XCTAssertEqual(presenter.notice?.text, "Try again.")
+        presenter.tell("Not booked.")
+        presenter.present(.recording(try recording(1)))
+        try await Task.sleep(for: .milliseconds(1500))
+        presenter.hostSet(nil)
+        presenter.didDismiss()
+        XCTAssertEqual(presenter.notice?.text, "Not booked.")
+    }
+
     /// A clock the test moves on by hand.
     private final class Clock: @unchecked Sendable {
         var waiting: [CheckedContinuation<Void, Never>] = []
