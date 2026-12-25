@@ -333,17 +333,15 @@ nonisolated package enum PageWords {
         return "Now recording on \(channel) instead of \(was)."
     }
     package static let chooseFailed = "That recording couldn’t be chosen. Try again."
-    package static let deleteFailed = "That couldn’t be deleted. Try again."
     package static let ruleAddFailed = "The rule couldn’t be added. Try again."
     package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
-    package static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
     package static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
     package static let recordSetAgain = "It was set to record again on another device. Close this, then open it again to stop it."
     package static let followChangeFailed = "That couldn’t be changed. Try again."
     package static let actionFailed = "That couldn’t be done. Try again."
     package static var actionTexts: [String] {
-        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, deleteFailed, ruleAddFailed,
-         ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
+        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, ruleAddFailed,
+         ruleChangeFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
     }
 }
 
