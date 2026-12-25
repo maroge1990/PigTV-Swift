@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import GuideCore
 import GuideUI
 import PigBase
@@ -169,7 +168,7 @@ package struct LibrarySettings: View {
     @AppStorage(Labs.streamInfo) private var streamInfo = false
     @State private var page: SettingsPage?
     @State private var opened = false
-    /// #368: the follows the Sport row's sub text is built from; filled by the model's own answers (`.onReceive` below),
+    /// #368: the follows the Sport row's sub text is built from; filled by the model's own answers (`.onChange` below),
     /// so the menu shows them without the Sport page having been opened.
     @State private var sportFollows: SportFollows?
     /// Round 53, F5 A: the account's score delay for the TV summary, read from `sports/preferences` when Settings opens
@@ -213,11 +212,9 @@ package struct LibrarySettings: View {
 
     #if os(tvOS)
     /// The Sport model's score delay as the summary shows it: its seconds, nil until read or when the server keeps none.
-    private var scoreDelayAnswers: AnyPublisher<Int?, Never> {
-        guard let delay = model.browse?.sportFollows.scoreDelay else { return Empty().eraseToAnyPublisher() }
-        return delay.$preferences.combineLatest(delay.$shown)
-            .map { preferences, shown in shown ? preferences?.scoreDelaySeconds : nil }
-            .eraseToAnyPublisher()
+    private var modelScoreDelay: Int? {
+        guard let delay = model.browse?.sportFollows.scoreDelay, delay.shown else { return nil }
+        return delay.preferences?.scoreDelaySeconds
     }
     #endif
 
@@ -233,9 +230,10 @@ package struct LibrarySettings: View {
                 #endif
                 await follows.loadFollowsIfNeeded()
             }
-            .onReceive(model.browse?.sportFollows.$follows.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { sportFollows = $0 }
+            // Signed out: what was shown stays, as nothing answers any more.
+            .onChange(of: model.browse?.sportFollows.follows, initial: true) { _, now in if model.browse != nil { sportFollows = now } }
             #if os(tvOS)
-            .onReceive(scoreDelayAnswers) { scoreDelay = $0 }
+            .onChange(of: modelScoreDelay, initial: true) { _, now in if model.browse != nil { scoreDelay = now } }
             #endif
             .onChange(of: pages) { _, now in if let page, !now.contains(page) { self.page = SettingsMenu.opening(now, compact: compact) } }
             // R9: the iPad's right side follows the chosen page, from its top.

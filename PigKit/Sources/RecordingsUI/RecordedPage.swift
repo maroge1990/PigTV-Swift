@@ -186,7 +186,7 @@ struct RecordedPage<Other: View>: View {
 
     @ObservedObject private var navigation: RecordingsNavigation
     /// The Sport data the cards and the filter read (Codex R1: loaded here too, so the iPad has it without Sport first).
-    @ObservedObject private var sport: SportFrontModel
+    private let sport: SportFrontModel
     @State private var panel: RecordedPanel?
     @State private var choice: RecordedChoiceRequest?
     @State private var hold: RecordedHoldRequest?
@@ -230,7 +230,7 @@ struct RecordedPage<Other: View>: View {
         self.phone = phone
         self.other = other
         _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
-        _sport = ObservedObject(wrappedValue: model.sportFront)
+        sport = model.sportFront
     }
 
     // MARK: What the page reads
