@@ -6,7 +6,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 |---|---|
 | The tab: which layout a device gets | `SportsLandingView`, `SportFrontView` |
 | Home | `SportHomePage`, `SportHomeCards`, `SportHomePhone` (iPhone), `SportFrontPadPage` (the iPad's pig); rules `SportHomeRules`, `SportHomeColumns` |
-| Banners' data (a Top Shelf link, a recording's game) | `SportFrontBannerModels`, `SportFrontBannerRules`; `SportFrontBanners` (what a press does) |
+| Which games are on now or soon, the short scores and times, playing a game's recording | `SportFrontBannerRules`; `SportFrontBanners` (what a press does) |
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
 | Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportScheduleMemo`, `SportUpcomingPaging`, `SportPlannedRecord` |
 | A game card, its colours, its long press | `SportGameCard`, `SportCardTint`, `SportsGameModels`, `SportHoldMenu` |
@@ -18,11 +18,11 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server
-[contract](../../../PigTV/docs/CLIENT-CONTRACT.md) C-I events, C-R home, C-Z banners, C-U follows, C-AC upcoming, C-P's preferences.
+[contract](../../../PigTV/docs/CLIENT-CONTRACT.md) C-I events, C-R home, C-U follows, C-AC upcoming, C-P's preferences.
 
 **Unit tests:**
-- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportStartGapTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
-- Banners: `SportFrontBannersTests`
+- Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportStartGapTests`, `SportFrontTests`, `SportFrontLayoutTests`
+- On now and soon, a recording's press, a Top Shelf link: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportScheduleMemoTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Recording a game by its card: `SportPageCardTests`
 - Remind me: `WatchReminderTests`, `SportStartCheckTests`

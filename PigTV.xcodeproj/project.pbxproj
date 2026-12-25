@@ -107,7 +107,6 @@
 			membershipExceptions = (
 				"Fixtures/sport-front-0381.json",
 				"Fixtures/sport-front-0427.json",
-				"Fixtures/sport-front-banners.json",
 				"Fixtures/sport-pages-d43.json",
 			);
 			target = B2FE9A013056B8D20018450A /* PigTVUITests */;
@@ -534,7 +533,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -564,7 +563,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVNotifications/Info.plist;
@@ -727,7 +726,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -772,7 +771,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -901,7 +900,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -938,7 +937,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 973;
+				CURRENT_PROJECT_VERSION = 974;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;

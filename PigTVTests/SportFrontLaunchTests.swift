@@ -102,6 +102,16 @@ final class SportFrontLaunchTests: XCTestCase {
         XCTAssertNotNil(front.front)
     }
 
+    /// 1.15.0 (Codex fix check, medium): `receivedAt` is when the answer arrived, not when it was published after the
+    /// preferences: a scheduled list asked for between the two is newer than its recording marks.
+    func testTheAnswerKeepsWhenItArrivedBeforeThePreferences() async throws {
+        TimedSportRoutes.reset(preferences: .init(delay: 0.6), front: .init(delay: 0.05))
+        let (front, prefs) = try models()
+        _ = await firstRefresh(front, prefs)
+        let arrived = try XCTUnwrap(front.receivedAt), published = try XCTUnwrap(front.updatedAt)
+        XCTAssertGreaterThan(published.timeIntervalSince(arrived), 0.3)
+    }
+
     func testAFailedPreferencesReadStillShowsThePageWithTheScoresHidden() async throws {
         TimedSportRoutes.reset(preferences: .init(status: 500))
         let (front, prefs) = try models()
