@@ -260,13 +260,15 @@ package struct PigStaleNotice: View {
     package let since: Date?
     package let retry: () async -> Void
     package var identifier: String = "page.stale"
+    /// What did not load, when it is not the whole page (#650).
+    package var text: String? = nil
     @State private var trying = false
 
     package var body: some View {
         HStack(spacing: PigSpacing.m) {
             Image(systemName: "exclamationmark.triangle").font(PigStateMetrics.noticeIcon).foregroundStyle(Color.pigWarningText)
                 .accessibilityHidden(true)
-            Text(PageWords.stale(since: since)).font(PigStateMetrics.notice).fixedSize(horizontal: false, vertical: true)
+            Text(text ?? PageWords.stale(since: since)).font(PigStateMetrics.notice).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("\(identifier).text")
             Spacer(minLength: PigSpacing.s)
             Button {
@@ -292,7 +294,8 @@ package struct PigStaleNotice: View {
         .accessibilityIdentifier(identifier)
     }
 
-    package init(since: Date?, retry: @escaping () async -> Void, identifier: String = "page.stale") {
+    package init(since: Date?, retry: @escaping () async -> Void, identifier: String = "page.stale", text: String? = nil) {
+        self.text = text
         self.since = since
         self.retry = retry
         self.identifier = identifier
