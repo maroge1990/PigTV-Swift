@@ -383,6 +383,17 @@ struct RecordingsScheduledSection: View {
                     model.cancelWithUndo(current, message: words, presenter: presenter)
                 }
             }
+        case .change:
+            // #681: after this pop-up has closed (pop-ups never stack), the record page as Change recording.
+            let row = "s:\(current.id)"
+            after.choose {
+                // The booking as the list has it once the pop-up has gone.
+                guard let latest = model.schedules.first(where: { $0.id == current.id }),
+                      let request = model.changeRequest(for: latest) else { return }
+                // Cancel recording or Stop on that page removes this row: focus leaves for its neighbour, as from here.
+                removing = row
+                presenter.present(.record(request))
+            }
         case .chooseInstead:
             after.choose { choosing = current }
         }
@@ -457,8 +468,8 @@ struct BookingArt: View {
     }
 }
 
-/// The booking's pop-up (Mock 21): its header, then its one action (focused), and a clash's "Record this one instead"
-/// with what it can cost.
+/// The booking's pop-up (Mock 21): its header, then its one action (focused), Change recording (#681), and a clash's
+/// "Record this one instead" with what it can cost.
 /// No confirmation and no explanation line; Back or a tap outside closes it.
 struct BookingOptionsCard: View {
     let request: BookingRequest
