@@ -371,4 +371,10 @@ final class AlertTests: XCTestCase {
         center.downloadFinished("d", inFront: false)
         XCTAssertEqual(system.posted, ["It’s ready to watch offline."])
     }
+
+    /// A cover left up hides the player a tapped alert opens, which is then given up.
+    func testTheDownloadsCoversCloseForAPlayFromOutside() throws {
+        XCTAssertTrue(try SourceFiles.text("RecordingDownloadsView.swift").contains(".closesForOutsidePlay { playing = nil }"))
+        XCTAssertTrue(try SourceFiles.text("ContentView.swift").contains(".closesForOutsidePlay { offlineDownloads = nil }"))
+    }
 }
