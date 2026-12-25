@@ -31,7 +31,10 @@ final package class SportRecordFlow: ObservableObject {
     }
 
     /// #345: the hold menu's Remind me: watch the preferred channel when it starts.
-    package func remind(_ event: SportEvent) { app?.watchWhenStarts(event, now: Date()) }
+    package func remind(_ event: SportEvent, card: String? = nil) {
+        app?.tellServer(reminder: event, on: true, card: card) // C-AD: asked for by name, so the server keeps it too
+        app?.watchWhenStarts(event, now: Date())
+    }
 
     /// The menu's RECORD items for a card: the same items as the Guide's (`ProgrammeMenu`), for its best channel.
     /// `team`: the follow the menu is for (#49), so "Record every <team> game" is that team's.
@@ -285,7 +288,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                PigHoldButton("Remind me") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown, card: game?.id ?? card) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
