@@ -189,6 +189,8 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// #37 (C-W): what the player says during a long pause ("the stream stops in 2 minutes"), else nil.
     @Published private(set) package var pauseNotice: String?
     private var pausedAt: Date?
+    /// PigTV #616: the live edge then, in the item's seconds.
+    private var pausedEdge: Double?
     private var pauseTimer: Task<Void, Never>?
     /// Apple 157 (156 Codex round 1, high): the pause state the server should have, and one sender at a time that
     /// always ends on the latest wish, so a slow "paused" can never land after the "resumed" that followed it.
@@ -944,6 +946,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if paused {
             guard itemPlayed, pausedAt == nil else { return }
             pausedAt = now
+            pausedEdge = seekWindow().flatMap { $0.live ? $0.end : nil }
             if let sessionID { wantPause(sessionID, true) }
             pauseTimer?.cancel()
             pauseTimer = Task { [weak self] in
@@ -961,7 +964,10 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         pauseTimer?.cancel()
         pauseTimer = nil
         pauseNotice = nil
-        switch LivePause.resume(after: now.timeIntervalSince(at)) {
+        // PigTV #616: from where it is now: the paused picture can have been scrubbed since.
+        let behind = pausedEdge.map { $0 - player.currentTime().seconds } ?? 0
+        pausedEdge = nil
+        switch LivePause.resume(after: now.timeIntervalSince(at), rewound: behind.isFinite ? behind - PlayerSeekWindow.liveOffset : 0) {
         case .inPlace:
             if let sessionID { wantPause(sessionID, false) }
         case .toLive:
@@ -1229,6 +1235,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     private func clearItem() {
         // #37: a pause belongs to the item it paused
         pausedAt = nil
+        pausedEdge = nil
         pauseTimer?.cancel()
         pauseTimer = nil
         pauseNotice = nil
