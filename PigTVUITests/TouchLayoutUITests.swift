@@ -164,6 +164,41 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertTrue(football.waitForExistence(timeout: 5), "the menu stopped answering")
     }
 
+    /// #402 (Mark, 25 Dec 2026), iPhone and iPad: behind a pop-up the page is blurred up under the status bar too. Before, the
+    /// strip there was one flat colour, with a hard edge where the page began.
+    @MainActor
+    func testThePageRunsUpUnderTheStatusBarBehindAPopUp() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "tab-recordings"
+        app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark" // the page's glow is strongest beside the canvas
+        app.launch()
+        let card = app.buttons["recorded.card.l:r:24"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "a library card")
+        for _ in 0..<5 where !card.isHittable { app.swipeUp(velocity: .slow) }
+        card.press(forDuration: 1)
+        XCTAssertTrue(app.descendants(matching: .any)["recorded.hold"].waitForExistence(timeout: 5), "the hold menu")
+        sleep(1) // the blur has come
+        attach(app, "402-strip")
+        let picture = XCUIScreen.main.screenshot().image
+        // The page's left edge, where no card or word reaches: in the status bar's strip, and below it.
+        let strip = try colour(picture, CGPoint(x: 4, y: 28)), page = try colour(picture, CGPoint(x: 4, y: 66))
+        for part in 0..<3 { XCTAssertEqual(strip[part], page[part], accuracy: 8, "the strip \(strip), the page \(page)") }
+    }
+
+    /// The colour drawn at a point: red, green, blue, 0 to 255.
+    private func colour(_ picture: UIImage, _ point: CGPoint) throws -> [Double] {
+        let whole = try XCTUnwrap(picture.cgImage)
+        let dot = try XCTUnwrap(whole.cropping(to: CGRect(x: point.x * picture.scale, y: point.y * picture.scale, width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        try bytes.withUnsafeMutableBytes { place in
+            let context = CGContext(data: place.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            try XCTUnwrap(context).draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return bytes.prefix(3).map(Double.init)
+    }
+
     private func attach(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
