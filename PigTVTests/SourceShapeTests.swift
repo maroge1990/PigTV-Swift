@@ -43,7 +43,6 @@ final class SourceShapeTests: XCTestCase {
         "PlaybackModel",
         "PlayerThumbnailStore",
         "RecordingPlayerModel",
-        "RecordingsNavigation",
     ]
 
     /// The classes a source makes an `ObservableObject`, in the class or an extension; `//` comments do not count.
