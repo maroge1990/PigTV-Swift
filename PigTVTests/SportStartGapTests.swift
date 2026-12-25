@@ -69,6 +69,9 @@ final class SportStartGapTests: XCTestCase {
             SportCardRules.startedUnlisted(try XCTUnwrap(front.games.first), now: SportFrontText.date(front.now))
         }
         XCTAssertTrue(try says(front("scheduled", started: 9, channel: false)))
+        XCTAssertTrue(try says(front("scheduled", started: 9, change: {
+            $0["channels"] = [["sourceId": 1, "id": "pos_1", "name": "ESPN HD", "start": 1_000, "end": 2_000]]
+        })), "its broadcast has ended")
         XCTAssertFalse(try says(front("scheduled", started: -9, channel: false)), "Record when it's listed")
         XCTAssertFalse(try says(front("scheduled", started: 9)), "Watch")
         XCTAssertFalse(try says(front("finished", started: 200, channel: false)), "its recording")
