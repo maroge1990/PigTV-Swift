@@ -77,6 +77,17 @@ final class SportStartGapTests: XCTestCase {
         XCTAssertFalse(try says(front("finished", started: 200, channel: false)), "its recording")
     }
 
+    /// PigTV#623: a game to come that has a recording already is never offered Record when it's listed, though the guide no
+    /// longer lists a channel for it.
+    func testABookedGameWithNoChannelIsNotOfferedAgain() throws {
+        let front = try front("scheduled", started: -9, channel: false), now = SportFrontText.date(front.now)
+        var game = try XCTUnwrap(front.games.first)
+        game.recording = nil
+        XCTAssertEqual(SportFutureRecord.offer(game, now: now), .record)
+        game.recording = SportsGame.RecordingMark(scheduleId: 9, status: "scheduled")
+        XCTAssertNil(SportFutureRecord.offer(game, now: now))
+    }
+
     /// PigTV#652: with ESPN out, a game from hours ago does not lead Coming up; one just started still does.
     func testAnOverdueGameGoesAfterThoseToCome() throws {
         func order(_ minutes: Double) throws -> [String] {
