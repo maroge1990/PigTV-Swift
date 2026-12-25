@@ -551,7 +551,7 @@ final class RecordedRulesTests: XCTestCase {
         filter.sport = "Football"
         XCTAssertEqual(Set(RecordedRules.filtered(tiles, filter, facts: sportFacts(facts), progress: progress).flatMap(\.ids)),
                        [1, 2], "Sport › Football keeps both")
-        let page = try SourceFiles.text("RecordedPage.swift")
+        let page = try SourceFiles.text("RecordedMatches.swift")
         XCTAssertTrue(page.contains("RecordedRules.sport(league: league, own: own.sport, front: front)"), "the page uses the rule")
     }
 
