@@ -115,4 +115,81 @@ final class RecordingStopTests: XCTestCase {
             await playback.stop()
         }
     }
+
+    /// PigTV #614: a finished recording whose file stops arriving mid-play stood still, with nothing said and no way on.
+    /// It now says Buffering, then that it stopped, and Try again carries on at the same place.
+    func testARecordingWhoseFileStopsArrivingSaysSoAndCarriesOnThere() async throws {
+        let file = File()
+        file.arriving.value = 4 // 8 s of it
+        let server = try server(file)
+        let playback = RecordingPlayerModel(recording: try recording(), client: try server.client(), fromBeginning: true)
+        playback.autoSkip = false
+        playback.stallTimeout = 6
+        playback.start()
+        try await waitFor("playing") { playback.hasPlayed }
+        try await waitFor("Buffering") { playback.buffering }
+        XCTAssertNil(playback.error, "not at once: it may come back")
+        try await waitFor("the error", timeout: 10) { playback.error != nil }
+        XCTAssertEqual(playback.error, RecordingPlayerModel.stoppedText, "it had started")
+        XCTAssertTrue(playback.canRetry)
+        XCTAssertFalse(playback.buffering)
+        XCTAssertNil(playback.player.currentItem, "that play of it is over")
+        file.arriving.value = .max
+        playback.retry()
+        try await waitFor("playing after Try again") { playback.hasPlayed }
+        XCTAssertGreaterThan(clock(playback), 3.9, "at the same place")
+        await playback.stop()
+    }
+
+    /// PigTV #614: a wait that ends in time plays on by itself, and a viewer's pause, also one made during a wait, is not
+    /// timed.
+    func testAShortWaitPlaysOnAndAPauseIsNotTimed() async throws {
+        let server = try server(File())
+        let playback = RecordingPlayerModel(recording: try recording(), client: try server.client(), fromBeginning: true)
+        playback.autoSkip = false
+        playback.bufferingAfter = 0.2
+        playback.stallTimeout = 2
+        playback.start()
+        try await waitFor("playing") { playback.hasPlayed }
+        playback.pause()
+        try await Task.sleep(for: .seconds(3.5))
+        XCTAssertNil(playback.error, "a pause is not timed")
+        XCTAssertFalse(playback.buffering)
+        playback.play()
+        let before = clock(playback)
+        try await waitFor("playing on") { self.clock(playback) > before + 0.5 }
+        XCTAssertNil(playback.error)
+        await playback.stop()
+
+        let file = File()
+        file.arriving.value = 3
+        let waiting = RecordingPlayerModel(recording: try recording(), client: try self.server(file).client(), fromBeginning: true)
+        waiting.autoSkip = false
+        waiting.bufferingAfter = 0.2
+        waiting.stallTimeout = 6
+        waiting.start()
+        try await waitFor("Buffering") { waiting.buffering }
+        waiting.pause()
+        try await waitFor("the pause seen") { !waiting.buffering }
+        try await Task.sleep(for: .seconds(7))
+        XCTAssertNil(waiting.error, "paused during the wait")
+        waiting.play()
+        try await waitFor("the wait begun again, then over", timeout: 12) { waiting.error != nil }
+        await waiting.stop()
+    }
+
+    /// PigTV #614: the player reports that it could not play to the end (the item itself has not failed).
+    func testAPlayThatCannotReachItsEndIsAStop() async throws {
+        let server = try server(File())
+        let playback = RecordingPlayerModel(recording: try recording(), client: try server.client(), fromBeginning: true)
+        playback.autoSkip = false
+        playback.start()
+        try await waitFor("playing") { playback.hasPlayed }
+        let item = try XCTUnwrap(playback.player.currentItem)
+        NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
+        try await waitFor("the error") { playback.error != nil }
+        XCTAssertEqual(playback.error, RecordingPlayerModel.stoppedText)
+        XCTAssertTrue(playback.canRetry)
+        await playback.stop()
+    }
 }
