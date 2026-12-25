@@ -836,7 +836,7 @@ private struct PlannedNotice {
 
 /// #540: hears this device's Record when it's listed answers (`SportPresenter` is not observed by the list itself).
 private struct SportAnswersReader: View {
-    @ObservedObject var presenter: SportPresenter
+    let presenter: SportPresenter
     let changed: () -> Void
 
     var body: some View {

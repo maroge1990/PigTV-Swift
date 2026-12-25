@@ -1,5 +1,5 @@
 import SwiftUI
-import Combine
+import Observation
 import PigBase
 import RecordingsCore
 import SportCore
@@ -44,23 +44,23 @@ package struct SportPresentation: Identifiable {
 /// open page with it. Cards call `open`/`play`; the screen's `sportPages`
 /// presents. `close(then:)` keeps the old behaviour: the action runs once the
 /// page has closed, since the player cannot present over a cover.
-@MainActor
-final package class SportPresenter: ObservableObject {
+@MainActor @Observable
+final package class SportPresenter {
     /// #452 (Codex fix check): `generation` moves on with every change (a picker opened, closed or replaced).
-    @Published package var presented: SportPresentation? { didSet { generation += 1 } }
+    package var presented: SportPresentation? { didSet { generation += 1 } }
     /// #452 (Codex fix check): moves on each time `presented` is set (opened, closed, replaced), so work started under
     /// one state of the screen (a hold menu's quick Record) can tell whether it still owns it. Not drawn.
-    private(set) package var generation = 0
+    @ObservationIgnored private(set) package var generation = 0
     /// Apple 154 (152 Codex round 1): an answer being saved (no second one meanwhile), a failure to show, and the answers
     /// saved since the cards were drawn (game id -> its rule id, or nil once removed), so a card changes at once.
-    @Published private(set) package var futureSaving = false
-    @Published package var futureError: String?
+    private(set) package var futureSaving = false
+    package var futureError: String?
     /// 1.4.2 (Codex round 2): a word for the viewer, such as a banner game that can be recorded closer to the day.
-    @Published package var notice: String?
-    @Published private(set) package var futureAnswers: [String: SportFutureRecord.Answer] = [:]
-    private var afterDismiss: (() -> Void)?
+    package var notice: String?
+    private(set) package var futureAnswers: [String: SportFutureRecord.Answer] = [:]
+    @ObservationIgnored private var afterDismiss: (() -> Void)?
     /// #36 (Apple 401): when the play waiting for the page to close was pressed (ZapClock's clock).
-    private var afterDismissPressed: TimeInterval?
+    @ObservationIgnored private var afterDismissPressed: TimeInterval?
     private let app: AppModel
     /// D-39: the tab the screen belongs to ("sport-front", "tv"), recorded with every play started here.
     package let origin: String?
@@ -86,9 +86,9 @@ final package class SportPresenter: ObservableObject {
     }
     /// A season game's answer: given here, then read back from the rules (`readRules`), which ends it `plannedKept` later.
     private enum Planned { case given, confirmed }
-    private var plannedAnswers: [String: Planned] = [:]
+    @ObservationIgnored private var plannedAnswers: [String: Planned] = [:]
     /// Long enough for a card of the game drawn before the answer (it came near meanwhile) to be read again.
-    package var plannedKept: Duration = .seconds(120)
+    @ObservationIgnored package var plannedKept: Duration = .seconds(120)
 
     /// #540 (Codex R1, R2): one read of the recording rules, then the answers it has caught up with go: at once any
     /// whose rule will not record any more (deleted or switched off on another device), and a season game's soon after (the
@@ -151,7 +151,7 @@ final package class SportPresenter: ObservableObject {
 
     /// #452 (1.20.1, Apple TV): the full list's cover presenting the pages over itself while it is up
     /// (`sportPagesOver`): a cover cannot present over another from under it. Nil: the screen's (`sportPages`).
-    @Published private(set) package var popUpLayer: UUID?
+    private(set) package var popUpLayer: UUID?
 
     package func claimPopUps(_ layer: UUID) { popUpLayer = layer }
 
