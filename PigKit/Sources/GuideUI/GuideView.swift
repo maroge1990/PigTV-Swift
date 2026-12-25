@@ -38,6 +38,8 @@ private struct GuideFocus: Hashable {
     /// committed viewport once the grid is there, short of it while a move waits for data that is slow or failed. The day
     /// chips read this, never `viewport`, which loading keeps reading.
     var shown = GuideNavigation.rounded(Date())
+    /// When the Guide was last on screen (#642).
+    var seen = Date()
     /// 1.11.1 (item 11): the live left edge of touch's day buttons while the grid scrolls (not the committed viewport: that is written
     /// only by the commit path). Cleared by the commit.
     var stripEdge: Date?
@@ -240,6 +242,11 @@ package struct GuideView: View {
                 defer { GuidePerf.guideVisible(false) }
                 // Back on screen after a while: the clock is stale at once.
                 clock.now = Date()
+                #if os(tvOS)
+                comeBack()
+                moment.seen = Date()
+                defer { moment.seen = Date() }
+                #endif
                 // C-AB: another device of the account may have shown, hidden or moved categories meanwhile.
                 app.reloadCategoriesIfStale()
                 fallBackIfHidden()
@@ -247,6 +254,11 @@ package struct GuideView: View {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     clock.now = Date()
+                    #if os(tvOS)
+                    // The app was asleep with the Guide on screen; left awake, the grid stays where it is.
+                    if Date().timeIntervalSince(moment.seen) >= 120 { comeBack(focusGrid: gridHasFocus) }
+                    moment.seen = Date()
+                    #endif
                     // Audit F6: the long-press menu's Watch on… reads these; at most ~5 minutes old while the Guide is up.
                     if model.sportEnabled { await model.sport.loadIfStale() }
                     #if os(tvOS)
@@ -256,9 +268,11 @@ package struct GuideView: View {
                 }
             }
             .task {
+                #if !os(tvOS)
                 // The guide always opens at the current half-hour; restoring a
-                // later browsing position stranded the grid hours ahead.
+                // later browsing position stranded the grid hours ahead. The Apple TV's: `comeBack`.
                 moveViewport(to: GuideNavigation.rounded(Date()))
+                #endif
                 // Shared with Home (build 28): whichever appears first loads.
                 await model.loadInitialGuide()
                 // Build 31: not on every appearance, only when stale.
@@ -872,6 +886,20 @@ package struct GuideView: View {
         if focusGrid { claimGridFocus() }
         setViewport(GuideNavigation.rounded(date))
     }
+    #if os(tvOS)
+    /// #642: the Guide is on screen again (its tab, or the player closed over it). The grid keeps its place, so one left
+    /// for long would show programmes from hours ago; the focus goes along (`refocusTarget`).
+    private func comeBack(focusGrid: Bool = false) {
+        var seen = moment.seen
+        #if DEBUG
+        if let hours = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_AWAY"].flatMap(Double.init) { seen -= hours * 3600 }
+        #endif
+        // A day asked for whose programmes have not come counts as shown.
+        let now = Date()
+        let shown = moment.viewport == GuideNavigation.rounded(now) ? moment.shown : moment.viewport
+        if GuideReturn.atNow(shown: shown, seen: seen, now: now) { goTo(Date(), focusGrid: focusGrid) }
+    }
+    #endif
     // Move the visible window; as it approaches the end of the loaded data,
     // extend it forward in the background (no reload, nothing blanks); only
     // a genuine jump outside the loaded range (a day chip) still reloads, and
