@@ -863,7 +863,7 @@ final class RealPlaybackTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(500))
             XCTAssertNil(late.error, "the pause came first")
             XCTAssertNotNil(late.player.currentItem, "the recording is still there to play on")
-            // Still to play as far as the player goes, so the wait has begun again and ends as any does.
+            late.play() // and the wait begins again, ending as any does
             try await waitFor("the error of the new wait", timeout: 10) { late.error != nil }
             await late.stop()
         }
