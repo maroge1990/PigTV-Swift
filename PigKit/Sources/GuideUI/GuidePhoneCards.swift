@@ -23,7 +23,7 @@ struct GuidePhoneProgrammeSheet: View {
     let openProgramme: (GuideChannel, GuideProgramme) -> Void
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the sheet opened with.
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.programmes(of: channel, near: programme) }
     /// The programme as that guide has it now: a new time shows, and is what Record asks for. nil: it has gone.
     private var airing: GuideProgramme? { GuideAiring.current(programme, in: programmes) }
 
@@ -138,7 +138,7 @@ struct GuidePhoneChannelSheet: View {
     @State private var changing = false
     @State private var failed = false
 
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.schedule(of: channel) }
 
     var body: some View {
         PigPopUpSheet(fit: .tall, close: close) {

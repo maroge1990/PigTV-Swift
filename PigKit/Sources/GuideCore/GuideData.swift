@@ -764,6 +764,26 @@ final package class GuideData {
     /// #646: a page's channel as the loaded guide has it now, and its programmes (its own when the guide has no row for it).
     package func guideRow(for channel: GuideChannel) -> GuideChannel? { guideRow(id: channel.id, identityKey: channel.identityKey) }
     package func programmes(of channel: GuideChannel) -> [GuideProgramme] { guideRow(for: channel)?.programmes ?? channel.programmes }
+    /// #392: what a channel's card, its page and its Search row list: with a later day in the Guide, today's first (what is on
+    /// now and the rest of today), then that day's. The days between are not loaded, so nothing may ask this list what
+    /// follows a programme or whether one has gone: that is `programmes(of:near:)`.
+    package func schedule(of channel: GuideChannel) -> [GuideProgramme] {
+        let shown = programmes(of: channel)
+        guard channel.stableId != nil, let today = todays(channel.identityKey) else { return shown }
+        let first = shown.map(\.start).min() ?? .distantFuture // a programme running into that day is that day's
+        return today.filter { $0.start < window && $0.end <= first } + shown
+    }
+    /// #392: the stretch of the loaded guide `programme` is in: today's kept list for one from before the later day shown.
+    package func programmes(of channel: GuideChannel, near programme: GuideProgramme) -> [GuideProgramme] {
+        keptToday(of: channel, at: programme) ?? programmes(of: channel)
+    }
+    /// Today's programmes when `programme` is of today and the Guide shows a later day (nil otherwise), and when they were read.
+    package func keptToday(of channel: GuideChannel, at programme: GuideProgramme) -> [GuideProgramme]? {
+        guard channel.stableId != nil, programme.start < window, let today = todays(channel.identityKey),
+              !programmes(of: channel).contains(where: { $0.startTime == programme.startTime }) else { return nil }
+        return today
+    }
+    package var todayLoadedAt: Date? { today?.loadedAt }
 
     /// C-AB (server 1025): Settings › TV Guide › Categories and the Guide list card's "Edit categories…".
     package var guideCategoriesEnabled: Bool { client.info?.features.guideCategories == true }
