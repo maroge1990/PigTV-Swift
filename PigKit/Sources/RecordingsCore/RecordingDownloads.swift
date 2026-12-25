@@ -394,6 +394,8 @@ nonisolated package struct RecordingDownloadStore: Sendable {
 final package class RecordingDownloads {
     package static let shared = RecordingDownloads()
     package static let sessionIdentifier = "au.markrogers.PigTV.recording-downloads"
+    /// C-AD: told of each download as it finishes, by its key.
+    @ObservationIgnored package var onFinished: ((String) -> Void)?
 
     /// By key (`RecordingDownloadRules.key`).
     private(set) package var items: [String: RecordingDownload] = [:]
@@ -979,6 +981,7 @@ final package class RecordingDownloads {
         item.finished = Date()
         items[key] = item
         commit(key)
+        onFinished?(key)
     }
 
     package func refused(_ key: String, attempt: String, status: Int) {
