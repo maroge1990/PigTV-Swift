@@ -569,16 +569,16 @@ nonisolated package struct GuideGridRowGeometry: Equatable, Sendable {
 // 0097 semantics).
 nonisolated package enum GuideRowFilter {
     package static func rows(from guide: [GuideChannel], category: PigBase.Category?, search: String,
-                     onlyFavourites: Bool, favouriteKeys: Set<String>) -> [GuideChannel] {
+                     onlyFavourites: Bool, favourites: ChannelSet) -> [GuideChannel] {
         rows(from: guide, categories: category.map { [$0] }, search: search, onlyFavourites: onlyFavourites,
-             favouriteKeys: favouriteKeys)
+             favourites: favourites)
     }
 
     /// D-44 (Apple 106): `categories` nil shows every channel; else a channel in any of them (the Sport chip is every
     /// sport category). C-AB: `hidden`, the account's hidden categories, leave All (no category, not Favourites): a
     /// listing in one of them is not shown; the same channel listed in a shown category still is.
     package static func rows(from guide: [GuideChannel], categories: [PigBase.Category]?, search: String,
-                     onlyFavourites: Bool, favouriteKeys: Set<String>, hidden: [PigBase.Category] = []) -> [GuideChannel] {
+                     onlyFavourites: Bool, favourites: ChannelSet, hidden: [PigBase.Category] = []) -> [GuideChannel] {
         var shownFavourites = Set<String>()
         let leavesOut = categories == nil && !onlyFavourites && !hidden.isEmpty
         return guide.filter { channel in
@@ -586,7 +586,7 @@ nonisolated package enum GuideRowFilter {
             (categories.map { list in list.contains { channel.matches($0) } } ?? true) &&
             (search.isEmpty || channel.name.localizedStandardContains(search)) &&
             // Last, so a listing is only counted as shown once it passes.
-            (!onlyFavourites || ((favouriteKeys.contains(channel.identityKey) || favouriteKeys.contains(channel.id))
+            (!onlyFavourites || (favourites.contains(channel)
                                  && shownFavourites.insert(channel.identityKey).inserted))
         }
     }

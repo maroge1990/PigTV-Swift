@@ -430,6 +430,12 @@ controls are not used for live play.
   loads the guide when none is loaded, else brings a stale one up to date (`refreshGuideIfStale`), refreshes favourites
   and exports the Top Shelf, at once and every minute, whichever tab shows; returning to the foreground restarts it, so
   the Top Shelf is current the next day. Tests `ZapListTests`, `PlayOverCoversTests`, `AppFreshnessTests`.
+- **A channel is named by its own identity (#646, #479).** `id` is a position in the provider's list; `stableId` (a current
+  server) is the channel. Resolve, favourites, recordings, series rules and Top Shelf links send both, and the
+  server goes by the identity. In the app, `Channel.isSame(as:)` compares channels and `guideRow(id:identityKey:)` finds a
+  row; `isSameListing(as:)` is for "already playing", as a provider may list one channel twice. A page's channel is looked up
+  with `programmes(of:)`/`guideRow(for:)`, and sets of channels (favourites, section headings) are a `ChannelSet`, never by `id`
+  alone: a search's answer can be newer than the loaded guide. Test `ChannelIdentityTests`.
 - **A play from Sport: two lists (#334, #348; Mark, 8 Dec 2026).** A play started from Sport (`AppModel.playerShowsGames`)
   has two lists in the channel list's place, each its own section (`PlayerListSection`), no longer one list with the
   game's channels above the games: **Live games** (`PlayerGames.list`, score bugs; a pick plays the game on its

@@ -357,3 +357,17 @@ nonisolated package enum LivePause {
         return nil
     }
 }
+
+/// Where a playing channel is in a list the player steps through.
+package enum PlayerChannels {
+    /// Its own listing, else (#646: the list was read since, in another order) the channel itself wherever it is now.
+    package static func index(of channel: Channel, in list: [Channel]) -> Int? {
+        list.firstIndex { $0.isSameListing(as: channel) } ?? list.firstIndex { $0.isSame(as: channel) }
+    }
+
+    /// Whether the row at `index` is the one that `channel`, playing, is marked on: one row, wherever the channel is now.
+    package static func isPlaying(_ index: Int, in list: [Channel], playing channel: Channel) -> Bool {
+        list.indices.contains(index) && list[index].isSame(as: channel)
+            && (list[index].id == channel.id || Self.index(of: channel, in: list) == index)
+    }
+}
