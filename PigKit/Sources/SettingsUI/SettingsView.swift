@@ -441,7 +441,7 @@ package struct LibrarySettings: View {
         }
     }
 
-    /// A step's heading: the sport, "Add a sport", or the sport's "Follow a team…".
+    /// A step's heading: the sport's "Follow a team…".
     private func stepTitle(_ step: SettingsPadStep) -> String {
         guard case .follow(let sport) = step, let follows = model.browse?.sportFollows, let entry = follows.entry(sport) else {
             return step.title
@@ -453,10 +453,6 @@ package struct LibrarySettings: View {
     private func stepView(_ step: SettingsPadStep) -> some View {
         if let follows = model.browse?.sportFollows {
             switch step {
-            // 1.12.0 (Codex R2 #1): the iPad split view's sport page gets the cached logos too.
-            case .sport(let sport): SportFollowScreen(model: follows, sport: sport, me: model.user?.username,
-                                                      frontFollows: model.browse?.sportFront.front?.follows ?? [])
-            case .addSport: SportAddSportScreen(model: follows) { _ in }
             case .follow(let sport): SportNameSearchScreen(model: follows, sport: sport)
             }
         }
