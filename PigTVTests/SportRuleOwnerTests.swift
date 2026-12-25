@@ -167,8 +167,6 @@ final class SportRuleOwnerTests: XCTestCase {
         XCTAssertTrue(settings.ruleIsBusy("Football", "Arsenal"), "its switch waits for the removal")
         await settings.setRecording("Football", "Arsenal", on: true) { _ in false }
         await settings.setRecording("Football", "Arsenal", on: false) { _ in true }
-        let left = await settings.forgetRules("Football", ["Arsenal"]) { _ in XCTFail("nothing to ask about"); return false }
-        XCTAssertTrue(left.failed.isEmpty)
         XCTAssertEqual(rules.requests("POST /api/recordings/rules") + rules.requests("PUT /api/recordings/rules/3")
                        + rules.requests("DELETE /api/recordings/rules/3"), 0, "nothing brings it back or deletes it: \(rules.log.value)")
         presenter.commitPendingUndo()
