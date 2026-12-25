@@ -167,6 +167,8 @@ package struct PigPopUpSheet<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     /// How far down a finger has pulled it.
     @State private var pulled: CGFloat = 0
+    /// How much of it is up (`PigPopUpMotion.sheetShown`), following the host's stage on the sheet's own curve.
+    @State private var up: Double = 0
     @State private var height: CGFloat = 0
 
     package var body: some View {
@@ -215,8 +217,13 @@ package struct PigPopUpSheet<Content: View>: View {
         .background { shape.fill(Color.pigSurface).ignoresSafeArea(edges: [.bottom, .horizontal]) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .offset(y: pulled)
-        .animation(PigMotion.popUp(PigPopUpMotion.sheetCurve(into: stage, reduceMotion: reduceMotion))) {
-            $0.offset(y: ((height > 0 ? height : room) + foot) * CGFloat(1 - PigPopUpMotion.sheetShown(stage, reduceMotion: reduceMotion)))
+        // #674: not `animation(_:body:)`, whose offset jumped to its new place instead of moving there.
+        .offset(y: reduceMotion ? 0 : ((height > 0 ? height : room) + foot) * CGFloat(1 - up))
+        .onChange(of: stage, initial: true) { _, now in
+            // In a cover (no host) the cover brings it: in place from the start.
+            withAnimation(card == nil ? nil : PigMotion.popUp(PigPopUpMotion.sheetCurve(into: now, reduceMotion: reduceMotion))) {
+                up = PigPopUpMotion.sheetShown(now, reduceMotion: reduceMotion)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, close)
