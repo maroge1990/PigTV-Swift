@@ -273,6 +273,22 @@ final class SportUpcomingPagingTests: XCTestCase {
         XCTAssertEqual(loader.items.map(\.id), ["a"])
     }
 
+    /// The same restart, as the list sees it: the new first page has the same cards and the same cursor, and still redraws
+    /// the footer, whose trigger (`moreKey`) is a new one; without that the list would stop loading more.
+    func testARestartWithTheSameCursorRedrawsTheFooter() async {
+        let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
+        let server = Server { _, cursor in
+            if cursor != nil { throw PigTVError.http(400) }
+            return Self.page([a], next: "stale")
+        }
+        let loader = server.loader()
+        await loader.start(SportUpcomingQuery(scope: .following))
+        let before = loader.moreKey
+        let redraws = await Invalidations.during(observing: [loader], reads: { _ = loader.moreKey }) { await loader.loadMore() }
+        XCTAssertNotEqual(loader.moreKey, before)
+        XCTAssertGreaterThan(redraws, 0)
+    }
+
     func testIncompleteIsKeptAcrossPages() async {
         let a = Self.schedule("a", start: Self.nowMs + 4 * Self.day)
         let b = Self.schedule("b", start: Self.nowMs + 11 * Self.day)
