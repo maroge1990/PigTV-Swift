@@ -267,7 +267,7 @@ nonisolated package enum SportFrontHero {
 }
 
 /// #278 (audit D5): the one answer to "are scores hidden on this screen?". Every sport screen asks it here, with what it
-/// knows: `preference`, the account's preference as the sport pages hold it (`F1PageModel.hidesSpoilers`: unknown counts
+/// knows: `preference`, the account's preference as the sport pages hold it (`HideScoresModel.hidesSpoilers`: unknown counts
 /// as hidden); `answer`, the front answer's own `spoilerFree` (nil before there is an answer, which adds nothing by
 /// itself: the preference is already hidden while unknown); `page`, the decision a parent page passed down (the
 /// `sportHidesSpoilers` environment value, or a `hidden:` parameter). Any one saying hidden hides: a mistake here shows a
@@ -574,8 +574,7 @@ nonisolated package enum SportCardRules {
     }
 
     /// maroge1990/PigTV#384 (Codex sign-off of Apple 319, medium): a game watched on one event and recorded on another (an
-    /// F1 session in a live overrun: `F1PageText.event(_:in:now:)` stretches the window of a channel with no airing times,
-    /// while recording keeps the session's own airing). Whether it is live, and Watch another channel, come from
+    /// event in a live overrun, whose window is stretched while recording keeps its own airing). Whether it is live, and Watch another channel, come from
     /// `watching`; the RECORD section (and Remind me, before it airs) from `recording`.
     package static func hold(watching: SportEvent, recording: SportEvent, finished done: Bool, now: Date) -> Hold {
         guard !done else { return Hold() }

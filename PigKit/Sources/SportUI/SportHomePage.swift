@@ -268,7 +268,7 @@ struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
     @ObservedObject private var model: SportFrontModel
-    @ObservedObject private var f1: F1PageModel
+    @ObservedObject private var hideScores: HideScoresModel
     @StateObject private var flow = SportRecordFlow()
     @State private var list: SportHomeListRequest?
     /// The list's filters (Mock 5 B: All sports, Following first).
@@ -317,11 +317,11 @@ struct SportHomePage: View {
         self.app = app
         self.browse = browse
         _model = ObservedObject(wrappedValue: browse.sportFront)
-        _f1 = ObservedObject(wrappedValue: browse.f1Page)
+        _hideScores = ObservedObject(wrappedValue: browse.hideScores)
     }
 
     /// Scores hidden when the answer or the account's preference says so (#278), as every Sport page decides it.
-    private var hidden: Bool { Self.scoresHidden(preference: f1.hidesSpoilers, front: model.front) }
+    private var hidden: Bool { Self.scoresHidden(preference: hideScores.hidesSpoilers, front: model.front) }
 
     nonisolated static func scoresHidden(preference: Bool, front: SportFront?) -> Bool {
         SportSpoilers.hidden(preference: preference, answer: front?.spoilerFree, page: false)
@@ -368,13 +368,13 @@ struct SportHomePage: View {
         #if os(tvOS)
         .pigTabRootTop("sport")
         #endif
-        .whileVisible { await model.keepFresh(preferences: f1) }
+        .whileVisible { await model.keepFresh(preferences: hideScores) }
         // #342: the splash lands once the first answer (or error) is in, never on the placeholders.
         .splashPageReady("Sport", when: model.state != .loading && (model.front == nil || settled || known))
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
         // Catch up is this login's recordings: read when the page appears (the shared list, if not fresh).
         .task { await browse.loadRecordingsIfStale(quietly: true) }
-        .onChange(of: f1.hidesSpoilers) { Task { await model.load() } }
+        .onChange(of: hideScores.hidesSpoilers) { Task { await model.load() } }
         // #489: Coming up's later games, asked after each `/front` answer (only when due).
         .task(id: SportHomeLaterAsk(answered: model.front != nil, at: model.updatedAt)) { await loadLater() }
         .onChange(of: known, initial: true) { _, now in if now { settled = true } }

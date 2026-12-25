@@ -101,15 +101,15 @@ final class PlayerGamesTests: XCTestCase {
         XCTAssertEqual(one.sides?.map(\.score), [nil, nil], "not one per side")
     }
 
-    /// The account's preference unknown counts as hidden (F1PageModel.hidesSpoilers): the models as they are before the
+    /// The account's preference unknown counts as hidden (HideScoresModel.hidesSpoilers): the models as they are before the
     /// preferences have been read.
     func testUnknownPreferenceHidesScores() throws {
         let server = try FakePigTVServer()
         defer { server.http.stop() }
         let browse = BrowseModel(client: try server.client())
         browse.sportFront.setFixture(try Self.front([Self.game("g")]))
-        XCTAssertTrue(browse.f1Page.hidesSpoilers, "control: the preference is not known yet")
-        let row = try XCTUnwrap(PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page).first)
+        XCTAssertTrue(browse.hideScores.hidesSpoilers, "control: the preference is not known yet")
+        let row = try XCTUnwrap(PlayerGames.current(front: browse.sportFront, preferences: browse.hideScores).first)
         XCTAssertEqual(row.sides?.map(\.score), [nil, nil])
     }
 
@@ -125,7 +125,7 @@ final class PlayerGamesTests: XCTestCase {
         later["start"] = Self.now + 600_000
         browse.sportFront.setFixture(try Self.front([Self.game("g"), later]))
         func header() -> (sections: [PlayerListSection], live: Int) {
-            let games = PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+            let games = PlayerGames.current(front: browse.sportFront, preferences: browse.hideScores)
             let playing = PlayerGames.playing(games, eventID: "g", channelID: nil)
             return (PlayerGames.sections(games, playing: playing, gameChannels: []), PlayerGames.liveCount(games))
         }

@@ -50,17 +50,11 @@ final class TouchJourneyRulesTests: XCTestCase {
         let pages = try XCTUnwrap(Self.shifted(json, by: delta) as? [String: Any])
         var front = try XCTUnwrap(pages["front"] as? [String: Any])
         change(&front)
-        let leagues = pages["leagues"] as? [String: Any] ?? [:]
         let app = AppModel()
-        app.injectHomeFixture(sportFront: true, cricket: true, pageLeagues: leagues.keys.sorted(), events: true)
+        app.injectHomeFixture(sportFront: true)
         let browse = try XCTUnwrap(app.browse)
         browse.sportFront.setFixture(try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: front)))
-        for (league, value) in leagues {
-            browse.leaguePages.setFixture(try JSONDecoder().decode(LeaguePage.self, from: JSONSerialization.data(withJSONObject: value)),
-                                          league: league)
-        }
-        browse.f1Page.setFixture(F1Page(available: false))
-        browse.nflPage.setFixture(NFLPage(available: false))
+        browse.hideScores.setFixture()
         let screen = try HostedScreen(LibraryView(model: app))
         self.screen = screen
         try await screen.find(PadIdiom.isPad ? "sport.front" : "sport.home.liveNow", "the Sport home")
