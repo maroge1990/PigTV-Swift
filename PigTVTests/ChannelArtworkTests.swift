@@ -3,6 +3,7 @@ import XCTest
 @testable import GuideUI
 @testable import PigBase
 @testable import PigState
+@testable import PlayerUI
 @testable import RecordingsCore
 @testable import SportCore
 
@@ -36,13 +37,13 @@ final class ChannelArtworkTests: XCTestCase {
     }
 
     /// A client whose logos are answered by `HeldLogoServer` (never the network) and stored in a fresh folder.
-    private func client() throws -> APIClient {
+    private func client(info: ServerInfo? = nil) throws -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HeldLogoServer.self]
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ChannelArtworkTests-\(UUID().uuidString)")
         self.directory = directory
         return APIClient(address: try ServerAddress(HeldLogoServer.address), session: URLSession(configuration: configuration),
-                         artworkStore: ArtworkDiskStore(directory: directory))
+                         info: info, artworkStore: ArtworkDiskStore(directory: directory))
     }
 
     private func show<V: View>(_ view: V) -> UIHostingController<V> {
@@ -96,6 +97,50 @@ final class ChannelArtworkTests: XCTestCase {
         XCTAssertEqual(ChannelArtwork.drawnForTesting[logo], true, "the view drew its placeholder once the cache evicted the logo")
         try await spin(0.3)
         XCTAssertFalse(HeldLogoServer.startedPaths.contains(logo), "the view fetched a logo it had already drawn")
+    }
+
+    /// PigTV#673 (review): a team badge asks for its other version when the appearance changes. Until that one is here it
+    /// keeps the logo it draws, never its letters.
+    func testABadgeKeepsItsLogoWhileTheLightPageOneLoads() async throws {
+        let client = try client(info: JSONDecoder().decode(ServerInfo.self, from: Data(
+            #"{"name":"PigTV","version":"4.28.0","apiVersion":1,"features":{"library":true,"logoOnLight":true}}"#.utf8)))
+        let logo = "/api/logo/held-badge-\(UUID().uuidString)" // a fetch of it, or of its light version, never answers
+        let green = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+            UIColor(red: 0, green: 1, blue: 0, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        ChannelArtwork.preload(green, for: logo, address: client.address)
+        func badge(_ scheme: ColorScheme) -> some View {
+            SportBadge(name: "Denver Broncos", logo: logo, league: "NFL", client: client, size: 64)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea()
+                .environment(\.colorScheme, scheme)
+        }
+        let host = show(badge(.dark))
+        window?.windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first // drawn for real
+        try await until("the logo is drawn") { self.isGreenInTheMiddle(host.view) }
+        XCTAssertFalse(HeldLogoServer.startedPaths.contains(logo), "nothing is fetched on a dark page")
+        host.rootView = badge(.light)
+        host.view.layoutIfNeeded()
+        try await until("the light-page logo is requested") { HeldLogoServer.startedPaths.contains(logo) }
+        try await spin(0.3)
+        XCTAssertTrue(isGreenInTheMiddle(host.view), "the logo went while its light-page version loads")
+    }
+
+    private func isGreenInTheMiddle(_ view: UIView) -> Bool {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in
+            _ = view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
+        // Inside the logo with or without its backing, and beside the letters a badge without one draws.
+        let spot = CGRect(x: view.bounds.midX - 12, y: view.bounds.midY + 14, width: 1, height: 1)
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        guard let image = picture.cgImage?.cropping(to: spot),
+              let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return pixel[1] > 200 && pixel[0] < 120 && pixel[2] < 120
     }
 
     // MARK: (ii) fetches stop when nothing waits

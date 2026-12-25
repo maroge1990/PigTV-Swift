@@ -2,6 +2,7 @@ import XCTest
 @testable import PigBase
 @testable import PigShared
 @testable import PigState
+@testable import PlayerUI
 @testable import SportCore
 
 // R14: private caches are per server and account, artwork is keyed by
@@ -10,13 +11,15 @@ private final class LogoProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var requests: [URL] = []
     nonisolated(unsafe) static var body = Data("logo".utf8)
     nonisolated(unsafe) static var declareLength = true
+    /// Addresses whose query holds this are answered 502.
+    nonisolated(unsafe) static var refusing: String?
     /// While set, answers wait for `release()` instead of a fixed beat: the sharing tests then hold the one fetch open
     /// for as long as they need (the iPhone simulator's slower start made a 0.1 s overlap a race).
     nonisolated(unsafe) static var holding = false
     nonisolated(unsafe) private static var held: [() -> Void] = []
     private static let lock = NSLock()
     static func reset(body: Data = Data("logo".utf8), declareLength: Bool = true) {
-        lock.lock(); requests = []; self.body = body; self.declareLength = declareLength; holding = false; held = []; lock.unlock()
+        lock.lock(); requests = []; self.body = body; self.declareLength = declareLength; holding = false; held = []; refusing = nil; lock.unlock()
     }
     /// Answers every held request, and stops holding.
     static func release() {
@@ -27,10 +30,12 @@ private final class LogoProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        Self.lock.lock(); Self.requests.append(request.url!); let body = Self.body, declare = Self.declareLength; Self.lock.unlock()
+        Self.lock.lock(); Self.requests.append(request.url!); let body = Self.body, declare = Self.declareLength, refusing = Self.refusing
+        Self.lock.unlock()
+        let refused = refusing.map { request.url?.query()?.contains($0) == true } ?? false
         var headers = ["Content-Type": "image/png"]
         if declare { headers["Content-Length"] = String(body.count) }
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        let response = HTTPURLResponse(url: request.url!, statusCode: refused ? 502 : 200, httpVersion: "HTTP/1.1", headerFields: headers)!
         let answer = { [self] in
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: body)
@@ -57,11 +62,11 @@ final class CacheTests: XCTestCase {
     }
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: temp) }
 
-    private func client(_ server: String = "http://one.local:3000", token: String? = "t") throws -> APIClient {
+    private func client(_ server: String = "http://one.local:3000", token: String? = "t", info: ServerInfo? = nil) throws -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LogoProtocol.self]
         return APIClient(address: try ServerAddress(server), token: token, session: URLSession(configuration: configuration),
-                         artworkStore: ArtworkDiskStore(directory: temp.appendingPathComponent("art")))
+                         info: info, artworkStore: ArtworkDiskStore(directory: temp.appendingPathComponent("art")))
     }
 
     // MARK: Keys and scopes
@@ -83,6 +88,63 @@ final class CacheTests: XCTestCase {
         ChannelArtwork.preload(image, for: "/api/logo/cache-test", address: a)
         XCTAssertNotNil(ChannelArtwork.cachedImage(for: "/api/logo/cache-test", address: a))
         XCTAssertNil(ChannelArtwork.cachedImage(for: "/api/logo/cache-test", address: b))
+    }
+
+    // MARK: Light pages (PigTV#673)
+
+    private func info(logoOnLight: Bool?) throws -> ServerInfo {
+        let flag = logoOnLight.map { #","logoOnLight":\#($0)"# } ?? ""
+        return try JSONDecoder().decode(ServerInfo.self, from: Data(
+            #"{"name":"PigTV","version":"4.28.0","apiVersion":1,"features":{"library":true\#(flag)}}"#.utf8))
+    }
+
+    /// Fails before #673: there was no light-page logo, so the Broncos' white horse sat on a white page.
+    func testALightPagesLogoIsAskedForOnlyOnAServerThatHasIt() throws {
+        let new = try client(info: info(logoOnLight: true))
+        XCTAssertEqual(new.logoOnLight("/api/logo/den"), "/api/logo/den?on=light")
+        XCTAssertEqual(new.logoOnLight("/api/logo/den?size=full"), "/api/logo/den?size=full&on=light")
+        XCTAssertNotEqual(new.artworkKey("/api/logo/den?on=light"), new.artworkKey("/api/logo/den"), "both versions are kept")
+        XCTAssertNil(new.logoOnLight("https://logos.example/den.png"), "only the server's own logos have two versions")
+        XCTAssertNil(try client(info: info(logoOnLight: nil)).logoOnLight("/api/logo/den"), "an older server: today's logo")
+        XCTAssertNil(try client(info: info(logoOnLight: false)).logoOnLight("/api/logo/den"))
+        XCTAssertNil(try client().logoOnLight("/api/logo/den"), "nothing known of the server yet")
+    }
+
+    /// The whole decision a badge makes: the light address only on a light card, never in dark appearance or on a dark tint.
+    func testABadgeAsksForTheLightLogoOnlyOnALightCard() throws {
+        let client = try client(info: info(logoOnLight: true)), logo = "/api/logo/den"
+        func light(_ ground: PigLogoContrast.Ground, dark: Bool, surface: PigLogoContrast.RGB? = nil) -> String? {
+            SportBadge.wanted(logo: logo, surface: surface, ground: ground, league: "NFL", dark: dark, client: client).light
+        }
+        XCTAssertEqual(light(.surface, dark: false), logo + "?on=light")
+        XCTAssertNil(light(.surface, dark: true))
+        XCTAssertNil(light(.media, dark: false), "the phone's banner is dark in either appearance")
+        XCTAssertNil(light(.leagueCard, dark: false, surface: PigLogoContrast.RGB(red: 0.2, green: 0.1, blue: 0.1)))
+        XCTAssertNil(SportBadge.wanted(logo: nil, surface: nil, ground: .surface, league: "NFL", dark: false, client: client).light)
+    }
+
+    /// A badge draws the light-page logo when it can be had, else the plain one: never nothing.
+    func testABadgeFallsBackToThePlainLogoWhenTheLightOneCannotBeHad() async throws {
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let client = try client(info: info(logoOnLight: true))
+        func asked() -> [String] { LogoProtocol.requests.map { $0.path() + ($0.query().map { "?" + $0 } ?? "") } }
+
+        LogoProtocol.reset(body: png)
+        let first = "/api/logo/light-\(UUID().uuidString)"
+        let drawn = await SportBadge.load(first, light: client.logoOnLight(first), client: client)
+        XCTAssertNotNil(drawn)
+        XCTAssertEqual(asked(), [first + "?on=light"], "the plain logo is not fetched as well")
+
+        LogoProtocol.reset(body: png)
+        LogoProtocol.refusing = "on=light"
+        let second = "/api/logo/light-\(UUID().uuidString)"
+        let fallback = await SportBadge.load(second, light: client.logoOnLight(second), client: client)
+        XCTAssertNotNil(fallback, "the light one failed: the plain logo is drawn")
+        XCTAssertEqual(asked(), [second + "?on=light", second])
+        LogoProtocol.reset()
     }
 
     func testGuideCacheIsPerAccountAndDeletedOnRetire() throws {

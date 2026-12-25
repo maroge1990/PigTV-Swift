@@ -502,6 +502,11 @@ final package class APIClient {
     /// The canonical cache key for a logo on this server.
     package func artworkKey(_ logo: String) -> String? { ArtworkKey.key(logo: logo, address: address) }
 
+    /// PigTV#673: a team logo's address on a light page. Nil on a server without `logoOnLight`: the plain logo, as before.
+    package func logoOnLight(_ logo: String) -> String? {
+        info?.features.logoOnLight == true ? ArtworkKey.onLight(logo) : nil
+    }
+
     // Logos persist on disk between launches (bounded: see ArtworkDiskStore),
     // so the guide does not re-download every channel's artwork each cold
     // start (only decoding is repeated).
