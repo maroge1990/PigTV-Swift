@@ -256,6 +256,17 @@ final package class AppPresenter {
         if notices.count > 3 { notices.removeFirst() }
     }
 
+    /// PigTV#623: the answer to a press just made ("couldn't be read"): told as a failure is, but never later than `window`,
+    /// so it does not come back after a recording that a second press opened.
+    package func answer(_ text: String, within window: Duration = .seconds(10)) {
+        tell(text)
+        guard let id = notices.first(where: { $0.text == text })?.id else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: window)
+            self?.noticeSeen(id)
+        }
+    }
+
     /// `id` has been on screen for its time: it goes, and the next one shows.
     package func noticeSeen(_ id: Notice.ID) { notices.removeAll { $0.id == id } }
 
