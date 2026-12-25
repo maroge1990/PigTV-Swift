@@ -157,9 +157,14 @@ final class TouchLayoutUITests: XCTestCase {
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
         XCTAssertTrue(waitUntil(5) { menu.exists && menu.isHittable && !football.exists }, "the edge swipe did not go back")
-        // Nothing to go back to from the menu: the swipe leaves it working. Beside its heading, where no row takes the press.
-        let heading = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.09))
-        heading.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.09)))
+        // #678: nothing to go back to from the menu. A swipe across its rows, from the edge or from a row, presses none.
+        let across = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 0, dy: menu.frame.midY))
+        for (from, to) in [(0.0, 0.9), (0.3, 0.8), (0.8, 0.3)] {
+            across.withOffset(CGVector(dx: app.frame.width * from, dy: 0))
+                .press(forDuration: 0.05, thenDragTo: across.withOffset(CGVector(dx: app.frame.width * to, dy: 0)))
+            let title = app.descendants(matching: .any)["settings.page.title"].firstMatch
+            XCTAssertFalse(title.waitForExistence(timeout: 1.5), "a swipe from \(from) to \(to) opened \(title.exists ? title.label : "-")")
+        }
         menu.tap()
         XCTAssertTrue(football.waitForExistence(timeout: 5), "the menu stopped answering")
     }

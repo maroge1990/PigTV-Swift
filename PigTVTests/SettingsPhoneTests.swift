@@ -47,6 +47,14 @@ final class SettingsPhoneRouteTests: XCTestCase {
         XCTAssertEqual(SettingsPhoneRoute.page(.sport), .page(.sport))
     }
 
+    /// #678: only a sideways move is the menu's own; up and down scrolls it.
+    func testTheMenuTakesOnlyASidewaysSwipe() {
+        XCTAssertTrue(SettingsSidewaysSwipe.takes(CGPoint(x: 12, y: 3)))
+        XCTAssertTrue(SettingsSidewaysSwipe.takes(CGPoint(x: -12, y: 3)))
+        XCTAssertFalse(SettingsSidewaysSwipe.takes(CGPoint(x: 3, y: 12)))
+        XCTAssertFalse(SettingsSidewaysSwipe.takes(CGPoint(x: 5, y: 5)))
+    }
+
     /// Fails before the review's fix: the iPhone's Settings hid a category that its Guide went on listing.
     @MainActor
     func testACategoryHiddenInSettingsLeavesTheIPhonesGuide() {
