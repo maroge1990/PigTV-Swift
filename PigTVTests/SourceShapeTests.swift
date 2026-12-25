@@ -39,7 +39,6 @@ final class SourceShapeTests: XCTestCase {
     /// maroge1990/PigTV#469: the models still on `ObservableObject`. They move to `@Observable` an area at a time, and each
     /// move takes its name out. A new model is `@Observable`: never add a name here.
     nonisolated static let stillObservableObjects: Set<String> = [
-        "LibrarySearchRunner",
         "PiPHandle",
         "PlaybackModel",
         "PlayerThumbnailStore",
