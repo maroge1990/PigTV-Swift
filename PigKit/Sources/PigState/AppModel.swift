@@ -1319,6 +1319,9 @@ final package class AppModel: ChangeSuppressing {
         model.fixtureRecordDefaults = RecordPlan.PadDefaults(before: 1, after: 5) // the server's shipped Settings (#358)
         model.guide = GuideFixtures.enlarged(GuideFixtures.channels(logos: true), to: GuideFixtures.requestedCount)
         if GuideFixtures.headingsRequested { model.guide = GuideFixtures.withHeadings(model.guide) } // #372
+        // As far as its programmes reach, as the guide's own fixture: a day alone ended Tomorrow's jump at 10 pm today when
+        // the test ran between midnight and 2 am (nothing here answers for the next day).
+        model.setGuideLoadedUntilForFixture(Date().addingTimeInterval(GuideFixtures.forwardHorizon))
         model.favourites = GuideFixtures.favourites(from: model.guide).map(model.asChannel)
         model.recordings = GuideFixtures.recordings()
         // 1.14.0: PIGTV_UI_TEST_RECORDINGS_JSON (base64, the server's `GET /api/recordings` rows) adds sport recordings
