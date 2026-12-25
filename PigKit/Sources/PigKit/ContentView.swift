@@ -126,9 +126,9 @@ struct ContentView: View {
             // no splash (LaunchStep), and this returns at once. The splash holds its own length (#342) and lands on the
             // header of the tab Home opens on.
             #if DEBUG
-            if await !model.restoreLaunchFixture() { await model.restore() }
+            if await !model.restoreLaunchFixture() { await model.restore(timeout: AppModel.launchTimeout) }
             #else
-            await model.restore()
+            await model.restore(timeout: AppModel.launchTimeout)
             #endif
             if let browse = model.browse, model.loggedIn {
                 splash.landingTitle = LibraryView.title(of: LibraryView.openingTab(sportEnabled: browse.sportEnabled))
@@ -247,6 +247,8 @@ struct UnreachableView: View {
     /// The title and sentence (the server could not be reached, or it answered that it could not sign in yet).
     let notice: OfflineNotice
     @State private var showSignIn = false
+    /// The try "Try again" began: given up by "Use a different server" (the automatic one ends with this screen's task).
+    @State private var trying: Task<Void, Never>?
     /// When the countdown to the next attempt began (the last attempt, or this screen opening).
     @State private var started = Date()
     /// iPad offline downloads, presented by `ContentView` (the automatic retry waits while they are open).
@@ -255,7 +257,11 @@ struct UnreachableView: View {
 
     var body: some View {
         if showSignIn {
-            OnboardingView(model: model)
+            OnboardingView(model: model) {
+                model.backToOffline()
+                started = Date() // a whole wait before the next try
+                showSignIn = false
+            }
         } else {
             ZStack {
                 PigPageBackground()
@@ -288,11 +294,12 @@ struct UnreachableView: View {
     @ViewBuilder
     private var actions: some View {
         // The ring is hidden from VoiceOver, so the button says a try is under way (as `PigErrorState`).
-        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { Task { await attempt() } }
+        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { trying = Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
         let other = Button("Use a different server") {
+            trying?.cancel()
             model.signInAtServer = true
             showSignIn = true
         }
