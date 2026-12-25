@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 import SportCore
 
@@ -156,8 +156,8 @@ extension APIClient {
 /// Runs Search as the viewer types: 300 ms after the last change, one request at a time (a newer query cancels the one
 /// before, and an answer for an older query is never shown). A 404 (an older server) switches to the loaded guide's
 /// search for the rest of the page's life; any other failure shows the guide's results for that query, marked.
-@MainActor
-final package class LibrarySearchRunner: ObservableObject {
+@MainActor @Observable
+final package class LibrarySearchRunner {
     package static let minimumLength = 2
     nonisolated package static let serverLimit = 20
 
@@ -165,11 +165,11 @@ final package class LibrarySearchRunner: ObservableObject {
     package typealias Fallback = @MainActor (String, _ serverFailed: Bool) async -> LibrarySearchResults
 
     /// The results shown (for `searched`); nil before the first search, and after the query is cleared.
-    @Published private(set) package var results: LibrarySearchResults?
+    private(set) package var results: LibrarySearchResults?
     /// The query the results are for (trimmed).
-    @Published private(set) package var searched: String?
+    private(set) package var searched: String?
     /// A search is waiting or running for the current query.
-    @Published private(set) package var busy = false
+    private(set) package var busy = false
     /// The server answered 404: it has no search endpoint, so the guide is searched instead.
     private(set) package var serverMissing = false
     /// Searches go through the loaded guide (no server search, or an older server).
@@ -178,9 +178,9 @@ final package class LibrarySearchRunner: ObservableObject {
     private let fetch: Fetch?
     private let fallback: Fallback
     private let debounce: Duration
-    private var task: Task<Void, Never>?
-    private var generation = 0
-    private var answeredAt = Date.distantPast
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var answeredAt = Date.distantPast
     package static let staleAfter: TimeInterval = 60
 
     /// `fetch` nil: no server search at all (the offline fixtures).
