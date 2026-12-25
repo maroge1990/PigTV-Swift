@@ -18,5 +18,6 @@ final class PigFocusRoomTests: XCTestCase {
         XCTAssertEqual(PigFocusLift.tile.focusRoom(forWidth: 400), 15)
         XCTAssertEqual(PigFocusLift.tile.focusRoom(forWidth: 1200), 7)
         XCTAssertEqual(PigFocusLift.cell.focusRoom(forWidth: 400), PigFocus.ringOutset)
+        XCTAssertEqual(PigFocus.ringOutset, 4, "SportSettingsUITests takes it off the page's 80 (UI tests can't read the constant)")
     }
 }

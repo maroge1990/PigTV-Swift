@@ -33,30 +33,30 @@ extension GuideGridMetrics {
 
 nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     // Same numbers as GuideView (R16): one 8 pt gap everywhere. Round 53: the television's rows are on an 84 pitch (two
-    // lines: the title, then the times and tags); touch keeps 80.
+    // lines: the title, then the times and tags).
     // 1.9.0 (SPEC-1.9.0, iPad): channel cells 96 wide and rows 56 high, 6 apart, under a 28 pt time header
-    // (GuidePadLayout). The iPhone keeps its own numbers.
+    // (GuidePadLayout). The iPhone sideways: 84, 46 and 6 (GuidePhoneLayout).
     #if os(tvOS)
     package var channelWidth: CGFloat = 176
     package var rowHeight: CGFloat = 84
     #else
-    package var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176
-    package var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80
+    package var channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : CGFloat(GuidePhoneLayout.channelColumn)
+    package var rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : CGFloat(GuidePhoneLayout.rowPitch)
     #endif
     /// #372: a divider channel's section heading, about half a row (GuideGridRowGeometry).
     #if os(tvOS)
     package var headingHeight: CGFloat = 42 // round 53: half the 84 pitch
     package var gap: CGFloat = 8
     #else
-    package var headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40
-    package var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8
+    package var headingHeight: CGFloat = PadIdiom.isPad ? 32 : CGFloat(GuidePhoneLayout.headingHeight)
+    package var gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : CGFloat(GuidePhoneLayout.gap)
     #endif
     // Time header above the rows (a separate view that follows the
     // horizontal offset; the rows scroll beneath it, never under it).
     #if os(tvOS)
     package var headerHeight: CGFloat = 56
     #else
-    package var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34
+    package var headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : CGFloat(GuidePhoneLayout.headerHeight)
     #endif
     // Visible width of the timeline (the collection view width minus the
     // channel column); `visibleDuration` of programme time fits in it.
@@ -87,11 +87,11 @@ nonisolated package struct GuideGridMetrics: Equatable, Sendable {
     }
     #else
     package init(
-        channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : 176,
-        rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : 80,
-        headingHeight: CGFloat = PadIdiom.isPad ? 32 : 40,
-        gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : 8,
-        headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : 34,
+        channelWidth: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.channelColumn) : CGFloat(GuidePhoneLayout.channelColumn),
+        rowHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.rowPitch) : CGFloat(GuidePhoneLayout.rowPitch),
+        headingHeight: CGFloat = PadIdiom.isPad ? 32 : CGFloat(GuidePhoneLayout.headingHeight),
+        gap: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.gap) : CGFloat(GuidePhoneLayout.gap),
+        headerHeight: CGFloat = PadIdiom.isPad ? CGFloat(GuidePadLayout.headerHeight) : CGFloat(GuidePhoneLayout.headerHeight),
         timelineWidth: CGFloat = 1696,
         visibleDuration: TimeInterval = GuideNavigation.visibleDuration
     ) {
@@ -270,6 +270,27 @@ nonisolated package enum GuideGridMath {
     /// with the content (the header clips them at the same edge).
     package static func headerLabelX(mark: Date, origin: Date, offsetX: CGFloat, metrics m: GuideGridMetrics) -> CGFloat {
         x(of: mark, origin: origin, metrics: m) + m.inset - clipX(offsetX: offsetX, metrics: m)
+    }
+
+    /// Look review: how far the now line is from a cell's trailing edge (`end`, less half the gap), nil when it isn't in
+    /// the cell. Measured from the trailing edge because that one never clips: a programme that began before the window
+    /// is cut at its leading edge, and its share of the time gone by, taken of what is left of it, missed the line.
+    package static func nowInset(start: Date, end: Date, now: Date, metrics m: GuideGridMetrics) -> CGFloat? {
+        guard now > start, now < end else { return nil }
+        let inset = CGFloat(end.timeIntervalSince(now)) * m.pointsPerSecond - m.inset
+        return inset >= 1 ? inset : nil
+    }
+
+    /// The now line's height: down to the last row, never on down an empty page.
+    package static func nowLineHeight(offsetY: CGFloat, visibleHeight: CGFloat, contentHeight: CGFloat) -> CGFloat {
+        max(0, min(visibleHeight, contentHeight - offsetY))
+    }
+
+    /// The now pill's left edge in the header's strip: centred on `x`, kept whole inside what shows (`offsetX` and
+    /// `visibleWidth` across). Nil once the time itself is off either side, as the line then is.
+    package static func nowPillMinX(x: CGFloat, width: CGFloat, offsetX: CGFloat, visibleWidth: CGFloat) -> CGFloat? {
+        guard x >= offsetX, x <= offsetX + visibleWidth else { return nil }
+        return max(offsetX, min(x - width / 2, offsetX + visibleWidth - width))
     }
 
     /// Half-hour marks covering the loaded day (the first at or before origin).

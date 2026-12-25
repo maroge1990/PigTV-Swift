@@ -50,10 +50,6 @@ nonisolated package enum RecordedRules {
     /// 1.17.0 (Q4): the iPad card's and hold menu's button once a recording is downloaded; it acts at once, with Undo.
     package static let removeDownload = "Remove download"
 
-    /// The empty library (item 9): the Apple TV and the iPad keep "No recordings yet" and Open the TV Guide, without
-    /// the hint line; the iPhone keeps its page as it is.
-    package static func emptyText(phone: Bool) -> String { phone ? PageWords.noRecordingsText : "" }
-
     /// The pink word on a tile or part not started (Q1: a word, not a dot).
     package static let unwatchedWord = "Unwatched"
 
@@ -588,38 +584,6 @@ nonisolated package enum RecordedRules {
         if let league = out.league, !choices(.league, tiles: tiles, out, facts: facts, progress: progress).contains(league) { out.league = nil }
         if let team = out.team, !choices(.team, tiles: tiles, out, facts: facts, progress: progress).contains(team) { out.team = nil }
         return out
-    }
-
-    /// The next value of a row when it is pressed: the next choice round (All first, then each choice, back to All).
-    package static func next(_ row: Row, _ filter: Filter, tiles: [Tile], facts: (Recording) -> Facts,
-                     progress: (Recording) -> RecordingProgress) -> Filter {
-        var out = filter
-        func step(_ value: String?, _ choices: [String]) -> String? {
-            guard !choices.isEmpty else { return nil }
-            guard let value, let index = choices.firstIndex(of: value) else { return choices[0] }
-            return index + 1 < choices.count ? choices[index + 1] : nil
-        }
-        switch row {
-        case .content:
-            let all = ContentType.allCases
-            out.content = all[((all.firstIndex(of: filter.content) ?? 0) + 1) % all.count]
-        case .watch:
-            let all = WatchFilter.allCases
-            out.watch = all[((all.firstIndex(of: filter.watch) ?? 0) + 1) % all.count]
-        case .sort:
-            let all = Sort.allCases
-            out.sort = all[((all.firstIndex(of: filter.sort) ?? 0) + 1) % all.count]
-        case .sport:
-            out.sport = step(filter.sport, choices(.sport, tiles: tiles, filter, facts: facts, progress: progress))
-            out.league = nil
-            out.team = nil
-        case .league:
-            out.league = step(filter.league, choices(.league, tiles: tiles, filter, facts: facts, progress: progress))
-            out.team = nil
-        case .team:
-            out.team = step(filter.team, choices(.team, tiles: tiles, filter, facts: facts, progress: progress))
-        }
-        return normalized(out, tiles: tiles, facts: facts, progress: progress)
     }
 
     /// A row's choice list in the filter panel, the row's own "All" first (nil): Content type, Watch status and Sort

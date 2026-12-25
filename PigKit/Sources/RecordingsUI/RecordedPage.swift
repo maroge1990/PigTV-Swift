@@ -14,7 +14,7 @@ import SportUI
 // recording, event (a game's or weekend's parts) or series (a programme's episodes on one channel). A press plays by its
 // context (`RecordedRules.press`); a hold opens the centred menu (Mock 17); a group opens its panel at the right (Mocks
 // 13, 15); the filter is a right panel too (Mock 16). Select several (Mock 18) deletes at once with one Undo. What each
-// part says and does is `RecordedRules`; the iPhone keeps its own page.
+// part says and does is `RecordedRules`. The iPhone's (`phone`) is this page in one column: RecordedPhone.swift.
 // 1.18.0 (BRIEF-1.18.0, Mocks 20-22): Scheduled N and Recurring N show their sections in the page's place
 // (`RecordingsScheduledSection`, `RecordingsRecurringSection`); the filter and Downloads are Recorded's alone.
 
@@ -29,6 +29,8 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     /// the hub's size. A narrower iPad window (Split View, Slide Over) falls back as the hub does: fewer cards across, each
     /// at least its family's `minimumWidth`, so team names stay readable (Continue watching too).
     var fillsScreen = true
+    /// The iPhone's one column of full-width cards (`SportHomeLayout.phone`).
+    var phone = false
 
     #if os(tvOS)
     /// Nothing of its own: the page sits inside the 80 pt safe area, as every other page (it started at 160).
@@ -36,7 +38,7 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     static let top: CGFloat = 0
     #else
     /// #460: by the window, as the hub's (a 13-inch in portrait keeps its 24).
-    var margin: CGFloat { CGFloat(window.margin) }
+    var margin: CGFloat { CGFloat(phone ? SportPhoneHomeMetrics.margin : window.margin) }
     private var window: PadMetrics { PadMetrics(width: Double(width), height: Double(height) + PadMetrics.contentTop) }
     /// 1.20.0 (#441): nothing of its own. The page sits inside the top safe area, so `PadMetrics.contentTop` (100, from
     /// the screen's top) added here came below the status bar and tab bar inset too and started the strip near y 216; the
@@ -45,6 +47,9 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     #endif
     /// #460: the hub's gap between cards (was 40 on the Apple TV), so three hub cards fit across.
     static let gap = CGFloat(SportHomeLayout.gap)
+    /// Between two rows of the library, and between its sections.
+    var rowGap: CGFloat { phone ? CGFloat(SportPhoneHomeMetrics.gap) : Self.gap }
+    var sectionGap: CGFloat { phone ? CGFloat(SportPhoneHomeMetrics.sectionGap) : PigSpacing.section }
     /// #460: how much of Continue watching's fourth card shows at the right edge (a share of a card).
     static let continuePeek: CGFloat = 0.3
 
@@ -71,7 +76,8 @@ nonisolated struct RecordedLayout: Equatable, Sendable {
     }
     /// The Sport hub's layout for this room: its card is the Recordings card.
     var hub: SportHomeLayout {
-        SportHomeLayout.make(width: Double(content), height: Double(height), portrait: portrait, device: device,
+        if phone { return SportHomeLayout.phone(width: Double(content)) }
+        return SportHomeLayout.make(width: Double(content), height: Double(height), portrait: portrait, device: device,
                              fillsScreen: fillsScreen)
     }
     var cardWidth: CGFloat { CGFloat(hub.cardWidth) }
@@ -123,6 +129,8 @@ struct RecordedLook {
     var league: String?
     var followed = false
     var isSport = false
+    /// The two teams' colours (the iPhone's sheets draw them; the iPad's and the Apple TV's headers the competition's).
+    var fill: SportCardTint.Fill = .league
 }
 
 /// A play choice asked (Mock 14).
@@ -172,6 +180,8 @@ struct RecordedPage<Other: View>: View {
     let play: (RecordingPlay) -> Void
     var showsDownloads = false
     var openDownloads: () -> Void = {}
+    /// The iPhone's one column.
+    let phone: Bool
     @ViewBuilder let other: () -> Other
 
     @ObservedObject private var navigation: RecordingsNavigation
@@ -189,17 +199,24 @@ struct RecordedPage<Other: View>: View {
     @State private var askingReview = false
     @State private var gate = RecordedRules.HoldGate()
     @State private var watchPress: UUID?
+    /// #619: each recording's game, teams and card, kept between draws.
+    @State private var matches = RecordedPageMatches()
     /// Mac gate (1.18.1): the last library card focused (a pop-up holds focus while its Delete runs), and the card to
     /// focus once the Undo toast, which takes focus, has gone.
     @State private var lastCard: String?
     @State private var afterToast: FocusAfterToast.Saved?
     #if os(tvOS)
     @FocusState private var focus: String?
+    #else
+    /// The iPhone: the panel its sheet shows (kept while the sheet goes down), and all of Continue watching.
+    @State private var sheetPanel: RecordedPanel?
+    @State private var showsAllContinuing = false
     #endif
 
     init(model: BrowseModel, presenter: AppPresenter, shelf: [Recording], attention: [AttentionItem] = [], hasContent: Bool,
          openDetails: @escaping (Recording) -> Void, play: @escaping (RecordingPlay) -> Void,
          showsDownloads: Bool = false, openDownloads: @escaping () -> Void = {},
+         phone: Bool = false,
          @ViewBuilder other: @escaping () -> Other) {
         self.model = model
         self.presenter = presenter
@@ -210,6 +227,7 @@ struct RecordedPage<Other: View>: View {
         self.play = play
         self.showsDownloads = showsDownloads
         self.openDownloads = openDownloads
+        self.phone = phone
         self.other = other
         _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
         _sport = ObservedObject(wrappedValue: model.sportFront)
@@ -218,34 +236,24 @@ struct RecordedPage<Other: View>: View {
     // MARK: What the page reads
 
     private var front: SportFront? { sport.front }
-    private var games: [SportsGame] { front?.games ?? [] }
-    private var known: [RecordTeam] { RecordingTeams.known(games: games, follows: front?.follows ?? []) }
 
+    /// What the Sport data says of each recording listed, from `matches` (#619: this runs at every draw).
     private func factsTable() -> [Int: RecordedRules.Facts] {
-        let follows = front?.follows.map(\.name) ?? []
-        let labels = model.sportFront.labels
-        let games = games, known = known
-        var table: [Int: RecordedRules.Facts] = [:]
+        let front = front, labels = sport.labels
+        matches.use(front: front, labels: labels)
         let failed = attention.compactMap { item -> Recording? in
             if case .recording(let value) = item { return value }
             return nil
         }
-        for item in shelf + failed {
-            let game = RecordingsTV.game(for: item, in: games)
-            let teams = RecordingTeams.match(item, games: games, known: known)?.map(\.name) ?? []
-            // #460: the recording's own league and sport (server 3.15.0) once the front page no longer has its game.
-            let own = RecordedRules.ownLeague(item)
-            let league = game?.league ?? own.league
-            var facts = RecordedRules.Facts()
-            facts.isSport = RecordingsTV.isSport(item, games: games) || own.league != nil || own.sport != nil
-            facts.league = league.map { SportLabels.label($0, in: labels) }
-            facts.sport = RecordedRules.sport(league: league, own: own.sport, front: front) // #460 Codex R1
-            facts.teams = teams
-            facts.followed = game?.followed == true
-                || teams.contains { team in follows.contains { RecordingTeams.same(team, $0) || RecordingTeams.same($0, team) } }
-            table[item.id] = facts
-        }
-        return table
+        let listed = shelf + failed
+        matches.recordings.keep(listed)
+        matches.looks.keep(listed)
+        return Dictionary(listed.map { ($0.id, match($0).facts) }, uniquingKeysWith: { _, last in last })
+    }
+
+    private func match(_ item: Recording) -> RecordedMatch {
+        let front = front, labels = sport.labels, names = matches.recordings.names
+        return matches.recordings.value(item) { RecordedMatch.make($0, front: front, labels: labels, names: names) }
     }
 
     private func progress(_ item: Recording) -> RecordingProgress { model.progress(for: item) }
@@ -276,18 +284,25 @@ struct RecordedPage<Other: View>: View {
         navigation.section = next
     }
 
-    private func look(_ item: Recording, facts: RecordedRules.Facts) -> RecordedLook {
-        let card = SportHomeRules.catchUpCard(item, front: front, labels: model.sportFront.labels)
-        let game = RecordingsTV.game(for: item, in: games)
+    private func look(_ item: Recording) -> RecordedLook {
+        let match = match(item)
+        var look = matches.looks.value(item) { self.look($0, match: match) }
+        look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) } // Today becomes Yesterday: never kept
+        return look
+    }
+
+    private func look(_ item: Recording, match: RecordedMatch) -> RecordedLook {
+        let card = SportHomeRules.catchUpCard(item, front: front, labels: sport.labels)
+        let game = match.game, facts = match.facts
         let follows = front?.follows.map(\.name) ?? []
         var look = RecordedLook(title: item.title)
-        look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) }
         look.isSport = facts.isSport
         look.followed = facts.followed
         look.league = game?.league ?? card.league // #460: the recording's own league once the game has gone
         if facts.isSport {
             look.competition = card.competition ?? facts.league
             look.sides = card.sides
+            look.fill = card.fill
             look.title = card.title
             look.subtitle = card.subtitle
             look.logo = game?.cachedCompetitionLogo
@@ -301,8 +316,8 @@ struct RecordedPage<Other: View>: View {
         return look
     }
 
-    private func groupLook(_ tile: RecordedRules.Tile, facts: RecordedRules.Facts) -> RecordedLook {
-        var look = look(tile.lead, facts: facts)
+    private func groupLook(_ tile: RecordedRules.Tile) -> RecordedLook {
+        var look = look(tile.lead)
         if tile.kind == .event {
             look.title = look.sides.count == 2 ? look.title : RecordedRules.title(tile)
         }
@@ -316,6 +331,7 @@ struct RecordedPage<Other: View>: View {
         let table = factsTable()
         let facts: (Recording) -> RecordedRules.Facts = { table[$0.id] ?? .none }
         let tiles = RecordedRules.tiles(shelf, facts: facts)
+        let _ = matches.cards.keep(tiles)
         let filter = RecordedRules.normalized(navigation.recordedFilter, tiles: tiles, facts: facts, progress: progress)
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
         let entries = LibraryEntry.merged(library, attention: filter.isActive ? [] : attention, sort: filter.sort)
@@ -327,16 +343,16 @@ struct RecordedPage<Other: View>: View {
             #else
             let fills = true
             #endif
-            let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height, fillsScreen: fills)
+            let layout = RecordedLayout(width: proxy.size.width, height: proxy.size.height, fillsScreen: fills, phone: phone)
             ZStack(alignment: .trailing) {
                 page(layout: layout, tiles: tiles, library: library, entries: entries, continuing: continuing, filter: filter, facts: facts)
-                    .opacity(panel == nil ? 1 : 0.45)
+                    .opacity(sidePanel == nil ? 1 : 0.45)
                     #if os(tvOS)
-                    .disabled(panel != nil)
+                    .disabled(sidePanel != nil)
                     #else
-                    .allowsHitTesting(panel == nil)
+                    .allowsHitTesting(sidePanel == nil)
                     #endif
-                if let panel {
+                if let panel = sidePanel {
                     #if os(iOS)
                     Color.clear.contentShape(Rectangle()).onTapGesture { closePanel() }.accessibilityHidden(true)
                     #endif
@@ -364,7 +380,21 @@ struct RecordedPage<Other: View>: View {
         }
         #endif
         .onChange(of: hasContent) { _, has in if !has { selecting = false; selection = .init(); panel = nil } }
-        return popUps(content)
+        #if os(iOS)
+        let shown = popUps(content)
+            .onChange(of: panel) { _, now in if let now { sheetPanel = now } }
+            .pigPopUp(isPresented: Binding(get: { Self.panelsAreSheets && panel != nil }, set: { if !$0 { panel = nil } }),
+                      afterClose: runAfter) {
+                if let open = panel ?? sheetPanel {
+                    PigPopUpSheet(fit: .ownScroll, close: { panel = nil }) {
+                        panelView(open, tiles: tiles, library: library, filter: filter, facts: facts)
+                    }
+                }
+            }
+        #else
+        let shown = popUps(content)
+        #endif
+        return shown
             .onDisappear { watchPress = nil }
             // Codex R1 (medium): a closed panel's part, or any newer press, drops a position lookup still on its way.
             .onChange(of: panel) { watchPress = nil }
@@ -411,6 +441,9 @@ struct RecordedPage<Other: View>: View {
                 problem = nil
                 choice = nil
                 hold = nil
+                #if os(iOS)
+                if Self.panelsAreSheets { panel = nil }
+                #endif
             }
     }
 
@@ -437,6 +470,17 @@ struct RecordedPage<Other: View>: View {
         #endif
     }
 
+    /// A group's parts and the filter come up from the bottom on the iPhone; elsewhere they are a panel at the right.
+    private static var panelsAreSheets: Bool {
+        #if os(iOS)
+        PigPopUpShape.device == .sheet
+        #else
+        false
+        #endif
+    }
+
+    private var sidePanel: RecordedPanel? { Self.panelsAreSheets ? nil : panel }
+
     private func runAfter() {
         guard let action = after.take() else { return }
         action()
@@ -448,24 +492,24 @@ struct RecordedPage<Other: View>: View {
                       entries: [LibraryEntry], continuing: [Recording], filter: RecordedRules.Filter,
                       facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
         VStack(alignment: .leading, spacing: PigSpacing.m) {
-            header(library: library, filter: filter)
+            topOfPage(library: library, filter: filter)
             if model.actionError != nil || model.actionMessage != nil {
                 Text(model.actionError ?? model.actionMessage ?? "").font(.system(size: RecordedText.meta))
                     .foregroundStyle(Color.pigSecondary).lineLimit(2)
             }
             if section == .scheduled {
                 // 1.18.0 (Mock 20): the bookings by date; a press opens the booking's options (Mock 21).
-                RecordingsScheduledSection(model: model, presenter: presenter, sport: sport, bookings: bookings)
+                RecordingsScheduledSection(model: model, presenter: presenter, sport: sport, bookings: bookings, phone: phone)
             } else if section == .recurring {
                 // 1.18.0 (Mock 22): the rules by group; a press opens "Stop recording …".
-                RecordingsRecurringSection(model: model, presenter: presenter, sport: sport)
+                RecordingsRecurringSection(model: model, presenter: presenter, sport: sport, phone: phone)
             } else if hasContent {
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: PigSpacing.section) {
+                    VStack(alignment: .leading, spacing: layout.sectionGap) {
                         if !continuing.isEmpty {
-                            continueRow(continuing, tiles: tiles, layout: layout, facts: facts)
+                            continueSection(continuing, tiles: tiles, layout: layout, facts: facts)
                         }
-                        libraryGrid(library, entries: entries, filter: filter, layout: layout, facts: facts)
+                        librarySection(library, entries: entries, filter: filter, layout: layout, facts: facts)
                     }
                     .padding(.bottom, PigSpacing.l)
                     .padding(.vertical, PigSpacing.s)
@@ -475,6 +519,10 @@ struct RecordedPage<Other: View>: View {
                 .refreshable { await model.loadRecordings(); await model.reloadRules() }
                 #endif
             } else {
+                #if os(iOS)
+                // With nothing on the server a download is still on this iPhone (the iPad's link is in its header).
+                if phone && showsDownloads { downloadsLink }
+                #endif
                 ScrollView(.vertical) { other() }
             }
         }
@@ -484,6 +532,102 @@ struct RecordedPage<Other: View>: View {
         .onExitCommand(perform: selecting ? { cancelSelecting() } : nil)
         #endif
     }
+
+    @ViewBuilder
+    private func topOfPage(library: [RecordedRules.Tile], filter: RecordedRules.Filter) -> some View {
+        #if os(iOS)
+        if phone && !selecting {
+            RecordedSectionSwitch(section: section, scheduled: bookings.count, recurring: recurringCount, choose: choose)
+        } else {
+            header(library: library, filter: filter)
+        }
+        #else
+        header(library: library, filter: filter)
+        #endif
+    }
+
+    @ViewBuilder
+    private func continueSection(_ items: [Recording], tiles: [RecordedRules.Tile], layout: RecordedLayout,
+                                 facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        #if os(iOS)
+        if phone {
+            continueColumn(items, tiles: tiles, layout: layout, facts: facts)
+        } else {
+            continueRow(items, tiles: tiles, layout: layout, facts: facts)
+        }
+        #else
+        continueRow(items, tiles: tiles, layout: layout, facts: facts)
+        #endif
+    }
+
+    @ViewBuilder
+    private func librarySection(_ library: [RecordedRules.Tile], entries: [LibraryEntry], filter: RecordedRules.Filter, layout: RecordedLayout,
+                                facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        #if os(iOS)
+        if phone {
+            libraryColumn(entries, filter: filter, layout: layout, facts: facts)
+        } else {
+            libraryGrid(library, entries: entries, filter: filter, layout: layout, facts: facts)
+        }
+        #else
+        libraryGrid(library, entries: entries, filter: filter, layout: layout, facts: facts)
+        #endif
+    }
+
+    #if os(iOS)
+    // MARK: The iPhone's one column
+
+    private func continueColumn(_ items: [Recording], tiles: [RecordedRules.Tile], layout: RecordedLayout,
+                                facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        let shown = showsAllContinuing ? items : Array(items.prefix(RecordedPhoneMetrics.continueShown))
+        return VStack(alignment: .leading, spacing: layout.rowGap) {
+            RecordedPhoneHeading(title: "Continue watching", count: items.count)
+            ForEach(shown) { item in
+                let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
+                cardButton(tile, id: "c:" + tile.id, look: look(item), metrics: layout.metrics, facts: facts,
+                           selectTile: RecordedRules.tile(containing: item.id, in: tiles))
+            }
+            if items.count > RecordedPhoneMetrics.continueShown {
+                Button(showsAllContinuing ? "Show fewer" : "See all \(items.count)") { showsAllContinuing.toggle() }
+                    .buttonStyle(RecordedPhoneButtonStyle())
+                    .accessibilityIdentifier("recorded.continue.all")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.continue")
+    }
+
+    private func libraryColumn(_ entries: [LibraryEntry], filter: RecordedRules.Filter, layout: RecordedLayout,
+                               facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
+        VStack(alignment: .leading, spacing: layout.rowGap) {
+            HStack(spacing: PigSpacing.m) {
+                RecordedPhoneHeading(title: "Library")
+                Spacer(minLength: 0)
+                if !selecting {
+                    if showsDownloads { downloadsLink }
+                    filterButton(filter)
+                }
+            }
+            if entries.isEmpty {
+                nothingMatches
+            } else {
+                LazyVStack(alignment: .leading, spacing: layout.rowGap) {
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .tile(let tile):
+                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile) : look(tile.lead),
+                                       metrics: layout.metrics, facts: facts)
+                        case .attention(let item):
+                            attentionButton(item, id: "l:" + entry.id, metrics: layout.metrics, facts: facts)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorded.library")
+    }
+    #endif
 
     // MARK: Header (item 1)
 
@@ -523,12 +667,7 @@ struct RecordedPage<Other: View>: View {
             Spacer(minLength: 0)
             #if os(iOS)
             if showsDownloads && !selecting && section == .recorded {
-                Button(action: openDownloads) {
-                    Text("Downloads ›").font(.system(size: CGFloat(PadMetrics.linkSize), weight: .semibold))
-                        .foregroundStyle(Color.pigAccentText)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("recordings.downloads")
+                downloadsLink
             }
             #endif
             if selecting {
@@ -548,13 +687,36 @@ struct RecordedPage<Other: View>: View {
                         .joined(separator: RecordedRules.messageLineBreak))
                 }
             } else if hasContent && section == .recorded {
-                RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
-                    .accessibilityIdentifier("recorded.filter")
+                filterButton(filter)
             }
         }
         #if os(tvOS)
         .focusSection()
         #endif
+    }
+
+    private func filterButton(_ filter: RecordedRules.Filter) -> some View {
+        RecordedPill(title: RecordedRules.filterPill(filter), selected: filter.isActive) { panel = .filter(nil) }
+            .accessibilityIdentifier("recorded.filter")
+    }
+
+    #if os(iOS)
+    private var downloadsLink: some View {
+        Button(action: openDownloads) {
+            Text("Downloads ›").font(.system(size: phone ? RecordedPhoneMetrics.switchWords : CGFloat(PadMetrics.linkSize), weight: .semibold))
+                .foregroundStyle(Color.pigAccentText)
+                .frame(minHeight: phone ? RecordedPhoneMetrics.button : nil)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("recordings.downloads")
+    }
+    #endif
+
+    private var nothingMatches: some View {
+        Text("Nothing matches").font(.system(size: RecordedText.title)).foregroundStyle(Color.pigSecondary)
+            .padding(.vertical, PigSpacing.l)
+            .accessibilityIdentifier("recorded.library.empty")
     }
 
     // MARK: Continue watching (item 2)
@@ -568,7 +730,7 @@ struct RecordedPage<Other: View>: View {
                 LazyHStack(alignment: .top, spacing: RecordedLayout.gap) {
                     ForEach(items) { item in
                         let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
-                        cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)),
+                        cardButton(tile, id: "c:" + tile.id, look: look(item),
                                    metrics: layout.continueMetrics, facts: facts,
                                    selectTile: RecordedRules.tile(containing: item.id, in: tiles))
                     }
@@ -596,9 +758,7 @@ struct RecordedPage<Other: View>: View {
                     .accessibilityIdentifier("recorded.counts")
             }
             if entries.isEmpty {
-                Text("Nothing matches").font(.system(size: RecordedText.title)).foregroundStyle(Color.pigSecondary)
-                    .padding(.vertical, PigSpacing.l)
-                    .accessibilityIdentifier("recorded.library.empty")
+                nothingMatches
             } else {
                 let metrics = layout.metrics
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.cardWidth), spacing: RecordedLayout.gap, alignment: .top),
@@ -607,8 +767,7 @@ struct RecordedPage<Other: View>: View {
                     ForEach(entries) { entry in
                         switch entry {
                         case .tile(let tile):
-                            let lead = facts(tile.lead)
-                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
+                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile) : look(tile.lead),
                                        metrics: metrics, facts: facts)
                         case .attention(let item):
                             attentionButton(item, id: "l:" + entry.id, metrics: metrics, facts: facts)
@@ -631,8 +790,11 @@ struct RecordedPage<Other: View>: View {
         let selected: Bool? = selecting ? selection.contains(tile) : nil
         let lead = facts(tile.lead)
         // #460 (Board H, H1): the Sport hub's card, from the recording's own league and colours.
-        let card = RecordedRules.hubCard(tile, state: state, isSport: lead.isSport, followed: lead.followed, front: front,
-                                         labels: model.sportFront.labels, progress: progress)
+        let front = front, labels = sport.labels
+        let card = matches.cards.value(tile) { tile in
+            RecordedRules.hubCard(tile, state: state, isSport: lead.isSport, followed: lead.followed, front: front,
+                                  labels: labels, progress: progress)
+        }
         return Button {
             guard gate.pressed(at: Date()) else { return }
             if selecting { selection.toggle(tile) } else { press(tile, look: look) }
@@ -655,14 +817,16 @@ struct RecordedPage<Other: View>: View {
 
     // MARK: Missed and failed (#416)
 
-    private func attentionLook(_ item: AttentionItem, facts: (Recording) -> RecordedRules.Facts) -> RecordedLook {
+    private func attentionLook(_ item: AttentionItem) -> RecordedLook {
         switch item {
         case .recording(let value):
-            var look = look(value, facts: facts(value))
+            var look = look(value)
             if look.logo == nil, !look.isSport { look.logo = value.image ?? value.channel_logo }
             return look
         case .schedule(let value):
-            var look = BookingLook.make(value, front: front, labels: model.sportFront.labels).header(title: value.title)
+            let front = front, labels = sport.labels, known = matches.bookings.known
+            var look = matches.bookings.value(value) { BookingLook.make($0, front: front, labels: labels, known: known) }
+                .header(title: value.title)
             if look.competition == nil { look.competition = value.channel_name }
             if look.logo == nil { look.logo = value.image }
             return look
@@ -671,7 +835,7 @@ struct RecordedPage<Other: View>: View {
 
     private func attentionButton(_ item: AttentionItem, id: String, metrics: SportHomeCardMetrics,
                                  facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
-        let look = attentionLook(item, facts: facts)
+        let look = attentionLook(item)
         let day = item.date.map { RecordingsTV.date(of: $0, now: Date()) }
         return Button {
             watchPress = nil
@@ -772,7 +936,7 @@ struct RecordedPage<Other: View>: View {
         case .watched, .unwatched:
             let target = row == .watched
             let parts = tile.parts.filter { $0.status == "completed" }
-            after.choose { Task { for part in parts { await model.toggleWatched(part, to: target) } } }
+            after.choose { Task { await model.setWatched(parts, to: target) } }
         case .delete:
             // Codex R1 (high): something still recording asks first (its capture stops and is erased): the card
             // turns into the question; Stop and delete answers it.
@@ -885,10 +1049,15 @@ struct RecordedPage<Other: View>: View {
         switch panel {
         case .group(let id):
             if let tile = tiles.first(where: { $0.id == id }) {
-                let look = groupLook(tile, facts: facts(tile.lead))
+                let look = groupLook(tile)
                 RecordedGroupPanel(tile: tile, look: look, meta: groupMeta(tile, look: look),
                                    names: RecordedRules.partNames(tile), progress: progress, client: model.client,
-                                   press: { index in pressPart(tile, index: index, look: look) },
+                                   press: { index in
+                                       guard Self.panelsAreSheets else { return pressPart(tile, index: index, look: look) }
+                                       // The sheet goes first: what the part opens never stacks on it.
+                                       after.choose { pressPart(tile, index: index, look: look) }
+                                       self.panel = nil
+                                   },
                                    close: { self.panel = nil })
             }
         case .filter(let row):
@@ -1023,8 +1192,39 @@ struct RecordedHeader: View {
     let meta: String
     let client: APIClient
     var art: Recording? = nil
+    @Environment(\.pigPopUpInSheet) private var inSheet
 
     var body: some View {
+        #if os(iOS)
+        if inSheet { sheet } else { card }
+        #else
+        card
+        #endif
+    }
+
+    private var name: String { look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title }
+
+    #if os(iOS)
+    private var sheet: some View {
+        SportSheetHeading(title: name, detail: meta, followed: look.followed, league: look.league, fill: look.fill) {
+            let badge = SportSheetHeadingMetrics.badge
+            if let art {
+                RecordingArt(item: art, teams: nil, client: client, badge: badge * 0.7)
+                    .frame(width: badge * 1.9, height: badge * 1.07)
+                    .clipShape(RoundedRectangle(cornerRadius: PigRadius.inner, style: .continuous))
+            } else if look.sides.count == 2 {
+                ForEach(0..<2, id: \.self) { index in
+                    SportBadge(name: look.sides[index].name, logo: look.sides[index].cachedLogo, league: look.league ?? "",
+                               client: client, size: badge)
+                }
+            } else if let logo = look.logo {
+                SportCompetitionLogo(logo: logo, client: client, height: badge, maxWidth: badge * 2)
+            }
+        }
+    }
+    #endif
+
+    private var card: some View {
         HStack(spacing: PigSpacing.m) {
             if let art {
                 RecordingArt(item: art, teams: nil, client: client, badge: RecordedHeaderMetrics.badge)
@@ -1043,7 +1243,7 @@ struct RecordedHeader: View {
             }
             VStack(alignment: .leading, spacing: PigSpacing.xxs) {
                 HStack(spacing: PigSpacing.xs) {
-                    Text(look.sides.count == 2 ? "\(look.sides[0].name) v \(look.sides[1].name)" : look.title)
+                    Text(name)
                         .font(.system(size: RecordedText.heading, weight: .heavy)).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
                     SportFollowStar(followed: look.followed)
@@ -1093,9 +1293,7 @@ struct RecordedChoiceCard: View {
                 }
             }
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
@@ -1144,9 +1342,7 @@ struct RecordedHoldCard: View {
                 rows
             }
         }
-        .padding(RecordedHeaderMetrics.cardPadding)
-        .frame(width: RecordedHeaderMetrics.cardWidth)
-        .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPopUp()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: cover == nil ? close : nil)
@@ -1209,9 +1405,7 @@ struct RecordedGroupPanel: View {
             }
             .scrollIndicators(.hidden)
         }
-        .padding(PigSpacing.l)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPanel()
         #if os(tvOS)
         .focusSection()
         .defaultFocus($focus, 0)
@@ -1299,9 +1493,7 @@ struct RecordedFilterPanel: View {
             }
             .scrollIndicators(.hidden)
         }
-        .padding(PigSpacing.l)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        .recordedPanel()
         #if os(tvOS)
         .focusSection()
         .onExitCommand(perform: close)

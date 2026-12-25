@@ -21,8 +21,6 @@ package enum AppPresentation: Identifiable {
     /// Item 11 (1.21.0): what the Sport hub's Catch up card asks of a recording still being recorded, as the Recordings
     /// page does: Watch from start or Watch from live.
     case watchLiveAsk(Recording)
-    /// D-66 (#57): Search, from a page header's magnifier on any tab (`from`: that tab's name).
-    case search(from: String)
     /// 1.9.0 (iPad, SPEC-1.9.0 G1): a programme's card, the one programme details pop-up on the iPad (the Guide, Search and
     /// the channel card open it). `origin`: what a Watch from it says it played from.
     case programmeCard(GuideChannel, GuideProgramme, origin: String)
@@ -38,7 +36,6 @@ package enum AppPresentation: Identifiable {
         case .playRecording(let recording, _, _): "play:\(recording.id)"
         case .watchAsk(let recording, _): "ask:\(recording.id)"
         case .watchLiveAsk(let recording): "askLive:\(recording.id)"
-        case .search: "search"
         case .programmeCard(let channel, let programme, _): "programmeCard:\(channel.id)|\(programme.startTime)"
         case .channelCard(let channel, _): "channelCard:\(channel.id)"
         }
@@ -61,27 +58,23 @@ package enum AppPresentation: Identifiable {
         }
     }
 
-    /// Shown by the iPad's pop-up host on this device: a pop-up, on an iPad.
-    package var hostedPopUp: Bool { PadIdiom.isPad && isPadPopUp }
+    /// Shown by the touch pop-up host (`PigPopUpHost`) on touch: every pop-up, centred on an iPad, up from the
+    /// bottom on an iPhone.
+    package var hostedPopUp: Bool {
+        #if os(tvOS)
+        false
+        #else
+        isPadPopUp
+        #endif
+    }
 
-    /// Presented through `pigPopUp`: the iPad's host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
-    /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them). The iPhone keeps
-    /// its pages.
+    /// Presented through `pigPopUp`: the touch host, and 1.12.0 (item 3) on the Apple TV the pop-up's cover with its
+    /// fade and grow (Record, the Watch card; the programme and channel cards when the TV draws them).
     package var presentsAsPopUp: Bool {
         #if os(tvOS)
         isPadPopUp
         #else
         hostedPopUp
-        #endif
-    }
-
-    /// 1.12.0 (item 8): a programme opens its card (a pop-up) rather than its page: on the Apple TV and the iPad. The
-    /// iPhone keeps the pages.
-    package static var programmesOpenCards: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
         #endif
     }
 
@@ -93,12 +86,10 @@ package enum AppPresentation: Identifiable {
         }
     }
 
-    /// Covers the whole screen on touch rather than being a page sheet: a player, and Search (D-66: its page is too wide
-    /// for a narrow iPad sheet). On the TV every page covers the screen.
+    /// Covers the whole screen on touch rather than being a page sheet: a player. On the TV every page covers the screen.
     package var coversScreen: Bool {
         if isPlayer { return true }
         #if os(iOS)
-        if case .search = self { return true }
         if isPadCard { return true }
         #endif
         return false
@@ -146,11 +137,6 @@ final package class AppPresenter {
         return item
     }
     @ObservationIgnored private var afterClose: [() -> Void] = []
-    #if os(iOS)
-    /// D-66: Jump to's Show guide on the app-level Search page: the time the Guide shows when it next appears (it takes it
-    /// then, and clears it). Touch only since 1.12.0 (Codex R1 #9: the Apple TV has no Jump to, item 11).
-    package var guideJump: Date?
-    #endif
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored package var refusing = false
@@ -234,8 +220,7 @@ final package class AppPresenter {
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
-    /// page, the one queued after it and (touch) Search's guide jump are dropped, and so are the actions waiting for the page to
-    /// close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
+    /// page and the one queued after it are dropped, and so are the actions waiting for the page to close (`dismiss(then:)`: a Watch from a channel's page or Search, a game from Search: plays on the ended session),
     /// never run. The host resolves a page against whatever session exists when it draws, so one left here would reopen
     /// in the next session (another server or account). The host's late onDismiss for the page that was open then finds
     /// nothing to run.
@@ -245,10 +230,34 @@ final package class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
-        #if os(iOS)
-        guideJump = nil
-        #endif
+        notices = []
     }
+
+    // MARK: Notices
+
+    /// #618: a failure that answered after the viewer had moved on: told in a line at the foot of the screen, never as a
+    /// page. Nothing to press; gone once it has been read (`noticeSeen`).
+    package struct Notice: Identifiable, Equatable {
+        package let id = UUID()
+        package let text: String
+    }
+    /// How long one stays on screen.
+    package static let noticeWindow: Duration = .seconds(8)
+    private var notices: [Notice] = []
+    /// The one to show now, if any: only with nothing open, closing or waiting to open and no Undo on screen, so it never
+    /// covers either; it waits for them.
+    package var notice: Notice? { idle && pendingUndo == nil ? notices.first : nil }
+
+    /// Tells the viewer `text` as soon as nothing is in its way. The same words already waiting are told once; at most
+    /// three wait, the newest kept.
+    package func tell(_ text: String) {
+        guard !refusing, !notices.contains(where: { $0.text == text }) else { return }
+        notices.append(Notice(text: text))
+        if notices.count > 3 { notices.removeFirst() }
+    }
+
+    /// `id` has been on screen for its time: it goes, and the next one shows.
+    package func noticeSeen(_ id: Notice.ID) { notices.removeAll { $0.id == id } }
 
     // MARK: Undo toast
 

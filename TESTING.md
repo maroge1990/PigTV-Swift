@@ -141,7 +141,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   card opening View recording on the tab's stack; Remove acting at once with the Undo toast (focus on Undo, Select puts
   it back). `RecordingsHomeTests` (unit) covers what the tab, Scheduled and View recording list and say, and the team
   match (the server's `teams` first, 1.3.1); `RecordingUndoTests` the held server call (hidden at once, nothing sent on Undo, waits for a change in flight,
-  a refused call comes back with its error). `PhoneGuideFilterUITests.testAFailedOnNowMenuActionSaysWhy` (iOS, #219).
+  a refused call comes back with its error). 
 - `GuideHeadingsUITests` (push tier, #372): on the headings fixture (`PIGTV_UI_TEST_GUIDE_SHAPE=headings`: a heading first, one
   beside the channel with no programmes, two in a row, one last) Up and Down pass over every heading and Left/Right stay in the
   row. `GuideHeadingRuleTests` (unit) covers the rule (near-misses, other scripts), the row geometry and the store;
@@ -152,7 +152,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   reaches Go to live then Start over on the bar, Up returns, and Start over ends the live play (fixture
   `PIGTV_UI_TEST_START_OVER=1`); a recording's card opens on the progress bar, where Right seeks and Select plays or skips a
   break, Up reaches Pause, Down Skip break then Go to live; from the row a break starting selects Skip break. `TouchPlayerButtonsUITests` (`ios` tier, iPad and iPhone, Apple 407): Skip break and Go to
-  live at the scrub bar's end, Auto-skip breaks flips, Start over and Go to live on the live bar, and Skip break held past
+  live at the scrub bar's end, Auto-skip breaks flips, Go to live on the live bar, and Skip break held past
   the idle deadline still skips.
 - `GuideFastScrollUITests` (build 46): on 300 channels, holding Down then Up leaves focus on a row on screen, not pulled
   back to the starting row (the fast swipe's landing scroll was clamped to a stale planned row).
@@ -193,7 +193,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   not in it) and `mainBusyMs` (the main run loop's busy time, frame commits included), `presses` (sent), `focusMoves` (focus events that
   landed), `landedPresses` (presses whose move landed, at most one each, each counted from just before its press),
   `layoutPrepareRuns`/`layoutQueries`/`layoutMs` (the grid layout's `prepare()` and `layoutAttributesForElements(in:)` calls
-  and the main-thread ms in both), `dayChanges` (the header's day changed: one body evaluation each), `focusRow` (the focused row's index; the held
+  and the main-thread ms in both), `dayChanges` (the lit day button changed: one body evaluation each), `focusRow` (the focused row's index; the held
   scroll adds `rowsMoved`, its change), `rowsStart`/`rowsEnd`,
   `firstScreenMs` (the Guide's first appearance since launch → the frame after its first rows were configured, timed the same
   way; none if it leaves the screen or has no rows within 30 s), `firstPageBytes` (the first guide page put on screen, its body as
@@ -252,17 +252,10 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
 - `SettingsUITests`, `SignInUITests`, `OfflineUITests` (push tier; D-44 batch 6, Apple 129–133): the Settings menu beside
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,
-  Username and password, Menu back); Offline's countdown, Try now focused, and Use a different server opening Sign in at
+  Username and password, Menu back); Offline's one line, Try again focused, and Use a different server opening Sign in at
   the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
-- `SportPhoneFrontUITests` (Apple 139, iPhone only; the tvOS tiers skip it): the iPhone front page on
-  `sport-pages-d43.json`: the follow cards, a part per sport with its games, a header opens its page, spoiler-free draws no
-  score; with `sport-front-banners.json` (C-Z) a game box puts its game at the top of the card (Resume and From start,
-  the same size). Run it on the iPhone 17 simulator (`-only-testing:PigTVUITests/SportPhoneFrontUITests`). Unit:
-  `SportFrontPhoneTests` (the page's layout by size, the card's progress words and boxes, the sports and More sports).
-  It also opens a sport's page (B2: the league's round and table inline, no carousel).
-- `SportPagesJourneyRulesTests` (unit, iPhone only): the sport pages in a hosted window: league pills and flipping them,
-  a league loading, failed and stale, a quiet sport and one with nothing on.
+- `SportHomePhoneTests` (unit): the iPhone's one-column Sport home, its two full lists and a filter as sheets.
 - `PhoneUprightUITests` (iPhone only): Sport and Recordings stay upright when the phone is turned; run it on a Pro Max too.
 - `TopShelfCardsUITests`: renders the Top Shelf cards through the real export, then focuses PigTV on the Home Screen.
 

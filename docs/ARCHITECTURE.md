@@ -24,23 +24,22 @@ detail, oldest feature first within each area; a later build's paragraph overrid
 |---|---|---|---|
 | Guide | UIKit grid (`GuideGrid*`), remote focus | the same grid, free touch scrolling | **On now list** (`OnNowList`) |
 | Sport | C-O (59): Today sport shelves, rolling 72h league filters, per-account spoiler/delay settings; C-I fallback preserves previous rows | shared initial layout, device adaptation pending | shared initial layout + visible options, device adaptation pending |
-| Live player | `CustomPlayerView` (no AVKit UI): info/scrub/channels/tracks overlays | `NativePlayer` (AVPlayerViewController, controls off) + PigTV's `TouchPlayerChrome` | same, bottom-sheet channel list |
-| Recording player | `RecordingPlayerView` (custom; Skip break, Auto-skip) | AVKit (`RecordingNativePlayer`) | AVKit |
+| Live player | `CustomPlayerView` (no AVKit UI): info/scrub/channels/tracks overlays | `NativePlayer` + `PadLivePlayerChrome` (`PadPlayerModel`) | the same player as a slim card (`PlayerPhone`), sideways |
+| Recording player | `RecordingPlayerView` (custom; Skip break, Auto-skip) | `RecordingTouchPlayer` + `PadRecordingChrome` | the same, as a slim card (`PlayerPhone`) |
 | Top Shelf | `PigTVTopShelf` extension: favourites as rendered 16:9 cards, `pigtv://play` links | — | — |
 | Settings | a menu beside its page (D-44): Sport (C-U), Account, Appearance, Labs, **Diagnostics** (Top Shelf), About | the system split view (menu in the sidebar); no Diagnostics | the menu, each row pushing its page; versions under it |
 
 The bullets below are the durable detail, oldest feature first within each area; a later build's paragraph overrides an
 earlier one where they differ.
 
-**iOS player since build 41 (correction, 30 Oct 2026).** The table's iPad/iPhone player cells above were written before
-build 41 (`72beb6f`). Since then iOS plays live TV in a bare `AVPlayerLayer` with PigTV's own touch controls
-(`TouchPlayerChrome`), PigTV's own Picture in Picture (`ContentView.swift`) and background audio
+**iOS player since build 41.** iOS plays live TV in a bare `AVPlayerLayer` with PigTV's own touch controls
+(`PadLivePlayerChrome`), PigTV's own Picture in Picture (`ContentView.swift`) and background audio
 (`AppConfiguration-iOS.plist`); recordings on iOS use `RecordingTouchChrome`. `AVPlayerViewController` and AVKit's
 controls are not used for live play.
 
 - **Screens:** `ContentView` → launch/onboarding/unreachable → `LibraryView` tab container (**Sport** (build 30, only with `sportsEvents`; the tab the app opens on), Guide (opens first without sport), Recordings, Settings; tabs are tagged `sport`/`guide`/`recordings`/`settings` (`LibraryView.tabOrder`), `LibraryView.initialTab` lets the fixtures pick one; a requested tab the bar lacks lands on the opening tab (`LibraryView.tab(for:)`), so `pigtv://home` from older Top Shelf snapshots opens Sport, or the Guide; #214: the Sport tab's pushed sport pages are the session's `SportNavigation` (`BrowseModel.sportNavigation`), and any selection of Sport through the tab bar's binding (coming back from another tab) shows its front page (`LibraryView.tabSelected`); tvOS 27 does not report Select on the already-selected tab, so that returns nothing; #49 groundwork (Apple 105): `AppPresenter` (`AppModel.presenter`, @Observable) is one app-level presentation layer: an `AppPresentation` at a time, hosted by LibraryView (`appPresentations`, a `detailCover`), presenting while one is open closes it first, `dismiss(then:)` acts once it has gone; it also holds the Undo toast (`UndoToast` over ContentView: an action commits after 10 s or when the app goes to the background, Undo cancels it; since Apple 122 an action can also say what Undo puts back, `offerUndo(undone:)`). Player is presented full screen via `PlayerHost` → `PlayerScreen` → `CustomPlayerView` (tvOS) or `NativePlayer` (iOS).
 
-- **iPhone/iPad (A4.4, build 22):** on iOS with a **compact horizontal size class** (iPhone), `GuideView` shows the **On now list** (`OnNowList.swift`) instead of the one-hour grid: a plain `List` of the filtered rows (logo, number, name, flaky dot, programme on now with a progress bar, next start time and title); tapping a row plays it (with the row order as the zap list), the trailing ⓘ opens `ChannelScheduleView`. Filters and Search stay; Earlier/Later/Jump to… are hidden there (no time axis). Per-row data is the pure `OnNowRow.make` (tests `OnNowRowTests`), computed per visible row. iPad (regular width) keeps the grid. (Superseded by build 31's `TouchPlayerChrome`:) the iOS player's top controls (`iOSControls` in `ContentView.swift`) were one row — close on the left; **Last channel** (`returnToPreviousChannel`, only when one is remembered and differs), channel down/up, Go to number, Channels sheet on the right — with the number and name in a capsule below, so a long name never squeezes the buttons.
+- **iPhone (22 Dec 2026 design):** `GuideView.phonePage`. Upright, `OnNowList.swift`: one card per channel with what is on now and the next programme, under a Category button; a tap plays (the row order is the zap list), a hold opens the programme's sheet, the logo the channel's day. Per-row data is the pure `OnNowRow.make`. Sideways, the shared grid under one band (`GuidePhoneBand`: Category and the iPad's day buttons), dragging freely with no snap; the tab bar is hidden. The programme and channel cards are sheets from the bottom (`GuidePhoneCards.swift`), presented by the app presenter as on the iPad. Sizes and words: `GuidePhoneRules` (`GuidePhoneTests`).
 
 - **Tab bar (build 27, tvOS, `TabBarStyle.swift`).** Mark: the selected tab, once focus moved into the page, was pink text on the system's light grey pill. tvOS draws the focused pill and the selected-unfocused pill from the same `UITabBarAppearance.selectionIndicatorTintColor` (checked by screenshot: setting it solid pink hid the pink selected text; faint made the focused pill faint), and moving focus along the bar selects the tab, so the two never coexist. `TabBarStyle.apply()` (from `PigTVApp.init`) sets `UITabBar.appearance()` and watches `UIFocusSystem.didUpdateNotification`: focus in the bar → solid pink pill, white text and icon (`item.focused`); focus in the page → selected tab pink text over a faint pink pill (22 % dark / 12 % light), others system colours; in light mode the bar is near-white (`backgroundColor` 85 % white) instead of mid grey. The guide fixture honours `PIGTV_UI_TEST_APPEARANCE=light|dark` (`simctl ui appearance` is unsupported on the tvOS runtime), which is how both modes were checked.
 
@@ -79,7 +78,7 @@ controls are not used for live play.
   options" and Details on the TV; on the iPad it reads the programme last touched, `didHighlightItemAt`), then one row of
   **chips** (`GuideChips`: All, Favourites, Sport — every category an admin marked sport, a lone one not listed twice —
   then the data's categories) and the **tools** Now · Earlier · Later · Search · Jump to… at its end, where Up from the
-  grid's top row lands (Now). The iPhone keeps the On now list upright and the slim bar sideways. The Apple TV's band is
+  grid's top row lands (Now). The iPhone has no strip: see iPhone above. The Apple TV's band is
   the Category button over the day strip (C8, `GuideDayStrip`); since 1.12.0 (item 11, Mark) it has no Jump to chip and
   no way into Search (`GuideNoJumpTests`); Jump to… is touch only. Tests:
   `GuideChromeTests`, `GuideJourneyRulesTests`; screenshots `GuideScreensUITests` (visual tier).
@@ -95,8 +94,8 @@ controls are not used for live play.
   Apple 115) Record this game / Record every <team> game; More options… (the record page through
   `AppPresenter.record`) — then Watch from start
   (C-L, `AppPresenter.recordingPlayer`, full screen), Programme details, Channel schedule, Add/Remove favourites. The
-  caller supplies what each does (`ProgrammeMenuActions`). The iPhone's On now rows use the system context menu with a
-  preview, built from the same items; the iPad strip's … opens the card. On the Apple TV (1.12.0) the menu sits on the
+  caller supplies what each does (`ProgrammeMenuActions`). Touch has no such menu: a hold opens the programme's card.
+  On the Apple TV (1.12.0) the menu sits on the
   pop-up backdrop (`pigPopUpOverlayBackground`) and fades and grows like the pop-ups (TV pop-ups, below); every close
   plays first, then the item acts.
   **The record page (Apple 114, `RecordPage.swift`, R5-Record-*)** replaces `RecordSheet` and every Sport recording
@@ -162,15 +161,15 @@ controls are not used for live play.
   (`ScheduleTickets`); after a write the lists are read by a load that began after it (`loadRecordings(startedAfter:)`).
   **Recordings (D-44 batch 5, Apple 119–122, R5-Recordings/Scheduled/View/Undo).** `RecordingsView` draws
   the Recorded page on the Apple TV and iPad (Continue watching above the library, with the Recorded / Scheduled /
-  Recurring pills; Mock 12, 1.17.0), and on the iPhone (and an iPad in a narrow split view) a paged card stack with
-  Coming up as a fixed card at the bottom that opens Scheduled (the board's card wins over D-44's "pull-up sheet"
-  wording). Selecting the tab returns it to this home page, its path, filter and cards reset
+  Recurring pills; Mock 12, 1.17.0). The iPhone (and an iPad in a narrow split view) draws the same page in one column
+  (`RecordedPage(phone:)`, its own parts in `RecordedPhone.swift`): the switch, the two newest part-watched cards and See
+  all, then the library, with a missed or failed recording as an amber card in its place by date (`RecordedPhoneEntry`).
+  A group's parts and the filter are sheets there. Selecting the tab returns it to this home page, its path, filter and cards reset
   (`BrowseModel.recordingsNavigation`, bumped by `LibraryView.tabSelected`, 1.12.0). A game recording ("A v B") draws its two teams
-  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). Failed
-  recordings are on Scheduled only. **Scheduled** (`ScheduledPage.swift`): Coming up (every active schedule with its
-  day, the rule's chip, Cancel/Stop, the clash reason and Record this one instead, which still confirms), the recording
-  rules (`RecordingsStore.rules`, `reloadRules`; on/off and Remove) and Needs attention (missed/failed with Delete); on
-  the iPhone the rules and Needs attention are tiles that push their own pages. **View recording** (`RecordingView`):
+  (`RecordingTeams`: the server's `teams` on the recording first (1.3.1), then the loaded C-R cards' competitors, only cached `/api/logo/` logos, else monogram discs). The
+  Apple TV and the iPad do not show failed recordings yet. **Scheduled** and **Recurring** (`ScheduledSection.swift`):
+  the bookings under their days and the rules in two groups (`RecordingsStore.rules`, `reloadRules`); a press opens the
+  one action, and a clash's Record this one instead still confirms. **View recording** (`RecordingView`):
   full-width art, a state pill, the info bar (eyebrow, title, where it was left, the actions, the facts) pushed on the
   same stack (and hosted by `AppPresenter.recording`). **Recording actions (1.5.0, `RecordingActions.swift`,
   `PigPopUp.swift`):** a group's buttons are one width (`PigOneWidthRow`), words only; the verb is Watch everywhere
@@ -189,10 +188,8 @@ controls are not used for live play.
   `ScheduleMarks` filter it), the server call waits for the 10 s or the app going to the background, then for any change
   in flight, and runs as `BackgroundWork`; Undo or a refused call puts the item back. The record page's Cancel recording
   uses the same path.
-  **Pages, not covers (#49, Apple 108–110, `GuidePages.swift`):** GuideView's `NavigationStack(path:)` pushes
-  `GuideRoute`s (stable ids: the channel's id and the programme's start, resolved against the loaded guide when drawn;
-  a route that has left the guide says so). Back pops, and the UIKit grid keeps its focus underneath, so nothing has to
-  claim it back. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
+  **Programme and channel pages (#49, Apple 108–110):** every device opens cards or sheets instead; only the design
+  fixtures, and `AppPresentation.channelSchedule`, still draw these. **Programme details** (`ProgrammeDetails`, `pushedFrom:` on `DetailPage`, R5-Programme-*): a hero card
   (`PigHeroCard`: logo, channel · number, the recording state as a word in its colour (`StatusPill`), ON NOW / STARTS
   IN / the day, the title, date · times · length, progress while on, the description), then the actions that apply —
   Watch live (the rose primary while on), Watch from start, Record (the primary otherwise; the record page through
@@ -208,17 +205,13 @@ controls are not used for live play.
   with UP NEXT beside it (below it on iOS), then the days (`ScheduleDays.upcoming`: everything after the programme on
   now), each row opening its programme's page. The menu's Channel schedule, a programme page's and the iPhone row's ⓘ
   push it.
-  **Search and Jump to** (`GuideSearchPage`, Apple 110, #57's Apple half, R5-Search-*) are one pushed page, side by side
-  (stacked on the iPhone, which has no Jump to upright); Jump to is touch only since 1.12.0 (item 11: the Apple TV has
-  no Jump to and its Guide no Search entry; `GuideRoute.jump` and `GuideJump` are `#if os(iOS)`). Search looks through
-  the loaded guide (`GuideSearch`, pure:
-  channels by name, each listing once; programmes not ended that start in the next 24 hours, soonest first; two letters
-  at least), debounced 300 ms and run off the main actor, results keyed by the channel's id and the programme's start;
-  a channel opens its page, a programme its page (on the Apple TV their cards). Jump to: the day and hour panel
-  (`GuideJump`), then Show guide pops to the grid and moves it there. The rows are no longer filtered by channel name,
-  and the server's search is not used. With every Guide page pushed, GuideView has no covers, and `claimGridFocus`
-  moves SwiftUI focus into the grid once, with no timed retries; after Show guide that happens when the pop has put
-  focus back on the tool that opened the page. Tests: `GuidePagesTests`, `GuideJourneyRulesTests`, `GuideNoJumpTests`.
+  **Search on the iPhone** (`SearchPhone.swift`, 22 Dec 2026 design) opens over the tabs from a page's round Search button
+  (`LibraryView`), under the pop-ups and the players, so closing what a result opened comes back to the results. Groups in
+  the order Games, Teams, Recordings, Programmes, Channels, four rows each and then Show all; rows have no buttons (a tap
+  plays or opens, a hold offers the rest: `SearchPhoneRules.tap`). The query, the search and each row's action are the
+  iPad's (`SearchTouchModel`). An older server is searched through the loaded guide (`GuideSearch`, pure: channels by
+  name, each listing once; programmes that start in the next 24 hours, soonest first; two letters at least), debounced
+  300 ms and off the main actor. Tests: `SearchPhoneTests`, `GuidePagesTests`, `GuideNoJumpTests`.
   **Programme and channel cards on the Apple TV (1.12.0 item 8, T2/T3, Q1 B; `GuideTVCards.swift`,
   `GuideTVCardRules.swift`)** replace the programme and channel pages there, as pop-ups in the Record card's family
   (1120 wide) presented through `AppPresenter`'s pop-up slot. `GuideTVProgrammeCard`: art 384 × 216, channel · series,
@@ -240,8 +233,12 @@ controls are not used for live play.
   alone (`PigPopUpBackdrop`, `PigPopUpMotion.backdropLook`). A video under the card shows frozen. The card fades and
   grows from 94 % (97 % for the wide card) to 100 %; Reduce Motion fades only. Closing plays first, then the cover
   leaves; a request made meanwhile waits for the native `onDismiss` (`PigPopUpMotion.CoverFlow`), so covers never
-  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1), the iPhone its backdrop. Tests
-  `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  stack. The iPad keeps its overlay host (`pigPopUpHost`, 1.11.1). Tests `PigPopUpMotionTests`, `PigPopUpStructureTests`.
+  **iPhone pop-ups (`PigPopUpSheet.swift`).** The same host as the iPad's (one at a time, the page blurred under the scrim),
+  drawn as a sheet up from the bottom edge: full width, as tall as its content, never past the page's header, then it
+  scrolls. A swipe down or a tap outside closes it; Reduce Motion fades it. A card inside uses `pigPopUpWidth` and
+  `pigPopUpSurface`, so the sheet's width and surface win. A page sheet over the tabs hosts its own (`pigPopUpOverPage`,
+  in `detailCover`): the tabs' host is under it. Tests `PigPopUpSheetTests`.
 
 ## Guide grid and focus model
 
@@ -343,12 +340,29 @@ controls are not used for live play.
 
 - **Player exit (58):** `PlaybackModel.stopping` is published before item teardown. `PlayerScreen` keeps its black
   background while `AppModel.endPlayback` awaits release; clearing `ready` during exit cannot show the tuning card again.
-- **Player layering:** conflict/error/reconnecting states replace the player. **tvOS:** `CustomPlayerView` (`CustomPlayer.swift`) is the only player — `PlayerLayerView` video + one chrome layer switching between hidden / info / scrub / switcher (`channels`) / tracks, driven by in-view remote handlers and `PlayerRemoteInput` (1.3.0, above), no AVKit. **iOS/iPadOS:** `NativePlayer` (AVPlayerViewController with **`showsPlaybackControls = false`** since build 31, so it only draws the picture) + PigTV's touch controls (`TouchPlayerChrome`, below). A1.2: the "Preparing…"/reconnecting states in `ContentView.swift`'s `PlayerScreen` show a `TuningCard` (channel `LogoTile`, name, current/next programme from cached guide data, a "Tuning…"/"Reconnecting…" spinner), not a bare `ProgressView` — **on iOS too since build 29**. Since 1.12.0 (item 4, T17, TC1-TC4; `TuningCardContent`, pure) the card has two contents with its rows in one order (identity, middle, timing, grey line, Tuning…, the slow-start line) and never "Next": a play from Sport whose game is in the cached Sport answer shows the competition badge and round, the teams' logos and names with the score (only where Live games would show it) or "v" (or an event and session), the live state in red (`TuningCardContent.isLive`: in play, at a break or on air before play) and the channel as the grey line; every other play shows the channel, the programme's art, title, start · bar · end and the episode. On the Apple TV nothing sits under the card: it holds the focus and Menu closes the player (`TuningCardContent.showsClose`); touch keeps Close. Tests `PlayerTuningCardTests`, `PlayerTuningUITests` (fixture `player-tuning` with `PIGTV_UI_TEST_TUNING_SPORT=1`).
-- **iPhone/iPad player parity (build 29; Mark on iPad: no "Tuning…", the old channel sheet). The AVKit-controls and `TouchInfoOverlay` parts of this paragraph are superseded by build 31's touch controls (next bullet); the shared pieces remain.** Shared pieces live in `PlayerShared.swift` (both platforms, sizes in `PlayerMetrics`): `LogoTile` and `TuningCard` (moved out of `CustomPlayer.swift`/`ContentView.swift`), `PlayerChannelRow` (the TV side list's row: logo tile, name + muted number, now title, progress, pink outline on the current channel — the tvOS `channelRow` now draws it), `PlayerCommands` (Favourite and Record-now with their notices, used by the TV action row and iOS), `PlayerInfoText` (time range, progress, minutes left, "Next: …"; pure) and `AppModel.playerChannels` (zap list, else the guide). iOS-only in `PlayerExtras.swift` (the old `QuickGuidePanel` sheet is gone): `PlayerChannelPanel` (current channel highlighted and scrolled to; a tap calls `switchPlayback`), shown as `PlayerSidePanel` on iPad (regular width: 420 pt translucent panel from the leading edge, header with close, tap beside it closes) or as a bottom sheet on iPhone (`.medium`/`.large` detents, ultra-thin material, dark); and `TouchInfoOverlay` (logo, channel and muted number, programme, times · minutes left, progress with LIVE/BEHIND LIVE, next, **Favourite**, **Record**, **Last channel**), bottom-leading above AVKit's transport bar. **Chrome visibility:** AVKit has no public signal for its controls' visibility on iOS, so the top controls and the info overlay show/hide together on the same taps: `NativePlayer` adds an observe-only tap recogniser (`cancelsTouchesInView = false`, simultaneous) reporting whether the touch landed on a `UIControl` (AVKit's buttons/scrubber → keep up) or the picture (toggle), and they hide after 4 idle seconds unless paused, the panel or Go to number is open, or VoiceOver is running (`PlayerChromeTimer`, pure; the first tap after a channel starts keeps them up, since AVKit's controls are hidden then). The top row no longer repeats the channel name (the overlay has it). Tests `PlayerSharedTests`. **Fixture:** `PIGTV_UI_TEST_SCREEN=player` (with `PIGTV_UI_TEST_MEDIA=<local movie path>`, played via the DEBUG `PlaybackModel.playFixtureMedia`) · `player-channels` (panel open) · `player-tuning` (resolve to TEST-NET 192.0.2.1, so it stays on the card); `AppModel.injectPlayerFixture`. Screenshots `docs/evidence/2026-09-25-b29-{ipad,iphone}-*.jpg`.
+  A player closed on the tuning card goes at once, while its play waits for its resolve and release: that play is closing,
+  not one to switch from. A new play opens the player at once and resolves after that release (PigTV #613).
+- **Player layering:** conflict/error/reconnecting states replace the player. **tvOS:** `CustomPlayerView` (`CustomPlayer.swift`) is the only player — `PlayerLayerView` video + one chrome layer switching between hidden / info / scrub / switcher (`channels`) / tracks, driven by in-view remote handlers and `PlayerRemoteInput` (1.3.0, above), no AVKit. **iOS/iPadOS:** `NativePlayer` (AVPlayerViewController with **`showsPlaybackControls = false`** since build 31, so it only draws the picture) + PigTV's touch controls (`PadLivePlayerChrome`, below). A1.2: the "Preparing…"/reconnecting states in `ContentView.swift`'s `PlayerScreen` show a `TuningCard` (channel `LogoTile`, name, current/next programme from cached guide data, a "Tuning…"/"Reconnecting…" spinner), not a bare `ProgressView` — **on iOS too since build 29**. Since 1.12.0 (item 4, T17, TC1-TC4; `TuningCardContent`, pure) the card has two contents with its rows in one order (identity, middle, timing, grey line, Tuning…, the slow-start line) and never "Next": a play from Sport whose game is in the cached Sport answer shows the competition badge and round, the teams' logos and names with the score (only where Live games would show it) or "v" (or an event and session), the live state in red (`TuningCardContent.isLive`: in play, at a break or on air before play) and the channel as the grey line; every other play shows the channel, the programme's art, title, start · bar · end and the episode. On the Apple TV nothing sits under the card: it holds the focus and Menu closes the player (`TuningCardContent.showsClose`); touch keeps Close. Tests `PlayerTuningCardTests`, `PlayerTuningUITests` (fixture `player-tuning` with `PIGTV_UI_TEST_TUNING_SPORT=1`).
+- **Shared player parts** (`PlayerShared.swift`, sizes in `PlayerMetrics`): `LogoTile`, `TuningCard`, `PlayerChannelRow`
+  (the TV's rows), `PlayerCommands` (Favourite and Record now, with their notices), `PlayerInfoText`, `PlayerChromeTimer`
+  and `AppModel.playerChannels` (the zap list, else the guide). Tests `PlayerSharedTests`. **Fixture:**
+  `PIGTV_UI_TEST_SCREEN=player` (with `PIGTV_UI_TEST_MEDIA=<local movie path>`) · `player-channels` (the list open) ·
+  `player-tuning` (resolves to TEST-NET 192.0.2.1, so it stays on the card); `AppModel.injectPlayerFixture`.
 - **Rewound live TV (Mark, 22 Dec 2026; `LiveViewing`)**: on every device the live player names the programme on screen,
   not the one on air, and Record (which takes the programme on air) is off, drawn faint, until the picture is back in it;
   the Apple TV remote passes over it (`PlayerButtons.inert`). Tests `LiveViewingTests`.
-- **iOS/iPadOS touch controls (build 31; Mark: "clashing between the new player and avkit, there are controls for both on screen … the new player controls are a bit small … (tv guide in particular)").** AVKit's controls are off; `TouchPlayerChrome` (`PlayerExtras.swift`) is the only control layer, shown and hidden as a whole: a tap on the picture (a clear tap layer under the controls in `PlayerScreen.touchPlayer`) toggles it, and it hides after 4 idle seconds unless paused, the channel panel or Go to number is open, or VoiceOver runs (`PlayerChromeTimer`, simplified to `afterTap(visible:)` = toggle; the old AVKit tap watcher is gone). Layout: **top bar** — Close (44 pt circle), channel name and muted number (own line on an upright iPhone), and a prominent labelled pill **Channels** (the channel panel: side panel on iPad, sheet on iPhone; build 46 removed the **TV Guide** pill beside it: it only closed the player onto the Guide tab, which Close already does); **centre** — −15 s / play-pause (92 pt on iPad) / +15 s circles (the skips only when there is a seekable window); **bottom panel** (replaces the separate floating `TouchInfoOverlay`, deleted) — logo, programme, times · minutes left, Next, a **draggable scrub bar** (`TouchScrubBar`: 44 pt touch height, 6 pt track, 22 pt knob; drag follows the finger and seeks on release via `PlaybackModel.seek(toFraction:)`; VoiceOver adjusts ±15 s) over the seekable window (`PlaybackModel.seekWindow()` → `PlayerSeekWindow`, pure: fraction ↔ time, behind-live, "LIVE" within 20 s (40 s since build 56), readout "30:00 behind live"), a left readout (clock time when live; else "−2:15"), LIVE or a **Go to live** pill; without a window, the programme's progress with LIVE. Actions: Favourite, Record, Last channel, channel down/up, Go to number (labels on iPad, 44 pt icon circles on iPhone; beside the programme on iPad landscape, their own row otherwise via `ViewThatFits`). White glyphs on dark translucent circles/pills, gradient shades top and bottom, opaque with Reduce Transparency. AirPlay/PiP stay out of scope. Tests: `testSeekWindowMapsPositionsFractionsAndReadouts`, updated `testChromeFollowsTapsAndHidesWhenIdle`. Screenshots `docs/evidence/2026-09-25-b31-{ipad-player-landscape,ipad-player-portrait,ipad-player-channels,iphone-player-portrait,iphone-player-landscape}.jpg` (fixture `player` with a local 5-minute test movie, so the window reads "−4:57 · Go to live"; the "Recording notifications are temporarily unavailable" line is the fixture's offline coordination warning).
+- **iPhone player (22 Dec 2026 design; `PlayerPhone.swift`).** The iPad's two players drawn as a slim card along the foot of a
+  sideways iPhone (`slim` on `PadLivePlayerChrome` and `PadRecordingChrome`): the same buttons, rules, state
+  (`PadPlayerChromeState`) and identifiers, its own numbers (`PlayerPhoneLayout`). One tap on the picture shows Close and
+  Picture in Picture, back 10 s / Pause / forward 10 s and the card; a second hides them, and so do 4 idle seconds
+  (`PlayerChromeTimer`; never while paused, with a list open, under a finger or with VoiceOver). A game shows badges, short
+  names, score and clock (`PlayerPhoneSides`), anything else the channel's logo, the title and the time. Live games,
+  Quality, Channels and Audio & subtitles open above the card, four rows high. The parts both share (`PadCardButton`,
+  `PadTransport`, `PadGlassPill`, `PadBarPill`) take their sizes and their plate (glass, or the iPhone's dark plate) from
+  `PlayerControlLook` in the environment. An iPad window too narrow for the iPad's card draws the slim card in two tiers.
+  Tests `PlayerPhoneLayoutTests`, `PlayerPhoneTests` (hosted).
+- **Scrub bar on touch** (`TouchScrubBar`): 44 pt to touch, a 6 pt track, a 22 pt knob; a drag follows the finger and seeks on
+  release (`PlaybackModel.seek(toFraction:)`) over the seekable window (`PlayerSeekWindow`, pure).
 
 - **The players' buttons (#58 option B, #308, #369; Apple 406).** One rule for live TV, a recording still being made
   and a finished recording on every device (`PlayerButtons`, pure, `PlayerButtons.swift`): buttons that move you in time
@@ -378,9 +392,8 @@ controls are not used for live play.
   the info up selects Skip break; a row button going moves the selection to the nearest one in the row, and a bar button
   going (Skip break pressed or its break over, Go to live reached) returns it to the row button it came from, so a second
   Select never jumps to live (Codex review of 406, Apple 407).
-  iPad/iPhone: Start over and Go to live in `TouchPlayerChrome`'s scrub row; Skip break and Go to live at the end of
-  `RecordingTouchPlayer`'s scrub row (icons on iPhone) with Auto-skip above the bar on iPad, below it on iPhone, and the
-  floating Skip break only while the controls are hidden. A finger on a touch player's control (`PlayerPressStyle`) or
+  iPad/iPhone: Go to live at the end of the live card's progress line, Skip break and Go to live at the end of a
+  recording's, Auto-skip among its buttons, and the floating Skip break only while the controls are hidden. A finger on a touch player's control (`PlayerPressStyle`) or
   dragging the scrub bar holds the controls up (`PlayerControlHold`, `PlayerChromeTimer.shouldHide(held:)`), so the idle
   timer never takes a button from under a press (Apple 407). Tests `PlayerButtonsTests`, `StartOverHandoffTests`, `PlayerButtonsUITests`, `TouchPlayerButtonsUITests` (`ios` tier); fixtures
   `PIGTV_UI_TEST_START_OVER=1` and `PIGTV_UI_TEST_NO_LAST=1` (screen `player`), `PIGTV_UI_TEST_NO_BREAKS=1` and
@@ -418,14 +431,11 @@ controls are not used for live play.
   game's channels above the games: **Live games** (`PlayerGames.list`, score bugs; a pick plays the game on its
   preferred channel) and **Other channels** (the game's own channels, `PlayerGames.gameChannels`, only when it is on
   more than one). `PlayerGames.sections` says which have somewhere to go. TV: Up/Down opens Live games (else Other
-  channels; neither: "No other games live"), the heading (`PlayerSectionTabs`) shows both and Left/Right switches.
-  Touch: each has its own pill in the top bar (Other channels beside Live games, icon-only on iPhone), opening
-  `PlayerSidePanel` on that section. The iPad side panel is progressively transparent like the TV list
-  (`PlayerPanelBackdrop`: blur and media panel full to 55 % of a 680 pt backdrop, then fading to clear past the 420 pt
-  rows; the rows fade out at the list's top and bottom; Reduce Transparency: the solid panel). Tests `PlayerGamesTests`,
+  channels; neither: "No other games live").
+  Touch: Live games and Quality (the game's own channels) are two buttons on the card. Tests `PlayerGamesTests`,
   `PlaceholderFallbackTests`; fixture `player-games` with `PIGTV_UI_TEST_GAME_CHANNELS=1` and
   `PIGTV_UI_TEST_LIST=other-channels`. On the Apple TV since 1.12.0 (item 5, Q9 C) Up opens Live games only and the
-  game's other feeds are the live sport card's Quality list (Apple TV players, above); touch keeps both lists.
+  game's other feeds are the live sport card's Quality list (Apple TV players, above).
 
 ## Recording player
 
@@ -537,14 +547,10 @@ controls are not used for live play.
 - **F1 and NFL data (C-P, C-Q).** `F1PageModels.swift` decodes C-P tolerantly (`F1Page`, sessions in time order, a
   broken session or row dropped) and holds the pure rules (`F1PageText`: the focus session, "Sat 31 Oct · 5:30 am", the
   session as a C-I `SportEvent`); `NFLPageModels.swift` does the same for C-Q. `F1PageModel` (`BrowseModel.f1Page`)
-  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. Both are drawn only by
-  the D-43/D-44 sport pages (`SportF1Content`, `SportFixtureContent(.nfl)`); the standalone `F1PageView` and
-  `NFLPageView` were retired in build 168 (#243). Fixtures: `PIGTV_UI_TEST_FRONT_F1=1 | live` and
-  `PIGTV_UI_TEST_NFL_JSON` / `_NFL_FOLLOW` with the pages fixture; tests `F1PageTextTests`, `F1PageModelTests`, the
-  NFL case in `TouchPagesJourneyRulesTests`, and `StagingF1UITests` (iPhone against the Unraid staging server; skipped
-  unless `TEST_RUNNER_PIGTV_STAGING_URL`, `_USER`, `_PASS` are given).
+  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. No page draws either since the
+  sport pages went (Mark, 22 Dec 2026); Hide scores is still read from `F1PageModel`. Tests `F1PageTests`.
 
-### Sport front page and sport pages (C-R, C-Z; D-43, D-84)
+### Sport home (C-R, C-Z)
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
@@ -575,21 +581,18 @@ controls are not used for live play.
   Library's gap whose visible height ends through the next row's first badges (`SportLiveGridRules`; the TV's
   `SportLiveGridTVCard`, the iPad's `SportPadHomeList` in a hugging `PadCard`). UI tests read the tiles' parts as
   frames with `PIGTV_UI_TEST_FRAME_PROBE=1` (DEBUG, `SportLiveGridProbe`). The Apple TV's
-  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab. The front page and sport pages below are
-  the iPhone's alone (Mark, 22 Dec 2026: the TV and iPad versions, which nothing opened any more, were removed).
+  clock is UIKit in `PigTabBarWatcher` (`PigTabClockLayout`), on every tab.
+- **Sport home on the iPhone (iPhone design spec, 1)**: the same `SportHomePage` in one column that scrolls
+  (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
+  (`SportHomeRules.phoneLanes`), three full-width cards each (`SportLiveGridRules.phone`) and the button into the full
+  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
+  over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
+  A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
 - **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
   buttons, watched dots, result chips. The model asks C-Z beside C-R (`SportFrontModel.load`); a failed C-Z refresh keeps
   the cards without results, scores or ladders (`banners(previous:refreshed:)`), whatever C-R's outcome.
-- **iPhone front page (`SportFrontPhonePage`, D-84)**: the follow cards stacked and swiped (`SportFrontPhoneCards`:
-  featured game, five equal boxes to pick from), then one section per sport (three games each) and More sports.
-- **iPhone league page (`SportPhoneLeaguePage`, D-44)**: "‹ Sport", the title and the scores chip, then the league's own
-  content in one column (`SportLeagueContent` with `sportNarrow`). It opens for a `SportRoute(sport:league:)` (the UI
-  tests' `PIGTV_UI_TEST_OPEN_LEAGUE`); a sport's own page is `SportPageView` on every device.
-- **One spoiler decision per sport page (#192, Apple 143)**: the page's (the preference, unknown counting as on, OR the
-  answer's `spoilerFree`) goes to every league panel as `sportHidesSpoilers`, and each panel ORs it with its own
-  preference (`testLeaguePagesHideScoresWhenTheAnswerIsSpoilerFree`).
 - **A game card's select and hold (#345, Mark 18 Nov)**: one rule for every card (front page, league, fixture and event
   pages, the cricket page's other competitions, F1's session tiles, the iPhone's carousel and rows), pure in
   `SportCardRules`, decided again at the press (`SportGamePress`). Live means on air on any of its channels: select
@@ -606,17 +609,6 @@ controls are not used for live play.
   (`cardClock`: "Q4 0:17", "OT1 10:00", #211; at a break the served words, "Half", "End Q1", since 1.12.0), the down and distance stay in the banner; C-T's `%` is one decimal
   (`FixtureText.standingValue`); standings values are never cut. Cricket files a match under C-S's own `league` first
   (#210); Follow a driver lists C-P's whole grid (`drivers`, #202).
-- **Sport page (`SportPageView`, iPhone only, pushed in the front page's `NavigationStack` by `SportRoute`; B2, 8 Dec
-  2026)**: no banner. "‹ Sport", the sport's title with its leagues as pills (`SportPageHeader`, `SportPageRules.pills`:
-  `sports[]` of that `sport`, as sent; a league playing now has the live dot; one league: titled by the league). The page
-  opens on the league of `SportPageRules.hero`'s game (a follow live → the sport's league live → a follow's soonest next →
-  the league's soonest scheduled game). Under it the league's own content in one scrolling column: a fixture league's
-  round with every game and its table's top ten (`SportSkeletonMetrics.topRows`; "All 20 teams ›" opens the full table,
-  `SportListRoute`), F1's weekend, the cricket scoreboard and tour, tennis, golf and UFC. A followed team's row: a light
-  tint and a small star. A league with nothing in the answer (off-season, a fixture league with no rounds) shows
-  `SportOffSeason`. Fixture: `PIGTV_UI_TEST_SCREEN=front` with `PIGTV_UI_TEST_OPEN_SPORT=<sport>`
-  (`PIGTV_UI_TEST_FRONT_F1=1` embeds the F1 fixture); tests `SportPageTests`, `SportFixtureTests`,
-  `SportPagesJourneyRulesTests`, `SportPhoneFrontUITests`.
 - **An iPhone is upright but in the TV Guide and the player** (Mark, 22 Dec 2026; `OrientationLock`): Sport and
   Recordings pick their layout by the device, never the width (`PhoneUprightUITests`).
 
@@ -624,8 +616,10 @@ controls are not used for live play.
 
 - **Settings** (`SettingsView.swift`): `SettingsMenu` (pure) lists Sport (only with `sportFollows`), Account, Appearance,
   Labs, Diagnostics (tvOS only) and About, each with a summary ("2 sports · 3 follows", "mark · pigtv.local", "App 129 ·
-  Server 0444"). The iPad (regular width) uses `NavigationSplitView`, the menu in its sidebar and the page in a
-  `NavigationStack` beside it; the iPhone (compact) a `NavigationStack` whose list rows push the pages. On tvOS 27
+  Server 0444"). The iPad lays the menu and the page side by side. The iPhone (and a narrow iPad window) has the menu
+  alone (`SettingsPhoneMenu`), a tap moving to the page in a `NavigationStack` under its own "‹ Settings" and name
+  (`SettingsPhonePageHeader`); the navigation bar is hidden, so `SettingsSwipeBack` keeps the system's swipe from the left
+  edge. Which of the two is by the device, not the width: a large iPhone on its side reports the iPad's. On tvOS 27
   `NavigationSplitView` inside the tab bar drew only its sidebar, full width, so the TV lays the menu (460 pt) and the
   page side by side as two focus sections (`defaultFocus` lands on the selected item). Since Apple 201 (#279, the owner's
   choice; brand 1.8: moving focus never selects) focus shows the section's read-only summary beside the menu
@@ -638,16 +632,13 @@ controls are not used for live play.
   own row (D-44's one confirmation, never a dialog): "Sign out of PigTV?" with Stay signed in (the rose primary, focused on
   the TV; Menu does the same) and Sign out. Use a different server opens the same row and then Sign in at its server step
   (`AppModel.signInAtServer`).
-- **Settings › Sport** (`SportSettingsSection`, `SettingsSport.swift`): Hide scores and Score delay side by side (a Form
-  section on iOS), then the followed sports in order (leagues, the first two followed names with the cached `/api/logo/`
-  logo the loaded C-R front page gives each, `SettingsSportLogos`, else a monogram `SportBadge`), suggestions, Add a sport.
-  Score delay (`ScoreDelaySetting`) is C-O's `sports/preferences` `scoreDelaySeconds`, hidden when that answers 404 (scores off): −10 / +10 within 0–300, sent with the revision read; a refused save reads it again and says so.
+- **Score delay** (Settings › Sport, `ScoreDelaySetting`) is C-O's `sports/preferences` `scoreDelaySeconds`, hidden when that answers 404 (scores off): −10 / +10 within 0–300, sent with the revision read; a refused save reads it again and says so.
 - **Sign in** (`SignInView.swift`, `OnboardingView`): the stacked lockup, then step 1, the server's address, whose Continue
   reaches `/api/info` (`AppModel.checkServer`), and step 2, the server as a chip (a check once reached) with Change and two
   tiles: Pair with browser (recommended, the one rose primary, focused) and
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
-  (`RetryCountdown`, pure; restarted after each attempt), "Trying again in N seconds", the reason, the address, Try now
+  (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
   (the rose primary) and Use a different server.
 
 ### Settings › Sport (C-U, #200)
@@ -665,12 +656,9 @@ controls are not used for live play.
   (`SettingsCompetitionsPopUp`): Following first (off stops following at once with the Undo toast), then its competitions
   (no search). Pressing a tile not followed follows it with its first competition, joining the end of the followed tiles,
   and opens its competitions at once when the catalogue has more than one (`opensCompetitions`). The T3 shots' hook
-  `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The iPhone shows the section after Appearance
-  (`SportSettingsSection`, `SportFollowSettingsView.swift`) with league suggestions (Add / No thanks), "Hide scores", a
-  row per followed sport (its leagues and names) and "Add a sport"; its sports, and a sport's leagues on its page, always
-  show the system reorder handle and are dragged by it, saved at the drop (`setSportOrder`): the Form is always in edit
-  mode, where a NavigationLink does not open, so its rows that open a page are buttons that set a
-  `SportSettingsRoute` (or the search flag), pushed by `navigationDestination` outside the Form. A sport's page (`SportFollowScreen`, a
+  `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The
+  iPhone's is the same page (`SettingsSportLook.phone`; iPhone design spec, section 8): Scores first, tiles and favourites
+  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. A sport's page (`SportFollowScreen`, a
   `detailCover` on tvOS, a NavigationLink on iOS): Stop following, its leagues (Remove, Add a league under the catalogue's headings; none for a one-league sport), its teams or players with "Record every
   game" (a C-M `team` rule; only with `recordingRules` and for team sports) and Unfollow (on Apple TV and iPad since
   1.12.0, item 12, Q5b C, `SportTeamRow.isSwitch`: the row is the switch, disc, name and the rose recording mark,
@@ -742,7 +730,7 @@ From the 3 Oct audit (`../PigTV/docs/archive/audit-2026-10-03/ROADMAP.md`) and t
 
 ## Using the server contract
 
-- **Channel numbers (C-A, build 19):** `Channel.number`/`GuideChannel.number` decode the optional server number; `BrowseModel.number(for:)` shows it, and `asChannel` carries it into player channels. **Build 29 (Mark: numbers are not very relevant to him, and the dark number sometimes covered the logo): never drawn over artwork.** The number badge was removed from the guide `ChannelTile` (UIKit grid cells and the On now list), Home card art and the Top Shelf title (now "Fox Footy — AFL Live"; the snapshot still stores the number for the play link). Where it remains it is `ChannelNumberText` (`DetailComponents.swift`): small, muted text *after* the channel name (Home hero, tvOS player info overlay and side list rows, iOS player, On now list), via `Text(verbatim:)` so it is never locale-grouped. Screenshots `docs/evidence/2026-09-25-b29-numbers-*.jpg`. Channel up/down follows guide row order (the provider's order: numbers are labels only since server 0139). iOS only: a "Go to number" control in the player (alert with a number field) calls `AppModel.goToChannel(numberText:)`, which looks in the zap list, then the guide. tvOS has no number entry.
+- **Channel numbers (C-A, build 19):** `Channel.number`/`GuideChannel.number` decode the optional server number; `BrowseModel.number(for:)` shows it, and `asChannel` carries it into player channels. **Build 29 (Mark: numbers are not very relevant to him, and the dark number sometimes covered the logo): never drawn over artwork.** The number badge was removed from the guide `ChannelTile` (UIKit grid cells and the On now list), Home card art and the Top Shelf title (now "Fox Footy — AFL Live"; the snapshot still stores the number for the play link). Where it remains it is `ChannelNumberText` (`DetailComponents.swift`): small, muted text *after* the channel name (Home hero, tvOS player info overlay and side list rows, iOS player, On now list), via `Text(verbatim:)` so it is never locale-grouped. Screenshots `docs/evidence/2026-09-25-b29-numbers-*.jpg`. Channel up/down follows guide row order (the provider's order: numbers are labels only since server 0139). No player has number entry (the iPhone's went with its old controls).
 - **Channel health (C-G, build 19):** `GuideChannel.health` decodes `"ok" | "flaky" | null`; `BrowseModel.isFlaky` is true only for `"flaky"`. The guide tile then shows a small amber dot top-trailing, left of the red recording dot when both apply (accessibility label "Unreliable channel", also spoken as the tile button's value).
 
 - **Provider on resolve (C-J).** `ResolveProvider` decodes tolerantly (malformed → nil). The Labs stream info line adds
@@ -851,9 +839,9 @@ with `BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in Icon C
   the iPad the whole row (`PigTouchSwitchRow`, at least 44 pt) or tile is tapped. A switch row reads as one element with
   its label, "On"/"Off" and the toggle trait (`pigSwitchAccessibility`). Used by Settings › Sport (Hide scores, the team
   pop-up, Choose competitions, the My sports tiles, Add favourite's results, whose rows lost their tint), Settings ›
-  TV Guide › Categories (TV and iPad), Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
+  TV Guide › Categories, Labs (no "On"/"Off" words) and Recordings › Recording rules (the rule's name and
   switch are one control, Remove beside it; it was the system's green Toggle). Labs and the rules draw it on the iPhone
-  too; the iPhone's Settings › Sport Form keeps the system Toggle. `PigSwitchTests`.
+  too. `PigSwitchTests`.
 - **One two-way choice (#405, 1.19.0):** `PigTwoWayChoice` (`PigChoice.swift`), first on Upcoming's Following / All
   events: two halves in a track (`pigChoiceTrack`, white 8 % on dark, with a 1 pt `pigChoiceLine` edge, white 16 %),
   4 pt inside it and 6 pt apart. The chosen half is solid `pigChoiceChosen` (#F5F1F4) with `pigChoiceChosenText`
@@ -893,7 +881,7 @@ with `BrandLayout.swift`). `AppIcon.icon/icon.json` is hand-maintained in Icon C
 | `RecordingPlayback.swift`, `RecordingPlayer.swift` | Recording preparation/playback and skip/resume (tvOS custom recording player; iOS AVKit). Startup Task is retained/cancelled, checked after suspension points, and awaited before audio teardown. Generation checks reject stale callbacks after retry. **C-L (build 44):** `RecordingPlayerModel(fromStart:)` asks `recordings/{id}/watch` (polls its 202), plays the live master from the beginning with no resume question and the display mode from the answer (never awaited from the asset); when the live playlist fails or goes away it asks again and carries on in the finished file at the same position (≤ 3 times, then Retry). `handleLiveStreamEnded()` is the test seam. |
 | `GuideGrid*.swift` (A2.1) | UIKit guide grid, the only grid (tvOS since build 27; iPad since build 29, unlocked for touch). Keep navigation rules in `GuideGridMath` (unit-tested); horizontal offset changes only through `GuideGridCollectionView.setX` / the grid's animator. |
 | `GuideData.swift`, `GuideView.swift`, `ChannelArtwork.swift` | Guide/cache/artwork; avoid cross-row scroll feedback (previous rendering instability) and full guide reloads while navigating forward — the loaded window now **extends** in the background (`extendGuideForward`, build 33) instead. Preserve lightweight logo fetching. A1.1: guide paging is cursor-based (`limit=500`+`cursor`); pages merge into `guide` via a persistent id set, not a per-page rebuild. `refreshGuideIfStale` and the cached-guide launch path fetch `GET /api/library/guide/version` and skip the full reload when it matches the version saved with the guide (captured before that load started) and the loaded window still covers the next 12 hours (`GuideNavigation.guideStillCovers`, a pure function). |
-| `DVRModels.swift`, `RecordingsView.swift`, `ScheduledPage.swift`, `RecordingView.swift`, `RecordingsHome.swift` | Recording states/actions and guide schedule identity; preserve milliseconds versus seconds. Build 45: `RecordingRule`/`RuleBody`, `RuleChoices.sport` (league + both sides of "A v B", pure), the rules (since Apple 120 inline on Scheduled), and `image` artwork filling recording art (channel logo as fallback). "Watch from start" (44) is on the recording's page and the programme page while it records; "Record series" on the programme page and "Record every game" on a Sport event (45). Build 68 (server 0324, #12): a scheduled row shows `conflictsWith` as "Clashes with … : one will wait or be missed" (`ScheduledRecording.clashText`), Record's message says the clash at once (the player's Record too, `BrowseModel.scheduleClash`, build 69, #148), and a wait for the recording slot reads "Waiting — another recording has the slot". |
+| `DVRModels.swift`, `RecordingsView.swift`, `ScheduledSection.swift`, `RecordingView.swift`, `RecordingsHome.swift` | Recording states/actions and guide schedule identity; preserve milliseconds versus seconds. Build 45: `RecordingRule`/`RuleBody`, `RuleChoices.sport` (league + both sides of "A v B", pure), the rules (since Apple 120 inline on Scheduled), and `image` artwork filling recording art (channel logo as fallback). "Watch from start" (44) is on the recording's page and the programme page while it records; "Record series" on the programme page and "Record every game" on a Sport event (45). Build 68 (server 0324, #12): a scheduled row shows `conflictsWith` as "Clashes with … : one will wait or be missed" (`ScheduledRecording.clashText`), Record's message says the clash at once (the player's Record too, `BrowseModel.scheduleClash`, build 69, #148), and a wait for the recording slot reads "Waiting — another recording has the slot". |
 | `PigTVTests/ContractChecks.swift`, `Tools/test-contracts.sh` | Synthetic contract fixtures and local runner. Targeted simulator lifecycle tests live in `PigTVTests/PlaybackLifecycleTests.swift`; the standalone runner covers API/model fixtures. `PIGTV_SYNTHETIC_TESTS=1` is listed in the scheme but not applied (the Run action's environment overrides it); the test plans set nothing. |
 
 C2 recovery uses actual playing evidence, allows one automatic attempt per user-initiated playback attempt, and coalesces failure callbacks. A second failure or failed resolve requires Retry; a 409 still requires explicit takeover. Mark confirmed return-to-guide behaviour on 21 September: background cleanup ends playback; foreground return must not automatically resume or reconnect the last channel. Automatic recovery applies only while the player remains active. A stream idle ≥60 seconds can be reclaimed on demand; the idle sweep is five minutes. Confirm AVPlayer paused-fetch behaviour on a real device.

@@ -124,11 +124,9 @@ final class SportSpoilersTests: XCTestCase {
             guard line.file != "F1PageModel.swift", Self.inputs.contains(where: { line.text.contains($0) }) else { return false }
             let text = line.text
             if text.contains("SportSpoilers.hidden(") { return false }
-            if text.contains("@Environment(\\.sportHidesSpoilers)") || text.contains(".environment(\\.sportHidesSpoilers,") { return false }
             if text.contains(".onChange(of:") { return false }
             // The Sport home's pure seam (it calls SportSpoilers.hidden itself; testTheSportHomeHonoursTheAnswersSpoilerFree).
             if line.file == "SportHomePage.swift" && text.contains("Self.scoresHidden(preference:") { return false }
-            if line.file == "SportPageParts.swift" && text.contains("var sportHidesSpoilers: Bool") { return false }
             return true
         }
         report(found, "#278: decide whether scores are hidden with SportSpoilers.hidden(preference:answer:page:)")

@@ -49,7 +49,15 @@ final package class AppModel: ChangeSuppressing {
     /// #50: whether a live play is on, changed only when that does (a channel change replaces `playback` and leaves this):
     /// what a page that only cares whether the player is up reads, so a zap does not re-evaluate it.
     private(set) package var hasPlayback = false
-    package var playerPresented = false
+    package var playerPresented = false {
+        // #613: what a play listed goes with its player, at once: a play that replaces it before its release, or before
+        // the cover has finished closing, never inherits its game or its channels.
+        didSet {
+            guard oldValue, !playerPresented else { return }
+            forgetPlayLists()
+            coverClosedAt = .now
+        }
+    }
     /// #301: recording players on screen (each has its own cover); counted so one closing as another opens cannot clear it.
     private(set) package var recordingPlayers = 0
     /// True while any full-screen player (live or a recording) covers the pages: they ask for nothing then (#278, #301).
@@ -225,8 +233,8 @@ final package class AppModel: ChangeSuppressing {
     package static func restoreOutcome(_ error: Error) -> RestoreOutcome {
         if let url = error as? URLError {
             return .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
-                                          message: url.code == .timedOut ? "PigTV did not answer in time. It may be asleep or busy."
-                                              : UserMessage.unreachable))
+                                          message: url.code == .timedOut ? OfflineNotice.timedOutMessage
+                                              : OfflineNotice.unreachableMessage))
         }
         if case PigTVError.http(let status) = error, (500..<600).contains(status) { return .offline(.notReady) }
         return .signIn
@@ -422,6 +430,7 @@ final package class AppModel: ChangeSuppressing {
     private func watchRefusals(_ client: APIClient) {
         silencedPlaybacks = [] // a new session: the last one's plays are done with
         shownReleaseAlert = nil
+        closedBeforeHandoff = nil
         client.unauthorisedHandler = { [weak self] refused in self?.sessionRefused(by: refused) }
     }
 
@@ -541,8 +550,7 @@ final package class AppModel: ChangeSuppressing {
         do {
             // C-AB: every category with `hidden`, so the Guide's All can leave the hidden ones' channels out itself (the
             // feed stays whole: Favourites are filtered from it).
-            // The Apple TV (1.2.0) and the iPad (1.9.0) leave hidden categories out of All; the iPhone keeps the plain list.
-            let all = Self.honoursHiddenCategories && client.info?.features.guideCategories == true
+            let all = client.info?.features.guideCategories == true
             let answer: [PigBase.Category] = try await client.request("library/categories",
                                                               query: all ? [URLQueryItem(name: "all", value: "1")] : [])
             guard !Task.isCancelled, self.client === client else { return }
@@ -556,26 +564,11 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// Hidden categories leave the Guide (C1): the Apple TV since 1.2.0, the iPad since 1.9.0; the iPhone keeps them all.
-    nonisolated package static var honoursHiddenCategories: Bool {
-        #if os(tvOS)
-        true
-        #else
-        PadIdiom.isPad
-        #endif
-    }
-
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
-    /// not yet saved. 1.2.0 is the Apple TV's, 1.9.0 (G3) the iPad's: the iPhone keeps every category and leaves nothing
-    /// out of All.
+    /// not yet saved. Hidden categories leave the Guide (C1) on every device.
     package func setCategories(_ all: [PigBase.Category], confirmed: Bool = true) {
-        if Self.honoursHiddenCategories {
-            categories = all.filter { !$0.hidden }
-            hiddenCategories = all.filter(\.hidden)
-        } else {
-            categories = all
-            hiddenCategories = []
-        }
+        categories = all.filter { !$0.hidden }
+        hiddenCategories = all.filter(\.hidden)
         categoriesLoaded = true
         categoriesSettled = confirmed
         if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
@@ -745,8 +738,8 @@ final package class AppModel: ChangeSuppressing {
         let channel = channel(for: link)
         // #13: a Top Shelf channel zaps through the guide, not whatever list the last play left behind.
         zapList = []
-        if currentPlayback != nil {
-            if currentPlayback?.channel.id != channel.id { switchPlayback(to: channel) }
+        if let shownPlayback {
+            if shownPlayback.channel.id != channel.id { switchPlayback(to: channel) }
         } else {
             playOverCovers { $0.beginPlayback(channel) }
         }
@@ -767,6 +760,7 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         handoffGeneration &+= 1
         let generation = handoffGeneration
+        if let closingPlayback { closedBeforeHandoff = closingPlayback }
         NotificationCenter.default.post(name: .pigCloseCovers, object: nil)
         pendingHandoff = Task { [weak self] in
             do { try await Task.sleep(for: Self.coverCloseDelay) } catch { return }
@@ -777,6 +771,10 @@ final package class AppModel: ChangeSuppressing {
     }
 
     @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
+    /// #613: the closed play that was still being released when a play was asked for that had to wait (`playOverCovers`).
+    /// Its release may end meanwhile, unconfirmed: the next play made, that one or a newer one that overtook it, answers for
+    /// it before it resolves. Kept until then, until the release is confirmed, or until the session changes.
+    @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
     @ObservationIgnored private var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
@@ -790,6 +788,25 @@ final package class AppModel: ChangeSuppressing {
     package func playerAppeared(_ model: PlaybackModel) {
         if currentPlayback === model { playerShown = true }
     }
+
+    /// The player screen went away for this play (PlayerScreen.onDisappear): the play ends. Except once, after a play was asked
+    /// for as the closed player's cover was still going (#613): that cover can show the current play (that one, or one
+    /// switched to since) for a moment before it goes, and its own opens next. It is watched until that has appeared.
+    package func playerDisappeared(_ model: PlaybackModel) {
+        if let closed = coverClosedAt, playerPresented, currentPlayback === model,
+           closed.duration(to: .now) < Self.goingCoverTime {
+            coverClosedAt = nil
+            playerShown = false
+            armPlayerWatchdog(model)
+        } else {
+            Task { await endPlayback(model) }
+        }
+    }
+
+    /// #613: when the last player's cover began to go.
+    @ObservationIgnored private var coverClosedAt: ContinuousClock.Instant?
+    /// Well over the time a cover takes to go (about half a second).
+    private static let goingCoverTime: Duration = .seconds(3)
 
     /// D-39: the origin of the plays started inside `withPlayOrigin` (a page's action that runs once its cover closed).
     @ObservationIgnored private var scopedPlayOrigin: String?
@@ -832,12 +849,19 @@ final package class AppModel: ChangeSuppressing {
         if browse?.isGuideHeading(id: channel.id) == true { return }
         if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
-        guard !playbackBusy, currentPlayback == nil, !sessionEnding, let client else { return }
+        guard closingPlayback != nil || (!playbackBusy && currentPlayback == nil), !sessionEnding, let client else { return }
+        let closing = closingPlayback ?? closedBeforeHandoff
         let model = PlaybackModel(channel: channel, client: client, programmes: browse?.programmes(for: channel) ?? [],
                                   pressedAt: scopedPressedAt)
         model.origin = origin ?? scopedPlayOrigin
         if let airing { model.feedAiring = (start: airing.start, end: airing.end) }
         prepareFallback(model)
+        // #613: the player opens at once; the closed play's stream is released before this one resolves, as in a switch.
+        if let closing {
+            model.replacing(closing)
+            closedBeforeHandoff = nil
+            if let shown = shownReleaseAlert, error == shown { error = nil } // the new player says it, with Try again
+        }
         currentPlayback = model
         playback = model
         playbackBusy = true
@@ -849,15 +873,23 @@ final package class AppModel: ChangeSuppressing {
         armPlayerWatchdog(model)
     }
 
+    /// The play whose player is on screen (or opening). Nil while a closed player's play is only waiting for the server.
+    private var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
+    /// #613: a play whose player was closed and whose stream is not released yet: closed while tuning, it waits for its
+    /// resolve to answer, up to half a minute. It is not a play to switch from; a new one opens the player and replaces it.
+    private var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
+
     /// #14, #179: watches the play that is waiting for its player screen; a switch before it appears re-arms it for
     /// the replacement, so an unseen play is always ended.
     private func armPlayerWatchdog(_ model: PlaybackModel) {
         guard let deadline = Self.playerAppearDeadline else { return }
-        Task { [weak self] in
+        Task { // holds the app model until then: the play is ended even when its window has gone
             try? await Task.sleep(for: deadline)
-            guard let self, self.currentPlayback === model, !self.playerShown else { return }
-            await self.endPlayback(model)
-            self.error = "The player could not open. Try again."
+            guard currentPlayback === model, !playerShown else { return }
+            playerPresented = false // #613: nothing is on screen, so a new play need not wait for this one's release
+            await endPlayback(model)
+            guard currentPlayback == nil else { return } // one was asked for meanwhile
+            error = "The player could not open. Try again."
         }
     }
 
@@ -897,7 +929,8 @@ final package class AppModel: ChangeSuppressing {
             app.madeSwitch(to: channel, onSwitch)
         }) { return true }
         cancelHandoff() // #178
-        guard let old = currentPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
+        // #613: only from a play on screen: a switch opens no player.
+        guard let old = shownPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
         previousChannel = old.channel
         previousContext = leavingContext ?? PlayContext(channelID: old.channel.id, sportPlay: sportPlay, zapList: zapList)
         leavingContext = nil
@@ -1080,8 +1113,8 @@ final package class AppModel: ChangeSuppressing {
         #endif
         if pendingWatch?.eventID == event.id { cancelPendingWatch() }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
-        if let currentPlayback, currentPlayback.channel.id != chosen.id {
-            leavingContext = PlayContext(channelID: currentPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
+        if let shownPlayback, shownPlayback.channel.id != chosen.id {
+            leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
         }
         zapList = channels
         // Codex R2 #5: with each feed's airing of the game, for the player's Quality choices.
@@ -1095,8 +1128,8 @@ final package class AppModel: ChangeSuppressing {
         // named with `withinAiring`. Given to the play itself, so a play deferred behind Start over keeps it.
         let bounded = pick?.feed ?? (withinAiring ? channel : nil)
         let airing = bounded.map { FeedAiring(start: event.start(on: $0), end: event.end(on: $0)) }
-        if let currentPlayback {
-            if currentPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin, airing: airing) }
+        if let shownPlayback {
+            if shownPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin, airing: airing) }
         } else {
             beginPlayback(chosen, origin: origin, airing: airing)
         }
@@ -1184,7 +1217,7 @@ final package class AppModel: ChangeSuppressing {
             self.pendingWatch = nil
             self.pendingWatchTask = nil
             // #14: a page may be open when the time comes.
-            if self.currentPlayback == nil {
+            if self.shownPlayback == nil {
                 self.playOverCovers { $0.playSportEvent(event, channel: chosen) }
             } else {
                 self.playSportEvent(event, channel: chosen)
@@ -1203,15 +1236,13 @@ final package class AppModel: ChangeSuppressing {
     @discardableResult
     package func endPlayback(_ model: PlaybackModel, reportingFailure: Bool = true) async -> Bool {
         let message = await model.stop()
+        if message == nil, closedBeforeHandoff === model { closedBeforeHandoff = nil }
         if currentPlayback === model {
             currentPlayback = nil
             playback = nil
             playbackBusy = false
             playerPresented = false
-            // #13: the next play sets its own list; one that sets none zaps through the guide.
-            zapList = []
-            sportPlay = nil // #334: and lists channels unless it starts from Sport
-            previousContext = nil // 1.10.0: a later play's Last channel tunes the channel alone, as before
+            forgetPlayLists()
             warmer.playerClosed()
             // #54: decided now, not by the caller: a play of a refused session's teardown never shows its release's failure.
             if let message, reportingFailure, !silencedPlaybacks.contains(where: { $0 === model }) {
@@ -1220,6 +1251,13 @@ final package class AppModel: ChangeSuppressing {
             }
         }
         return message == nil
+    }
+
+    private func forgetPlayLists() {
+        // #13: the next play sets its own list; one that sets none zaps through the guide.
+        zapList = []
+        sportPlay = nil // #334: and lists channels unless it starts from Sport
+        previousContext = nil // 1.10.0: a later play's Last channel tunes the channel alone, as before
     }
 
     /// C-K: launch, foreground and the end of playback. Never during playback.
@@ -1488,18 +1526,20 @@ nonisolated package struct PendingWatch: Equatable, Sendable {
     package let at: Date
 }
 
-/// What the Offline screen says (review of 205, H1): its title and one sentence. It retries by itself every 20 s.
+/// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.
 nonisolated package struct OfflineNotice: Equatable, Sendable {
     package let title: String
     package let message: String
 
     package static let unreachableTitle = "Can’t reach PigTV"
+    package static let unreachableMessage = "Check that this device is on your home network, or connected to it."
+    package static let timedOutMessage = "It didn’t answer in time, so it may be asleep or busy."
     /// The server could not be reached (the fixtures' Offline screen too).
-    package static let unreachable = OfflineNotice(title: unreachableTitle, message: UserMessage.unreachable)
+    package static let unreachable = OfflineNotice(title: unreachableTitle, message: unreachableMessage)
     /// The server answered with a server error (5xx): it is up but cannot sign this device in yet. The saved sign-in is
     /// kept and the screen keeps trying; nothing on the sign-in form would help.
     package static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
-                                        message: "It answered but couldn’t sign this device in. It may be starting up or updating. Your sign-in is kept.")
+                                        message: "It may be starting up or updating, and your sign-in is kept.")
 }
 
 /// Brand 1.8 §8 and upgrade row 2 (maroge1990/PigTV#280): the splash shows only when there is a sign-in to restore. With

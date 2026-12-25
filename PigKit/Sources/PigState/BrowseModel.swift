@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import GuideCore
 import PigBase
 import PigShared
@@ -8,7 +7,7 @@ import RecordingsCore
 import SportCore
 
 @MainActor
-final package class BrowseModel: ObservableObject {
+final package class BrowseModel {
     // Audit R05: the published state lives in small stores (BrowseStores.swift)
     // so a screen observes only what it draws. This model publishes nothing
     // itself; its old properties forward to the stores.
@@ -134,6 +133,7 @@ final package class BrowseModel: ObservableObject {
     package func loadRecordings(beganSince date: Date) -> Task<Void, Never>? { recordingsData.loadRecordings(beganSince: date) }
     package func loadRecordings(startedAfter write: Date) async { await recordingsData.loadRecordings(startedAfter: write) }
     package static func actionText(_ plain: String, _ error: Error) -> String? { RecordingsData.actionText(plain, error) }
+    package func scheduledState(isEmpty: Bool) -> PageState { recordingsData.scheduledState(isEmpty: isEmpty) }
     package func recordingsState(isEmpty: Bool, failure: PageFailure = PageWords.recordingsFailed) -> PageState { recordingsData.recordingsState(isEmpty: isEmpty, failure: failure) }
     package var recordingsNavigation: RecordingsNavigation { recordingsData.recordingsNavigation }
     package func isScheduled(_ event: SportEvent, on channel: SportEventChannel) -> Bool { recordingsData.isScheduled(event, on: channel) }
@@ -171,13 +171,12 @@ final package class BrowseModel: ObservableObject {
     package func chooseWhenFree(_ item: ScheduledRecording) async { await recordingsData.chooseWhenFree(item) }
     package static var chooseChanged: String { RecordingsData.chooseChanged }
     package func choose(_ item: ScheduledRecording) async { await recordingsData.choose(item) }
-    package func deleteSchedule(_ item: ScheduledRecording) async { await recordingsData.deleteSchedule(item) }
     package func progress(for recording: Recording) -> RecordingProgress { recordingsData.progress(for: recording) }
     package func toggleWatched(_ item: Recording, to target: Bool? = nil) async { await recordingsData.toggleWatched(item, to: target) }
+    package func setWatched(_ items: [Recording], to watched: Bool) async { await recordingsData.setWatched(items, to: watched) }
     package func watchStart(_ item: Recording) async -> RecordingActions.Start { await recordingsData.watchStart(item) }
     package var recordingRemovalKeys: Set<String> { recordingsData.recordingRemovalKeys }
     package func isBeingRemoved(_ recording: Recording) -> Bool { recordingsData.isBeingRemoved(recording) }
-    package func delete(_ item: Recording) async { await recordingsData.delete(item) }
     package func loadRules() async throws -> [RecordingRule] { try await recordingsData.loadRules() }
     package func reloadRules() async { await recordingsData.reloadRules() }
     package func readRules() async -> RecordingsData.RulesRead { await recordingsData.readRules() }
@@ -187,7 +186,6 @@ final package class BrowseModel: ObservableObject {
     package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered { try await recordingsData.changeRuleAnswering(choose) }
     package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? { await recordingsData.addGameRule(game, before: before, after: after) }
     @discardableResult package func deleteRule(id: Int, game: String? = nil) async -> Bool { await recordingsData.deleteRule(id: id, game: game) }
-    @discardableResult package func deleteRule(_ rule: RecordingRule) async -> Bool { await recordingsData.deleteRule(rule) }
     #if DEBUG
     package func setRecordingsFixtureState(_ state: String) { recordingsData.setRecordingsFixtureState(state, retryAfter: AppFreshness.interval) }
     #endif
@@ -274,7 +272,6 @@ final package class BrowseModel: ObservableObject {
     package var eventPages: SportEventsPageModel { sportData.eventPages }
     package var eventPagesEnabled: Bool { sportData.eventPagesEnabled }
     package var sportFront: SportFrontModel { sportData.sportFront }
-    package var sportNavigation: SportNavigation { sportData.sportNavigation }
     package var sportFollows: SportFollowSettingsModel { sportData.sportFollows }
     package var sportFollowsEnabled: Bool { sportData.sportFollowsEnabled }
 

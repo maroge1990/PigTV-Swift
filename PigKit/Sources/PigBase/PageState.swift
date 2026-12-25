@@ -254,9 +254,9 @@ nonisolated package enum PageWords {
     /// The Favourites chip with none chosen.
     package static let noFavouritesTitle = "No favourites yet"
     #if os(tvOS)
-    package static let noFavouritesText = "Choose a channel, then Details to add it to favourites."
+    package static let noFavouritesText = "Hold Select on a channel in the guide, then add it to favourites."
     #else
-    package static let noFavouritesText = "Open a channel’s page, then add it to favourites."
+    package static let noFavouritesText = "Touch and hold a channel in the guide, then add it to favourites."
     #endif
     /// A category chip with no channels in it.
     package static let noMatchingTitle = "No channels in this category"
@@ -287,9 +287,6 @@ nonisolated package enum PageWords {
     package static let scheduledFailed = PageFailure(reason: .couldNotLoad, title: "Your scheduled recordings didn’t load",
                                              message: "PigTV couldn’t get them from your server.")
     package static let noRecordingsTitle = "No recordings yet"
-    package static let noRecordingsText = "Record a programme from the TV Guide, or a game from Sport. It shows here as soon as it starts."
-    package static let nothingScheduledTitle = "Nothing scheduled"
-    package static let nothingScheduledText = "Choose a programme in the TV Guide, or a game in Sport, and record it. It shows here until it starts."
     /// Scheduled's rules column when they did not load (the schedules themselves may have).
     package static let rulesFailed = "Your recording rules didn’t load. Anything they set to record will still record."
 
@@ -336,17 +333,15 @@ nonisolated package enum PageWords {
         return "Now recording on \(channel) instead of \(was)."
     }
     package static let chooseFailed = "That recording couldn’t be chosen. Try again."
-    package static let deleteFailed = "That couldn’t be deleted. Try again."
     package static let ruleAddFailed = "The rule couldn’t be added. Try again."
     package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
-    package static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
     package static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
     package static let recordSetAgain = "It was set to record again on another device. Close this, then open it again to stop it."
     package static let followChangeFailed = "That couldn’t be changed. Try again."
     package static let actionFailed = "That couldn’t be done. Try again."
     package static var actionTexts: [String] {
-        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, deleteFailed, ruleAddFailed,
-         ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
+        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, ruleAddFailed,
+         ruleChangeFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
     }
 }
 

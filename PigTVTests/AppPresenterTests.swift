@@ -49,6 +49,38 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertEqual(presenter.presented?.id, "recording:2")
     }
 
+    /// #618: a notice shows only with nothing open and no Undo on screen, one at a time, the same words once.
+    func testANoticeWaitsForWhatIsOnScreen() throws {
+        let presenter = AppPresenter()
+        presenter.present(.recording(try recording(1)))
+        presenter.tell("A")
+        XCTAssertNil(presenter.notice, "a page is up")
+        XCTAssertEqual(presenter.presented?.id, "recording:1", "and stays up")
+        presenter.hostSet(nil)
+        XCTAssertNil(presenter.notice, "still closing")
+        presenter.didDismiss()
+        XCTAssertEqual(presenter.notice?.text, "A")
+        presenter.offerUndo("Deleted.") {}
+        XCTAssertNil(presenter.notice, "the Undo first")
+        presenter.undoPending()
+        presenter.tell("A")
+        presenter.tell("B")
+        let first = try XCTUnwrap(presenter.notice)
+        XCTAssertEqual(first.text, "A")
+        presenter.noticeSeen(first.id)
+        XCTAssertEqual(presenter.notice?.text, "B")
+        presenter.noticeSeen(first.id)
+        XCTAssertEqual(presenter.notice?.text, "B", "an old one's end takes nothing else")
+        for text in ["C", "D", "E"] { presenter.tell(text) }
+        XCTAssertEqual(presenter.notice?.text, "C", "three wait at most, the newest kept")
+        presenter.endSession()
+        XCTAssertNil(presenter.notice)
+        presenter.refusing = true
+        presenter.tell("F")
+        presenter.refusing = false
+        XCTAssertNil(presenter.notice, "nothing from a session that is ending")
+    }
+
     /// A clock the test moves on by hand.
     private final class Clock: @unchecked Sendable {
         var waiting: [CheckedContinuation<Void, Never>] = []
@@ -268,13 +300,7 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertFalse(page.contains("{ close() } else { error"))
     }
 
-    // #57: Search from a header's magnifier covers the screen on touch (a page, not a sheet).
-    func testSearchCoversTheScreenOnTouch() throws {
-        #if os(iOS)
-        XCTAssertTrue(AppPresentation.search(from: "Sport").coversScreen)
-        #else
-        XCTAssertFalse(AppPresentation.search(from: "Sport").coversScreen)
-        #endif
+    func testAPlayerCoversTheScreenAndAPageDoesNot() throws {
         XCTAssertTrue(AppPresentation.playRecording(try recording(1)).coversScreen)
         XCTAssertFalse(AppPresentation.recording(try recording(1)).coversScreen)
     }

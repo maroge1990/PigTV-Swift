@@ -7,50 +7,8 @@ import PlayerUI
 import RecordingsCore
 import SportCore
 
-// D-43 (1 Nov): what the Apple TV front page and the sport pages share below and inside the banner: a game card (the
-// mock-up's 334 × 132: two team rows with badges and scores, or a session's kicker and title, then the state and the
-// channel), the hero's buttons, and Record's channel choice (#204). A followed team is marked by its star alone (brand
-// 1.8); spoiler-free hides scores and situations (`SportFrontText.drawn`). Every play started here keeps the
-// front page's origin ("sport-front").
-
-enum SportCardMetrics {
-    #if os(tvOS)
-    static let width: CGFloat = 334
-    static let height: CGFloat = 132
-    static let spacing: CGFloat = PigSpacing.s
-    static let radius = PigRadius.card
-    static let padding = EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18)
-    static let badge: CGFloat = 32
-    static let team: Font = .system(size: PigType.secondary, weight: .bold)
-    static let score: Font = .system(size: PigType.body, weight: .heavy)
-    static let detail: Font = .system(size: PigType.caption)
-    static let kicker: Font = .system(size: PigType.kicker, weight: .bold)
-    static let title: Font = .system(size: PigType.secondary, weight: .bold)
-    static let small: Font = .system(size: PigType.caption)
-    #else
-    static let width: CGFloat = 260
-    static let height: CGFloat = 112
-    static let spacing: CGFloat = PigSpacing.m
-    static let radius = PigRadius.card
-    static let padding = EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
-    static let badge: CGFloat = 26
-    static let team: Font = .subheadline.weight(.bold)
-    static let score: Font = .headline.weight(.heavy)
-    static let detail: Font = .caption
-    static let kicker: Font = .caption2.weight(.bold)
-    static let title: Font = .subheadline.weight(.bold)
-    static let small: Font = .caption
-    #endif
-}
-
-/// Type shared by the front page and the sport pages.
-enum SportSectionMetrics {
-    #if os(tvOS)
-    static let sectionTitle: Font = .system(size: PigType.cardTitle, weight: .heavy)
-    #else
-    static let sectionTitle: Font = .title3.bold()
-    #endif
-}
+// A game's recording (Record, its channel choice #204) and its card's hold menu. Every play started here keeps the Sport
+// tab's origin ("sport-front").
 
 /// D-44 batch 5 (Apple 114–115): a Sport screen's recording. Record opens the record page (every channel carrying the
 /// game, best first, each on its own airing: #204, C-I #20) through the app's presentation layer; a card's long press
@@ -86,30 +44,15 @@ final package class SportRecordFlow: ObservableObject {
         // 1.12.0 (Codex R1 #2): not for this device's own cancel held by its open Undo (`quickRecordWaits`): the quick
         // Record (`run`, through `BrowseModel.record`) commits it first, as the record pop-up's does.
         if let request, browse.quickRecordWaits(request) { return [] }
-        return Self.menuItems(request, now: now, teamRule: Self.holdMenuOffersTeamRule)
+        return Self.menuItems(request, now: now)
     }
 
-    /// 1.12.0 (Codex R1 #10; SPEC-1.12.0 item 12, Q5 = A): "Record every <team> game" lives only in Settings › Sport on
-    /// the Apple TV and the iPad, so their hold menu has no team rule; the iPhone keeps its own until its parity build.
-    /// The programme's own actions (Record this game, Change recording, More options…) stay.
-    nonisolated package static func offersTeamRule(tv: Bool, phone: Bool) -> Bool { !tv && phone }
-
-    /// This device's answer (`offersTeamRule`).
-    package static var holdMenuOffersTeamRule: Bool {
-        #if os(tvOS)
-        offersTeamRule(tv: true, phone: false)
-        #else
-        offersTeamRule(tv: false, phone: UIDevice.current.userInterfaceIdiom == .phone)
-        #endif
-    }
-
-    /// Pure; tested (RecordPageTests, SportCardRulesTests). `teamRule`: the hold menu offers "Record every <team> game"
-    /// (`holdMenuOffersTeamRule`: the iPhone only, Codex R1 #10).
-    nonisolated package static func menuItems(_ request: RecordRequest?, now: Date, teamRule: Bool) -> [ProgrammeMenuItem] {
+    /// Pure; tested (RecordPageTests, SportCardRulesTests). The programme's own actions; "Record every <team>
+    /// game" lives only in Settings › Sport (1.12.0, SPEC-1.12.0 item 12, Q5 = A; the iPhone too since its sheets).
+    nonisolated package static func menuItems(_ request: RecordRequest?, now: Date) -> [ProgrammeMenuItem] {
         guard let request, let first = request.airings.first else { return [] }
         let subject = ProgrammeMenuSubject(channelName: first.channel.name, programme: first.programme,
-                                           recordingStatus: request.schedule?.statusWord,
-                                           everyGameTeam: teamRule ? request.everyGameTeam : nil, isGame: true)
+                                           recordingStatus: request.schedule?.statusWord, isGame: true)
         return ProgrammeMenu.items(subject, now: now).filter(\.isRecordSection)
     }
 
@@ -137,7 +80,11 @@ final package class SportRecordFlow: ObservableObject {
                     // Signed out or switched meanwhile (#357): no page for a session that has gone. #452 (Codex R2,
                     // medium): nor over (or in place of) a pop-up opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
-                                                           pages: pages, pagesPressed: pagesPressed) else { return }
+                                                           pages: pages, pagesPressed: pagesPressed) else {
+                        await SportRecordFlow.tellLate(event.title, browse.actionError ?? "The recording could not be scheduled.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
+                    }
                     app.record(event, game: game, error: browse.actionError ?? "The recording could not be scheduled.", card: card)
                     return
                 }
@@ -149,7 +96,11 @@ final package class SportRecordFlow: ObservableObject {
                 guard await browse.addRule(rule) else {
                     // #452 (Codex R2, medium): the same session, with nothing opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
-                                                           pages: pages, pagesPressed: pagesPressed) else { return }
+                                                           pages: pages, pagesPressed: pagesPressed) else {
+                        await SportRecordFlow.tellLate("Every \(team) game", browse.actionError ?? "The rule could not be added.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
+                    }
                     app.record(event, game: game, team: team, error: browse.actionError ?? "The rule could not be added.", card: card)
                     return
                 }
@@ -162,8 +113,8 @@ final package class SportRecordFlow: ObservableObject {
     /// #452 (Codex R2, medium): a hold menu's quick Record (or the iPhone's team rule) that failed opens the Record page
     /// with its error only while the context it was pressed in still owns the screen: the same session (not signed out
     /// or switched, #357), and nothing put up, closed or swapped by the app presenter since the press (`pressed`, its
-    /// `generation` then). Else the failure is dropped: it never closes or queues behind a newer pop-up (another game's
-    /// Record card opened meanwhile, whose choices would be lost).
+    /// `generation` then). Else it opens nothing: it never closes or queues behind a newer pop-up (another game's Record
+    /// card opened meanwhile, whose choices would be lost). #618: it is told in a line instead (`tellLate`).
     /// #452 (Codex fix check): nor once the screen's sport presenter (`pages`) has opened, closed or replaced its channel
     /// picker since the press (`pagesPressed`, its `generation` then): the iPhone's Watch another channel, up now or gone.
     package static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
@@ -172,36 +123,17 @@ final package class SportRecordFlow: ObservableObject {
         guard pages?.generation == pagesPressed else { return false }
         return presenter.generation == pressed
     }
-}
 
-/// A card's long-press RECORD section (put inside its `contextMenu`).
-struct SportRecordMenu: View {
-    let flow: SportRecordFlow
-    let event: SportEvent
-    var game: SportsGame? = nil
-    var team: String? = nil
-    /// #347: a sport page item's front card id (when there is no `game`).
-    var card: String? = nil
-    @Environment(\.sportMenuGate) private var gate
-    /// #452 (Codex fix check): the screen's sport presenter, whose channel picker a late failure never opens behind.
-    @Environment(\.sportPresenter) private var pages
-
-    var body: some View {
-        let items = flow.menuItems(event, game: game, team: team, card: card)
-        if !items.isEmpty {
-            Section("Record") {
-                ForEach(items) { item in
-                    Button {
-                        let run: @MainActor () -> Void = { flow.run(item, event: event, game: game, team: team, card: card, pages: pages) }
-                        if let gate { gate(run) } else { run() }
-                    } label: {
-                        Text(item.title)
-                        if let detail = item.detail { Text(detail) }
-                    }
-                    .accessibilityIdentifier("menu.\(item.id)")
-                }
-            }
+    /// #618: a failure whose page may no longer open is still told: a line at the foot of the screen, naming the game,
+    /// once nothing is over it (`AppPresenter.tell`; the screen's sport presenter's page, `pages`, is waited for here). A
+    /// session that has ended says nothing (#357).
+    package static func tellLate(_ title: String, _ error: String, app: AppModel, browse: BrowseModel, pages: SportPresenter?,
+                                 every: Duration = .milliseconds(250)) async {
+        while let pages, pages.presented != nil, !browse.isRetired, app.browse === browse {
+            do { try await Task.sleep(for: every) } catch { return }
         }
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.tell("\(title): \(error)")
     }
 }
 
@@ -300,10 +232,8 @@ package enum SportGamePress {
     }
 }
 
-/// #345: a game card's hold menu, the same on every card: Watch another channel (live, several channels), the RECORD
-/// section, Remind me (before); a page's own items (Make this the hero) follow it. Decided when it opens.
-/// 1.12.1 (items E and F): on the Apple TV and iPad, Record (or Change recording: the Record pop-up) and Choose quality
-/// (`SportHoldMenu`), then Remind me; the iPhone keeps the menu above.
+/// #345: a game card's hold menu, the same on every card and every device: Record (or Change recording: the Record pop-up)
+/// and Choose quality (`SportHoldMenu`), then Remind me (before). A page's own items follow it. Decided when it opens.
 struct SportCardMenu: View {
     let flow: SportRecordFlow
     /// The C-R card, or nil for a fixture known only by its event.
@@ -319,18 +249,30 @@ struct SportCardMenu: View {
     @Environment(\.sportPresenter) private var presenter
     @Environment(\.sportMenuGate) private var gate
 
+    /// Whether a hold on `game` has anything to offer now (the iPhone's sheet never opens empty).
+    static func offers(flow: SportRecordFlow, game: SportsGame?, event: SportEvent? = nil, presenter: SportPresenter?) -> Bool {
+        let now = Date()
+        let hold = SportCardRules.menuHold(game: game, event: event, watchEvent: nil, now: now)
+        guard let shown = SportCardRules.menuEvent(game: game, event: event) else {
+            return hold.record && game.flatMap { presenter?.futureOffer($0) } != nil
+        }
+        let items = hold.record ? flow.menuItems(shown, game: game, team: nil, card: nil, now: now) : []
+        let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(SportHoldMenu.feedsOnAir(shown, now: now), event: shown)
+        return hold.remind || !SportHoldMenu.rows(recordItems: items, qualityRows: quality).isEmpty
+    }
+
     var body: some View {
         let now = Date()
         let shown = SportCardRules.menuEvent(game: game, event: event)
         let hold = SportCardRules.menuHold(game: game, event: event, watchEvent: watchEvent, now: now)
-        if let shown, SportHoldMenu.twoRowsHere {
+        if let shown {
             let watching = watchEvent ?? shown
-            // 1.12.1 (items E and F): the Apple TV and iPad: Record (or Change recording) and Choose quality, no header.
+            // 1.12.1 (items E and F): Record (or Change recording) and Choose quality, no header.
             let items = hold.record ? flow.menuItems(shown, game: game, team: team, card: card, now: now) : []
             let feeds = SportHoldMenu.feedsOnAir(watching, now: now)
             let quality = presenter == nil ? [] : SportHoldMenu.qualityRows(feeds, event: watching)
             ForEach(SportHoldMenu.rows(recordItems: items, qualityRows: quality), id: \.id) { row in
-                Button(row.title) {
+                PigHoldButton(row.title) {
                     let open: @MainActor () -> Void
                     switch row {
                     case .record, .changeRecording:
@@ -343,21 +285,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                Button("Remind me") { flow.remind(shown) }
-                    .accessibilityIdentifier("menu.remind")
-            }
-        } else if let shown {
-            // 1.12.0 (item 12, Q7 B): not on Apple TV (Select plays the best feed; the player's Quality list chooses).
-            if hold.watchAnother, SportPage.offersChoice, let presenter {
-                Button("Watch another channel") {
-                    let open: @MainActor () -> Void = { presenter.open(watchEvent ?? shown, .channels, gameID: game?.id ?? card) }
-                    if let gate { gate(open) } else { open() }
-                }
-                    .accessibilityIdentifier("menu.watchAnother")
-            }
-            if hold.record { SportRecordMenu(flow: flow, event: shown, game: game, team: team, card: card) }
-            if hold.remind {
-                Button("Remind me") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {
@@ -378,186 +306,14 @@ private struct SportListingMenu: View {
     var body: some View {
         if let presenter, let offer = presenter.futureOffer(game) {
             Section("Record") {
-                Button(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
-                       role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
+                PigHoldButton(offer == .record ? SportFutureRecord.recordTitle : SportFutureRecord.cancelTitle,
+                              role: offer == .record ? nil : .destructive) { presenter.answerFuture(game) }
                     .accessibilityIdentifier("menu.recordWhenListed")
-                Button(ProgrammeMenuItem.moreOptions.title) {
+                PigHoldButton(ProgrammeMenuItem.moreOptions.title) {
                     let open: @MainActor () -> Void = { flow.recordWhenListed(game, team: team, presenter: presenter) }
                     if let gate { gate(open) } else { open() }
                 }
                 .accessibilityIdentifier("menu.moreOptions")
-            }
-        }
-    }
-}
-
-struct SportCardMarkIcon: View {
-    let mark: SportCardMark
-
-    var body: some View {
-        let colour = mark.clash ? Color.pigWarning : Color.pigAccent
-        ZStack {
-            Circle().fill(Color.pigMediaCanvas.opacity(0.7))
-            Group {
-                switch mark.shape {
-                case .recording: Circle().fill(colour)
-                case .set: Circle().strokeBorder(colour, lineWidth: 2.5)
-                case .waiting: Circle().strokeBorder(colour, style: StrokeStyle(lineWidth: 2, dash: [2, 2]))
-                }
-            }
-            .frame(width: SportCardMark.markSize, height: SportCardMark.markSize)
-        }
-        .frame(width: SportCardMark.icon, height: SportCardMark.icon)
-        .accessibilityElement()
-        .accessibilityLabel(mark.label)
-        .accessibilityIdentifier(mark.identifier)
-    }
-}
-
-/// Reads the presenter's answers, so the mark (and the room it reserves) changes at once when this device answers (Apple 154).
-struct SportCardMarkReader<Content: View>: View {
-    @ObservedObject var presenter: SportPresenter
-    let game: SportsGame
-    @ViewBuilder let content: (SportCardMark?) -> Content
-
-    var body: some View { content(SportCardMark(game, answered: presenter.futureAnswer(game))) }
-}
-
-/// A game card in a rail or a league's games.
-struct SportGameCard: View {
-    /// #234: this device's "Record when it's listed" answers (Apple 154).
-    @Environment(\.sportPresenter) private var presenter
-    let game: SportsGame
-    let front: SportFront
-    let hidden: Bool
-    let now: Date
-    let client: APIClient?
-    let onSelect: () -> Void
-    /// Long press "Make this the hero" (the front page).
-    var onPin: (() -> Void)? = nil
-    /// Apple 115: the long press's RECORD section (nil: none, e.g. a finished game).
-    var flow: SportRecordFlow? = nil
-
-    var body: some View {
-        if let presenter {
-            SportCardMarkReader(presenter: presenter, game: game) { card($0) }
-        } else {
-            card(SportCardMark(game, waiting: game.recordWhenListed != nil))
-        }
-    }
-
-    private func card(_ mark: SportCardMark?) -> some View {
-        let drawn = SportFrontText.drawn(game, in: front, hidden: hidden)
-        let followed = game.followed == true
-        let live = SportFrontText.showsLive(game) // #203: on air before play takes the live dot too
-        return Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                if game.competitors.count == 2 { teams(drawn, reserve: mark != nil) } else { session(drawn, reserve: mark != nil) }
-                Spacer(minLength: 0)
-                bottom(drawn, live: live)
-            }
-            .padding(SportCardMetrics.padding)
-            .frame(width: SportCardMetrics.width, alignment: .leading)
-            .frame(minHeight: SportCardMetrics.height, alignment: .topLeading)
-            .overlay(alignment: .topTrailing) {
-                if let mark {
-                    SportCardMarkIcon(mark: mark)
-                        .padding(.top, SportCardMetrics.padding.top + SportCardMark.topInset(for: game))
-                        .padding(.trailing, SportCardMetrics.padding.trailing)
-                }
-            }
-            .background {
-                // S4/S7 (D-85): your team's card is on the follow tint (its star says it too); no outline, and no live
-                // outline (the status says live, S1).
-                if followed {
-                    RoundedRectangle(cornerRadius: SportCardMetrics.radius, style: .continuous)
-                        .fill(Color.pigAccent.opacity(SportSkeletonMetrics.followTint))
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .buttonStyle(PigSurfaceButtonStyle(cornerRadius: SportCardMetrics.radius))
-        .contextMenu {
-            if let flow { SportCardMenu(flow: flow, game: game) }
-            if let onPin { Button("Make this the hero") { onPin() } }
-        }
-        .accessibilityIdentifier("sport.front.game.\(game.id)")
-    }
-
-    /// `reserve`: the room the mark's icon takes at the trailing edge of the first row, so it never covers the text.
-    private func teams(_ drawn: SportFrontText.Drawn, reserve: Bool) -> some View {
-        // 176 Codex round 1 (high): every followed side is starred (both, when both teams are followed).
-        #if os(tvOS)
-        let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true)
-        #else
-        let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: false)
-        #endif
-        return ForEach(Array(game.competitors.prefix(2).enumerated()), id: \.offset) { index, team in
-            HStack(spacing: PigSpacing.s) {
-                SportBadge(name: team.name, logo: team.cachedLogo, league: game.league, client: client,
-                           size: SportCardMetrics.badge)
-                if stars.sides.contains(index) {
-                    Image(systemName: "star.fill").font(SportCardMetrics.small).foregroundStyle(Color.pigAccentText)
-                        .accessibilityLabel(stars.unknown ? "Following" : "Your team")
-                }
-                Text(team.name).font(SportCardMetrics.team).lineLimit(1)
-                Spacer(minLength: 6)
-                if let scores = drawn.scores, scores.indices.contains(index) {
-                    Text(scores[index]).font(SportCardMetrics.score).pigFigures()
-                }
-            }
-            // both rows keep the room, so the scores stay in one column
-            .padding(.trailing, reserve ? SportCardMark.reserved : 0)
-            .frame(height: 40)
-        }
-    }
-
-    private func session(_ drawn: SportFrontText.Drawn, reserve: Bool) -> some View {
-        VStack(alignment: .leading, spacing: PigSpacing.xs) {
-            Text((game.session ?? drawn.kicker).uppercased()).font(SportCardMetrics.kicker).tracking(1.4)
-                .foregroundStyle(.secondary).lineLimit(1)
-                .padding(.trailing, reserve ? SportCardMark.reserved : 0)
-            HStack(spacing: PigSpacing.xs) {
-                if game.followed == true {
-                    Image(systemName: "star.fill").font(SportCardMetrics.small).foregroundStyle(Color.pigAccentText)
-                        .accessibilityLabel("Your team")
-                }
-                Text(game.title).font(SportCardMetrics.title).lineLimit(1)
-            }
-            Text([game.status == "scheduled" ? SportFrontText.startLine(game, now: now) : nil,
-                  SportFrontText.isNextRound(game) ? nil : game.channels.first?.name].compactMap { $0 }.joined(separator: " · "))
-                .font(SportCardMetrics.small).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
-
-    /// The state on the left (live: the red dot and the neutral progress; a result; the start time) and the channel or
-    /// the action on the right.
-    @ViewBuilder
-    private func bottom(_ drawn: SportFrontText.Drawn, live: Bool) -> some View {
-        HStack(spacing: PigSpacing.s) {
-            if live {
-                // #211: the card's clock is short ("Q4 0:17", "OT1 10:00"); the situation is the banner's.
-                Circle().fill(Color.pigDanger).frame(width: 10, height: 10).accessibilityHidden(true)
-                Text(SportFrontText.cardClock(game, in: front, hidden: hidden, startShown: game.competitors.count != 2)).font(SportCardMetrics.detail.weight(.bold)).pigFigures()
-                    .foregroundStyle(Color.pigDanger).lineLimit(1).pigMinimumScale(0.75, size: PigType.caption).layoutPriority(1)
-            } else if game.terminal {
-                Text(drawn.status).font(SportCardMetrics.detail.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-            } else if game.competitors.count == 2 {
-                Text(SportFrontText.startLine(game, now: now)).font(SportCardMetrics.detail.weight(.bold))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            if game.competitors.count == 2 {
-                // Whole words where they fit, else the short ones; a long channel name is cut as a last resort
-                ViewThatFits(in: .horizontal) {
-                    Text(SportFrontText.channelLine(game)).fixedSize()
-                    Text(SportFrontText.shortChannelLine(game)).fixedSize()
-                    Text(SportFrontText.shortChannelLine(game)).lineLimit(1)
-                }
-                .font(SportCardMetrics.detail).foregroundStyle(.secondary)
-            } else {
-                Text(SportFrontText.actionLabel(game, now: now)).font(SportCardMetrics.small.weight(.bold))
-                    .foregroundStyle(Color.pigAccentText).lineLimit(1).fixedSize().layoutPriority(2)
             }
         }
     }

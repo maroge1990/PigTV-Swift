@@ -1,30 +1,32 @@
-# Trial only, never merged: the fix for #617 on GitHub's Macs, and its tests with the old call put back.
-name: Trial 617
+# Trial only, never merged: #618 to #620 on GitHub's Macs, and their tests with the old behaviour put back.
+name: Trial 618-620
 on:
   push:
     branches: ['claude/project-thread-ntt0pq']
 permissions:
   contents: read
+concurrency: { group: trial-618, cancel-in-progress: true }
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
   units:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: old-code, p: tvOS, m: Apple TV 4K, only: PlayerRecordTests, old: '1' }
-          - { name: tv, p: tvOS, m: Apple TV 4K }
-          - { name: pad, p: iOS, m: iPad Pro 13-inch }
-          - { name: phone, p: iOS, m: iPhone 17, only: PlayerRecordTests RecordingClashTests RecordingAlreadyScheduledTests PlayerButtonsTests PlayerGamesTests }
+          - { name: tv, p: tvOS, m: Apple TV 4K, old: '1' }
+          - { name: ios, p: iOS, m: iPad Pro 13-inch, second: iPhone 17e }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 10 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - if: matrix.old == '1'
-        run: python3 .github/scripts/old-call.py
-      - run: bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}" ${{ matrix.only }}
+      - run: bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}"
+      - if: matrix.second != '' && !cancelled()
+        run: NOBUILD=1 bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.second }}" $(cat .github/scripts/touched.txt)
+      - if: matrix.old == '1' && !cancelled()
+        run: |
+          python3 .github/scripts/old-code.py
+          EXPECT_FAIL=1 bash .github/scripts/trial.sh "${{ matrix.p }}" "${{ matrix.m }}" $(cat .github/scripts/new.txt)

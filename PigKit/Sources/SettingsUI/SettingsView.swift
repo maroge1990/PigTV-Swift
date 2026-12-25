@@ -18,15 +18,14 @@ nonisolated enum SettingsMenu {
     static let isTV = false
     #endif
 
-    /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories) on the Apple
-    /// TV where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
-    /// 1.9.0 (iPad, SPEC-1.9.0 G3): the iPad has TV Guide too (the Guide's Edit categories… opens it), drawn for touch.
-    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV,
-                      isPad: Bool = PadIdiom.isPad) -> [SettingsPage] {
+    /// Sport only where the server keeps the account's sports (C-U `sportFollows`); TV Guide (its Categories)
+    /// where the server keeps the account's categories (C-AB `guideCategories`); Diagnostics only on the Apple TV.
+    /// 1.9.0 (iPad, SPEC-1.9.0 G3): on touch too (the Guide's Edit categories… opens it), drawn for touch.
+    static func pages(sportFollows: Bool, guideCategories: Bool = false, isTV: Bool = isTV) -> [SettingsPage] {
         SettingsPage.allCases.filter { page in
             switch page {
             case .sport: sportFollows
-            case .tvGuide: guideCategories && (isTV || isPad)
+            case .tvGuide: guideCategories
             case .diagnostics: isTV
             default: true
             }
@@ -80,7 +79,7 @@ nonisolated enum SettingsMenu {
         guard !shown.isEmpty else { return [SettingsSummaryLine(label: "Categories", value: "None shown", muted: true)] }
         let room = summaryLines
         let listed = shown.count > room ? Array(shown.prefix(room - 1)) : shown
-        return listed.map { SettingsSummaryLine(label: $0.name) }
+        return listed.map { SettingsSummaryLine(label: "", value: $0.name) }
             + (shown.count > room ? [SettingsSummaryLine(label: "and \(shown.count - listed.count) more")] : [])
     }
 
@@ -174,10 +173,16 @@ package struct LibrarySettings: View {
     /// (nil: not loaded, or the server keeps none). Codex review of 478 (finding B): it follows the Sport model's own
     /// `scoreDelay`, the one the Sport page edits, so a change shows in the summary on Back.
     @State private var scoreDelay: Int?
+    #if os(iOS)
     /// The iPhone's pushed page (a fixture may push one).
-    @State private var phonePath: [SettingsPage] = []
+    @State private var phonePath: [SettingsPhoneRoute] = []
+    #endif
     /// 1.11.0 R9 (iPad): the page beside the menu and the deeper steps opened from it, drawn in its place.
     @State private var padDetail = SettingsPadDetail()
+    #if os(iOS)
+    /// The window (the page and its safe area), for its margin.
+    @State private var padSize = CGSize.zero
+    #endif
     #if os(tvOS)
     @FocusState private var focusedPage: SettingsPage?
     /// #279: the opened page and whether it is shown (the summary follows focus otherwise).
@@ -197,7 +202,8 @@ package struct LibrarySettings: View {
         #if os(tvOS)
         false
         #else
-        sizeClass == .compact
+        // By the device: a large iPhone turned sideways (the player, the Guide) reports the iPad's width.
+        !PadIdiom.isPad || sizeClass == .compact
         #endif
     }
 
@@ -236,7 +242,9 @@ package struct LibrarySettings: View {
                 model.requestedSettingsPage = nil
                 guard pages.contains(requested) else { return }
                 opened = true
-                if compact { phonePath = [requested] }
+                #if os(iOS)
+                if compact { phonePath = [.page(requested)] }
+                #endif
                 #if os(tvOS)
                 // Codex round 1 on 1.2.0: the requested row takes focus, so a row focused before cannot show its summary
                 // in place of the page.
@@ -254,7 +262,9 @@ package struct LibrarySettings: View {
         if let name = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SETTINGS_PAGE"], let named = SettingsPage(rawValue: name),
            pages.contains(named) {
             page = named
-            if compact { phonePath = [named] }
+            #if os(iOS)
+            if compact { phonePath = [.page(named)] }
+            #endif
             #if os(tvOS)
             tvDetail.press(named)
             #endif
@@ -277,46 +287,51 @@ package struct LibrarySettings: View {
     }
 
     #if os(iOS)
+    /// The iPhone (and a narrow iPad window): the menu alone, a tap moving to its page.
     private var phoneMenu: some View {
-        Group {
-            // iPhone: the menu, each row pushing its page.
-            NavigationStack(path: $phonePath) {
-                VStack(alignment: .leading, spacing: 0) {
-                    PigPageHeader(title: "Settings")
-                    List {
-                        Section {
-                            ForEach(pages) { item in
-                                NavigationLink(value: item) { SettingsMenuLabel(page: item, summary: summary(item), selected: false) }
-                                    .listRowBackground(Color.pigRaised)
-                                    .accessibilityIdentifier("settings.menu.\(item.rawValue)")
-                            }
-                        } footer: {
-                            Text("App \(Self.appVersion) (\(Self.appBuild))" + (model.serverInfo.map { " · Server \($0.build ?? $0.version ?? "?")" } ?? ""))
-                                .font(.footnote).pigFigures()
-                                .frame(maxWidth: .infinity).padding(.top, PigSpacing.m)
-                        }
-                    }
-                    .scrollContentBackground(.hidden)
-                }
-                .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: SettingsPage.self) { item in
-                    pageView(item).navigationTitle(item.title).navigationBarTitleDisplayMode(.large)
-                        .background(PigPageBackground())
-                }
-                .pigPageBackdrop()
+        NavigationStack(path: $phonePath) {
+            VStack(alignment: .leading, spacing: 0) {
+                PigPageHeader(title: "Settings")
+                SettingsPhoneMenu(rows: SettingsMenu.rows(pages, menuFacts)) { phonePath = [.page($0)] }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .background(SettingsSwipeBack())
+            .navigationDestination(for: SettingsPhoneRoute.self) { route in phonePage(route) }
+            .pigPageBackdrop()
+        }
+    }
+
+    /// A page under its own "‹ Settings" and name. A swipe from the left edge goes back too.
+    private func phonePage(_ route: SettingsPhoneRoute) -> some View {
+        VStack(spacing: 0) {
+            switch route {
+            case .page(let item):
+                SettingsPhonePageHeader(back: "Settings", title: item.title) { back(from: route) }
+                pageView(item)
+                    .environment(\.settingsSteps, SettingsStepActions(open: { phonePath.append(.step($0)) }, close: {}))
+            case .step(let step, _):
+                SettingsPhonePageHeader(back: SettingsPage.sport.title, title: stepTitle(step)) { back(from: route) }
+                stepView(step).settingsPushedPage()
+                    .environment(\.settingsSteps, SettingsStepActions(open: { phonePath.append(.step($0)) },
+                                                                      close: { back(from: route) }))
             }
         }
+        .environment(\.defaultMinListRowHeight, SettingsPhoneMetrics.row)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(PigPageBackground())
+        .background(SettingsSwipeBack())
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// Leaves `route` when it is the one shown (a save that ends after it was left changes nothing).
+    private func back(from route: SettingsPhoneRoute) {
+        if phonePath.last == route { phonePath.removeLast() }
     }
     #endif
 
     private var splitView: some View {
         Group {
             VStack(alignment: .leading, spacing: 0) {
-                // At the page's corner like every tab's header (it insets itself). Build 2 (D2): none on the Apple TV.
-                #if !os(tvOS)
-                // 1.11.1 (R1): the iPad has the corner pig instead (below) and starts its columns at y 100.
-                if !PadIdiom.isPad { PigPageHeader(title: "Settings") }
-                #endif
                 // tvOS 27's NavigationSplitView inside the tab bar drew its sidebar across the whole screen and never the
                 // page beside it (checked on the simulator), so the TV puts the two columns side by side itself, each a
                 // focus section: Right from the menu enters the page, Left from the page returns to the menu.
@@ -324,6 +339,10 @@ package struct LibrarySettings: View {
                 // second time, so the header jumped to the top of the screen; the iPad lays the columns out the same way.
                 HStack(alignment: .top, spacing: SettingsMetrics.columnSpacing) {
                     menu.frame(width: SettingsMetrics.menuWidth)
+                        #if os(tvOS)
+                        // The rows' focus room hangs outside the page's edge, so the rows themselves stand on it.
+                        .padding(.leading, -SettingsMetrics.menuPadding.leading)
+                        #endif
                     #if os(tvOS)
                     tvDetailView
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -346,9 +365,6 @@ package struct LibrarySettings: View {
                     }
                     #endif
                 }
-                #if !os(tvOS)
-                .padding(.top, PadIdiom.isPad ? 0 : PigSpacing.m)
-                #endif
                 #if os(tvOS)
                 // #57: Down from the header's magnifier (top right, above a page that may have nothing to focus yet)
                 // enters the two columns as one section, so it lands on the menu instead of going nowhere.
@@ -366,7 +382,12 @@ package struct LibrarySettings: View {
             // 1.11.1 (R1): the iPad's columns start at y 100 and the corner pig sits on the tab line.
             .padTabRootTop("settings")
             #if os(iOS)
-            .overlay(alignment: .topLeading) { if PadIdiom.isPad { SportPadPig() } }
+            .overlay(alignment: .topLeading) { SportPadPig() }
+            .onGeometryChange(for: CGSize.self) { proxy in
+                let safe = proxy.safeAreaInsets
+                return CGSize(width: proxy.size.width + safe.leading + safe.trailing,
+                              height: proxy.size.height + safe.top + safe.bottom)
+            } action: { padSize = $0 }
             #endif
             // The app's page, not the system's blurred backdrop (build 28).
             .pigTabRootBackdrop(isTab) // A19: pinned behind the tabs on the TV when a tab
@@ -377,7 +398,7 @@ package struct LibrarySettings: View {
     private var detail: some View {
         Group {
             #if os(iOS)
-            if PadIdiom.isPad { padDetailView } else if let page { pageView(page).id(page) } else { Color.clear }
+            padDetailView
             #else
             if let page { pageView(page).id(page) } else { Color.clear }
             #endif
@@ -461,6 +482,9 @@ package struct LibrarySettings: View {
                 }
             }
             .padding(SettingsMetrics.menuPadding)
+            #if os(iOS)
+            .padding(.leading, SettingsMetrics.menuLeading(margin: padMargin))
+            #endif
         }
         #if os(tvOS)
         .focusSection()
@@ -475,6 +499,11 @@ package struct LibrarySettings: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    /// The page's margin for this window (`PadMetrics`), as the corner pig's.
+    private var padMargin: Double { PadMetrics(width: Double(padSize.width), height: Double(padSize.height)).margin }
+    #endif
 
     /// A press on a menu row: the page opens (on the television focus moves into it when it has anything to focus).
     private func choose(_ item: SettingsPage) {
@@ -516,8 +545,8 @@ package struct LibrarySettings: View {
                                     value: (toggle.key == Labs.streamInfo ? streamInfo : Labs.isOn(toggle.key)) ? "On" : "Off")
             }
         case .diagnostics:
-            return [SettingsSummaryLine(label: "Top Shelf snapshot", value: "Written or not"),
-                    SettingsSummaryLine(label: "Top Shelf request", value: "Asked by tvOS or not")]
+            return [SettingsSummaryLine(label: "Home screen row", value: "When PigTV last updated it"),
+                    SettingsSummaryLine(label: "Apple TV", value: "When it last asked for it")]
         case .about:
             return [SettingsSummaryLine(label: "App", value: "\(Self.appVersion) (\(Self.appBuild))"),
                     SettingsSummaryLine(label: "Server", value: model.serverInfo?.identity ?? "unknown")]
@@ -525,8 +554,7 @@ package struct LibrarySettings: View {
     }
     #endif
 
-    /// The value line under a menu row (R9: `SettingsMenu.value`). The iPhone shows the versions under the menu, so its
-    /// About row says what is there.
+    /// The value line under a menu row (R9: `SettingsMenu.value`).
     private func summary(_ item: SettingsPage) -> String? {
         SettingsMenu.value(item, menuFacts)
     }
@@ -535,7 +563,7 @@ package struct LibrarySettings: View {
         SettingsMenuFacts(sportFollows: sportFollows, guideShown: model.categories.count, guideLoaded: model.categoriesLoaded,
                           user: model.user?.username, server: model.serverText, appearance: appearance,
                           labsOn: Set(Labs.toggles.map(\.key).filter { $0 == Labs.streamInfo ? streamInfo : Labs.isOn($0) }),
-                          appBuild: Self.appBuild, serverInfo: model.serverInfo, compact: compact)
+                          appBuild: Self.appBuild, serverInfo: model.serverInfo)
     }
 
     package static var appBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—" }
@@ -548,32 +576,39 @@ package struct LibrarySettings: View {
         switch item {
         case .sport:
             if let browse = model.browse {
-                if compact {
-                    SportSettingsPage(model: browse.sportFollows, title: item.title, showsTitle: !compact, me: model.user?.username,
-                                      frontFollows: browse.sportFront.front?.follows ?? [])
-                } else {
-                    // 1.16.0 (Mock 8): the Apple TV and the iPad: Scores, My competitions, My favourites.
-                    SettingsSportHomePage(app: model, browse: browse, title: item.title, showsTitle: !compact,
-                                          frontFollows: browse.sportFront.front?.follows ?? [],
-                                          frontGames: browse.sportFront.front?.games ?? [])
-                }
+                // 1.16.0 (Mock 8): My sports, My favourites, Scores; the iPhone's two across, Scores first.
+                SettingsSportHomePage(app: model, browse: browse, title: item.title, showsTitle: !compact,
+                                      frontFollows: browse.sportFront.front?.follows ?? [],
+                                      frontGames: browse.sportFront.front?.games ?? [], phone: compact)
             }
         case .tvGuide:
             #if os(tvOS)
             if let browse = model.browse { GuideCategoriesSettingsPage(model: browse.guideCategories) }
             #else
-            // 1.9.0 (iPad): the same list for touch (switches, and the shown ones dragged into their order).
-            if PadIdiom.isPad, let browse = model.browse { GuideCategoriesTouchPage(model: browse.guideCategories) }
+            // 1.9.0: the same list for touch (switches, and the shown ones dragged into their order).
+            if let browse = model.browse { GuideCategoriesTouchPage(model: browse.guideCategories, oneColumn: compact) }
             #endif
         case .account:
             SettingsAccountPage(model: model, showsTitle: !compact) { if !isTab { dismiss() } }
         case .appearance:
             SettingsPageBody(title: item.title, showsTitle: !compact) {
+                #if os(iOS)
+                if PadIdiom.isPad { Section { SettingsPadGrid { appearanceRows } } } else { Section { appearanceRows } }
+                #else
                 Section { appearanceRows }
+                #endif
             }
         case .labs:
             SettingsPageBody(title: item.title, showsTitle: !compact) {
+                #if os(iOS)
+                if PadIdiom.isPad {
+                    Section { SettingsPadGrid { ForEach(Labs.toggles) { LabsToggleRow(toggle: $0).padding(.vertical, PigSpacing.s).settingsPadCard() } } }
+                } else {
+                    Section { ForEach(Labs.toggles) { LabsToggleRow(toggle: $0) } }
+                }
+                #else
                 Section { ForEach(Labs.toggles) { LabsToggleRow(toggle: $0).settingsFirstFocus($0.id == Labs.toggles.first?.id) } }
+                #endif
             }
         case .diagnostics:
             SettingsPageBody(title: item.title, showsTitle: !compact) {
@@ -584,15 +619,33 @@ package struct LibrarySettings: View {
             }
         case .about:
             SettingsPageBody(title: item.title, showsTitle: !compact) {
-                Section {
-                    SettingsRow("App", value: "\(Self.appVersion) (\(Self.appBuild))")
-                    SettingsRow("Server", value: model.serverInfo?.identity ?? "Unknown")
-                    GuideSpeedReadoutRows() // #362
+                #if os(iOS)
+                if PadIdiom.isPad {
+                    Section {
+                        SettingsPadGrid {
+                            SettingsPadValueRow("App", value: "\(Self.appVersion) (\(Self.appBuild))").settingsPadCard()
+                            SettingsPadValueRow("Server", value: model.serverInfo?.identity ?? "Unknown").settingsPadCard()
+                        }
+                    }
+                    Section { GuideSpeedReadoutRows() }
+                } else {
+                    aboutRows
                 }
+                #else
+                aboutRows
+                #endif
                 if !isTab {
                     Section { Button("Done") { dismiss() } }
                 }
             }
+        }
+    }
+
+    private var aboutRows: some View {
+        Section {
+            SettingsRow("App", value: "\(Self.appVersion) (\(Self.appBuild))")
+            SettingsRow("Server", value: model.serverInfo?.identity ?? "Unknown")
+            GuideSpeedReadoutRows() // #362
         }
     }
 
@@ -612,6 +665,8 @@ package struct LibrarySettings: View {
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
                 .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.m)
+                #else
+                .modifier(SettingsPadCardOnPad())
                 #endif
                 .contentShape(Rectangle())
             }
@@ -644,7 +699,7 @@ nonisolated struct SettingsSummaryLine: Equatable, Sendable {
 
     /// What VoiceOver reads.
     var spoken: String {
-        [label, value, starred.isEmpty ? nil : starred.joined(separator: ", ")].compactMap { $0 }.joined(separator: ": ")
+        [label.isEmpty ? nil : label, value, starred.isEmpty ? nil : starred.joined(separator: ", ")].compactMap { $0 }.joined(separator: ": ")
     }
 }
 
@@ -662,8 +717,11 @@ struct SettingsSummaryView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(facts.prefix(SettingsMenu.summaryLines).enumerated()), id: \.offset) { _, fact in
                 HStack(spacing: PigSpacing.l) {
-                    Text(fact.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                        .frame(width: fact.value == nil && fact.starred.isEmpty ? nil : Self.labelWidth, alignment: .leading)
+                    // A line with no label (a TV Guide category) is a value alone, in the values' colour from the edge.
+                    if !fact.label.isEmpty {
+                        Text(fact.label).foregroundStyle(Color.pigSecondary).lineLimit(1)
+                            .frame(width: fact.value == nil && fact.starred.isEmpty ? nil : Self.labelWidth, alignment: .leading)
+                    }
                     if let value = fact.value {
                         Text(value).fontWeight(fact.muted ? .regular : .semibold)
                             .foregroundStyle(fact.muted ? Color.pigSecondary : Color.pigText).lineLimit(1)
@@ -746,60 +804,6 @@ private struct SettingsMenuRowStyle: ButtonStyle {
     }
 }
 
-/// A page beside the menu: its title (the iPhone's pushed page has the navigation bar's instead), then its sections: on
-/// the TV surface rows in a scroll view, on iOS a Form.
-/// Settings › Sport's page: watches its model so the follows it loads reach the form.
-private struct SportSettingsPage: View {
-    @ObservedObject var model: SportFollowSettingsModel
-    let title: String
-    let showsTitle: Bool
-    let me: String?
-    let frontFollows: [SportFront.Follow]
-    /// The model's own score delay (Codex review of 478, finding B: the TV summary reads the same one).
-    @ObservedObject private var delay: ScoreDelaySetting
-    @State private var route: SportSettingsRoute?
-    #if os(iOS)
-    /// R9 (iPad): a row's page opens as a step in place of this one (nil on the iPhone, which pushes it).
-    @Environment(\.settingsSteps) private var steps
-    #endif
-
-    init(model: SportFollowSettingsModel, title: String, showsTitle: Bool, me: String?, frontFollows: [SportFront.Follow]) {
-        self.model = model
-        self.title = title
-        self.showsTitle = showsTitle
-        self.me = me
-        self.frontFollows = frontFollows
-        _delay = ObservedObject(wrappedValue: model.scoreDelay)
-    }
-
-    var body: some View {
-        // Round 53 (README departure 3, N12): no page title on the TV; the selected menu row already says Sport.
-        #if os(tvOS)
-        let drawsTitle = false
-        #else
-        let drawsTitle = showsTitle
-        #endif
-        SettingsPageBody(title: title, showsTitle: drawsTitle) {
-            SportSettingsSection(model: model, me: me, frontFollows: frontFollows, delay: delay, route: $route)
-        }
-        #if os(iOS)
-        // #317 (Mark): the sports always show their reorder handles, so the order is dragged at any time. In edit mode a
-        // NavigationLink does not open, so the rows set `route` and the page pushes it here, outside the Form.
-        .environment(\.editMode, .constant(.active))
-        .navigationDestination(item: Binding(get: { steps == nil ? route : nil }, set: { route = $0 })) { route in
-            SportSettingsSection.destination(route, model: model, delay: delay, me: me, frontFollows: frontFollows)
-                .settingsPushedPage()
-        }
-        // R9 (iPad): the row's page replaces the right side (with its back link) instead of being pushed.
-        .onChange(of: route) { _, now in
-            guard let steps, let now else { return }
-            route = nil
-            if let step = SettingsPadStep(now) { steps.open(step) }
-        }
-        #endif
-    }
-}
-
 /// Settings › Account: who is signed in, to which server, and Sign out. D-44: Sign out is the one action that confirms,
 /// and it confirms inside its own row (never a dialog): the row becomes "Sign out of PigTV?" with Stay signed in (the
 /// rose primary, focused) and Sign out. "Use a different server" needs the same sign-out, so it opens the same row.
@@ -819,37 +823,11 @@ struct SettingsAccountPage: View {
 
     var body: some View {
         SettingsPageBody(title: "Account", showsTitle: showsTitle) {
-            Section {
-                SettingsRow("Signed in as", value: model.user?.username ?? "")
-                SettingsRow("Server", value: model.serverText, monospaced: true)
-                Button { open(.changeServer) } label: {
-                    HStack {
-                        Text("Use a different server")
-                        Spacer()
-                        // R9: no icons on the iPad's buttons.
-                        if !PadIdiom.isPad {
-                            Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
-                        }
-                    }
-                    #if os(tvOS)
-                    .font(.system(size: PigType.body))
-                    .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.l)
-                    #endif
-                    .contentShape(Rectangle())
-                }
-                #if os(tvOS)
-                .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
-                #else
-                .foregroundStyle(Color.pigText)
-                .listRowBackground(Color.pigRaised)
-                #endif
-                .disabled(model.playbackBusy || confirm != nil)
-                .settingsFirstFocus()
-                .accessibilityIdentifier("settings.account.changeServer")
-            }
-            Section {
-                if let confirm { confirmation(confirm) } else { signOutRow }
-            }
+            #if os(iOS)
+            if PadIdiom.isPad { padAccount } else { accountRows }
+            #else
+            accountRows
+            #endif
             Section {
                 Text("App \(LibrarySettings.appVersion) (\(LibrarySettings.appBuild))"
                      + (model.serverInfo.map { " · Server \($0.build ?? $0.version ?? "?")" } ?? ""))
@@ -865,6 +843,81 @@ struct SettingsAccountPage: View {
         #endif
     }
 
+    #if os(iOS)
+    /// iPad: who and where on one card, the two actions on the other (side by side when wide). Sign out's question takes
+    /// the actions' place.
+    private var padAccount: some View {
+        Section {
+            SettingsPadGrid {
+                VStack(spacing: 0) {
+                    SettingsPadValueRow("Signed in as", value: model.user?.username ?? "")
+                    Divider().overlay(Color.pigBorder)
+                    SettingsPadValueRow("Server", value: model.serverText, monospaced: true)
+                }
+                .settingsPadCard()
+                Group {
+                    if let confirm {
+                        confirmation(confirm).padding(.vertical, PigSpacing.m)
+                    } else {
+                        VStack(spacing: 0) {
+                            padAction("Use a different server", id: "settings.account.changeServer") { open(.changeServer) }
+                            Divider().overlay(Color.pigBorder)
+                            padAction("Sign out", id: "settings.account.signOut") { open(.signOut) }
+                        }
+                    }
+                }
+                .settingsPadCard()
+            }
+        }
+    }
+
+    private func padAction(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).foregroundStyle(Color.pigText)
+                .frame(maxWidth: .infinity, minHeight: SettingsPadColumns.rowHeight, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PigPressStyle())
+        .disabled(model.playbackBusy)
+        .accessibilityIdentifier(id)
+    }
+    #endif
+
+    @ViewBuilder
+    private var accountRows: some View {
+        Section {
+            SettingsRow("Signed in as", value: model.user?.username ?? "")
+            SettingsRow("Server", value: model.serverText, monospaced: true)
+            Button { open(.changeServer) } label: {
+                HStack {
+                    Text("Use a different server")
+                    Spacer()
+                    // R9: no icons on touch.
+                    #if os(tvOS)
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                    #endif
+                }
+                #if os(tvOS)
+                .font(.system(size: PigType.body))
+                .padding(.horizontal, PigSpacing.l).padding(.vertical, PigSpacing.l)
+                #endif
+                .contentShape(Rectangle())
+            }
+            #if os(tvOS)
+            .buttonStyle(PigSurfaceButtonStyle(cornerRadius: PigRadius.card))
+            #else
+            .foregroundStyle(Color.pigText)
+            .listRowBackground(Color.pigRaised)
+            #endif
+            .disabled(model.playbackBusy || confirm != nil)
+            .settingsFirstFocus()
+            .accessibilityIdentifier("settings.account.changeServer")
+        }
+        Section {
+            if let confirm { confirmation(confirm) } else { signOutRow }
+        }
+    }
+
     private func open(_ reason: SignOutReason) {
         withAnimation(PigMotion.standard) { confirm = reason }
     }
@@ -873,17 +926,17 @@ struct SettingsAccountPage: View {
         withAnimation(PigMotion.standard) { confirm = nil }
     }
 
-    /// R9 (iPad): Sign out in the text colour (red only for live and Recording), words only.
-    private var padPlain: Bool {
-        #if os(iOS)
-        PadIdiom.isPad
-        #else
-        false
-        #endif
-    }
+    /// R9: on touch, Sign out in the text colour (red only for live and Recording), words only.
+    #if os(iOS)
+    private static let plain = true
+    /// The question's two buttons: side by side on an iPhone too.
+    private var pair: CGFloat { PadIdiom.isPad ? SettingsPadButtons.pair : SettingsPadButtons.phonePair }
+    #else
+    private static let plain = false
+    #endif
 
     private var signOutRow: some View {
-        Button(role: padPlain ? nil : .destructive) { open(.signOut) } label: {
+        Button(role: Self.plain ? nil : .destructive) { open(.signOut) } label: {
             SignOutLabel()
                 #if os(tvOS)
                 .font(.system(size: PigType.body))
@@ -909,31 +962,35 @@ struct SettingsAccountPage: View {
         Task { await model.logout(chooseServer: changeServer) }
     }
 
-    /// Stay signed in (the rose primary) and Sign out (red) on the Apple TV and the iPhone.
+    /// Stay signed in (the rose primary) and Sign out: red on the Apple TV; on touch one width, in the text colour (R9).
     @ViewBuilder
     private func confirmButtons(_ reason: SignOutReason) -> some View {
+        #if os(tvOS)
         Button("Stay signed in") { close() }
             .pigPrimaryButton()
-            #if os(tvOS)
             .focused($focus, equals: .stay)
-            #else
-            .buttonStyle(.borderless)
-            #endif
             .accessibilityIdentifier("settings.account.stay")
         Button("Sign out", role: .destructive) { signOut(reason) }
-            #if os(tvOS)
             .foregroundStyle(Color.pigDanger)
-            #else
-            .buttonStyle(.bordered).tint(Color.pigDanger)
-            #endif
             .disabled(model.playbackBusy)
             .accessibilityIdentifier("settings.account.confirmSignOut")
+        #else
+        SettingsPadPair {
+            Button("Stay signed in") { close() }
+                .buttonStyle(SettingsPadButtonStyle(width: pair, primary: true))
+                .accessibilityIdentifier("settings.account.stay")
+            Button("Sign out") { signOut(reason) }
+                .buttonStyle(SettingsPadButtonStyle(width: pair))
+                .disabled(model.playbackBusy)
+                .accessibilityIdentifier("settings.account.confirmSignOut")
+        }
+        #endif
     }
 
     /// The row asking: Stay signed in first (the safe choice takes the focus), then Sign out.
     private func confirmation(_ reason: SignOutReason) -> some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.confirmSpacing) {
-            Text("Sign out of PigTV?").font(SettingsType.confirmTitle).foregroundStyle(padPlain ? Color.pigText : Color.pigDanger)
+            Text("Sign out of PigTV?").font(SettingsType.confirmTitle).foregroundStyle(Color.pigText)
                 .accessibilityAddTraits(.isHeader)
             Text(reason == .changeServer
                  ? "To use a different server, sign out first. You will need to pair or sign in again on this device."
@@ -941,22 +998,7 @@ struct SettingsAccountPage: View {
                 .font(SettingsType.confirmBody).foregroundStyle(Color.pigSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: PigSpacing.s) {
-                #if os(iOS)
-                if padPlain {
-                    // R9: one width, words only; Sign out in the text colour.
-                    Button("Stay signed in") { close() }
-                        .buttonStyle(SettingsPadButtonStyle(primary: true))
-                        .accessibilityIdentifier("settings.account.stay")
-                    Button("Sign out") { signOut(reason) }
-                        .buttonStyle(SettingsPadButtonStyle())
-                        .disabled(model.playbackBusy)
-                        .accessibilityIdentifier("settings.account.confirmSignOut")
-                } else {
-                    confirmButtons(reason)
-                }
-                #else
                 confirmButtons(reason)
-                #endif
             }
             #if os(tvOS)
             .focusSection()
@@ -965,7 +1007,7 @@ struct SettingsAccountPage: View {
         .padding(SettingsMetrics.confirmPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        // S7 (D-85): a surface card; the red title says what it is, no outline.
+        // S7 (D-85): a surface card, no outline.
         .background(Color.pigSurface, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
         // Menu answers "Stay signed in".
         .onExitCommand { close() }
@@ -1020,15 +1062,15 @@ private struct LabsToggleRow: View {
 }
 
 #if os(tvOS)
-/// Settings → Diagnostics: "Top Shelf: Written 25 Sep 2026 at 5:01 pm, 12
-/// items · App Group OK" and what the extension did when tvOS last asked.
+/// Settings → Diagnostics: "Home screen row: Updated 25 Sep 2026 at 5:01 pm, 12
+/// items, 12 pictures" and what the extension did when tvOS last asked.
 /// Read off the main actor each time the page appears.
 private struct TopShelfDiagnosticsRows: View {
     @State private var lines: TopShelfDiagnostics.Lines?
     var body: some View {
         Group {
-            SettingsRow("Top Shelf", value: lines?.snapshot ?? "Checking…", wraps: true)
-            SettingsRow("Top Shelf extension", value: lines?.extensionStatus ?? "Checking…", wraps: true)
+            SettingsRow("Home screen row", value: lines?.snapshot ?? "Checking…", wraps: true)
+            SettingsRow("Apple TV", value: lines?.extensionStatus ?? "Checking…", wraps: true)
         }
         .task {
             lines = await Task.detached(priority: .utility) { TopShelfDiagnostics.lines() }.value
@@ -1038,6 +1080,15 @@ private struct TopShelfDiagnosticsRows: View {
 #endif
 
 
+#if os(iOS)
+/// An Appearance choice draws its own card in the iPad's grid; on the iPhone it is a Form row.
+private struct SettingsPadCardOnPad: ViewModifier {
+    func body(content: Content) -> some View {
+        if PadIdiom.isPad { content.settingsPadCard() } else { content }
+    }
+}
+#endif
+
 /// Codex sign-off (round 47): the red label reads on the surface at rest; on the focus fill it would not (3.4-3.8:1), so a
 /// focused row's label takes the text colour (the ring and fill still say it is focused).
 private struct SignOutLabel: View {
@@ -1045,19 +1096,11 @@ private struct SignOutLabel: View {
 
     var body: some View {
         #if os(iOS)
-        if PadIdiom.isPad {
-            // R9: words only, in the text colour (red only for live and Recording).
-            Text("Sign out").foregroundStyle(Color.pigText)
-        } else {
-            label
-        }
+        // R9: words only, in the text colour (red only for live and Recording).
+        Text("Sign out").foregroundStyle(Color.pigText)
         #else
-        label
-        #endif
-    }
-
-    private var label: some View {
-        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+        Text("Sign out")
             .foregroundStyle(focused ? Color.pigText : Color.pigDanger)
+        #endif
     }
 }

@@ -255,7 +255,45 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertEqual(shown.last, origin.addingTimeInterval(4 * hour), "the move that got there")
     }
 
-    /// The wiring: the TV's chosen chip, the iPad's lit chip and Jump to's day read what the grid reports.
+    #if os(iOS)
+    /// Fails before the iPhone review's fix: the iPhone's grid rests where it is let go, and a rest inside the same half
+    /// hour told nothing, so the day button of the last whole half hour stayed lit.
+    @MainActor
+    func testARestInsideTheSameHalfHourIsToldWhereItIs() throws {
+        let wasPad = PadIdiom.isPad
+        PadIdiom.isPad = false
+        defer { PadIdiom.isPad = wasPad }
+        let controller = GuideGridViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 844, height: 390))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        controller.loadViewIfNeeded()
+        controller.view.layoutIfNeeded()
+        let model = BrowseModel(client: try APIClient(address: ServerAddress("http://tv.local:3000"), token: "t"))
+        let clock = Date()
+        let origin = GuideNavigation.rounded(clock).addingTimeInterval(-GuideNavigation.leadIn)
+        var shown: [Date] = []
+        let target = origin.addingTimeInterval(4 * 3600)
+        controller.update(from: GuideGridView(
+            rows: [], rowsVersion: 1, model: model, origin: origin, loadedDuration: 24 * 3600, clock: clock, scheduled: [:],
+            recording: [], request: GuideGridRequest(viewport: target, focus: false), resetToken: 0,
+            actions: GuideGridActions(select: { _, _ in }, play: { _ in }, focusChanged: { _, _ in }, viewportChanged: { _ in },
+                                      shownChanged: { shown.append($0) })))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(shown.last, target)
+        let grid = try XCTUnwrap(controller.collectionView)
+        let metrics = try XCTUnwrap((grid.collectionViewLayout as? GuideGridLayout)?.metrics)
+        let halfHour = GuideGridMath.offsetX(forViewport: target, origin: origin, metrics: metrics)
+            - GuideGridMath.offsetX(forViewport: target.addingTimeInterval(-1800), origin: origin, metrics: metrics)
+        grid.setX(grid.contentOffset.x - halfHour / 3) // ten minutes back: still this half hour's viewport
+        controller.scrollViewDidEndDecelerating(grid)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(try XCTUnwrap(shown.last).timeIntervalSince(target), -600, accuracy: 30)
+    }
+    #endif
+
+    /// The wiring: the TV's chosen chip, the lit chip on the iPad and the iPhone sideways read what the grid reports.
     func testTheStripsReadWhatTheGridShows() throws {
         let view = try SourceFiles.text("GuideView.swift")
         XCTAssertTrue(view.contains("GuideDayStrip.chosen(chips, viewport: max(moment.shown, now))"), "the TV's chosen chip")
@@ -263,7 +301,6 @@ final class GuideDayStripTests: XCTestCase {
         XCTAssertTrue(view.contains("visibleStart(edge: moment.stripEdge, committed: moment.shown)"), "the iPad's lit chip")
         XCTAssertFalse(view.contains("committed: viewport)"))
         XCTAssertTrue(view.contains("shownChanged: { gridShows($0) }"), "the grid's report reaches the strip")
-        XCTAssertTrue(view.contains("GuideSearchPage(model: model, date: moment.shown"), "Jump to opens on the day shown")
     }
 
     func testPlayPauseReturnsToNow() throws {

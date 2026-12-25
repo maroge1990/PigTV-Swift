@@ -9,6 +9,9 @@ import PigBase
 package enum PositionSends {
     private static var last: [String: Task<Void, Never>] = [:]
 
+    /// A send queued for `key` has not landed yet.
+    package static func waiting(_ key: String) -> Bool { last[key] != nil }
+
     /// Once every send queued for `key` so far has landed.
     package static func settled(_ key: String) async {
         await last[key]?.value

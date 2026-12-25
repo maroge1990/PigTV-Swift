@@ -7,7 +7,7 @@ import XCTest
 /// CNN International, KIDS·, JUNIOR·, CBeebies, RADIO· (· a heading: first, beside the no-programme row, two in a row, last).
 final class GuideHeadingsUITests: XCTestCase {
     private let headings = ["SPORTS", "MOVIES", "NEWS", "KIDS", "JUNIOR", "RADIO"]
-    private let noProgrammes = "No programme information — watch live"
+    private let noProgrammes = "No programme information"
 
     private func focusedLabel(_ app: XCUIApplication) -> String {
         let element = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
