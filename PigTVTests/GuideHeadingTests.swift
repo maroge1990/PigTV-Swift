@@ -57,6 +57,17 @@ final class GuideHeadingTests: XCTestCase {
          divider("h2", "=== KIDS ==="), divider("h3", "••• JUNIOR •••"), ordinary("c"), divider("h4", "▼▼ RADIO ▼▼")]
     }
 
+    /// #640: a jump's later page fills a row the viewer is on: focus went to the channel's tile.
+    func testARowWhoseProgrammesArriveKeepsTheFocusOnAProgramme() {
+        let (controller, window) = hostGrid([channel("a", "A", []), ordinary("b")])
+        defer { window.isHidden = true }
+        XCTAssertEqual(controller.refocusTarget(in: 0, start: -1).item, 1, "the placeholder")
+        controller.applyForTesting(rows: [ordinary("a"), ordinary("b")], revision: GuideGridRevision(programmes: 2, loadedAt: nil))
+        XCTAssertGreaterThan(controller.refocusTarget(in: 0, start: -1).item, 0)
+        XCTAssertEqual(controller.refocusTarget(in: 0, start: nil).item, 0, "the tile stays the tile")
+        XCTAssertEqual(controller.refocusTarget(in: 0, start: 1).item, 0, "a programme that has gone")
+    }
+
     func testHeadingsAreSlimBandsAcrossTheGridThatNeverTakeFocus() throws {
         let (controller, window) = hostGrid(headed)
         defer { window.isHidden = true }

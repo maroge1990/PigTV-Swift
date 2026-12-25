@@ -297,7 +297,12 @@ package struct GuideView: View {
                 scheduleRowsRefresh(after: .milliseconds(250))
             }
             // Build 33: a forward extension merged more programmes in place.
-            .onChange(of: model.guideProgrammesVersion) { refreshRows() }
+            .onChange(of: model.guideProgrammesVersion) {
+                // #640: a jump's later pages, coalesced as the count's are; its first brings the day and is shown at once.
+                if model.guidePaging, rowsWindow == model.window, !rows.isEmpty {
+                    if rowsRefresh == nil { scheduleRowsRefresh(after: .milliseconds(400)) }
+                } else { refreshRows() }
+            }
             .onChange(of: !app.hasPlayback) { _, closed in
                 if closed, usesGridView { gridFocusRestore += 1; claimGridFocus() }
             }
@@ -855,6 +860,7 @@ package struct GuideView: View {
             rows = filtered
             rowsWindow = window
             rowsVersion += 1
+            if rowsInput != input { scheduleRowsRefresh(after: .milliseconds(400)) } // a page that came meanwhile
         }
     }
     /// `focusGrid`: Now moves focus into the new guide's grid;
