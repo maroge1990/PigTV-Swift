@@ -35,6 +35,8 @@ final class RecordingPlayerModel: ObservableObject {
     /// PigTV #614: once it has played, it has been waiting for more of the recording for `bufferingAfter` seconds.
     @Published private(set) var buffering = false
     @Published private(set) var error: String?
+    /// PigTV #628: it played to its end; the screen closes, back to the page it came from.
+    @Published private(set) var finished = false
     @Published private(set) var preparing = false
     @Published private(set) var canRetry = false
     @Published private(set) var inBreak: CommercialBreak?
@@ -288,6 +290,7 @@ final class RecordingPlayerModel: ObservableObject {
                 // PigTV #614: the server went away, or the file broke off, once some of it had arrived: the item itself does
                 // not fail then.
                 onEnd(AVPlayerItem.failedToPlayToEndTimeNotification, of: item, generation: generation) { $0.fileFailed() }
+                onEnd(AVPlayerItem.didPlayToEndTimeNotification, of: item, generation: generation) { $0.playedToEnd() }
                 player.replaceCurrentItem(with: item)
                 PigTVSignpost.eventWhenPlaying("RecordingPlaying", player)
                 // Where to resume: the server's position or (when that request
@@ -315,7 +318,9 @@ final class RecordingPlayerModel: ObservableObject {
                         await RecordingResume.replay(pending, resumeKey: resumeKey) { await client.sendRecordingPosition(id: id, seconds: $0) }
                     }
                 }
-                if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
+                // PigTV #628: one that played to its end begins again, also where only this device knows (offline).
+                let watched = known.watched || RecordingResume.atEnd(position: known.position, of: recording.duration_sec)
+                if let at = RecordingResume.prompt(position: known.position, watched: watched, fromBeginning: fromBeginning) {
                     resumePrompt = at
                     ready = true
                     return
@@ -354,6 +359,7 @@ final class RecordingPlayerModel: ObservableObject {
         onEnd(AVPlayerItem.failedToPlayToEndTimeNotification, of: item, generation: generation) {
             $0.liveEnded(generation: generation)
         }
+        onEnd(AVPlayerItem.didPlayToEndTimeNotification, of: item, generation: generation) { $0.livePlayedToEnd(generation: generation) }
         watchingLive = true
         player.replaceCurrentItem(with: item)
         PigTVSignpost.eventWhenPlaying("RecordingPlaying", player)
@@ -537,6 +543,26 @@ final class RecordingPlayerModel: ObservableObject {
         player.pause()
         error = "This recording couldn’t start playing. Try again in a moment."
         canRetry = true
+    }
+
+    /// PigTV #628: a finished recording that plays to its end closes the player. Its place, the end, is saved as it pauses
+    /// there and again as the screen goes (`stop`), before the page is told. One that ended short of its length broke off.
+    private func playedToEnd() {
+        guard error == nil, let item = player.currentItem else { return }
+        if RecordingResume.reachedEnd(clock: item.currentTime().seconds, duration: item.duration.seconds) { finished = true }
+        else { fileFailed() }
+    }
+
+    /// PigTV #628: watched while it was being made, up to the end of what it has: over only if the server says it has
+    /// finished. While it is still being made the player stays, as it does when the viewer has gone back meanwhile.
+    private func livePlayedToEnd(generation: UUID) {
+        let client = client, id = recording.id
+        Task { [weak self] in
+            guard case .finished? = try? await client.recordingWatch(id: id, timeout: 10) else { return }
+            guard let self, !self.stopped, self.generation == generation, self.error == nil, let item = self.player.currentItem,
+                  RecordingResume.reachedEnd(clock: item.currentTime().seconds, duration: item.duration.seconds) else { return }
+            self.finished = true
+        }
     }
 
     /// PigTV #615: a recording that had played stopped: this play of it is over, and Try again carries on at the same place
@@ -991,6 +1017,7 @@ package struct RecordingPlayerScreen: View {
             model.start()
             #endif
         }
+        .onReceive(model.$finished) { if $0 { dismiss() } }
         .onDisappear { cover(false); Task { await model.stop(); onClose?() } }
         .environment(\.pigCoveredByPlayer, false) // inside the player, whileVisible work keeps running
         .forcesLandscapeOnPhone()
