@@ -416,6 +416,19 @@ final class LibrarySearchTests: XCTestCase {
         XCTAssertEqual(runner.results?.source, .guide)
     }
 
+    /// The field's words and the page's state are made from `usesGuide`: a server found to have no search redraws them.
+    func testAnOlderServerRedrawsWhatSaysWhereTheSearchLooks() async throws {
+        let runner = LibrarySearchRunner(fetch: { _ in throw PigTVError.http(404) },
+                                         fallback: { text, failed in self.guideResults(text, failed: failed) }, debounce: .milliseconds(1))
+        XCTAssertFalse(runner.usesGuide)
+        let redraws = await Invalidations.during(observing: [runner], reads: { _ = runner.usesGuide }) {
+            runner.update("news")
+            for _ in 0..<500 where runner.results == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        XCTAssertTrue(runner.usesGuide)
+        XCTAssertGreaterThan(redraws, 0)
+    }
+
     func testOnlyA404IsAnOlderServer() {
         XCTAssertTrue(LibrarySearchRunner.isOlderServer(PigTVError.http(404)))
         XCTAssertFalse(LibrarySearchRunner.isOlderServer(PigTVError.http(400)))
