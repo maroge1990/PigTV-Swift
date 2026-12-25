@@ -84,7 +84,7 @@ final class PlayerRecordTests: XCTestCase {
         let row = playing ?? Self.row()
         let playback = PlaybackModel(channel: browse.asChannel(row), client: client, programmes: row.programmes)
         let notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: eventID)
-        XCTAssertEqual(notice, "Recording Formula 1")
+        XCTAssertNil(notice, "#682: a plain success says nothing")
         let request = try XCTUnwrap(http.requests(path: "/api/recordings/schedule").first)
         return try XCTUnwrap(JSONSerialization.jsonObject(with: request.body) as? [String: Any])
     }
@@ -156,7 +156,7 @@ final class PlayerRecordTests: XCTestCase {
     /// The Guide opened on today, then moved to a later day, then the channel at its first place played and Record pressed.
     /// `changed`: the guide changed before the move (its programmes' titles begin with its version), and Record waits until
     /// today has been read again. `playing`: the stable id the player's channel has, the guide's unless given ("": none).
-    private func recordAfterAJump(stableId: String?, playing: String? = nil, changed: Bool = false) async throws -> (notice: String, sent: [String: Any]?) {
+    private func recordAfterAJump(stableId: String?, playing: String? = nil, changed: Bool = false) async throws -> (notice: String?, sent: [String: Any]?) {
         let made = #"{"id":9,"title":"P","channel_name":"Fox Sports 506","program_start":1,"program_end":2,"status":"scheduled"}"#
         let moved = Locked(false)
         let http = try LocalHTTPServer { request in
@@ -204,7 +204,7 @@ final class PlayerRecordTests: XCTestCase {
     func testRecordAfterTheGuideMovedToALaterDay() async throws {
         for changed in [false, true] {
             let pressed = try await recordAfterAJump(stableId: "s1", changed: changed)
-            XCTAssertTrue(pressed.notice.hasPrefix("Recording "), pressed.notice)
+            XCTAssertNil(pressed.notice, "#682: a plain success says nothing")
             let start = try XCTUnwrap(pressed.sent?["programStart"] as? Double)
             XCTAssertLessThanOrEqual(start, Date().timeIntervalSince1970 * 1000, "the programme on now, not the later day's")
             XCTAssertEqual((pressed.sent?["title"] as? String)?.hasPrefix(changed ? "v2" : "v1"), true)

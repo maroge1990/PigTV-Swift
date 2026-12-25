@@ -273,7 +273,7 @@ final class SportRuleOwnerTests: XCTestCase {
         let order = rules.log.value.filter { !$0.hasPrefix("GET") }
         XCTAssertEqual(order, ["PUT /api/recordings/rules/5", "POST /api/recordings/rules"])
         XCTAssertEqual(team(browse)?.isOn, true)
-        XCTAssertEqual(browse.actions.actionMessage, "Rule turned off.", "Scheduled's own line is left as it was")
+        XCTAssertNil(browse.actions.actionMessage, "Scheduled's own line is left as it was (#682: none)")
     }
 
     /// Codex (high, on 214): while the rules cannot be read, an existing rule looks absent. On must not POST a new one
