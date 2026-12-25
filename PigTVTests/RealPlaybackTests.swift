@@ -1716,6 +1716,30 @@ final class RealPlaybackTests: XCTestCase {
         XCTAssertFalse(app.playbackBusy, "and the next Watch works")
     }
 
+    /// C-AD: a tapped alert does not wait for a closed play's release before it opens its page.
+    func testATappedAlertDoesNotWaitForAClosedPlaysRelease() async throws {
+        try requireFixture()
+        let server = try slowFirstServer(delay: 5)
+        defer { server.http.stop() }
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .milliseconds(50)
+        defer { AppModel.coverCloseDelay = delay }
+        let app = AppModel()
+        let client = try server.client()
+        let browse = BrowseModel(client: client, accountID: 1)
+        app.configureClientForTesting(client, browse: browse)
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let asked = Date()
+        await app.arrive(AlertTap(kind: "providerDown"), in: browse, app.handoffGeneration)
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 3)
+        XCTAssertEqual(app.requestedTab, "settings")
+        await closed.value
+    }
+
     func testTheSameChannelChosenAgainWhileItsClosedPlayStillTunesPlays() async throws {
         try requireFixture()
         let server = try slowFirstServer()
