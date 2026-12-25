@@ -34,6 +34,10 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   run calm $ui; for _ in 1 2 3 4 5 6; do yes > /dev/null & done
   for i in 1 2 3; do run "busy-$i" $ui; done; kill $(jobs -p) ;;
+fix) run units -only-testing:PigTVTests/RealPlaybackTests -only-testing:PigTVTests/RecordingStopTests -only-testing:PigTVTests/InterruptedPlayTests -skip-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; again units PigTVTests
+  run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; grep -h DIAG out/diag.log | cut -c1-600
+  git apply .github/scripts/old-app.patch && compile -destination "id=$id" -derivedDataPath build || exit 1
+  run old -only-testing:PigTVTests/RealPlaybackTests/testAPauseAsTheStartWaitRunsOutIsKept; grep -q '^FAILED' out/old.txt && echo "UNITS PROVEN" || echo "UNITS NOT PROVEN" ;;
 quick) run units $(only PigTVTests $H/quick.txt); again units PigTVTests ;;
 proof) run proof $(only PigTVTests $H/$E)
   while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/$E ;;
