@@ -56,7 +56,8 @@ extension BrowseModel {
             guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > loadedAt ?? .distantPast }) == true
                     || loadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
         }
-        let listed = kept ?? (channel.programmes.isEmpty ? programmes(of: channel) : channel.programmes)
+        // Today's as well as the shown day's: the booking may have come from either.
+        let listed = (kept ?? []) + (channel.programmes.isEmpty ? programmes(of: channel) : channel.programmes)
         return listed.contains {
             plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
                 && abs($0.startTime - programme.startTime) <= Self.followsWithin

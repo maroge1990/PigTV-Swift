@@ -770,17 +770,19 @@ final package class GuideData {
     package func schedule(of channel: GuideChannel) -> [GuideProgramme] {
         let shown = programmes(of: channel)
         guard channel.stableId != nil, let today = todays(channel.identityKey) else { return shown }
-        let first = shown.map(\.start).min() ?? .distantFuture // a programme running into that day is that day's
-        return today.filter { $0.start < window && $0.end <= first } + shown
+        // One in both, or running into that day's first, is that day's. An entry days long that began before now is neither.
+        let now = Date(), starts = Set(shown.map(\.startTime))
+        let first = shown.map(\.start).filter { $0 > now }.min() ?? .distantFuture
+        return GuideNavigation.ordered(today.filter { $0.start < window && $0.end <= first && !starts.contains($0.startTime) } + shown)
     }
     /// #392: the stretch of the loaded guide `programme` is in: today's kept list for one from before the later day shown.
     package func programmes(of channel: GuideChannel, near programme: GuideProgramme) -> [GuideProgramme] {
         keptToday(of: channel, at: programme) ?? programmes(of: channel)
     }
-    /// Today's programmes when `programme` is of today and the Guide shows a later day (nil otherwise), and when they were read.
+    /// Today's programmes when the Guide shows a later day that `programme` comes before and has no part in (nil otherwise).
     package func keptToday(of channel: GuideChannel, at programme: GuideProgramme) -> [GuideProgramme]? {
         guard channel.stableId != nil, programme.start < window, let today = todays(channel.identityKey),
-              !programmes(of: channel).contains(where: { $0.startTime == programme.startTime }) else { return nil }
+              !programmes(of: channel).contains(where: { $0.startTime < programme.endTime && programme.startTime < $0.endTime }) else { return nil }
         return today
     }
     package var todayLoadedAt: Date? { today?.loadedAt }

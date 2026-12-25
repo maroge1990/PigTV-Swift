@@ -457,6 +457,11 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(GuideAiring.current(found, in: m.programmes(of: row, near: found)), found)
         let shown = try XCTUnwrap(row.programmes.first)
         XCTAssertNotNil(GuideProgrammeCardText.next(after: shown, in: m.programmes(of: row, near: shown)))
+
+        // One of the later day that began before its first hour, moved five minutes by an update, is followed there.
+        let early = GuideProgramme(title: shown.title, description: shown.description, startTime: shown.startTime - 300_000, endTime: shown.endTime,
+                                   subtitle: shown.subtitle, episode: shown.episode)
+        XCTAssertEqual(GuideAiring.current(early, in: m.programmes(of: row, near: early))?.startTime, shown.startTime)
     }
 
     /// #392 (review): a programme of today, opened while the Guide shows a later day, is not bound to the booking of the one
@@ -479,6 +484,14 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertNil(m.activeSchedule(channel: row, programme: pair.1))
         m.schedules = [try booked(pair.1.title)]
         XCTAssertEqual(m.activeSchedule(channel: row, programme: pair.1)?.id, 4, "its own")
+
+        // One from the days between, an hour before the later day, whose slot took a booking of that day's.
+        let shown = try XCTUnwrap(GuideNavigation.ordered(row.programmes).first { $0.start >= m.window })
+        let found = GuideProgramme(title: "A film found", description: nil, startTime: shown.startTime - 7_200_000, endTime: shown.startTime - 3_600_000)
+        let moved: [String: Any] = ["id": 5, "title": shown.title, "channel_name": row.name, "source_id": row.sourceId, "channel_item_id": row.rawID,
+                                    "program_start": Int64(found.startTime), "program_end": Int64(found.endTime), "status": "scheduled"]
+        m.schedules = [try JSONDecoder().decode(ScheduledRecording.self, from: JSONSerialization.data(withJSONObject: moved))]
+        XCTAssertNil(m.activeSchedule(channel: row, programme: found))
     }
 
     /// Today is read again beside the later day, which stays on screen: when what was kept ends soon, when the later day came
