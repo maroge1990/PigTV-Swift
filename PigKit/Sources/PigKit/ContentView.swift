@@ -47,7 +47,8 @@ struct ContentView: View {
                 ProviderReminderBanner(reminders: model.providerReminders)
             }
             // #49 groundwork: the Undo toast (AppPresenter), over whatever shows.
-            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter) }
+            .overlay(alignment: .bottom) { UndoToast(presenter: model.presenter, covered: model.pagesCovered) }
+            .watchReminderAlert(model)
             // C-K: launch (once signed in), foreground, and after playback. 1.6.2: not under the launch splash's animation
             // (the banner would slide in over it); once it has landed.
             .task(id: model.loggedIn) { await checkRemindersAfterSplash() }
@@ -116,6 +117,7 @@ struct ContentView: View {
             }
             .pigPopUpOverPage()
         }
+        .closesForOutsidePlay { offlineDownloads = nil } // nor over the Offline screen's downloads
         #endif
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
@@ -125,9 +127,9 @@ struct ContentView: View {
             // no splash (LaunchStep), and this returns at once. The splash holds its own length (#342) and lands on the
             // header of the tab Home opens on.
             #if DEBUG
-            if await !model.restoreLaunchFixture() { await model.restore() }
+            if await !model.restoreLaunchFixture() { await model.restore(timeout: AppModel.launchTimeout) }
             #else
-            await model.restore()
+            await model.restore(timeout: AppModel.launchTimeout)
             #endif
             if let browse = model.browse, model.loggedIn {
                 splash.landingTitle = LibraryView.title(of: LibraryView.openingTab(sportEnabled: browse.sportEnabled))
@@ -158,6 +160,7 @@ struct ContentView: View {
             // launch frame, which waits for it; the passes after it wait for the splash to land.
             await AppRootCover.keepFresh(browse, model: model, splash: splash)
         }
+        .modifier(AlertsRoot(model: model, links: $links))
         // A4.1: Top Shelf items open pigtv://play: at once while the scene is active; one that arrives before it is active
         // waits for it and for the trip to the background's clean-up, which would otherwise cancel it (LinkGate).
         .onOpenURL { url in links.receive(url, into: model) }
@@ -245,6 +248,8 @@ struct UnreachableView: View {
     /// The title and sentence (the server could not be reached, or it answered that it could not sign in yet).
     let notice: OfflineNotice
     @State private var showSignIn = false
+    /// The try "Try again" began: given up by "Use a different server" (the automatic one ends with this screen's task).
+    @State private var trying: Task<Void, Never>?
     /// When the countdown to the next attempt began (the last attempt, or this screen opening).
     @State private var started = Date()
     /// iPad offline downloads, presented by `ContentView` (the automatic retry waits while they are open).
@@ -253,7 +258,11 @@ struct UnreachableView: View {
 
     var body: some View {
         if showSignIn {
-            OnboardingView(model: model)
+            OnboardingView(model: model) {
+                model.backToOffline()
+                started = Date() // a whole wait before the next try
+                showSignIn = false
+            }
         } else {
             ZStack {
                 PigPageBackground()
@@ -286,11 +295,12 @@ struct UnreachableView: View {
     @ViewBuilder
     private var actions: some View {
         // The ring is hidden from VoiceOver, so the button says a try is under way (as `PigErrorState`).
-        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { Task { await attempt() } }
+        let tryNow = Button(model.authBusy ? PageWords.tryingAgain : PageWords.tryAgain) { trying = Task { await attempt() } }
             .pigPrimaryButton()
             .disabled(model.authBusy)
             .accessibilityIdentifier("offline.tryNow")
         let other = Button("Use a different server") {
+            trying?.cancel()
             model.signInAtServer = true
             showSignIn = true
         }
@@ -440,51 +450,41 @@ struct PlayerScreen: View {
                             .pigPrimaryButton().playerStateFocus($stateFocus)
                     }
                 }
-            } else if playback.reconnecting {
-                // Build 29: the tuning card on iOS too.
-                VStack(spacing: PigSpacing.l) {
-                    TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
-                               message: "Reconnecting…")
-                        .tuningCardFocus($stateFocus)
-                    if TuningCardContent.showsClose {
-                        Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
-                    }
-                }
-                .environment(\.colorScheme, .dark)
-                #if os(tvOS)
-                .onExitCommand { dismiss() }
-                #endif
             } else {
                 // #349: one layer from the resolve until the first picture. The player is installed underneath once
                 // `ready` (#6: it loads there while the HDMI mode switches and the first segments arrive), and the one
                 // tuning card stays above it with the same identity, so it is not rebuilt (a second "Tuning…" screen,
                 // its slow hint's clock restarted) when `ready` flips. The card owns the remote (Close, Menu) until the
                 // picture shows (1.12.0, T17: on Apple TV the card itself holds the focus and Menu closes; no Close).
+                // The same card says "Reconnecting…"; on touch the player stays underneath it (PigTV #616).
+                let tuning = PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed,
+                                                                reconnecting: playback.reconnecting)
                 ZStack {
-                    if playback.ready {
+                    if PlayerScreenLayers.showsPlayer(ready: playback.ready, reconnecting: playback.reconnecting) {
                         Group {
                             #if os(tvOS)
-                            CustomPlayerView(playback: playback, app: app) { Task { await app.endPlayback(playback) } }
+                            CustomPlayerView(playback: playback, app: app) { app.closePlayer(playback) }
                                 // #132: no remote input reaches the hidden player's actions until it shows a picture
                                 // (it takes focus then).
                                 .disabled(!playback.hasPlayed)
                             #else
-                            touchPlayer
+                            touchPlayer(controls: !tuning)
                                 // #349: the card's Close is the only one: the player under it takes no touch until the
                                 // picture shows (its controls are drawn from then, `touchPlayer`).
-                                .allowsHitTesting(playback.hasPlayed)
+                                .allowsHitTesting(!tuning)
+                                .accessibilityHidden(tuning)
                             #endif
                         }
                         .overlay(alignment: .top) {
-                            if playback.hasPlayed, playback.buffering { BufferingPill().allowsHitTesting(false) }
+                            if !tuning, playback.buffering { BufferingPill().allowsHitTesting(false) }
                         }
                     }
-                    if PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed) {
+                    if tuning {
                         ZStack {
                             Color.pigMediaCanvas.ignoresSafeArea()
                             VStack(spacing: PigSpacing.l) {
                                 TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
-                                           message: "Tuning…")
+                                           message: playback.reconnecting ? "Reconnecting…" : "Tuning…")
                                     .tuningCardFocus($stateFocus)
                                 // 1.12.0 (T17, TC4): Apple TV has no Close player here (Menu/Back closes the player);
                                 // touch keeps it.
@@ -516,9 +516,7 @@ struct PlayerScreen: View {
             get: { playback.recordingPrompt != nil },
             set: { if !$0 { playback.recordingPrompt = nil } }
         ), presenting: playback.recordingPrompt) { prompt in
-            Button("Stop playback for recording") {
-                Task { await app.endPlayback(playback) }
-            }
+            Button("Stop playback for recording") { app.closePlayer(playback) }
             Button("Keep watching", role: .cancel) { playback.keepWatching(prompt) }
         } message: { prompt in
             Text("\(prompt.title) on \(prompt.channelName) is due to record. Stop playback to allow it? If you keep watching, the recording will wait for the stream.")
@@ -562,14 +560,15 @@ struct PlayerScreen: View {
         // #132: an installed player with no picture yet shows the tuning card, which claims focus (its Close
         // on touch; 1.12.0, T17: the card itself on Apple TV). #349: the same
         // card as while resolving, so the claim is made once.
-        return PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed) ? "tuning" : "ready"
+        return PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed, reconnecting: false)
+            ? "tuning" : "ready"
     }
 
     #if os(iOS)
     /// The picture (AVKit, with its own controls off) and PigTV's controls over it (build 31).
-    private var touchPlayer: some View {
+    private func touchPlayer(controls: Bool) -> some View {
         ZStack {
-            NativePlayer(player: playback.player, pip: pip, onClosed: { Task { await app.endPlayback(playback) } })
+            NativePlayer(player: playback.player, pip: pip, onClosed: { app.closePlayer(playback) })
                 .ignoresSafeArea()
             // A tap on the picture (anywhere not on a control) shows or hides
             // the controls.
@@ -584,7 +583,7 @@ struct PlayerScreen: View {
                 .accessibilityLabel("Video")
                 .accessibilityHint("Shows or hides the player controls")
             // #349: no controls under the tuning card (its Close is the only one) until the picture shows.
-            if padChrome.visible, playback.hasPlayed, let browse = app.browse {
+            if padChrome.visible, controls, let browse = app.browse {
                 PadLivePlayerChrome(playback: playback, app: app, browse: browse, pip: pip, slim: !padPlayer, state: $padChrome,
                                     close: { dismiss() }, touch: { lastInput = Date() })
                     .transition(.opacity)
@@ -608,9 +607,21 @@ struct PlayerScreen: View {
 }
 
 /// #349: the player screen's tuning layer (pure, `PlayerTuningCardTests`): one tuning card from the resolve until the
-/// first picture, whether or not the item is installed underneath yet.
+/// first picture, whether or not the item is installed underneath yet, and while the stream reconnects.
 nonisolated enum PlayerScreenLayers {
-    static func showsTuningCard(ready: Bool, hasPlayed: Bool) -> Bool { !(ready && hasPlayed) }
+    static func showsTuningCard(ready: Bool, hasPlayed: Bool, reconnecting: Bool) -> Bool { reconnecting || !(ready && hasPlayed) }
+
+    /// PigTV #616: on touch the player stays while the stream reconnects. Its view owns Picture in Picture, which closed for
+    /// good each time the stream had to reconnect. The Apple TV's is put in again with the new stream.
+    static func showsPlayer(ready: Bool, reconnecting: Bool, touch: Bool = PlayerScreenLayers.touch) -> Bool {
+        reconnecting ? touch : ready
+    }
+
+    #if os(iOS)
+    static let touch = true
+    #else
+    static let touch = false
+    #endif
 }
 
 
@@ -643,7 +654,7 @@ struct AppRootCover: ViewModifier {
     @discardableResult
     static func sceneChanged(to phase: ScenePhase, model: AppModel,
                              exportOnBackground: (BrowseModel) -> Void = { AppFreshness.exportOnBackground($0) }) -> Task<Void, Never>? {
-        model.warmer.setActive(phase == .active) // R11: any other phase cancels warming
+        model.pairingHeld = phase == .background // #648: at once, so a quick return is never held after it
         model.playback?.sceneActive = phase == .active // #239: the conflict poll rests while the app is not active
         if phase == .background {
             model.presenter.commitPendingUndo() // #49: an action waiting on its Undo is done before the app is suspended

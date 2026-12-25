@@ -56,6 +56,26 @@ final class QuickRecordPressReadTests: XCTestCase {
         XCTAssertEqual(browse.actionError, PageWords.scheduleCheckFailed)
     }
 
+    /// PigTV#623: a finished game, or a banner's Watch, pressed while the recordings list can't be read says so (before,
+    /// nothing happened); an ended session says nothing.
+    func testAFinishedGamesPressSaysWhenRecordingsCannotBeRead() async throws {
+        let (_, browse, _, http) = try makeFlow { _ in .json(#"{"error":"down"}"#, status: 500) }
+        defer { http.stop() }
+        let app = try XCTUnwrap(heldApp)
+        await SportGamePress.playFinished(gameId: "espn:afl:B", app: app)?.value
+        let first = try XCTUnwrap(app.presenter.notice)
+        XCTAssertEqual(first.text, SportGamePress.unreadWords)
+        app.presenter.noticeSeen(first.id)
+        await SportGamePress.playRecording(.watch, gameId: "espn:afl:B", recordingId: 1, app: app)?.value
+        let second = try XCTUnwrap(app.presenter.notice)
+        XCTAssertEqual(second.text, SportGamePress.unreadWords)
+        XCTAssertNil(app.presenter.presented)
+        app.presenter.noticeSeen(second.id)
+        browse.retirePrivateCaches()
+        await SportGamePress.playFinished(gameId: "espn:afl:B", app: app)?.value
+        XCTAssertNil(app.presenter.notice)
+    }
+
     func testQuickRecordReadsAgainWhenItsPressReadIsSuperseded() async throws {
         let posted = Locked(false), reads = Locked(0), row = cancellingRow, waiting = Locked(true)
         // Read 1 (the press) shows the cancel but waits until the poll is in (#444: not a fixed time); read 2 (a poll)

@@ -111,6 +111,7 @@ package struct GuideView: View {
     // build 27. Its focus is `moment.focus` (#360).
     @State private var gridRequest: GuideGridRequest?
     @State private var rowsVersion = 0
+    @State private var rowsRevision = GuideGridRevision()
     /// Where the guide `rows` were filtered from begins: a large one is filtered a moment after it loads.
     @State private var rowsWindow = Date.distantPast
     @State private var gridReady = false
@@ -335,6 +336,8 @@ package struct GuideView: View {
             #endif
             // #179; 1.12.0 (Codex R2 #8): Edit categories… waiting for the list card to close is dropped too.
             .closesForOutsidePlay { editCategoriesPending = false }
+            // A tapped alert closes the category list, whichever page hosts it.
+            .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in categoryListOpen = false }
         }
         // #342: without sport the splash lands here, once there are rows to show (or the page has settled on its empty or
         // error state), not on channels the saved chip filters to none while more pages load.
@@ -397,6 +400,10 @@ package struct GuideView: View {
         if state.isStale {
             PigStaleNotice(since: state.staleSince, retry: { await model.retryGuide() }, identifier: "guide.stale")
                 .padding(.horizontal, PigSpacing.l)
+        } else if app.categoriesFailed, state.showsContent || state.showsEmpty {
+            PigStaleNotice(since: nil, retry: { await app.retryCategories() }, identifier: "guide.categoriesFailed",
+                           text: PageWords.categoriesFailed)
+                .padding(.horizontal, PigSpacing.l)
         }
     }
 
@@ -455,7 +462,7 @@ package struct GuideView: View {
             if gridReady {
                 // #360 (G5): the clock's reader re-runs only this (the grid's update) at a tick, not GuideView.body.
                 GuideClockReader(clock: clock) { now in
-                GuideGridView(rows: rows, rowsVersion: rowsVersion, model: model, origin: model.window,
+                GuideGridView(rows: rows, rowsVersion: rowsVersion, rowsRevision: rowsRevision, model: model, origin: model.window,
                     loadedDuration: model.guideLoadedUntil.timeIntervalSince(model.window), clock: now,
                     scheduled: model.scheduleStatuses, recording: model.recordingChannels,
                     request: gridRequest, resetToken: scrollToTop, focusRestoreToken: gridFocusRestore,
@@ -847,11 +854,12 @@ package struct GuideView: View {
         // is shown once in the Favourites filter (server 0097 semantics).
         let guide = model.guide
         let window = model.window
+        let revision = GuideGridRevision(programmes: model.guideProgrammesVersion, loadedAt: model.guideLoadedAt)
         let categories = filterCategories
         // D-44 (Apple 110): Search is its own page now; the rows are no longer filtered by channel name.
         let search = ""
         let onlyFavourites = filter == "favourites"
-        let keys = Set(model.favourites.map(\.identityKey) + model.favourites.map(\.id))
+        let favourites = ChannelSet(model.favourites)
         // C-AB: All leaves the account's hidden categories out (Favourites and a chosen category do not).
         let hidden = app.hiddenCategories
         // Small guides (and the very first rows) are filtered at once; a large
@@ -859,20 +867,22 @@ package struct GuideView: View {
         // newer inputs arrived meanwhile.
         if rows.isEmpty || guide.count < GuideRowsInput.offMainThreshold {
             rows = GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                       onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
+                                       onlyFavourites: onlyFavourites, favourites: favourites, hidden: hidden)
             rowsWindow = window
+            rowsRevision = revision
             rowsVersion += 1
             return
         }
         rowsRefresh = Task { @MainActor in
             let filtered = await Task.detached(priority: .userInitiated) {
                 GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                    onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
+                                    onlyFavourites: onlyFavourites, favourites: favourites, hidden: hidden)
             }.value
             guard !Task.isCancelled, lastRowsInput == input else { return }
             rowsRefresh = nil
             rows = filtered
             rowsWindow = window
+            rowsRevision = revision
             rowsVersion += 1
             if rowsInput != input { scheduleRowsRefresh(after: .milliseconds(400)) } // a page that came meanwhile
         }
@@ -1102,7 +1112,8 @@ package struct GuideView: View {
         case .recordEvery:
             guard let programme = target.programme else { return .stays(error: nil) }
             guard await model.addRule(RuleBody(kind: "series", match: programme.title, sourceId: channel.sourceId,
-                                               channelId: channel.rawID, channelName: channel.name, newOnly: true)) else {
+                                               channelId: channel.rawID, channelName: channel.name, newOnly: true,
+                                               stableId: channel.stableId)) else {
                 return .stays(error: model.actionError ?? "The rule could not be added.")
             }
             return .closes {}

@@ -32,7 +32,11 @@ final class RecordingPlayerModel: ObservableObject {
             liveJoinPending = false
         }
     }
+    /// PigTV #614: once it has played, it has been waiting for more of the recording for `bufferingAfter` seconds.
+    @Published private(set) var buffering = false
     @Published private(set) var error: String?
+    /// PigTV #628: it played to its end; the screen closes, back to the page it came from.
+    @Published private(set) var finished = false
     @Published private(set) var preparing = false
     @Published private(set) var canRetry = false
     @Published private(set) var inBreak: CommercialBreak?
@@ -57,6 +61,11 @@ final class RecordingPlayerModel: ObservableObject {
     var markersBudget: Duration = .seconds(3)
     private var lastSkipped: Int?
     private var generation = UUID()
+    #if os(iOS)
+    private var interruptions: InterruptionWatch?
+    #endif
+    /// This player in `PlayerAudioSession`.
+    private let soundID = UUID()
     private var lastServerSave: Double?
     /// C-L: play a recording that is still being made from its start (its
     /// live HLS playlist), switching to the finished file when that goes.
@@ -90,12 +99,23 @@ final class RecordingPlayerModel: ObservableObject {
     /// again. Longer than live's 20 s: the server itself gives a silent recordings folder 20 s before it answers.
     var startTimeout: TimeInterval = 30
     private var startTimer: Task<Void, Never>?
+    /// PigTV #614: the same waits as live TV's: "Buffering…", then the recording has stopped, with Try again.
+    var bufferingAfter: TimeInterval = 1.5
+    var stallTimeout: TimeInterval = 35
+    private var stallTimer: Task<Void, Never>?
     /// Where the viewer chose to begin (Resume or Start over, a place carried on from, or a seek made before the first
     /// picture), kept until the recording plays: every Try again goes there and asks nothing. nil: nothing chosen, so a
     /// start finds its own place. Never a position they have watched to.
     private var startChoice: Double?
+    /// PigTV #615: where it carries on if it stops now, once it has played.
+    private var place = RecordingPlace()
+    /// The live playlist's restarts since it last played well: `forgetsRestartsAfter` seconds of playing (PigTV #616: they
+    /// were counted for as long as the player was open, so the fourth in a long match stopped it).
     private var liveRestarts = 0
-    private var liveEndObserver: NSObjectProtocol?
+    var forgetsRestartsAfter = 60
+    private var playedSeconds = 0
+    /// The item's end notifications (it could not be played to its end).
+    private var endObservers: [NSObjectProtocol] = []
     static let maxLiveRestarts = 3
     /// iPad offline downloads: the recording's file on this device. It plays without asking the server to prepare it,
     /// with the break markers saved beside it; `offline` (opened from the Offline screen) asks the server nothing at
@@ -191,9 +211,23 @@ final class RecordingPlayerModel: ObservableObject {
     }
     #endif
 
+    /// PigTV #627: after a phone call or Siri that stopped it.
+    private func playAfterInterruption() {
+        let generation = generation
+        Task {
+            try? await PlayerAudioSession.shared.use(by: soundID)
+            guard !stopped else { await PlayerAudioSession.shared.letGo(by: soundID); return }
+            guard self.generation == generation, error == nil else { return }
+            play()
+        }
+    }
+
     func start() {
         guard !started, !stopped else { return }
         started = true
+        #if os(iOS)
+        if interruptions == nil { interruptions = InterruptionWatch(player) { [weak self] in self?.playAfterInterruption() } }
+        #endif
         error = nil
         canRetry = false
         let generation = UUID()
@@ -247,10 +281,7 @@ final class RecordingPlayerModel: ObservableObject {
                     guard !stopped else { return }
                     url = try client.playbackURL(playback.url)
                 }
-                try await Task.detached(priority: .userInitiated) {
-                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                    try AVAudioSession.sharedInstance().setActive(true)
-                }.value
+                try await PlayerAudioSession.shared.use(by: soundID)
                 try Task.checkCancellation()
                 guard !stopped else { return }
                 let item = AVPlayerItem(url: url)
@@ -273,11 +304,13 @@ final class RecordingPlayerModel: ObservableObject {
                     guard item.status == .failed else { return }
                     Task { @MainActor [weak self] in
                         guard let self, !self.stopped, self.generation == generation else { return }
-                        self.player.pause()
-                        self.error = "This recording couldn’t start playing. Try again in a moment."
-                        self.canRetry = true
+                        self.fileFailed()
                     }
                 }
+                // PigTV #614: the server went away, or the file broke off, once some of it had arrived: the item itself does
+                // not fail then.
+                onEnd(AVPlayerItem.failedToPlayToEndTimeNotification, of: item, generation: generation) { $0.fileFailed() }
+                onEnd(AVPlayerItem.didPlayToEndTimeNotification, of: item, generation: generation) { $0.playedToEnd() }
                 player.replaceCurrentItem(with: item)
                 PigTVSignpost.eventWhenPlaying("RecordingPlaying", player)
                 // Where to resume: the server's position or (when that request
@@ -305,7 +338,9 @@ final class RecordingPlayerModel: ObservableObject {
                         await RecordingResume.replay(pending, resumeKey: resumeKey) { await client.sendRecordingPosition(id: id, seconds: $0) }
                     }
                 }
-                if let at = RecordingResume.prompt(position: known.position, watched: known.watched, fromBeginning: fromBeginning) {
+                // PigTV #628: one that played to its end begins again, also where only this device knows (offline).
+                let watched = known.watched || RecordingResume.atEnd(position: known.position, of: recording.duration_sec)
+                if let at = RecordingResume.prompt(position: known.position, watched: watched, fromBeginning: fromBeginning) {
                     resumePrompt = at
                     ready = true
                     return
@@ -327,10 +362,7 @@ final class RecordingPlayerModel: ObservableObject {
     /// again and carries on at the same position (`liveEnded`).
     private func installLive(_ watch: RecordingWatch, generation: UUID) async throws {
         let url = try client.playbackURL(watch.url)
-        try await Task.detached(priority: .userInitiated) {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try AVAudioSession.sharedInstance().setActive(true)
-        }.value
+        try await PlayerAudioSession.shared.use(by: soundID)
         try Task.checkCancellation()
         guard !stopped, self.generation == generation else { return }
         let item = AVPlayerItem(url: url)
@@ -341,10 +373,10 @@ final class RecordingPlayerModel: ObservableObject {
             guard item.status == .failed else { return }
             Task { @MainActor [weak self] in self?.liveEnded(generation: generation) }
         }
-        liveEndObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification,
-                                                                 object: item, queue: .main) { @Sendable [weak self] _ in
-            MainActor.assumeIsolated { self?.liveEnded(generation: generation) }
+        onEnd(AVPlayerItem.failedToPlayToEndTimeNotification, of: item, generation: generation) {
+            $0.liveEnded(generation: generation)
         }
+        onEnd(AVPlayerItem.didPlayToEndTimeNotification, of: item, generation: generation) { $0.livePlayedToEnd(generation: generation) }
         watchingLive = true
         player.replaceCurrentItem(with: item)
         PigTVSignpost.eventWhenPlaying("RecordingPlaying", player)
@@ -367,6 +399,17 @@ final class RecordingPlayerModel: ObservableObject {
             return
         }
         await beginPlayback(resumeAt: (at ?? 0) > 1 ? at : nil, generation: generation)
+    }
+
+    /// Runs `action` when `item` posts `name`, while it is the one playing.
+    private func onEnd(_ name: Notification.Name, of item: AVPlayerItem, generation: UUID,
+                       _ action: @escaping @MainActor (RecordingPlayerModel) -> Void) {
+        endObservers.append(NotificationCenter.default.addObserver(forName: name, object: item, queue: .main) { @Sendable [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.stopped, self.generation == generation else { return }
+                action(self)
+            }
+        })
     }
 
     /// #17: where "Play from live" joins `item`: its seekable range's live target, once it is ready (15 s at most; nil if
@@ -392,13 +435,16 @@ final class RecordingPlayerModel: ObservableObject {
     /// finished. A few times at most, then an error with Retry.
     private func liveEnded(generation: UUID) {
         guard watchingLive, !stopped, error == nil, self.generation == generation else { return }
-        let position = clearPlayer() ?? startChoice ?? 0
+        let place = place // cleared with the player
+        let final = clearPlayer()
+        let position = place.stopped(at: final ?? startChoice)
         // #17: a live join that has not happened yet is tried again at the edge, not carried on at the start.
         startChoice = liveJoinPending ? nil : position
         watchingLive = false
         liveRestarts += 1
         guard liveRestarts <= Self.maxLiveRestarts else {
-            error = "The recording stopped playing. Try again in a moment."
+            if let final, savesToServer { sendPosition(final) }
+            error = Self.stoppedText
             canRetry = true
             return
         }
@@ -438,6 +484,7 @@ final class RecordingPlayerModel: ObservableObject {
                 if status == .playing { self.hasPlayed = true }
                 else if status == .paused, self.hasPlayed { self.savePositionNow() }
                 self.updateStartTimer(generation: generation)
+                self.updateStallTimer(generation: generation)
             }
         }
         ready = true
@@ -472,6 +519,31 @@ final class RecordingPlayerModel: ObservableObject {
         }
     }
 
+    /// PigTV #614: once it has played, a wait for more of the recording says "Buffering…", then ends as a stop. A viewer's
+    /// pause is not a wait. One still being made only says so: more comes when its channel is back. Read now, as the start's.
+    private func updateStallTimer(generation: UUID) {
+        guard hasPlayed, error == nil, player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+            stallTimer?.cancel()
+            stallTimer = nil
+            buffering = false
+            return
+        }
+        guard stallTimer == nil else { return }
+        let (hint, limit) = (bufferingAfter, stallTimeout)
+        stallTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(hint))
+            guard !Task.isCancelled, let self, self.generation == generation else { return }
+            self.buffering = true
+            guard !self.watchingLive else { return }
+            try? await Task.sleep(for: .seconds(max(0, limit - hint)))
+            guard !Task.isCancelled, !self.stopped, self.generation == generation else { return }
+            self.stallTimer = nil
+            // Played on, or paused, and not reported yet.
+            guard self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+            self.stoppedPlaying()
+        }
+    }
+
     /// Nothing played in time and the player reported no error: this start is over (its seek, its item and its late
     /// failures with it, so nothing of it can act beneath the error or hold up Try again). Say so and offer Try again.
     private func startRanOutOfTime() {
@@ -484,9 +556,57 @@ final class RecordingPlayerModel: ObservableObject {
         canRetry = true
     }
 
-    /// A seek the viewer makes before the first picture is where the recording is to begin from then on.
+    /// The recording's file failed: before its first picture it did not start, after it it stopped.
+    func fileFailed() {
+        guard !stopped, error == nil else { return }
+        if hasPlayed { stoppedPlaying(); return }
+        player.pause()
+        error = "This recording couldn’t start playing. Try again in a moment."
+        canRetry = true
+    }
+
+    /// PigTV #628: a finished recording that plays to its end closes the player. Its place, the end, is saved as it pauses
+    /// there and again as the screen goes (`stop`), before the page is told. One that ended short of its length broke off.
+    private func playedToEnd() {
+        guard error == nil, let item = player.currentItem else { return }
+        if RecordingResume.reachedEnd(clock: item.currentTime().seconds, duration: item.duration.seconds) { finished = true }
+        else { fileFailed() }
+    }
+
+    /// PigTV #628: watched while it was being made, up to the end of what it has: over only if the server says it has
+    /// finished, or that nothing more is being recorded (its file is still being made then). While it is still being made the player stays, as it does when the viewer has gone back meanwhile.
+    private func livePlayedToEnd(generation: UUID) {
+        let client = client, id = recording.id
+        Task { [weak self] in
+            switch try? await client.recordingWatch(id: id, timeout: 10) {
+            case .finished?: break
+            case .watch(let watch)? where watch.recording == false: break
+            default: return
+            }
+            guard let self, !self.stopped, self.generation == generation, self.error == nil, let item = self.player.currentItem,
+                  RecordingResume.reachedEnd(clock: item.currentTime().seconds, duration: item.duration.seconds) else { return }
+            self.finished = true
+        }
+    }
+
+    /// PigTV #615: a recording that had played stopped: this play of it is over, and Try again carries on at the same place
+    /// with no question, whichever way it was opened.
+    private func stoppedPlaying() {
+        let place = place // cleared with the player
+        let final = clearPlayer()
+        startChoice = place.stopped(at: final)
+        if let final, savesToServer { sendPosition(final) }
+        error = Self.stoppedText
+        canRetry = true
+    }
+
+    static let stoppedText = "The recording stopped playing. Try again in a moment."
+
+    /// Where a seek of the viewer's goes: before the first picture, where the recording is to begin from then on; after it,
+    /// where it carries on if it stops before getting there.
     private func aimStart(at seconds: Double) {
-        guard !hasPlayed, seconds.isFinite else { return }
+        guard seconds.isFinite else { return }
+        guard !hasPlayed else { place.sought(seconds); return }
         startChoice = max(0, seconds)
         liveJoinPending = false
     }
@@ -527,11 +647,9 @@ final class RecordingPlayerModel: ObservableObject {
         if let final, savesToServer {
             sendPosition(final)
         }
-        // Codex validate of round 1 (medium): one resumed from the card carries on where it was, never from the
-        // server's answer (which may say watched, and start it again).
-        if resumeAt != nil, playedOnce, let final, final > 1 { continueAt = final }
-        // #541: one that never played goes where the viewer chose, with no second Resume question.
-        if let startChoice { continueAt = startChoice }
+        // #541, #615: where the viewer chose to begin, or where it stopped once it had played: never the server's answer
+        // (which may say watched, and start it again), and no second Resume question.
+        if let place = startChoice ?? final { continueAt = place }
         started = false
         lastSkipped = nil
         start()
@@ -539,6 +657,11 @@ final class RecordingPlayerModel: ObservableObject {
 
     private func tick(_ seconds: Double) {
         guard seconds.isFinite else { return }
+        if player.timeControlStatus == .playing {
+            place.played(at: seconds)
+            playedSeconds += 1 // the clock's own step (`beginPlayback`)
+            if playedSeconds >= forgetsRestartsAfter { liveRestarts = 0 }
+        }
         // Before the first picture the clock only says where a seek went, not what was watched (#541).
         if hasPlayed, Int(seconds) % 5 == 0 { saveLocal(seconds) }
         if hasPlayed, savesToServer, RecordingResume.dueForPeriodicSave(now: seconds, lastSaved: lastServerSave) {
@@ -559,6 +682,7 @@ final class RecordingPlayerModel: ObservableObject {
     func skipBreak(_ marker: CommercialBreak? = nil) {
         guard let marker = marker ?? inBreak else { return }
         lastSkipped = marker.id
+        aimStart(at: marker.endMs / 1000)
         player.seek(to: CMTime(seconds: marker.endMs / 1000, preferredTimescale: 600))
         inBreak = nil
     }
@@ -576,16 +700,22 @@ final class RecordingPlayerModel: ObservableObject {
 
     func seek(toFraction fraction: Double) {
         guard let timeline = timeline() else { return }
-        aimStart(at: timeline.end * min(1, max(0, fraction)))
-        player.seek(to: CMTime(seconds: timeline.end * min(1, max(0, fraction)), preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+        let target = viewersTarget(timeline.end * min(1, max(0, fraction)), in: timeline)
+        aimStart(at: target)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func skip(_ seconds: Double) {
         guard let timeline = timeline() else { return }
-        let target = RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end)
+        let target = viewersTarget(RecordingTimeline.skipTarget(current: timeline.elapsed, by: seconds, end: timeline.end), in: timeline)
         aimStart(at: target)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /// PigTV #628: the end closes the player, so going too far while looking for a moment stops short of it. A recording that
+    /// is still growing has no end yet.
+    private func viewersTarget(_ time: Double, in timeline: RecordingTimeline) -> Double {
+        watchingLive && player.currentItem?.duration.isNumeric != true ? time : RecordingTimeline.shortOfTheEnd(time, current: timeline.elapsed, end: timeline.end)
     }
 
     var paused: Bool { player.rate == 0 }
@@ -598,10 +728,11 @@ final class RecordingPlayerModel: ObservableObject {
     }
 
     /// #378: seeks to `time` inside the recording: exact for a click, a commit or a cancel; within a second for a scan's
-    /// step or a scrub's preview.
-    func seek(toTime time: Double, exact: Bool = true) {
+    /// step or a scrub's preview. `back`: to where it was before a scrub, so with no margin at the end.
+    func seek(toTime time: Double, exact: Bool = true, back: Bool = false) {
         guard let timeline = timeline(), time.isFinite else { return }
-        let target = min(max(0, time), timeline.end)
+        let within = min(max(0, time), timeline.end)
+        let target = back ? within : viewersTarget(within, in: timeline)
         aimStart(at: target)
         guard let send = seekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendSeek(send)
@@ -676,6 +807,7 @@ final class RecordingPlayerModel: ObservableObject {
             startChoice = nil
             liveJoinPending = true
         }
+        if hasPlayed { aimStart(at: target) }
         let undo = RecordingGoLive.undo(from: current, at: now)
         goLiveUndo = undo
         goLiveUndoTask?.cancel()
@@ -791,6 +923,8 @@ final class RecordingPlayerModel: ObservableObject {
         seekQueue.reset()
         resumePrompt = nil
         lastServerSave = nil
+        place = RecordingPlace()
+        playedSeconds = 0
         inBreak = nil
         clearGoLiveUndo()
         ready = false
@@ -802,11 +936,14 @@ final class RecordingPlayerModel: ObservableObject {
         rateObservation = nil
         startTimer?.cancel()
         startTimer = nil
+        stallTimer?.cancel()
+        stallTimer = nil
+        buffering = false
         if let observer { player.removeTimeObserver(observer) }
         observer = nil
         statusObservation = nil
-        if let liveEndObserver { NotificationCenter.default.removeObserver(liveEndObserver) }
-        liveEndObserver = nil
+        endObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        endObservers = []
         var final: Double?
         if played, let time = player.currentItem?.currentTime().seconds, RecordingResume.shouldSave(time) {
             saveLocal(time)
@@ -820,6 +957,9 @@ final class RecordingPlayerModel: ObservableObject {
 
     func stop() async {
         stopped = true
+        #if os(iOS)
+        interruptions?.stop()
+        #endif
         thumbnails?.stop()
         let pending = startupTask
         pending?.cancel()
@@ -828,9 +968,7 @@ final class RecordingPlayerModel: ObservableObject {
         let send = savesToServer ? final.map { sendPosition($0) } : nil
         await pending?.value
         await send?.value
-        await Task.detached(priority: .utility) {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }.value
+        await PlayerAudioSession.shared.letGo(by: soundID)
     }
 }
 
@@ -889,6 +1027,9 @@ package struct RecordingPlayerScreen: View {
                 ProgressView("Loading recording…").foregroundStyle(.white).allowsHitTesting(false)
             }
         }
+        .overlay(alignment: .top) {
+            if model.buffering { BufferingPill().allowsHitTesting(false) }
+        }
         .environment(\.colorScheme, .dark)
         #if os(tvOS)
         .buttonStyle(PigSecondaryButtonStyle())
@@ -913,6 +1054,7 @@ package struct RecordingPlayerScreen: View {
             model.start()
             #endif
         }
+        .onReceive(model.$finished) { if $0 { dismiss() } }
         .onDisappear { cover(false); Task { await model.stop(); onClose?() } }
         .environment(\.pigCoveredByPlayer, false) // inside the player, whileVisible work keeps running
         .forcesLandscapeOnPhone()

@@ -549,6 +549,10 @@ final class SportFrontBannersTests: XCTestCase {
         XCTAssertTrue(game.channels.isEmpty)
         XCTAssertEqual(SportFutureRecord.offer(game, now: Self.now), .record)
         XCTAssertTrue(SportFrontBannerRules.recordsWhenListed(game, now: Self.now))
+        // PigTV#623: nor for a game that has a recording already, though the guide no longer lists a channel for it.
+        var booked = game
+        booked.recording = SportsGame.RecordingMark(scheduleId: 9, status: "scheduled")
+        XCTAssertNil(SportFutureRecord.offer(booked, now: Self.now))
 
         // Never for a game begun, one already set to record, an F1 weekend with no card id, or a card the front has.
         var begun = event; begun.status = .live

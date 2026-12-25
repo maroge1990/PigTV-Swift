@@ -46,10 +46,6 @@ simulator pass is not a device pass, and nothing becomes *Verified* until Mark r
   is sized to fit by UIKit (`preferredLayoutAttributesFitting` returns the layout's attributes; Apple 390). `ChannelArtworkTests`: a logo in memory draws on the
   first frame and stays drawn if the cache evicts it; fetches stop when no view waits; a stale end of display (on a
   reload) leaves a visible Guide tile loading its logo.
-- `ChannelWarmerTests` (audit R11, predictive warming): the player's warm policy with a hand-moved clock (off by default, dwell, one in
-  flight, cancel on background/real play start, the player's previous-or-next choice, the 60 s refresh); `RealPlaybackTests` warm cases use
-  the fake server's `/api/playback/warm` (the player's next channel warms with resolve's body, a zap there adopts it and play-start carries
-  `warm`).
 - `ProviderFailoverTests` (build 36, multi-provider client): C-J provider on resolve and in the stream info line, C-K reminders (once per
   local day, never during playback, auto-dismiss), the renewed recovery allowance with an injected clock.
 - Pure logic: `GuideGridMathTests`, `GuideModelTests` (indexed lookup, cursor paging; build 33: `extendGuideForward` merges a
@@ -253,7 +249,7 @@ To check a change against the cloud runner: build for testing, copy `Build/Produ
   its page (the page follows the focus; Diagnostics on the TV), Sign out confirming in its row (Stay signed in focused,
   Menu cancels, Sign out signs out), Settings › Sport's Score delay stepping; Sign in's server step and two tiles (Change,
   Username and password, Menu back); Offline's one line, Try again focused, and Use a different server opening Sign in at
-  the server. Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
+  the server and going back (`OfflineTouchUITests` on iPhone and iPad). Unit: `SettingsMenuTests`, `SettingsSportTests` (Score delay's PUT and 409 on a `URLProtocol`, the logo
   match), `SignInStepTests`, `OfflineRetryTests`.
 - `SportHomePhoneTests` (unit): the iPhone's one-column Sport home, its two full lists and a filter as sheets.
 - `PhoneUprightUITests` (iPhone only): Sport and Recordings stay upright when the phone is turned; run it on a Pro Max too.

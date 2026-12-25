@@ -404,8 +404,7 @@ final class PlayerButtonsTests: XCTestCase {
 
     /// Codex check of 409 and 410: a boundary seen while an older recordings load is in flight starts nothing of its
     /// own (no waiting task, no follow-up); if the play is then torn down or the session retired, while that load is in
-    /// flight or right after it finishes, no further GET reaches either endpoint. A retired session's shared load sends
-    /// no scheduled-list read either. An ordinary caller's load still completes.
+    /// flight or right after it finishes, no further GET reaches either endpoint. An ordinary caller's load still completes.
     @MainActor
     func testABoundaryDuringAnOlderLoadSendsNothingFurtherAfterTeardownOrRetirement() async throws {
         for retire in [false, true] {
@@ -441,8 +440,7 @@ final class PlayerButtonsTests: XCTestCase {
                 if afterItFinishes { await older.value; await tearDown() } else { await tearDown(); await older.value }
                 try await Task.sleep(for: .milliseconds(800))
                 XCTAssertEqual(files(), 1, "\(label): no further /recordings")
-                XCTAssertEqual(scheduled(), retire && !afterItFinishes ? 0 : 1,
-                               "\(label): no further scheduled list (none at all once retired mid-load)")
+                XCTAssertEqual(scheduled(), 1, "\(label): no further scheduled list (the load asked for both at once, #620)")
                 if !retire { XCTAssertNotNil(browse.recordingsPublishedAt, "\(label): the ordinary caller's load completed") }
             }
         }
@@ -791,10 +789,8 @@ final class StartOverHandoffTests: XCTestCase {
         XCTAssertEqual(kept, 1, "kept once its play is made")
     }
 
-    /// 1.12.0 Codex V2 (R2 #6): a switch waiting for Start over's release plays nothing when the server does not confirm
-    /// that release (its failure is shown), as a switch made at once resolves nothing then. Before, the waiting switch
-    /// resolved the next feed while the old provider session might still exist.
-    func testASwitchWaitingForAReleaseTheServerRefusesPlaysNothing() async throws {
+    /// Start over is waiting for a release that the server is going to refuse.
+    private func startOverRefused() async throws -> (AppModel, BrowseModel, FakePigTVServer, refuse: Locked<Bool>) {
         guard HLSFixture.isComplete else { throw XCTSkip("no fixture") }
         let refuse = Locked(false)
         let server = try FakePigTVServer(routes: .init { request in
@@ -824,10 +820,18 @@ final class StartOverHandoffTests: XCTestCase {
         while !playback.ready && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(playback.ready, "the play is resolved")
         let recording = try XCTUnwrap(PlayerButtonsFixture.recordNow(playback.channel, in: browse))
-        let resolvesBefore = server.resolves.count
         refuse.value = true
         app.startOver(playback, recording: recording)
         try await Task.sleep(for: .milliseconds(100))
+        return (app, browse, server, refuse)
+    }
+
+    /// 1.12.0 Codex V2 (R2 #6): a switch waiting for Start over's release plays nothing when the server does not confirm
+    /// that release (its failure is shown), as a switch made at once resolves nothing then. Before, the waiting switch
+    /// resolved the next feed while the old provider session might still exist.
+    func testASwitchWaitingForAReleaseTheServerRefusesPlaysNothing() async throws {
+        let (app, browse, server, _) = try await startOverRefused()
+        let resolvesBefore = server.resolves.count
         var kept = 0
         XCTAssertTrue(app.switchPlayback(to: browse.asChannel(browse.guide[3])) { kept += 1 })
         try await Task.sleep(for: .milliseconds(1500))
@@ -835,6 +839,30 @@ final class StartOverHandoffTests: XCTestCase {
         XCTAssertEqual(server.resolves.count, resolvesBefore, "no resolve")
         XCTAssertEqual(kept, 0)
         XCTAssertNotNil(app.error, "the release's failure is shown")
+    }
+
+    /// PigTV #616: so does a Watch, in its own player. Before, it tuned as if that stream had been released.
+    func testAWatchWaitingForAReleaseTheServerRefusesTunesOnlyOnceItIsReleased() async throws {
+        let (app, browse, server, refuse) = try await startOverRefused()
+        let resolvesBefore = server.resolves.count
+        let wanted = browse.asChannel(browse.guide[3])
+        app.beginPlayback(wanted)
+        let end = Date().addingTimeInterval(10)
+        while app.playback?.channel.id != wanted.id && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        let next = try XCTUnwrap(app.playback)
+        XCTAssertEqual(next.channel.id, wanted.id)
+        XCTAssertNil(app.error, "said in the player instead")
+        app.playerAppeared(next)
+        next.start()
+        while next.error == nil && Date() < end { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(next.error)
+        XCTAssertTrue(next.canRetry)
+        XCTAssertEqual(server.resolves.count, resolvesBefore, "no resolve while the stream may still exist")
+        refuse.value = false
+        next.retry()
+        let later = Date().addingTimeInterval(10)
+        while !next.ready && Date() < later { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(next.ready, "Try again released it first")
     }
 
     func testGoingToTheBackgroundDuringTheReleaseDropsIt() async throws {

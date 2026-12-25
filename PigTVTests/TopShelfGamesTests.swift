@@ -15,7 +15,7 @@ final class TopShelfGamesTests: XCTestCase {
     private static let ms = now.timeIntervalSince1970 * 1000
 
     private static func channel(_ id: String, _ name: String, number: Int? = nil) -> [String: Any] {
-        var channel: [String: Any] = ["sourceId": 1, "id": id, "name": name]
+        var channel: [String: Any] = ["sourceId": 1, "id": id, "name": name, "start": ms - 1_200_000, "end": ms + 10_800_000]
         if let number { channel["number"] = number }
         return channel
     }
@@ -25,7 +25,7 @@ final class TopShelfGamesTests: XCTestCase {
                              channels: [[String: Any]]? = nil, recording: [String: Any]? = nil,
                              onAir: Bool? = nil, progress: [String: Any] = ["clock": "2:14", "period": 4]) -> [String: Any] {
         var game: [String: Any] = [
-            "id": id, "league": league, "title": "Game \(id)", "start": ms - 600_000, "status": status,
+            "id": id, "league": league, "title": "Game \(id)", "start": status == "scheduled" ? ms + 600_000 : ms - 600_000, "status": status,
             "freshness": "fresh", "progress": progress,
             "availability": "matched", "broadcastStatus": "on-tv",
             "channels": channels ?? [channel("ch-\(id)", "Channel \(id)", number: 503)], "events": [], "canWatch": true,
@@ -358,9 +358,10 @@ final class TopShelfGamesTests: XCTestCase {
         XCTAssertNotNil(app.playback, "control: a player is up")
         app.requestedTab = nil
         app.open(PigTVLink.gameURL(id: "not-in-the-answer"))
-        for _ in 0..<750 where app.requestedTab == nil { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertNil(app.playback, "the player was closed")
-        XCTAssertEqual(app.requestedTab, "sport")
+        XCTAssertFalse(app.playerPresented, "the player closed")
+        XCTAssertEqual(app.requestedTab, "sport", "at once: the server's answer for its stream is not waited for (PigTV #616)")
+        for _ in 0..<750 where app.playback != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(app.playback, "its play ended behind it")
         XCTAssertEqual(browse.sportFront.requestedHero, "not-in-the-answer", "the hero once an answer has the game")
     }
 

@@ -35,6 +35,8 @@ final package class RecordingsStore: ChangeSuppressing {
     package var recordingsError: String?
     /// #280: an answer has come since sign-in (until then the page is loading, never "No recordings yet").
     package var loaded = false
+    /// #620: the last load's scheduled list came, whatever its recordings did: Scheduled is then no failure, nor old.
+    package var schedulesCurrent = false
     /// When the list shown was received (the stale notice's time). Not published: it changes with every quiet refresh.
     @ObservationIgnored package var updatedAt: Date?
     /// When the scheduled list on show was asked for (Codex review of #347: a card's `recordingCancelling` older than it

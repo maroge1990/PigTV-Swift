@@ -322,7 +322,7 @@ struct SportChannelList: View {
                                  startText: event.start(on: best).formatted(date: .omitted, time: .shortened),
                                  choose: phoneChoose,
                                  record: { channel in play { app.record(event, onChannel: channel.id, card: gameID) } },
-                                 watchAtStart: { channel in play { app.watchWhenStarts(event, channel: channel, now: clock) } })
+                                 watchAtStart: { channel in play { app.watchWhenStarts(event, channel: channel, gameID: gameID, now: clock) } })
             #endif
         } else if group.choosesQuality {
             SportChannelChipsRow(group: group, browse: browse, isBest: isBest, scheduled: scheduled,
@@ -374,7 +374,7 @@ extension View {
             }
             Button("Watch \(channel.name) when it starts") {
                 choosing.wrappedValue = nil
-                play { app.watchWhenStarts(event, channel: channel, now: clock) }
+                play { app.watchWhenStarts(event, channel: channel, gameID: gameID, now: clock) }
             }
             Button("Cancel", role: .cancel) { choosing.wrappedValue = nil }
         } message: { _ in

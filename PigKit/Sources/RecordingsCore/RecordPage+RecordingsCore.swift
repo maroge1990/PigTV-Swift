@@ -88,7 +88,7 @@ nonisolated package enum RecordPlan {
         case .everyNewEpisode, .everyEpisode:
             return RuleBody(kind: "series", match: request.title, sourceId: channel?.sourceId, channelId: channel?.rawID,
                             channelName: channel?.name, preBufferMin: before, postBufferMin: after,
-                            newOnly: what == .everyNewEpisode)
+                            newOnly: what == .everyNewEpisode, stableId: channel?.stableId)
         case .everyTeam(let team):
             // C-M `team` (0414) needs the team's sport; without it, a keyword `sport` rule on the name.
             if let sport = request.sport, !sport.isEmpty {

@@ -193,6 +193,9 @@ nonisolated package enum PageWords {
         return "Couldn’t update. Showing what you had at \(since.formatted(date: .omitted, time: .shortened))."
     }
 
+    /// #650: the Guide's channels are there, and its categories are not.
+    package static let categoriesFailed = "Your categories didn’t load, so you can’t choose by category yet."
+
     // MARK: Sport
 
 
@@ -326,6 +329,12 @@ nonisolated package enum PageWords {
     package static let bookingMovedText = "This recording is set for a different time now. Open this again to see it, or cancel it in Recordings first."
     package static let bindingChangedText = "This recording can’t be matched to its channel now. Try again once the guide has loaded."
     package static let cancellingLabel = "Cancelling the earlier recording"
+    /// #648: the server gave this code's one sign-in, and the answer never reached this device.
+    package static let pairingAnswerLost = "The code was approved, but the answer didn’t reach this device. Request another code."
+    /// #479: the channel to record has left the channel list since the page was loaded (nothing was made).
+    package static let channelGoneText = "This channel is no longer in the channel list, so nothing was scheduled. Refresh, then choose another channel."
+    /// #479: nothing was made because the server is reading its lists again.
+    package static let listUpdatingText = "Your server is updating its lists, so nothing was scheduled. Try again in a moment."
     package static let cancellingEarlierText = "The earlier recording is still being cancelled. Try again once it has gone."
     /// 1.6.2 (item 29, #329): Record on another channel of a game whose recording has started (it is never stopped to move).
     package static func cannotMoveRecordingText(_ channel: String?) -> String {
@@ -338,17 +347,15 @@ nonisolated package enum PageWords {
         return "Now recording on \(channel) instead of \(was)."
     }
     package static let chooseFailed = "That recording couldn’t be chosen. Try again."
-    package static let deleteFailed = "That couldn’t be deleted. Try again."
     package static let ruleAddFailed = "The rule couldn’t be added. Try again."
     package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
-    package static let ruleDeleteFailed = "The rule couldn’t be deleted. Try again."
     package static let recordWhenListedFailed = "It couldn’t be set to record. Try again."
     package static let recordSetAgain = "It was set to record again on another device. Close this, then open it again to stop it."
     package static let followChangeFailed = "That couldn’t be changed. Try again."
     package static let actionFailed = "That couldn’t be done. Try again."
     package static var actionTexts: [String] {
-        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, deleteFailed, ruleAddFailed,
-         ruleChangeFailed, ruleDeleteFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
+        [scheduleUnconfirmed, cancelFailed, changeFailed, removeFailed, chooseFailed, ruleAddFailed,
+         ruleChangeFailed, recordWhenListedFailed, recordSetAgain, followChangeFailed, actionFailed]
     }
 }
 

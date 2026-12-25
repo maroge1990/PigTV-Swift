@@ -417,6 +417,70 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.programmes(for: channel), m.guide[1249].programmes, "back on today: the row's own")
     }
 
+    /// #392: with a later day in the Guide, a channel's card and page began at that day: nothing on now, no rest of today.
+    func testAChannelsCardHasTodayWhateverDayTheGuideShows() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let before = m.programmes(of: m.guide[1249])
+        let expected = try XCTUnwrap(GuideNavigation.programme(in: before, at: Date()))
+        let later = today.addingTimeInterval(2 * 24 * 3600 + 3 * 3600)
+        try await jump(m, to: later)
+        let row = m.guide[1249]
+        XCTAssertFalse(row.programmes.isEmpty)
+        let list = m.schedule(of: row)
+        let card = GuideChannelCardSchedule.make(list, now: Date())
+        XCTAssertEqual(card.onNow, expected)
+        let coming = card.programmes
+        XCTAssertTrue(before.filter { $0.end > Date() }.allSatisfy(coming.contains), "the rest of today")
+        XCTAssertTrue(row.programmes.allSatisfy(coming.contains), "and the day the Guide shows")
+        XCTAssertEqual(Set(list.map(\.startTime)).count, list.count, "each once")
+        try await jump(m, to: today)
+        XCTAssertEqual(m.schedule(of: m.guide[1249]), m.guide[1249].programmes, "back on today: the row's own")
+    }
+
+    /// #392 (review): the days between today and the one the Guide shows are not loaded. Today's last programme has no "Next
+    /// on" from the later day, and one from between, found by Search, has not gone from the guide.
+    func testNothingFollowsAcrossTheDaysThatAreNotLoaded() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let last = try XCTUnwrap(m.guide[1249].programmes.max { $0.startTime < $1.startTime })
+        let later = today.addingTimeInterval(4 * 24 * 3600)
+        try await jump(m, to: later)
+        let row = m.guide[1249]
+        XCTAssertNil(GuideProgrammeCardText.next(after: last, in: m.programmes(of: row, near: last)))
+        let between = later.addingTimeInterval(-36 * 3600).timeIntervalSince1970 * 1000
+        let found = GuideProgramme(title: "A film found", description: nil, startTime: between, endTime: between + 3_600_000)
+        XCTAssertEqual(GuideAiring.current(found, in: m.programmes(of: row, near: found)), found)
+        let shown = try XCTUnwrap(row.programmes.first)
+        XCTAssertNotNil(GuideProgrammeCardText.next(after: shown, in: m.programmes(of: row, near: shown)))
+    }
+
+    /// #392 (review): a programme of today, opened while the Guide shows a later day, is not bound to the booking of the one
+    /// before it, which the server has moved into its slot: Cancel there would cancel the other.
+    func testAMovedBookingIsNotTheOneOfTheProgrammeWhoseSlotItTook() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let list = GuideNavigation.ordered(m.guide[1249].programmes)
+        let pair = try XCTUnwrap(zip(list, list.dropFirst()).first { $0.title != $1.title && $0.start > Date() })
+        try await jump(m, to: today.addingTimeInterval(2 * 24 * 3600))
+        let row = m.guide[1249]
+        func booked(_ title: String) throws -> ScheduledRecording {
+            let json: [String: Any] = ["id": 4, "title": title, "channel_name": row.name, "source_id": row.sourceId, "channel_item_id": row.rawID,
+                                       "program_start": Int64(pair.1.startTime), "program_end": Int64(pair.1.endTime), "status": "scheduled"]
+            return try JSONDecoder().decode(ScheduledRecording.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        m.schedules = [try booked(pair.0.title)]
+        XCTAssertNil(m.activeSchedule(channel: row, programme: pair.1))
+        m.schedules = [try booked(pair.1.title)]
+        XCTAssertEqual(m.activeSchedule(channel: row, programme: pair.1)?.id, 4, "its own")
+    }
+
     /// Today is read again beside the later day, which stays on screen: when what was kept ends soon, when the later day came
     /// from a changed guide, and when today's own load had stopped short (Codex, #639).
     func testTodayIsReadAgainBesideTheLaterDay() async throws {

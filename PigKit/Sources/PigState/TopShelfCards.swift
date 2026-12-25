@@ -50,7 +50,7 @@ nonisolated package enum TopShelfCardLayout {
     /// Bumped whenever the design changes, so every card is redrawn.
     /// 2: D-85 (S1 live marker, S6 solid text): every cached card is drawn again.
     /// 3: every logo at one size.
-    package static let version = 3
+    package static let version = 4
 
     /// The logo's drawn size in points: its native pixel size at the render
     /// scale (one logo pixel per card pixel), fitted to `box` keeping its
@@ -141,7 +141,7 @@ nonisolated package struct TopShelfCardContent: Equatable, Sendable {
     package var channel: String
     /// The programme (nil: a channel card).
     package var title: String?
-    /// S1 (D-85): the red live dot and "Live" are drawn before this line when set.
+    /// S1 (D-85): the red dot and "On now" are drawn before this line when set.
     package var live: Bool
     /// "7:30 – 9:00 pm" (empty on a channel card).
     package var line: String
@@ -223,8 +223,9 @@ package struct TopShelfCardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: PigSpacing.s) {
                 if content.live {
-                    // S1 (D-85): the red dot and "Live" in the live-text red, no badge.
-                    PigLiveLabel(text: "Live", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
+                    // S1 (D-85): the red dot and words in the live-text red, no badge. "On now", whatever is on (Mark, 25 Dec
+                    // 2026): the word Live is for a live broadcast.
+                    PigLiveLabel(text: "On now", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
                 }
                 if !content.line.isEmpty {
                     Text(content.line)
@@ -443,19 +444,18 @@ package enum TopShelfCardExport {
         return result
     }
 
-    /// Now and next (or the channel alone without programme data).
+    /// Now and next, then always the channel alone (#649): the picture once both have ended and the app has not run since,
+    /// and the only one without programme data.
     package static func contents(for entry: TopShelfSnapshot.Entry, now: Date) -> [(TopShelfCardContent, TopShelfSnapshot.Slot?)] {
         let slots = entry.programmes.filter { $0.end > now }.prefix(2)
-        guard !slots.isEmpty else {
-            return [(TopShelfCardContent(channel: entry.name, title: nil, live: true, line: "", progress: nil), nil)]
-        }
-        return slots.map { slot in
+        let channelAlone = TopShelfCardContent(channel: entry.name, title: nil, live: true, line: "", progress: nil)
+        return slots.map { slot -> (TopShelfCardContent, TopShelfSnapshot.Slot?) in
             let times = "\(slot.start.formatted(date: .omitted, time: .shortened)) – \(slot.end.formatted(date: .omitted, time: .shortened))"
             // The next programme is drawn as it will look while it is on.
             let progress = TopShelfCardLayout.progress(start: slot.start, end: slot.end, at: now)
             return (TopShelfCardContent(channel: entry.name, title: slot.title, live: true, line: times,
                                         progress: progress ?? 0), slot)
-        }
+        } + [(channelAlone, nil)]
     }
 
     package static func renderPNG(_ content: TopShelfCardContent, logo: UIImage?, look: TopShelfLogoLook?) -> Data? {
@@ -497,8 +497,10 @@ extension BrowseModel {
         var sources: [String: String] = [:]
         for entry in snapshot.channels {
             let key = "\(entry.sourceId):\(entry.id)"
-            if !guideIsPreview, let row = guideChannel(id: key), let logo = logo(for: row) { sources[key] = logo }
-            else if let favourite = favourites.first(where: { $0.id == key }), let logo = logo(for: favourite) { sources[key] = logo }
+            let identity = entry.stableId.map { Channel.identityKey(sourceId: entry.sourceId, stableId: $0) } ?? key // #646
+            if !guideIsPreview, let row = guideRow(id: key, identityKey: identity), let logo = logo(for: row) { sources[key] = logo }
+            else if let favourite = favourites.first(where: { $0.identityKey == identity }) ?? favourites.first(where: { $0.id == key && $0.stableId == nil }),
+                    let logo = logo(for: favourite) { sources[key] = logo }
         }
         return sources
     }

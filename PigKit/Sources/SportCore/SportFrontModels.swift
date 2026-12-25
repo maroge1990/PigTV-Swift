@@ -304,6 +304,21 @@ nonisolated extension SportFrontText {
     /// The live dot (and Watch, and a place among live): a game under way, or on air before play (#203).
     package static func showsLive(_ game: SportsGame) -> Bool { SportStatus.underWay(game.status) || game.isOnAir }
 
+    /// PigTV#621: past its listed start with the scores feed yet to say play has begun (still `scheduled`, or `unknown`
+    /// while ESPN goes unread), and on one of its channels now. It is listed with the live games, worded "On air": never
+    /// as live, and with no score. `now`: ms, the front answer's own time (`SportFront.now`). Never a card the server made
+    /// from the guide alone (`dataSource` "guide"): a programme's title is no fixture.
+    package static func startedOnAir(_ game: SportsGame, at now: Double) -> Bool {
+        !SportStatus.underWay(game.status) && game.dataSource != "guide" && game.start <= now && playable(game, at: date(now)) != nil
+    }
+
+    /// A game Live now lists: under way, on air before play, or started and on air (`startedOnAir`, which also decides
+    /// for one flagged on air before play once its start has passed). Every other fixture not over is in Coming up, so a
+    /// game is always in one of the two.
+    package static func inLiveNow(_ game: SportsGame, at now: Double) -> Bool {
+        SportStatus.underWay(game.status) || (game.isOnAir && game.start > now) || startedOnAir(game, at: now)
+    }
+
     /// TestFlight 504: a front page game row's status (its clock, "Live") is drawn in S1's live style, the red dot and
     /// red words, while the game shows live; a row with no status words has nothing to mark.
     package static func rowStatusIsLive(_ game: SportsGame, status: String) -> Bool { !status.isEmpty && showsLive(game) }
@@ -373,6 +388,8 @@ nonisolated extension SportFrontText {
                           calendar: Calendar = .current) -> String {
         // 1.12.0 (fix 5): at a break the served words ("Half", "End Q1"), never the clock it stopped on ("Q2 0:00").
         if game.status == "break" { return game.statusLabel }
+        // PigTV#621: once the listed start has passed, just "On air" ("starts 3:10 pm" would be wrong).
+        if startedOnAir(game, at: front.now) { return "On air" }
         if game.isOnAir { return startShown ? "On air" : onAirLine(game, calendar: calendar) }
         guard !front.scoresUnavailable, game.freshness == "fresh", game.family != .motorsport else { return cardWord(game) }
         var parts: [String] = []
@@ -396,8 +413,11 @@ nonisolated extension SportFrontText {
         return word == "Live" ? "Live" : word
     }
 
-    /// Scores to draw, one per competitor, or nil (spoiler-free, stale or not a two-sided game).
-    package static func scores(_ game: SportsGame, spoilerFree: Bool) -> [String]? { game.visibleScores(hidden: spoilerFree) }
+    /// Scores to draw, one per competitor, or nil (spoiler-free, stale or not a two-sided game; PigTV#621: or no word yet
+    /// that play has begun, when a "0–0" would claim it has).
+    package static func scores(_ game: SportsGame, spoilerFree: Bool) -> [String]? {
+        game.status == "scheduled" ? nil : game.visibleScores(hidden: spoilerFree)
+    }
 
     /// Neutral progress ("Quarter 2 · 5:00"), then the situation unless spoiler-free.
     package static func situation(_ game: SportsGame, spoilerFree: Bool) -> String? {
@@ -514,6 +534,14 @@ nonisolated package enum SportCardRules {
         }
         return select(event, now: now)
     }
+
+    /// PigTV#652: a game past its start that no channel lists, or whose broadcast has ended: nothing to watch, and Record
+    /// needs a start still to come.
+    package static func startedUnlisted(_ game: SportsGame, now: Date) -> Bool {
+        !game.terminal && !SportFrontText.isNextRound(game) && game.start <= now.timeIntervalSince1970 * 1000
+            && (SportFrontText.event(game).map { select($0, now: now) == .none } ?? true)
+    }
+    package static let startedUnlistedWords = "There is no channel to watch this game on right now."
 
     /// Validation (cricket tour chips): what a finished game's press from a fresh lookup did: played, no recording of it
     /// in the fresh list, or the lookup failed.

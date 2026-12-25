@@ -124,7 +124,7 @@ nonisolated package enum PlayerGames {
                      calendar: Calendar = .current, now: Date = Date()) -> [PlayerGame] {
         guard let front else { return [] }
         let live = front.games.filter {
-            SportFrontText.showsLive($0) && !$0.channels.isEmpty && SportFrontText.playable($0, at: now) != nil
+            SportFrontText.inLiveNow($0, at: front.now) && !$0.channels.isEmpty && SportFrontText.playable($0, at: now) != nil
         }
         let sportOf = Dictionary(front.sports.map { ($0.league, $0.sportName) }, uniquingKeysWith: { first, _ in first })
         let ordered = ordered(live.filter { $0.followed == true }, sportOrder: sportOrder, sportOf: sportOf)
@@ -166,7 +166,7 @@ nonisolated package enum PlayerGames {
         let followedSides = game.followedSides ?? []
         return PlayerGame(game: game, league: labels[game.league] ?? game.league,
                           clock: clock(game, in: front, hidden: withheld, calendar: calendar),
-                          sides: sides, recording: recording, live: !game.isOnAir,
+                          sides: sides, recording: recording, live: SportStatus.underWay(game.status),
                           followedSides: followedSides,
                           channel: SportFrontText.playable(game, at: now)?.channels.first?.name ?? game.channels.first?.name,
                           recordingStatus: game.recording.map { $0.status ?? "scheduled" },
@@ -340,14 +340,34 @@ nonisolated package enum LivePause {
 
     package enum Resume: Equatable { case inPlace, toLive, again }
 
-    package static func resume(after paused: TimeInterval) -> Resume {
-        paused >= maxSeconds ? .again : paused >= windowSeconds ? .toLive : .inPlace
+    /// PigTV #616. `placed`: how long ago the paused picture was put where it is, when the viewer has moved it since the
+    /// pause. `rewound`: how much further behind live than usual (`PlayerSeekWindow.liveOffset`) it was then; the window has
+    /// that much less left. Not at once: the window's start, which a scan or a scrub goes back to, is still in it then.
+    package static func resume(after paused: TimeInterval, placed: TimeInterval? = nil, rewound: TimeInterval = 0) -> Resume {
+        if paused >= maxSeconds { return .again }
+        let placed = placed ?? paused
+        return placed + (placed >= shortSeconds ? max(0, rewound) : 0) >= windowSeconds ? .toLive : .inPlace
     }
+    private static let shortSeconds: TimeInterval = 10
 
     /// What the player says while paused, or nil.
     package static func notice(after paused: TimeInterval) -> String? {
         if paused >= maxSeconds { return "Paused for 30 minutes, so the stream was stopped. Play goes back to live." }
         if paused >= warnSeconds { return "Paused for 28 minutes: the stream stops in 2 minutes unless you play." }
         return nil
+    }
+}
+
+/// Where a playing channel is in a list the player steps through.
+package enum PlayerChannels {
+    /// Its own listing, else (#646: the list was read since, in another order) the channel itself wherever it is now.
+    package static func index(of channel: Channel, in list: [Channel]) -> Int? {
+        list.firstIndex { $0.isSameListing(as: channel) } ?? list.firstIndex { $0.isSame(as: channel) }
+    }
+
+    /// Whether the row at `index` is the one that `channel`, playing, is marked on: one row, wherever the channel is now.
+    package static func isPlaying(_ index: Int, in list: [Channel], playing channel: Channel) -> Bool {
+        list.indices.contains(index) && list[index].isSame(as: channel)
+            && (list[index].id == channel.id || Self.index(of: channel, in: list) == index)
     }
 }

@@ -141,8 +141,10 @@ final class SportRuleOwnerTests: XCTestCase {
         let sent = rules.log.value.count
         XCTAssertEqual(settings.rule("Football", "Arsenal")?.isOn, false, "switched off in Scheduled: off in Settings")
         let off = try XCTUnwrap(team(browse))
-        let deleted = await browse.deleteRule(off)
-        XCTAssertTrue(deleted)
+        let presenter = presenter()
+        browse.removeRuleWithUndo(off, presenter: presenter)
+        presenter.commitPendingUndo()
+        for _ in 0..<500 where rules.log.value.count < sent + 4 || browse.mutationBusy { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertNil(settings.rule("Football", "Arsenal"), "deleted in Scheduled: gone from Settings")
         XCTAssertEqual(rules.log.value.count, sent + 4, "only Scheduled's DELETE and its reloads were sent: \(rules.log.value)")
     }

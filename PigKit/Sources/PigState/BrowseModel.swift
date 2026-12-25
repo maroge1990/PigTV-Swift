@@ -86,8 +86,8 @@ final package class BrowseModel {
     package func programmesNow(on row: GuideChannel, of channel: Channel) -> [GuideProgramme] { guideData.programmesNow(on: row, of: channel) }
     package func asChannel(_ channel: GuideChannel) -> Channel { guideData.asChannel(channel) }
     package func playableChannels(_ rows: [GuideChannel]) -> [Channel] { guideData.playableChannels(rows) }
-    package var guideHeadingIDs: Set<String> { guideData.guideHeadingIDs }
     package func isGuideHeading(id: String) -> Bool { guideData.isGuideHeading(id: id) }
+    package var guideHeadings: ChannelSet { guideData.guideHeadings }
     package func number(for channel: GuideChannel) -> Int? { guideData.number(for: channel) }
     package func isFlaky(_ channel: GuideChannel) -> Bool { guideData.isFlaky(channel) }
     package func quality(of channel: GuideChannel) -> SportQuality? { guideData.quality(of: channel) }
@@ -97,6 +97,10 @@ final package class BrowseModel {
     package func logo(for channel: Channel) -> String? { guideData.logo(for: channel) }
     package var guideState: PageState { guideData.guideState }
     package func guideRow(id: String, identityKey: String) -> GuideChannel? { guideData.guideRow(id: id, identityKey: identityKey) }
+    package func guideRow(for channel: GuideChannel) -> GuideChannel? { guideData.guideRow(for: channel) }
+    package func programmes(of channel: GuideChannel) -> [GuideProgramme] { guideData.programmes(of: channel) }
+    package func programmes(of channel: GuideChannel, near programme: GuideProgramme) -> [GuideProgramme] { guideData.programmes(of: channel, near: programme) }
+    package func schedule(of channel: GuideChannel) -> [GuideProgramme] { guideData.schedule(of: channel) }
     package var guideCategoriesEnabled: Bool { guideData.guideCategoriesEnabled }
     package var guideCategories: GuideCategoriesModel { guideData.guideCategories }
     #if DEBUG
@@ -134,6 +138,7 @@ final package class BrowseModel {
     package func loadRecordings(beganSince date: Date) -> Task<Void, Never>? { recordingsData.loadRecordings(beganSince: date) }
     package func loadRecordings(startedAfter write: Date) async { await recordingsData.loadRecordings(startedAfter: write) }
     package static func actionText(_ plain: String, _ error: Error) -> String? { RecordingsData.actionText(plain, error) }
+    package func scheduledState(isEmpty: Bool) -> PageState { recordingsData.scheduledState(isEmpty: isEmpty) }
     package func recordingsState(isEmpty: Bool, failure: PageFailure = PageWords.recordingsFailed) -> PageState { recordingsData.recordingsState(isEmpty: isEmpty, failure: failure) }
     package var recordingsNavigation: RecordingsNavigation { recordingsData.recordingsNavigation }
     package func isScheduled(_ event: SportEvent, on channel: SportEventChannel) -> Bool { recordingsData.isScheduled(event, on: channel) }
@@ -171,13 +176,12 @@ final package class BrowseModel {
     package func chooseWhenFree(_ item: ScheduledRecording) async { await recordingsData.chooseWhenFree(item) }
     package static var chooseChanged: String { RecordingsData.chooseChanged }
     package func choose(_ item: ScheduledRecording) async { await recordingsData.choose(item) }
-    package func deleteSchedule(_ item: ScheduledRecording) async { await recordingsData.deleteSchedule(item) }
     package func progress(for recording: Recording) -> RecordingProgress { recordingsData.progress(for: recording) }
     package func toggleWatched(_ item: Recording, to target: Bool? = nil) async { await recordingsData.toggleWatched(item, to: target) }
+    package func setWatched(_ items: [Recording], to watched: Bool) async { await recordingsData.setWatched(items, to: watched) }
     package func watchStart(_ item: Recording) async -> RecordingActions.Start { await recordingsData.watchStart(item) }
     package var recordingRemovalKeys: Set<String> { recordingsData.recordingRemovalKeys }
     package func isBeingRemoved(_ recording: Recording) -> Bool { recordingsData.isBeingRemoved(recording) }
-    package func delete(_ item: Recording) async { await recordingsData.delete(item) }
     package func loadRules() async throws -> [RecordingRule] { try await recordingsData.loadRules() }
     package func reloadRules() async { await recordingsData.reloadRules() }
     package func readRules() async -> RecordingsData.RulesRead { await recordingsData.readRules() }
@@ -187,7 +191,6 @@ final package class BrowseModel {
     package func changeRuleAnswering(_ choose: () -> RuleChange?) async throws -> RuleAnswered { try await recordingsData.changeRuleAnswering(choose) }
     package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? { await recordingsData.addGameRule(game, before: before, after: after) }
     @discardableResult package func deleteRule(id: Int, game: String? = nil) async -> Bool { await recordingsData.deleteRule(id: id, game: game) }
-    @discardableResult package func deleteRule(_ rule: RecordingRule) async -> Bool { await recordingsData.deleteRule(rule) }
     #if DEBUG
     package func setRecordingsFixtureState(_ state: String) { recordingsData.setRecordingsFixtureState(state, retryAfter: AppFreshness.interval) }
     #endif
@@ -286,7 +289,7 @@ final package class BrowseModel {
     package func playable(_ channel: SportEventChannel) -> Channel {
         let row = guideRow(id: channel.id, identityKey: channel.identityKey)
         return Channel(rawID: channel.rawID, sourceId: channel.sourceId, name: channel.name, logo: logo(for: channel),
-                       category: row?.category, now: nil, next: nil, stableId: channel.stableId ?? row?.stableId,
+                       category: row?.category, now: nil, next: nil, stableId: channel.stableId,
                        number: channel.number ?? row?.number, measured: channel.measured ?? row?.measured?.known,
                        serverQuality: channel.quality) // Codex R1 #8: the player's Quality list reads as Record's
     }
@@ -307,12 +310,12 @@ final package class BrowseModel {
     // Matched on the stable identity (server 0097): one favourite covers every
     // listing of a cross-listed channel, as it does on the server.
     package func isFavourite(_ channel: Channel) -> Bool {
-        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+        favourites.contains { $0.isSame(as: channel) }
     }
 
     /// The same for a guide row (Q1 A, D-85: the guide's channel column marks favourites).
     package func isFavourite(_ channel: GuideChannel) -> Bool {
-        favourites.contains { $0.identityKey == channel.identityKey || $0.id == channel.id }
+        favourites.contains { $0.isSame(as: channel) }
     }
 
     // Used by the player's action row; the favourites list is reloaded so the
@@ -320,7 +323,7 @@ final package class BrowseModel {
     package func setFavourite(_ channel: Channel, _ value: Bool) async -> Bool {
         do {
             let result: ActionResult = try await client.request("favorites", method: value ? "POST" : "DELETE",
-                body: FavouriteBody(sourceId: channel.sourceId, itemId: channel.rawID))
+                body: FavouriteBody(sourceId: channel.sourceId, itemId: channel.rawID, stableId: channel.stableId))
             guard result.success else { return false }
             await loadFavourites()
             return true

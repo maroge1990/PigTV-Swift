@@ -554,7 +554,7 @@ extension PadLivePlayerChrome {
         case .quality:
             let feeds = qualityFeeds
             placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: feeds.count)) {
-                PlayerPhoneList(scrollTo: feeds.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.quality") {
+                PlayerPhoneList(scrollTo: PlayerChannels.index(of: playback.channel, in: feeds), identifier: "player.pad.list.quality") {
                     ForEach(Array(feeds.enumerated()), id: \.offset) { index, _ in
                         qualityRow(feeds, index).frame(height: PlayerPhoneLayout.listRow).id(index)
                     }
@@ -563,7 +563,7 @@ extension PadLivePlayerChrome {
         case .channels:
             let channels = app.playerChannels
             placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: channels.count)) {
-                PlayerPhoneList(scrollTo: channels.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.channels") {
+                PlayerPhoneList(scrollTo: PlayerChannels.index(of: playback.channel, in: channels), identifier: "player.pad.list.channels") {
                     ForEach(0..<channels.count, id: \.self) { index in
                         zapRow(channels, index, now: now).frame(height: PlayerPhoneLayout.listRow).id(index)
                     }

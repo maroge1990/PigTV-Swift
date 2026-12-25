@@ -87,6 +87,18 @@ nonisolated package enum RecordingResume {
         defaults.removeObject(forKey: offlineKey(resumeKey))
     }
 
+    /// #650: this device's saved positions of recordings that are gone (`kept`: those listed, and the downloads' own) are
+    /// cleared out; they only ever grew. Only this account's on this server (`anyKey`: one of its keys), and never a
+    /// position still waiting to be sent.
+    package static func clearOld(like anyKey: String, kept: Set<Int>, defaults: UserDefaults = .standard) {
+        guard let end = anyKey.lastIndex(of: ".") else { return }
+        let scope = anyKey[...end]
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(scope) {
+            guard let id = Int(key.dropFirst(scope.count)), !kept.contains(id) else { continue }
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     package static func source(server: RecordingPosition?, local: Double) -> (position: Double, watched: Bool) {
         if let server { return (server.position_sec ?? 0, server.watched ?? false) }
         return (local, false)
@@ -105,6 +117,18 @@ nonisolated package enum RecordingResume {
     package static func prompt(position: Double, watched: Bool, fromBeginning: Bool = false) -> Double? {
         guard !fromBeginning, position.isFinite, position > 10, !watched else { return nil }
         return position
+    }
+
+    /// Whether a saved position is the recording's end (its last 30 s): nothing is left to resume.
+    package static func atEnd(position: Double, of duration: Double?) -> Bool {
+        guard let duration, duration > 0 else { return false }
+        return position >= duration - 30
+    }
+
+    /// PigTV #628: whether a play that says it reached its end did, or broke off short of the file's own length.
+    package static func reachedEnd(clock: Double, duration: Double) -> Bool {
+        guard duration.isFinite, clock.isFinite else { return true }
+        return clock >= duration - 5
     }
 
     /// "1:05:09" / "12:03".

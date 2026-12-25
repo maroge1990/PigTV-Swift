@@ -40,20 +40,23 @@ extension BrowseModel {
     private func isAheadOfTheGuide(_ schedule: ScheduledRecording, channel: GuideChannel, programme: GuideProgramme) -> Bool {
         func plain(_ title: String) -> String { title.trimmingCharacters(in: .whitespaces).lowercased() }
         let title = plain(schedule.title)
+        // #392: a programme of today, opened while the Guide shows a later day, is compared with today's list and its age.
+        let kept = guideData.keptToday(of: channel, at: programme)
+        let loadedAt = kept == nil ? guideLoadedAt : guideData.todayLoadedAt
         // Another episode under the same title (Codex round 2, high): only when this guide can be older than the booking's
         // time, or a show that is on every hour could never be changed from the Guide.
         if title == plain(programme.title) {
             // A card opened before the guide was read again shows the episode that was here (Codex, round 2's check, high).
             // By the channel's own identity: a playlist put in another order gives it another id.
-            let current = guide.first { $0.identityKey == channel.identityKey } ?? guide.first { $0.id == channel.id }
-            if let now = current?.programmes
+            let current = kept ?? guideRow(for: channel)?.programmes
+            if let now = current?
                 .first(where: { Int64($0.startTime) == Int64(programme.startTime) }), !Self.sameEpisode(now, programme) { return true }
             // The first list has nothing to compare with: read well after the guide, any of its bookings may have moved since.
             // At a launch the two come together, and that guide is as new as the list.
-            guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > guideLoadedAt ?? .distantPast }) == true
-                    || guideLoadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
+            guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > loadedAt ?? .distantPast }) == true
+                    || loadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
         }
-        let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
+        let listed = kept ?? (channel.programmes.isEmpty ? programmes(of: channel) : channel.programmes)
         return listed.contains {
             plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
                 && abs($0.startTime - programme.startTime) <= Self.followsWithin

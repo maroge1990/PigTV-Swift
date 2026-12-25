@@ -50,11 +50,11 @@ final class ReconcileOutlastsOneMarkTests: XCTestCase {
         let key = PendingRemoval.key(.cancelSchedule, 5)
         func scheduledReads() -> Int { http.requests(path: "/api/recordings/scheduled").count }
 
-        // 1. Record is refused: the refusal mark. Its own first read fails.
+        // 1. Record is refused: the refusal mark. Its own first read and its reload's fail.
         let made = await browse.record(request, airing: airing, before: nil, after: nil)
         XCTAssertFalse(made)
         XCTAssertNotNil(browse.recordingStore.refusedAirings[key])
-        for _ in 0..<500 where scheduledReads() < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where scheduledReads() < 3 { try await Task.sleep(for: .milliseconds(10)) }
 
         // 2. The page's poll is asked for after the refusal (its answer is held).
         pollArmed.value = true

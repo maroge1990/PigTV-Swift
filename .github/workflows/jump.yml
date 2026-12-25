@@ -26,8 +26,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -48,8 +47,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -70,8 +68,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -92,8 +89,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -114,8 +110,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -136,8 +131,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -158,8 +152,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -180,8 +173,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -202,8 +194,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
@@ -224,8 +215,7 @@ jobs:
       - name: The same tests on the old code
         if: success() || failure()
         run: |
-          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
-          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
+          bash .github/scripts/old.sh
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old

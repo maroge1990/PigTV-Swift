@@ -274,7 +274,7 @@ controls are not used for live play.
   The on-disk guide cache is unchanged (`saveCache` still runs once, right when the initial
   load's paging finishes, before any extension, so it stays about one day; never for a later day). While the rows are a
   later day's (a jump), `GuideData` keeps today's programmes apart and reads them again when they age (#639): the player and its Record ask `programmes(for:)`
-  or `programmesNow(on:of:)`, never a row's own list. Measured on 1 000 channels (offline fixture,
+  or `programmesNow(on:of:)`, a channel's card and page `schedule(of:)` (today's, then the shown day's; the days between are not loaded, #392), a programme's card `programmes(of:near:)`, never a row's own list. Measured on 1 000 channels (offline fixture,
   `PIGTV_UI_TEST_CHANNELS=1000`): merging one 24 h slice into every row took **~200 ms** end to end (network round trip +
   JSON decode + the single rebuilt-array `guide` assignment), well under the UI's stall budget; tab-switch and grid-navigation
   perf tests (`TabSwitchUITests`, `GuideJourneysUITests`) show no regression. Pure functions and tests:
@@ -284,7 +284,7 @@ controls are not used for live play.
   next-day data with no server to extend from) moves right past 24 h and confirms real programmes keep appearing
   (`testMovingRightPast24HoursReachesTheNextDaysProgrammes` — on the old code this hangs the app: "process main thread busy
   for 30.0 s", confirming the wall).
-- **Section headings (#372, Apple 404; Mark's option A).** A divider channel some providers send (`### SPORTS ###`, programmes titled with symbols) is drawn as a slim band across the grid: its label in the eyebrow style (`Eyebrow`, accent text colour) at the channel column's left edge, then a hairline (`pigBorder`) to the right edge; no tile, no programmes. The rule is `GuideHeading` (`GuideHeadings.swift`, pure): the channel has programmes and every title is a run of at least three symbols with no letter or digit (a placeholder `—` or an empty title is not), and its trimmed name begins and ends with decoration (anything but a letter, digit or space) around at least one letter, with no bracket left inside (`[UK] BBC One (HD)` is a channel); the label is the name without it. A channel with no programmes is never a heading (it keeps its placeholder row). In the grid a heading is a section of one item (`GuideGridHeadingCell`), half a row high (`GuideGridMetrics.headingHeight`, 40): rows sit by `GuideGridRowGeometry` (a row's top is `row × rowHeight` less half a row per heading above it, found by binary search; with no headings it is exactly the old arithmetic, so such a guide lays out as before). `GuideGridStore.setRows` finds the headings once per apply. A heading never takes focus (`canFocusItemAt`), is never selected, pressed or long-pressed, so Up/Down pass over it (two in a row, first or last row alike) and Left/Right stay in their row; a channel right under a heading scrolls its heading on screen with it (`clampedY`). An apply that turns a row into a heading or back takes the reload path, which keeps the focused (else top) row where it was on screen and hands focus to the nearest channel if the focused one became a heading. Channel lists built from the Guide's rows leave headings out, by the heading ids `GuideStore.headingIDs` finds once per change of the guide: the player's channels, channel up/down, the warmer's guess and Go to number go through `AppModel.playerZapList` (a zap list saved before a row became a heading is reconciled), Search (the server's answer too, and again at Watch), the Top Shelf (favourites included) and the iPhone's On now list. Now and Jump to resolve a remembered row that became a heading to its nearest channel. Tests: `GuideHeadingRuleTests`, `GuideHeadingTests`, `GuideHeadingsUITests` (fixture `PIGTV_UI_TEST_GUIDE_SHAPE=headings`).
+- **Section headings (#372, Apple 404; Mark's option A).** A divider channel some providers send (`### SPORTS ###`, programmes titled with symbols) is drawn as a slim band across the grid: its label in the eyebrow style (`Eyebrow`, accent text colour) at the channel column's left edge, then a hairline (`pigBorder`) to the right edge; no tile, no programmes. The rule is `GuideHeading` (`GuideHeadings.swift`, pure): the channel has programmes and every title is a run of at least three symbols with no letter or digit (a placeholder `—` or an empty title is not), and its trimmed name begins and ends with decoration (anything but a letter, digit or space) around at least one letter, with no bracket left inside (`[UK] BBC One (HD)` is a channel); the label is the name without it. A channel with no programmes is never a heading (it keeps its placeholder row). In the grid a heading is a section of one item (`GuideGridHeadingCell`), half a row high (`GuideGridMetrics.headingHeight`, 40): rows sit by `GuideGridRowGeometry` (a row's top is `row × rowHeight` less half a row per heading above it, found by binary search; with no headings it is exactly the old arithmetic, so such a guide lays out as before). `GuideGridStore.setRows` finds the headings once per apply. A heading never takes focus (`canFocusItemAt`), is never selected, pressed or long-pressed, so Up/Down pass over it (two in a row, first or last row alike) and Left/Right stay in their row; a channel right under a heading scrolls its heading on screen with it (`clampedY`). An apply that turns a row into a heading or back takes the reload path, which keeps the focused (else top) row where it was on screen and hands focus to the nearest channel if the focused one became a heading. Channel lists built from the Guide's rows leave headings out, by the heading ids `GuideStore.headingIDs` finds once per change of the guide: the player's channels, channel up/down and Go to number go through `AppModel.playerZapList` (a zap list saved before a row became a heading is reconciled), Search (the server's answer too, and again at Watch), the Top Shelf (favourites included) and the iPhone's On now list. Now and Jump to resolve a remembered row that became a heading to its nearest channel. Tests: `GuideHeadingRuleTests`, `GuideHeadingTests`, `GuideHeadingsUITests` (fixture `PIGTV_UI_TEST_GUIDE_SHAPE=headings`).
 - **Guide focus model:** `GuideFocus(channel, start)`; `start == nil` is the channel tile, `-1` the no-EPG placeholder (the old tvOS edge targets −2/−3 are gone). The grid reports it (`gridFocus`); nothing in GuideView assigns it. `viewport` (half-hour aligned, the time asked for) drives the 24-hour data loads (`model.window`) and Earlier/Later; what the grid actually shows at its left edge (`GuideGridMath.shownStart`: the viewport clamped to the loaded data, reported by `shownChanged` into `GuideMoment.shown`) drives the day strip's chosen chip (TV and iPad), the header date and Jump to's day (#393). A request beyond the loaded data waits at the clamp (`pendingJump` in the grid) and moves on when a reload or extension reaches it; any other commit drops it.
 - **iPad guide (build 29; Mark: a swipe moved the old SwiftUI grid by one step, not with the finger).** The same `GuideGridView` with **free touch scrolling**: `GuideGridCollectionView.locksX = false` on iOS, `isDirectionalLockEnabled`, a normal pan with deceleration; `scrollViewWillEndDragging` moves the target to the nearest half hour (`GuideGridMath.snappedOffsetX`, pure: half hours are clock times, so it holds when the loaded window starts off the half hour; the nearest inside the content otherwise), and the viewport is committed when scrolling stops (`commitScrolledViewport` → header date, day loading, Earlier/Later). A new pan stops a header button's animation. The channel column stays pinned and the time header follows `contentOffset.x` as on the TV (header 34 pt, caption-sized labels on iOS). Taps: a live programme plays, a later one opens details, the tile/placeholder plays (`didSelectItemAt`, deselected at once); touch and hold opens the TV's long-press menu; a pressed cell takes the focus look (`state.isHighlighted`). Focus claims (`claimFocus`, `restoreFocus`, `claimGridFocus`) are tvOS-only. The header gains Now on iPad; the summary line reads "Tap a programme on now to watch, a later one for details • Touch and hold for options". iPhone (compact width) keeps the On now list. Tests: `testFreeScrollSnapsToTheNearestHalfHour`. Screenshots `docs/evidence/2026-09-25-b29-ipad-guide-{dark,light}.jpg`.
 
@@ -346,7 +346,7 @@ controls are not used for live play.
   background while `AppModel.endPlayback` awaits release; clearing `ready` during exit cannot show the tuning card again.
   A player closed on the tuning card goes at once, while its play waits for its resolve and release: that play is closing,
   not one to switch from. A new play opens the player at once and resolves after that release (PigTV #613).
-- **Player layering:** conflict/error/reconnecting states replace the player. **tvOS:** `CustomPlayerView` (`CustomPlayer.swift`) is the only player — `PlayerLayerView` video + one chrome layer switching between hidden / info / scrub / switcher (`channels`) / tracks, driven by in-view remote handlers and `PlayerRemoteInput` (1.3.0, above), no AVKit. **iOS/iPadOS:** `NativePlayer` (AVPlayerViewController with **`showsPlaybackControls = false`** since build 31, so it only draws the picture) + PigTV's touch controls (`PadLivePlayerChrome`, below). A1.2: the "Preparing…"/reconnecting states in `ContentView.swift`'s `PlayerScreen` show a `TuningCard` (channel `LogoTile`, name, current/next programme from cached guide data, a "Tuning…"/"Reconnecting…" spinner), not a bare `ProgressView` — **on iOS too since build 29**. Since 1.12.0 (item 4, T17, TC1-TC4; `TuningCardContent`, pure) the card has two contents with its rows in one order (identity, middle, timing, grey line, Tuning…, the slow-start line) and never "Next": a play from Sport whose game is in the cached Sport answer shows the competition badge and round, the teams' logos and names with the score (only where Live games would show it) or "v" (or an event and session), the live state in red (`TuningCardContent.isLive`: in play, at a break or on air before play) and the channel as the grey line; every other play shows the channel, the programme's art, title, start · bar · end and the episode. On the Apple TV nothing sits under the card: it holds the focus and Menu closes the player (`TuningCardContent.showsClose`); touch keeps Close. Tests `PlayerTuningCardTests`, `PlayerTuningUITests` (fixture `player-tuning` with `PIGTV_UI_TEST_TUNING_SPORT=1`).
+- **Player layering:** conflict and error states replace the player; while the stream reconnects the Apple TV's goes too, and the touch player stays under the card, because its view owns Picture in Picture (`PlayerScreenLayers`, #616). **tvOS:** `CustomPlayerView` (`CustomPlayer.swift`) is the only player — `PlayerLayerView` video + one chrome layer switching between hidden / info / scrub / switcher (`channels`) / tracks, driven by in-view remote handlers and `PlayerRemoteInput` (1.3.0, above), no AVKit. **iOS/iPadOS:** `NativePlayer` (AVPlayerViewController with **`showsPlaybackControls = false`** since build 31, so it only draws the picture) + PigTV's touch controls (`PadLivePlayerChrome`, below). A1.2: the "Preparing…"/reconnecting states in `ContentView.swift`'s `PlayerScreen` show a `TuningCard` (channel `LogoTile`, name, current/next programme from cached guide data, a "Tuning…"/"Reconnecting…" spinner), not a bare `ProgressView` — **on iOS too since build 29**. Since 1.12.0 (item 4, T17, TC1-TC4; `TuningCardContent`, pure) the card has two contents with its rows in one order (identity, middle, timing, grey line, Tuning…, the slow-start line) and never "Next": a play from Sport whose game is in the cached Sport answer shows the competition badge and round, the teams' logos and names with the score (only where Live games would show it) or "v" (or an event and session), the live state in red (`TuningCardContent.isLive`: in play, at a break or on air before play) and the channel as the grey line; every other play shows the channel, the programme's art, title, start · bar · end and the episode. On the Apple TV nothing sits under the card: it holds the focus and Menu closes the player (`TuningCardContent.showsClose`); touch keeps Close. Tests `PlayerTuningCardTests`, `PlayerTuningUITests` (fixture `player-tuning` with `PIGTV_UI_TEST_TUNING_SPORT=1`).
 - **Shared player parts** (`PlayerShared.swift`, sizes in `PlayerMetrics`): `LogoTile`, `TuningCard`, `PlayerChannelRow`
   (the TV's rows), `PlayerCommands` (Favourite and Record now, with their notices), `PlayerInfoText`, `PlayerChromeTimer`
   and `AppModel.playerChannels` (the zap list, else the guide). Tests `PlayerSharedTests`. **Fixture:**
@@ -430,6 +430,12 @@ controls are not used for live play.
   loads the guide when none is loaded, else brings a stale one up to date (`refreshGuideIfStale`), refreshes favourites
   and exports the Top Shelf, at once and every minute, whichever tab shows; returning to the foreground restarts it, so
   the Top Shelf is current the next day. Tests `ZapListTests`, `PlayOverCoversTests`, `AppFreshnessTests`.
+- **A channel is named by its own identity (#646, #479).** `id` is a position in the provider's list; `stableId` (a current
+  server) is the channel. Resolve, favourites, recordings, series rules and Top Shelf links send both, and the
+  server goes by the identity. In the app, `Channel.isSame(as:)` compares channels and `guideRow(id:identityKey:)` finds a
+  row; `isSameListing(as:)` is for "already playing", as a provider may list one channel twice. A page's channel is looked up
+  with `programmes(of:)`/`guideRow(for:)`, and sets of channels (favourites, section headings) are a `ChannelSet`, never by `id`
+  alone: a search's answer can be newer than the loaded guide. Test `ChannelIdentityTests`.
 - **A play from Sport: two lists (#334, #348; Mark, 8 Dec 2026).** A play started from Sport (`AppModel.playerShowsGames`)
   has two lists in the channel list's place, each its own section (`PlayerListSection`), no longer one list with the
   game's channels above the games: **Live games** (`PlayerGames.list`, score bugs; a pick plays the game on its
@@ -445,6 +451,24 @@ controls are not used for live play.
 
 - **Recordings on tvOS (A4.3, build 21): one player.** `RecordingPlayerScreen` shows `RecordingPlayerView` (`RecordingPlayer.swift`) once ready: `PlayerLayerView` video plus (since 1.3.0, #378) the glass info card, scrub strip and floating pills of `PlayerTVViews.swift` with Apple's transport (see Player); before that a recording overlay: channel and date, title, scrub bar with elapsed and remaining, Left/Right ±15 s, Play/Pause, a **Skip break** pill while inside a break and the info is hidden (Select skips; with the info up it is on the bar, #58), an **Auto-skip breaks** toggle in the row (only when the recording has breaks), Back hides chrome then closes. `RecordingPlayerModel` keeps lifecycle, resume and markers, and gains `timeline()` (`RecordingTimeline`, pure, in `DVRModels.swift`), `skip`, `togglePause` and display criteria (from the asset's `preferredDisplayCriteria`, applied whenever that load finishes and never awaited before playing — build 27 — since a bare layer does not switch HDR/frame rate). The tvOS `AVPlayerViewController` path (contextual action / transport-bar menu) is deleted. **iOS keeps AVKit** (`RecordingNativePlayer`, iOS only) for recordings, because touch scrubbing is AVKit's strength. Only a completed recording plays (`Recording.playLabel`).
 
+- **A recording that stops once it has played (PigTV #614, #615).** A wait for more of it says "Buffering…" after 1.5 s and
+  ends after 35 s, as live TV's (`updateStallTimer`; a viewer's pause is not timed); that, or the player's own failure, is
+  "The recording stopped playing", with Try again. One still being made only says "Buffering…", for as long as nothing comes
+  (its channel may be off for a while); its own failures ask the server again by themselves first. Try again carries on at the same place with no Resume
+  question, whichever way it was opened (`RecordingPlayerModel.stoppedPlaying`; the place is `RecordingPlace`: the clock,
+  or a seek the player had not reached yet). Tests `RecordingStopTests`, `RecordingPlaceTests`.
+- **A recording that plays to its end closes the player (PigTV #628, Mark's choice, 24 Dec 2026)**, on every device and in
+  Picture in Picture, back to its page: `RecordingPlayerModel.finished`, from the player's own end within 5 s of the file's
+  length (`RecordingResume.reachedEnd`; short of it, it broke off and is a stop, below). Its place, the end, is sent first.
+  One still being made stays open at the end of what there is, unless the server says that it has finished or that nothing
+  more is being recorded. A viewer's own seek never lands in a finished recording's last 10 s (`shortOfTheEnd`), so going
+  too far while looking for a moment does not close it. A place in
+  the last 30 s is never offered as Resume. Tests `RecordingStopTests`.
+- **After a phone call or Siri (PigTV #627, Mark's choice, 24 Dec 2026; iPhone and iPad, live TV and recordings).** What the
+  interruption stopped plays on when it ends, if the system says it may; what the viewer had paused stays paused
+  (`PlaybackInterruption`, fed by `InterruptionWatch`: the player's own reason for stopping, and the audio session's
+  interruption). Not behind another app, unless in Picture in Picture: then when PigTV is back. A live play still ends when
+  the app goes to the background, so a call that takes the whole screen ends it. Tests `PlaybackInterruptionTests`.
 - **Offline downloads (Apple 420, server 0926, #374; iPad and iPhone only).** A finished recording's page has
   **Download** (`RecordingDownloadButton`): `RecordingDownloads` (one background `URLSession`,
   `au.markrogers.PigTV.recording-downloads`, Wi-Fi only) asks the server to prepare the same MP4 Play uses
@@ -453,14 +477,18 @@ controls are not used for live play.
   hands iOS's completion to the session (`handleEventsForBackgroundURLSession`) and reconnects it at launch. An
   interruption keeps the system's resume data (the server's `ETag`/`If-Range`), so "Resume download" carries on. The
   manifest and files live in Application Support/Downloads (excluded from backups; file names are hashes); each download is
-  scoped to its server and account, and Sign out deletes them all. Play on a downloaded recording (Recordings, its page, a
+  scoped to its server and account. Sign out, and another account's sign-in, keep the files and show them to nobody until
+  that account is back (`signOut`, `setAsideOthers`: transfers stop and the resume data, which holds the token, goes);
+  Settings › Account says how many of another account there are and how large, never what, and deletes them after asking. Each download
+  notes its account's number, `serverId` and username (#645, `RecordingDownloadRules.isOwn`): all three must agree, at
+  whatever address, or it is not shown (an older server gives no id: then the address must). The saved sign-in taken again by the server is the same person whatever the names say now, and renews them. An id never decides where a saved sign-in goes. Play on a downloaded recording (Recordings, its page, a
   Sport card) plays the file (`RecordingOfflineMedia`): no preparation, the saved breaks, positions still to the server.
   **Downloads** in the Recordings header lists them (`RecordingDownloadsPage`). The Offline screen offers **Watch
   downloads** when the saved server has any; that play asks the server nothing (this device's saved position only), and
   the automatic retry waits while the page is open. An offline play's position is kept apart from the ordinary local key
   (`RecordingResume.pending`, with a revision) until the server takes it on the next signed-in play. A finished, refused or
   stopped transfer is saved to the manifest, or (when that write fails) to the defaults until a manifest save holds it,
-  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a HEAD request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Position sends go one at a time per recording, across players (`PositionSends`). A manifest that is there but unreadable is left alone (nothing saved over it or swept) until Sign out. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
+  before iOS is told the events are handled. A download is kept only when it came from the exact URL asked for (query too). Before a transfer starts, a HEAD request that refuses redirects checks that the server answers the address itself and gives the real size, which must fit beside the other downloads and a 1 GB reserve. A downloaded recording's position, signed in or not, waits as a revision until the server takes it. Position sends go one at a time per recording, across players (`PositionSends`). A manifest that is there but unreadable is left alone (nothing saved over it or swept, by Sign out either) until it reads again or Settings › Account deletes everything. Tests: `RecordingDownloadsTests`, `RealPlaybackTests` (a downloaded file
   plays with its saved breaks; an offline play sends nothing).
 
 ## Labs and stream info
@@ -483,7 +511,8 @@ controls are not used for live play.
   logo stays small), on a light plate only when it is a dark mark on a transparent background; programme title 44 pt bold,
   2 lines; a LIVE capsule and "7:30 – 9:00 pm"; a thin pink progress bar (the only pink). No logo: the pig and the name.
   **Cards per channel:** the programme on now (progress at render time, in 5 % steps) and the next (drawn as it will look
-  while on); a channel card without programme data. `Entry.cards` (`[Card(file, start, end)]`, optional so older
+  while on), then always the channel alone (#649), for a shelf read after both have ended; the snapshot itself keeps about a
+  day of programmes, so the titles stay right. `Entry.cards` (`[Card(file, start, end)]`, optional so older
   snapshots decode) and `Entry.imageURL(at:)` (Shared) pick the card whose programme covers the time, else the channel card,
   else the logo URL (old behaviour); the extension just calls it. **Logos:** `BrowseModel.topShelfLogoImage`: the server's
   full size `GET /api/logo/:key?size=full` for `/api/logo/` paths (`fullSizeLogo`; an older server ignores the query),
@@ -577,7 +606,9 @@ controls are not used for live play.
   a side with no colour takes the league's (plum with no league). Neither side with a colour, a single event (F1, UFC,
   tennis, golf) and a Catch up card keep the league gradient (with the rose tint on a followed game); the line art
   (#424) draws over either. Catch up is built from the shared recordings list; Live now
-  and Coming up from C-R. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
+  and Coming up from C-R: a fixture not over is always in one of the two (PigTV#621, `SportFrontText.inLiveNow`): past
+  its listed start with no word yet that play has begun, it is in Live now as "On air", with no score, while a channel
+  airs it, else in Coming up. A card has no buttons: Select is `SportGamePress` (a Catch up card plays its own recording,
   `exact`), hold is `SportCardMenu`. All live games and All coming up open centred pop-ups, one `SportHomeListRequest`
   per opening. All live games (1.20.0, L2b) draws each game as the Live now card (`SportLiveGridTile`: tints, line art,
   star) at fixed sizes, never from the card's or pop-up's size (badge / name / score: Apple TV 52 / 29 / 40, 13-inch
@@ -606,7 +637,8 @@ controls are not used for live play.
   which is the coverage after the game; else a partial one, the longest; always from the beginning, no Resume
   question), else nothing; a finished F1 session likewise (never a channel still airing after it). A session card's word says the same ("Watch", "Record" or nothing). The
   hold menu (`SportCardMenu`): live → Watch another channel (the channel picker, when more than one channel name is on
-  air; iPhone and iPad only since 1.12.0) and RECORD; before → RECORD and Remind me; finished → only the page's Make this the hero. Remind me is in the
+  air; iPhone and iPad only since 1.12.0) and RECORD; before → RECORD and Remind me (it asks at the start and plays only on Watch, PigTV#626:
+  `AppModel.remindWhenStarts`, asked over any page or player by `WatchReminderAlert`, in a window of its own); finished → only the page's Make this the hero. Remind me is in the
   hold menu only (not the heroes, the iPhone carousel card or the cricket lead); cards no longer open the event page.
 - **Shared words (Apple 137–138)**: a next-round card (C-R `nextRound`, #218) reads "Next round · Sat 15 Nov" with no
   channel or action word (`SportFrontText.isNextRound`/`startLine`/`channelLine`); a live card's clock is short
@@ -641,9 +673,15 @@ controls are not used for live play.
   reaches `/api/info` (`AppModel.checkServer`), and step 2, the server as a chip (a check once reached) with Change and two
   tiles: Pair with browser (recommended, the one rose primary, focused) and
   Username and password (the fields, Sign in, Back/Menu). A saved server opens on the tiles (`SignInStep.opening`).
+  Pairing asks every 2 s until the code runs out: a check with no answer, or a server error, is asked again, and so is the
+  sign-in with the token, which the server gives once (#648; it goes on for a minute, also past the code's own time). The code stays while the app is in the background, where
+  nothing is asked (`AppModel.pairingHeld`), and is checked at once on return.
 - **Offline** (`UnreachableView`): the pig inside a ring that empties over the 20 s to the next automatic retry
   (`RetryCountdown`, pure; restarted after each attempt), the reason in one line, the address, Try again
-  (the rose primary) and Use a different server.
+  (the rose primary) and Use a different server, whose server step goes back to it (#647: Back, or Menu on the TV; the
+  saved server's address returns and the tries go on). The check at launch gives an unanswered request 8 s
+  (`AppModel.launchTimeout`), a later try the usual 35 s; a redirect or a web page in the server's place (a Wi-Fi's own
+  sign-in page) is Offline too, never a refused sign-in (`AppModel.restoreOutcome`).
 
 ### Settings › Sport (C-U, #200)
 
@@ -726,11 +764,6 @@ From the 3 Oct audit (`../PigTV/docs/archive/audit-2026-10-03/ROADMAP.md`) and t
   "Loading recording…" until actually playing). "Preparing for playback…" shows while the server's background preparation
   (`native_status` pending/preparing) runs. Resume positions are the server's, per login; the device's own saved position
   is read only when the server's cannot be (`RecordingResume.source`).
-- **Warming the next channel (R11; the server's switch, off by default).** `ChannelWarmer`: only while the player is open,
-  one target at a time after 1.5 s settled: the channel channel-up/down would most likely go to (the previous one after a
-  switch, else the next), refreshed every 60 s. Browsing and focus never warm anything. Cancelled by a real play's start, a
-  new target, closing the player or backgrounding; silent on 204 and errors. A play that
-  adopts a warm stream sends `warm: true` on `play-start`.
 
 ## Using the server contract
 

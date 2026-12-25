@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import SwiftUI
 @testable import GuideUI
@@ -102,6 +103,82 @@ final class PlayerCoverTests: XCTestCase {
             try await Task.sleep(for: .seconds(1))
         }
     }
+
+    /// PigTV #616: the player's own Close goes at once. Before, the Apple TV's cover stayed, black, until the server had
+    /// answered for the stream; a game opened from the Top Shelf waited for that too.
+    func testClosingDoesNotWaitForTheServer() async throws {
+        let server = try FakePigTVServer(routes: .init(answer: { request in
+            guard request.method == "DELETE" else { return nil }
+            var answer = LocalHTTPServer.Response.json(#"{"success":true}"#)
+            answer.delay = 3
+            return answer
+        }))
+        defer { server.http.stop() }
+        for byAGame in [false, true] {
+            let app = AppModel()
+            app.injectHomeFixture(sportFront: true)
+            let browse = try XCTUnwrap(app.browse)
+            app.configureClientForTesting(try server.client(), browse: browse)
+            app.beginPlayback(browse.asChannel(browse.guide[0]))
+            let playing = try XCTUnwrap(app.playback)
+            app.playerAppeared(playing)
+            playing.start()
+            try await until { playing.ready }
+            XCTAssertTrue(playing.ready, "control: it has a stream to release")
+            if byAGame { app.showGame("espn:football/nfl:401") } else { app.closePlayer(playing) }
+            XCTAssertFalse(app.playerPresented, "closed at once")
+            if byAGame { XCTAssertEqual(app.requestedTab, AppModel.homeLinkTab, "the game's page too") }
+            try await until { playing.stopping }
+            XCTAssertTrue(playing.stopping, "and its play ends behind it")
+            XCTAssertNotNil(app.playback, "control: the server has not answered yet")
+            for _ in 0..<100 where app.playback != nil { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertNil(app.playback)
+        }
+    }
+
+    #if os(iOS)
+    /// PigTV #616: a reconnect took the player's view away, and Picture in Picture with it. The same view now stays, and
+    /// while Picture in Picture shows, so does its last picture until the new stream's.
+    func testThePlayersViewStaysThroughAReconnect() async throws {
+        guard HLSFixture.isComplete else { throw XCTSkip("no fixture") }
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.injectHomeFixture()
+        let browse = try XCTUnwrap(app.browse)
+        app.configureClientForTesting(try server.client(), browse: browse)
+        let window = try host(LivePlayerCover(app: app))
+        window.frame = window.windowScene?.screen.bounds ?? window.frame
+        defer { window.rootViewController = nil; window.isHidden = true }
+        app.beginPlayback(browse.asChannel(browse.guide[0]))
+        let playing = try XCTUnwrap(app.playback)
+        try await until { playing.hasPlayed }
+        func layerView() -> NativePlayer.LayerView? {
+            func find(_ view: UIView) -> NativePlayer.LayerView? {
+                view as? NativePlayer.LayerView ?? view.subviews.lazy.compactMap(find).first
+            }
+            return (window.windowScene?.windows ?? [window]).lazy.compactMap { find($0) }.first
+        }
+        try await until { layerView() != nil }
+        let view = try XCTUnwrap(layerView())
+        for inWindow in [false, true] {
+            PictureInPictureState.shared.set(active: inWindow)
+            defer { PictureInPictureState.shared.set(active: false) }
+            let item = try XCTUnwrap(playing.player.currentItem)
+            playing.playbackFailed(detail: "Synthetic stop")
+            XCTAssertTrue(playing.reconnecting)
+            XCTAssertEqual(playing.player.currentItem === item, inWindow)
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(layerView() === view, "the same view while it reconnects")
+            try await until { !playing.reconnecting && playing.player.currentItem !== item }
+            XCTAssertFalse(playing.reconnecting)
+            XCTAssertNotNil(playing.player.currentItem)
+            XCTAssertTrue(layerView() === view, "and after it")
+            XCTAssertTrue(view.playerLayer.player === playing.player)
+        }
+        await app.endPlayback(playing)
+    }
+    #endif
 
     /// Second Codex round of #613: a player whose window or page tree is taken away with the player still wanted ends its play
     /// and releases its stream, as before.

@@ -371,7 +371,7 @@ final class RealPlaybackTests: XCTestCase {
     }
 
     private func harnessRecording() throws -> Recording {
-        try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":6}"#.utf8))
+        try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":3600}"#.utf8))
     }
 
     private static let oneBreak = #"{"status":"completed","markers":[{"id":1,"startMs":1000,"endMs":2000,"type":"ad"}]}"#
@@ -460,7 +460,7 @@ final class RealPlaybackTests: XCTestCase {
     func testRecordingReallyPlaysAndTheTimeObserverTicks() async throws {
         try requireFixture()
         let server = try FakePigTVServer()
-        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":6}"#.utf8))
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":3600}"#.utf8))
         let autoSkip = UserDefaults.standard.object(forKey: "pigtv.recordings.autoSkip")
         UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
         defer {
@@ -1120,6 +1120,29 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// PigTV #616: the live playlist may need starting again now and then in a long match: only restarts with no good
+    /// stretch of playing between them end it.
+    func testLiveRestartsAreForgottenOnceItPlaysWell() async throws {
+        try requireFixture()
+        let server = try growingLiveServer(repeats: Locked(15), delay: Locked(0), held: Locked(false)) // 90 s of it
+        defer { server.http.stop() }
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243)) }
+        for playsWell in [true, false] {
+            let playback = RecordingPlayerModel(recording: try inProgressRecording(), client: try server.client(), fromStart: true)
+            playback.forgetsRestartsAfter = playsWell ? 1 : 60
+            playback.start()
+            for n in 0...RecordingPlayerModel.maxLiveRestarts {
+                try await waitFor("the live recording to play, start \(n)", timeout: 12) { playback.hasPlayed }
+                let from = playback.player.currentTime().seconds
+                try await waitFor("2 s of it") { playback.player.currentTime().seconds > from + 2 }
+                playback.handleLiveStreamEnded()
+            }
+            XCTAssertEqual(playback.error == nil, playsWell)
+            await playback.stop()
+        }
+    }
+
     /// C-I: selecting a sport event plays its best channel (the first in
     /// `channels`) with the event's channels as the zap list, for real.
     func testSelectingASportEventPlaysItsBestChannel() async throws {
@@ -1568,63 +1591,6 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
-    /// R11: with warming on, the player warms the channel its remote is most
-    /// likely to go to (the next one up) with exactly the body resolve sends,
-    /// once its own start is over; zapping there then adopts the warm stream,
-    /// and that play-start event carries `warm`.
-    func testThePlayersNextChannelIsWarmedThenAZapAdoptsIt() async throws {
-        try requireFixture()
-        let server = try FakePigTVServer(warm: .json(#"{"warm":true,"ttlSec":90,"refreshed":false}"#))
-        let client = try server.client(warmingEnabled: true)
-        let browse = BrowseModel(client: client)
-        let app = AppModel()
-        app.configureClientForTesting(client, browse: browse)
-        await browse.sport.load()
-        let event = try XCTUnwrap(browse.sport.live.first)
-        channelKeys += event.channels.map { browse.playable($0).identityKey }
-
-        app.playSportEvent(event)
-        let first = try XCTUnwrap(app.playback)
-        first.start()
-        try await waitFor("the best channel playing") { isPlaying(first) }
-        XCTAssertEqual(first.channel.id, "1:701")
-
-        // Watching 701: the next one up (702) is warmed after the dwell, once the start is over.
-        try await waitFor("the next channel warmed") { server.warms.count == 1 }
-        let warmBody = try XCTUnwrap(server.warmBodies().first)
-        XCTAssertEqual(warmBody["channelId"] as? String, "702")
-        XCTAssertEqual(warmBody["sourceId"] as? Int, 1)
-        XCTAssertEqual(warmBody["force"] as? Bool, false)
-        XCTAssertNil(warmBody["audioEncode"])
-        XCTAssertEqual(server.resolves.count, 1, "warming is not resolving")
-
-        app.zap(1)
-        let second = try XCTUnwrap(app.playback)
-        XCTAssertEqual(second.channel.id, "1:702")
-        second.start()
-        try await waitFor("the next channel playing") { isPlaying(second) }
-        let resolveBody = try XCTUnwrap(server.resolveBodies().last)
-        XCTAssertEqual(NSDictionary(dictionary: resolveBody), NSDictionary(dictionary: warmBody),
-                       "the warm request is the body resolve would send")
-        XCTAssertTrue(second.warmAdopted, "the decision was marked warm")
-        try await waitFor("play-start") { server.clientEventBodies("play-start").count >= 2 }
-        XCTAssertEqual(server.clientEventBodies("play-start").last?["warm"] as? Bool, true)
-        await app.endPlayback(second)
-        server.http.stop()
-    }
-
-    /// R11: the setting off (or an older server) means no warm request, ever.
-    func testNothingIsWarmedWithTheSettingOff() async throws {
-        let server = try FakePigTVServer(warm: .json(#"{"warm":true}"#))
-        let client = try server.client(warmingEnabled: false)
-        let app = AppModel()
-        app.configureClientForTesting(client)
-        app.warmer.setPlayerTarget(WarmTarget(sourceId: 1, channelId: "701", identityKey: "1:701"))
-        try await Task.sleep(for: .seconds(2.2))
-        XCTAssertTrue(server.warms.isEmpty)
-        server.http.stop()
-    }
-
     /// Channel switching as the app does it: the old model is stopped (and
     /// its session released) before the new one resolves, and the new one
     /// really plays.
@@ -1714,6 +1680,30 @@ final class RealPlaybackTests: XCTestCase {
         await app.endPlayback(second)
         XCTAssertNil(app.playback)
         XCTAssertFalse(app.playbackBusy, "and the next Watch works")
+    }
+
+    /// C-AD: a tapped alert does not wait for a closed play's release before it opens its page.
+    func testATappedAlertDoesNotWaitForAClosedPlaysRelease() async throws {
+        try requireFixture()
+        let server = try slowFirstServer(delay: 5)
+        defer { server.http.stop() }
+        let delay = AppModel.coverCloseDelay
+        AppModel.coverCloseDelay = .milliseconds(50)
+        defer { AppModel.coverCloseDelay = delay }
+        let app = AppModel()
+        let client = try server.client()
+        let browse = BrowseModel(client: client, accountID: 1)
+        app.configureClientForTesting(client, browse: browse)
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        let asked = Date()
+        await app.arrive(AlertTap(kind: "providerDown"), in: browse, app.handoffGeneration)
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 3)
+        XCTAssertEqual(app.requestedTab, "settings")
+        await closed.value
     }
 
     func testTheSameChannelChosenAgainWhileItsClosedPlayStillTunesPlays() async throws {
@@ -1876,6 +1866,45 @@ final class RealPlaybackTests: XCTestCase {
         second.retry()
         try await waitFor("the link's channel playing", timeout: 15) { isPlaying(second) }
         XCTAssertEqual(server.resolves.count, 2)
+        await app.endPlayback(second)
+    }
+
+    /// PigTV #616: that link was cancelled (the app left, say), and the next Watch, however much later, opened on the old
+    /// failure though the server was well again. It asks for that release once more, then plays.
+    func testAWatchLongAfterACancelledLinkPlays() async throws {
+        try requireFixture()
+        let refuse = Locked(true)
+        let server = try FakePigTVServer(resolve: { count, _ in
+            var answer = FakePigTVServer.decision(session: "s\(count)")
+            if count == 1 { answer.delay = 0.5 }
+            return answer
+        }, routes: .init(answer: { request in
+            request.method == "DELETE" && request.path == "/api/playback/s1" && refuse.value
+                ? .json(#"{"error":"The stream could not be released."}"#, status: 500) : nil
+        }))
+        defer { server.http.stop() }
+        let app = AppModel()
+        app.configureClientForTesting(try server.client())
+        app.beginPlayback(channel())
+        let first = try XCTUnwrap(app.playback)
+        showPlayer(app, first)
+        try await waitFor("the first resolve") { server.resolves.count == 1 }
+        let closed = closePlayer(app, first)
+        app.playOverCovers { $0.beginPlayback(self.channel()) }
+        app.cancelHandoff()
+        await closed.value
+        XCTAssertNil(app.playback)
+        XCTAssertNotNil(app.error, "control: its release failed")
+        refuse.value = false
+        app.beginPlayback(channel())
+        let second = try XCTUnwrap(app.playback)
+        showPlayer(app, second)
+        try await waitFor("the channel playing, or an error") { isPlaying(second) || second.error != nil }
+        XCTAssertNil(second.error)
+        let order = server.http.requests.map { "\($0.method) \($0.path)" }
+        let released = try XCTUnwrap(order.lastIndex(of: "DELETE /api/playback/s1"))
+        let resolved = try XCTUnwrap(order.lastIndex(of: "POST /api/playback/resolve"))
+        XCTAssertLessThan(released, resolved, "released before the next resolve")
         await app.endPlayback(second)
     }
 

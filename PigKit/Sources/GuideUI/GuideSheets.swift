@@ -31,7 +31,7 @@ package struct SearchActions {
         SearchActions(
             watchChannel: { channel in
                 // #372: never a channel the loaded guide draws as a section heading (checked again at the press).
-                guard !browse.isGuideHeading(id: channel.id) else { return }
+                guard !browse.guideHeadings.contains(channel) else { return }
                 app.playAfterClosingPages { app.beginPlayback(browse.asChannel(channel), origin: "Search") }
             },
             watchGame: { event in app.playAfterClosingPages { app.playSportEvent(event, origin: "Search") } },
@@ -118,7 +118,7 @@ package struct GuideSearchPage: View {
         // (its rows carry no programmes to tell), and without their programmes.
         if !model.isFixture {
             fetch = { @MainActor [weak model] text in
-                try await client.librarySearch(text).removingChannels(model?.guideHeadingIDs ?? [])
+                try await client.librarySearch(text).removingChannels(model?.guideHeadings ?? ChannelSet())
             }
         }
         #if DEBUG
@@ -128,7 +128,7 @@ package struct GuideSearchPage: View {
         if model.isFixture && (fixture == "1" || fixture == "fails") {
             fetch = { @MainActor [weak model] text in
                 if fixture == "fails", failedOnce.insert(text).inserted { throw PigTVError.http(500) }
-                return GuideFixtures.librarySearch(text, guide: model?.guide ?? []).removingChannels(model?.guideHeadingIDs ?? [])
+                return GuideFixtures.librarySearch(text, guide: model?.guide ?? []).removingChannels(model?.guideHeadings ?? ChannelSet())
             }
         }
         #endif
@@ -380,7 +380,7 @@ package struct GuideSearchPage: View {
 
     private func channelRow(_ channel: GuideChannel) -> some View {
         // The loaded guide's copy has the schedule (the search's row may not).
-        let programmes = model.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+        let programmes = model.schedule(of: channel)
         let now = OnNowRow.make(programmes: programmes, now: Date()).current
         return SearchRowCard(action: { remember(); openChannel(channel) },
                              label: [channel.name, now.map { "on now: \($0.title)" }].compactMap { $0 }.joined(separator: ", ")) {

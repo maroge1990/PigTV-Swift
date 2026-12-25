@@ -30,8 +30,11 @@ final package class SportRecordFlow: ObservableObject {
         app?.recordWhenListed(game, team: team, presenter: presenter)
     }
 
-    /// #345: the hold menu's Remind me: watch the preferred channel when it starts.
-    package func remind(_ event: SportEvent) { app?.watchWhenStarts(event, now: Date()) }
+    /// #345: the hold menu's Remind me: asks whether to watch the preferred channel when it starts (PigTV#626).
+    package func remind(_ event: SportEvent, gameID: String?) {
+        app?.tellServer(reminder: event, on: true, card: gameID) // C-AD: asked for by name, so the server keeps it too
+        app?.remindWhenStarts(event, gameID: gameID, now: Date())
+    }
 
     /// The menu's RECORD items for a card: the same items as the Guide's (`ProgrammeMenu`), for its best channel.
     /// `team`: the follow the menu is for (#49), so "Record every <team> game" is that team's.
@@ -80,7 +83,11 @@ final package class SportRecordFlow: ObservableObject {
                     // Signed out or switched meanwhile (#357): no page for a session that has gone. #452 (Codex R2,
                     // medium): nor over (or in place of) a pop-up opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
-                                                           pages: pages, pagesPressed: pagesPressed) else { return }
+                                                           pages: pages, pagesPressed: pagesPressed) else {
+                        await SportRecordFlow.tellLate(event.title, browse.actionError ?? "The recording could not be scheduled.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
+                    }
                     app.record(event, game: game, error: browse.actionError ?? "The recording could not be scheduled.", card: card)
                     return
                 }
@@ -92,7 +99,11 @@ final package class SportRecordFlow: ObservableObject {
                 guard await browse.addRule(rule) else {
                     // #452 (Codex R2, medium): the same session, with nothing opened or closed since the press.
                     guard SportRecordFlow.lateFailureShows(pressed: pressed, presenter: app.presenter, browse: browse, current: app.browse,
-                                                           pages: pages, pagesPressed: pagesPressed) else { return }
+                                                           pages: pages, pagesPressed: pagesPressed) else {
+                        await SportRecordFlow.tellLate("Every \(team) game", browse.actionError ?? "The rule could not be added.",
+                                                       app: app, browse: browse, pages: pages)
+                        return
+                    }
                     app.record(event, game: game, team: team, error: browse.actionError ?? "The rule could not be added.", card: card)
                     return
                 }
@@ -105,8 +116,8 @@ final package class SportRecordFlow: ObservableObject {
     /// #452 (Codex R2, medium): a hold menu's quick Record (or the iPhone's team rule) that failed opens the Record page
     /// with its error only while the context it was pressed in still owns the screen: the same session (not signed out
     /// or switched, #357), and nothing put up, closed or swapped by the app presenter since the press (`pressed`, its
-    /// `generation` then). Else the failure is dropped: it never closes or queues behind a newer pop-up (another game's
-    /// Record card opened meanwhile, whose choices would be lost).
+    /// `generation` then). Else it opens nothing: it never closes or queues behind a newer pop-up (another game's Record
+    /// card opened meanwhile, whose choices would be lost). #618: it is told in a line instead (`tellLate`).
     /// #452 (Codex fix check): nor once the screen's sport presenter (`pages`) has opened, closed or replaced its channel
     /// picker since the press (`pagesPressed`, its `generation` then): the iPhone's Watch another channel, up now or gone.
     package static func lateFailureShows(pressed: Int, presenter: AppPresenter, browse: BrowseModel, current: BrowseModel?,
@@ -114,6 +125,18 @@ final package class SportRecordFlow: ObservableObject {
         guard !browse.isRetired, current === browse else { return false }
         guard pages?.generation == pagesPressed else { return false }
         return presenter.generation == pressed
+    }
+
+    /// #618: a failure whose page may no longer open is still told: a line at the foot of the screen, naming the game,
+    /// once nothing is over it (`AppPresenter.tell`; the screen's sport presenter's page, `pages`, is waited for here). A
+    /// session that has ended says nothing (#357).
+    package static func tellLate(_ title: String, _ error: String, app: AppModel, browse: BrowseModel, pages: SportPresenter?,
+                                 every: Duration = .milliseconds(250)) async {
+        while let pages, pages.presented != nil, !browse.isRetired, app.browse === browse {
+            do { try await Task.sleep(for: every) } catch { return }
+        }
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.tell("\(title): \(error)")
     }
 }
 
@@ -147,7 +170,10 @@ package enum SportGamePress {
         case .playRecording, .playRecordingFromStart:
             play(choice, app: app)
         case .none:
-            break
+            // PigTV#652: nothing to watch, and too late to set to record: say so (before, a press did nothing).
+            if SportCardRules.startedUnlisted(game, now: Date()) {
+                app.presenter.answer("\(game.title): \(SportCardRules.startedUnlistedWords)")
+            }
         }
     }
 
@@ -176,10 +202,18 @@ package enum SportGamePress {
     private static func choose(from browse: BrowseModel, app: AppModel,
                                _ rule: @escaping ([Recording]) -> SportCardRules.Select) -> Task<Void, Never> {
         Task {
-            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return }
+            guard let fresh = await browse.freshRecordings(maxAge: recordingsMaxAge) else { return tellUnread(app, browse) }
             guard app.browse === browse else { return }
             play(rule(fresh), app: app, in: fresh)
         }
+    }
+
+    package static let unreadWords = "Your recordings couldn’t be read, so nothing was opened. Try again in a moment."
+
+    /// PigTV#623: the recordings list could not be read at the press, so nothing plays: say so (before, a press did nothing).
+    static func tellUnread(_ app: AppModel, _ browse: BrowseModel) {
+        guard !browse.isRetired, app.browse === browse else { return }
+        app.presenter.answer(unreadWords)
     }
 
     /// How old the recordings list may be when a finished game's card is pressed.
@@ -265,7 +299,7 @@ struct SportCardMenu: View {
                 .accessibilityIdentifier("menu.\(row.id)")
             }
             if hold.remind {
-                PigHoldButton("Remind me") { flow.remind(shown) }
+                PigHoldButton("Remind me") { flow.remind(shown, gameID: game?.id ?? card) }
                     .accessibilityIdentifier("menu.remind")
             }
         } else if let game, hold.record {

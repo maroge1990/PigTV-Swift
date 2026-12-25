@@ -10,11 +10,9 @@ package struct ServerInfo: Decodable {
     package var identity: String { display ?? (version.map { "v\($0)" } ?? "PigTV") + (build.map { " · build \($0)" } ?? "") }
     package let apiVersion: Int
     package let features: Features
-    /// Audit R11: the admin's "Warm the next channel" setting (absent reads as off).
-    package var warmingEnabled: Bool? = nil
-    /// Predictive warming runs only when the server's admin turned it on (it is off by default and costs a provider
-    /// connection).
-    package var warmingActive: Bool { warmingEnabled == true }
+    /// #645: the server's lasting id: the same data, whatever address it is reached at. Nil on an older server, or when it
+    /// could not say. Anyone can claim one, so it never decides where a saved sign-in is sent.
+    package var serverId: String? = nil
 
     /// The flags this app decodes. A flag that is `true` on every server from `minimumBuild` on is not asked for
     /// (D-53); decoding ignores it.
@@ -65,6 +63,8 @@ package struct ServerInfo: Decodable {
         // followed season, paged by cursor (Upcoming loads more as it scrolls). Without it Upcoming keeps `/front`'s
         // near window.
         package var sportUpcoming: Bool? = nil
+        // C-AD (server D-95): `/api/alerts`, PigTV's own alerts on the iPhone and iPad.
+        package var alerts: Bool? = nil
     }
 
     /// A flag sent as a list of names (`sportPageLeagues`); anything else reads as none, never failing `/api/info`.
@@ -178,7 +178,20 @@ package struct Channel: Decodable, Identifiable, Equatable {
     // Durable local key: the reorder-stable identity when the server sends
     // one, else the position-based id. Also equal for every listing of a
     // channel that appears in several categories.
-    package var identityKey: String { stableId.map { "\(sourceId):s:\($0)" } ?? id }
+    package var identityKey: String { stableId.map { Self.identityKey(sourceId: sourceId, stableId: $0) } ?? id }
+    package static func identityKey(sourceId: Int, stableId: String) -> String { "\(sourceId):s:\(stableId)" }
+    /// #646: the same channel, wherever each was listed: by the stable identity when both have one, else by the position.
+    package func isSame(as other: Channel) -> Bool {
+        guard stableId != nil, other.stableId != nil else { return id == other.id }
+        return identityKey == other.identityKey
+    }
+    /// #646: the same listing of the same channel: a position that another channel has taken since is not.
+    package func isSameListing(as other: Channel) -> Bool { id == other.id && isSame(as: other) }
+    /// #646: the same rule for a guide row.
+    package func isSame(as row: GuideChannel) -> Bool {
+        guard stableId != nil, row.stableId != nil else { return id == row.id }
+        return identityKey == row.identityKey
+    }
     package enum CodingKeys: String, CodingKey {
         case rawID = "id", sourceId, name, logo, category, now, next, stableId, number, unavailable, measured
     }
@@ -224,19 +237,14 @@ package struct PlaybackDecision: Decodable {
     package var info: ResolveStreamInfo? = nil
     /// C-J: which provider serves this play. Absent on an older server.
     package var provider: ResolveProvider? = nil
-    /// R11: this play adopted a stream the app warmed earlier. Absent (nil)
-    /// on an older server or when nothing was warm.
-    package var warm: Bool? = nil
     /// #348: the requested channel was the provider's placeholder and the server played `to` instead. Absent on an
     /// older server or an ordinary play; decoded tolerantly (a malformed one is absent).
     package var fallback: ResolveFallback? = nil
 
-    package enum CodingKeys: String, CodingKey { case strategy, url, container, sessionId, videoMode, info, provider, warm, fallback }
+    package enum CodingKeys: String, CodingKey { case strategy, url, container, sessionId, videoMode, info, provider, fallback }
 
     package init(strategy: String, url: String, container: String? = nil, sessionId: String? = nil,
-         videoMode: String? = nil, info: ResolveStreamInfo? = nil, provider: ResolveProvider? = nil,
-         warm: Bool? = nil) {
-        self.warm = warm
+         videoMode: String? = nil, info: ResolveStreamInfo? = nil, provider: ResolveProvider? = nil) {
         self.provider = provider
         self.strategy = strategy
         self.url = url
@@ -255,7 +263,6 @@ package struct PlaybackDecision: Decodable {
         videoMode = try values.decodeIfPresent(String.self, forKey: .videoMode)
         info = (try? values.decodeIfPresent(ResolveStreamInfo.self, forKey: .info)) ?? nil
         provider = (try? values.decodeIfPresent(ResolveProvider.self, forKey: .provider)) ?? nil
-        warm = (try? values.decodeIfPresent(Bool.self, forKey: .warm)) ?? nil
         fallback = (try? values.decodeIfPresent(ResolveFallback.self, forKey: .fallback)) ?? nil
     }
 }
@@ -476,6 +483,9 @@ package struct ResolveBody: Encodable {
     /// #348: the C-I event id of the game the play came from (a Sport card, Watch another channel, the hero); absent
     /// otherwise. The server uses it only when that event is live and lists the channel.
     package var eventId: String? = nil
+    /// #646 (server 1136, #377): the channel's own identity, which decides over `channelId`, a position another channel may
+    /// have taken since; absent when the app does not know it.
+    package var stableId: String? = nil
 
     package init(
         sourceId: Int,
@@ -483,8 +493,10 @@ package struct ResolveBody: Encodable {
         capabilities: [String: Bool],
         force: Bool = false,
         audioEncode: Bool? = nil,
-        eventId: String? = nil
+        eventId: String? = nil,
+        stableId: String? = nil
     ) {
+        self.stableId = stableId
         self.sourceId = sourceId
         self.channelId = channelId
         self.capabilities = capabilities
@@ -492,12 +504,6 @@ package struct ResolveBody: Encodable {
         self.audioEncode = audioEncode
         self.eventId = eventId
     }
-}
-
-/// R11: the 200 answer of `POST playback/warm` (a 204 means nothing was warmed).
-nonisolated package struct WarmResult: Decodable, Equatable, Sendable {
-    package let warm: Bool
-    package var refreshed: Bool? = nil
 }
 
 package enum PigTVError: LocalizedError, Equatable {
@@ -667,9 +673,6 @@ package struct PlaybackEvent: Encodable {
     // client-event route logs named fields and ignores others.
     package var droppedFrames: Int?
     package var observedBitrate: Double?
-    // R11, play-start: true when the resolve adopted a warmed stream (absent
-    // otherwise, so the server can compare warm and cold start times).
-    package var warm: Bool?
     // #6, start-timeout only: how long nothing played.
     package var waitedSec: Double?
     // D-39 (Apple 89): which tab the play was started from ("sport-front", "tv", "guide"); absent when unknown. The
@@ -704,7 +707,6 @@ package struct PlaybackEvent: Encodable {
         stalls: Int? = nil,
         droppedFrames: Int? = nil,
         observedBitrate: Double? = nil,
-        warm: Bool? = nil,
         waitedSec: Double? = nil,
         origin: String? = nil,
         phases: StartPhases? = nil,
@@ -730,7 +732,6 @@ package struct PlaybackEvent: Encodable {
         self.stalls = stalls
         self.droppedFrames = droppedFrames
         self.observedBitrate = observedBitrate
-        self.warm = warm
         self.waitedSec = waitedSec
         self.origin = origin
         self.phases = phases

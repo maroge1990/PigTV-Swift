@@ -128,6 +128,20 @@ final class PlayerSharedTests: XCTestCase {
         XCTAssertEqual(app.playerChannels.map(\.name), ["B"], "the row order the guide showed when playback began")
     }
 
+    /// PigTV #616: one rewound first has less of the window left: 4 minutes back and 2 minutes paused is gone. Scrubbing
+    /// back to the window's start and playing on at once is not a pause that lost its place.
+    func testARewoundLivePauseCountsHowFarBehindItWas() {
+        XCTAssertEqual(LivePause.resume(after: 2 * 60, rewound: 4 * 60), .toLive)
+        XCTAssertEqual(LivePause.resume(after: 60, rewound: 4 * 60), .inPlace)
+        XCTAssertEqual(LivePause.resume(after: 3, rewound: 5 * 60 + 30), .inPlace)
+        XCTAssertEqual(LivePause.resume(after: 40, placed: 0.5, rewound: 5 * 60 + 30), .inPlace, "a slow scan back to the start")
+        XCTAssertEqual(LivePause.resume(after: 10 * 60, placed: 2, rewound: 2 * 60), .inPlace, "moved again since a long pause")
+        XCTAssertEqual(LivePause.resume(after: 5 * 60, placed: 2 * 60, rewound: 4 * 60), .toLive)
+        XCTAssertEqual(LivePause.resume(after: 30 * 60, placed: 2), .again, "the server ended the stream")
+        XCTAssertEqual(LivePause.resume(after: 5 * 60, rewound: -20), .inPlace, "nearer live than usual has no more of it")
+        XCTAssertEqual(LivePause.resume(after: 30 * 60, rewound: 4 * 60), .again)
+    }
+
     /// #37 (C-W): a paused live play resumes in place within the server's ~6-minute window, at live after it, and on a
     /// new stream after 30 minutes; the warning comes 2 minutes before the end.
     func testLivePauseResumesInPlaceAtLiveOrAgain() {

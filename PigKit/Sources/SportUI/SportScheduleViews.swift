@@ -189,8 +189,8 @@ struct SportUpcomingCard: View {
     var menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil
     /// #452 (Codex R1, high): a session's Record that failed after its answer came in: the Record pop-up with the error
     /// runs only while this opening of the list is still up with nothing over it (`SportUpcomingLateFailure`), so a late
-    /// answer never closes or replaces a newer pop-up. Nil: the error is dropped.
-    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil
+    /// answer never closes or replaces a newer pop-up. False (or nil here): not shown, so it is told in a line (#618).
+    var failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Bool)? = nil
     @Environment(\.sportPresenter) private var presenter
     /// Lasts while the pop-up is open (a new opening starts on Following, every filter cleared; one coming back after a
     /// hold-menu action where it was).
@@ -214,11 +214,13 @@ struct SportUpcomingCard: View {
     /// both stay `fallback` and the rows come from the front page's cards, as before.
     @StateObject private var pages: SportUpcomingLoader
     @StateObject private var teamPages: SportUpcomingLoader
+    @State private var allMemo = SportScheduleMemo()
+    @State private var teamMemo = SportScheduleMemo()
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
          menuThen: (@MainActor (SportScheduleRules.Place, @escaping @MainActor () -> Void) -> Void)? = nil,
-         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Void)? = nil,
+         failureThen: (@MainActor (@escaping @MainActor () -> Void) -> Bool)? = nil,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
         self.app = app
         self.browse = browse
@@ -246,12 +248,6 @@ struct SportUpcomingCard: View {
 
     private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
 
-    private var context: SportScheduleRules.Context {
-        let front = front
-        return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
-                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
-    }
-
     private func mark(_ game: SportsGame) -> PigRecordingState? {
         SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
     }
@@ -263,24 +259,19 @@ struct SportUpcomingCard: View {
                                   hidden: store.pendingRemovals.union(store.tombstones.keys))
     }
 
-    /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
-    /// of `sports/upcoming` has come.
-    private var frontRows: [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), context: context, mark: { mark($0) })
-    }
-
-    /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
-    private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
-        let planned = plannedRecord
-        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, context: context,
-                                       mark: { mark($0) },
-                                       plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
+    /// PigTV#622: the rows of `loader`'s pages (nil: of the front page's cards), built again only when something they show
+    /// has changed: this runs at every redraw, and a season is over a thousand rows.
+    private func rows(_ loader: SportUpcomingLoader?, in memo: SportScheduleMemo) -> [SportScheduleRules.Row] {
+        let store = browse.recordingStore
+        return memo.rows(.init(scope: scope, items: loader?.items, front: front, labels: labels, rules: store.rules,
+                               schedules: store.schedules, removing: store.pendingRemovals, removed: Set(store.tombstones.keys),
+                               answers: presenter?.futureAnswers ?? [:]))
     }
 
     /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
     /// has come, else the front page's.
     private var allRows: [SportScheduleRules.Row] {
-        pages.paged ? pagedRows(pages) : frontRows
+        rows(pages.paged ? pages : nil, in: allMemo)
     }
 
     /// #437: the scope's query (a new scope starts again from the first page).
@@ -302,7 +293,7 @@ struct SportUpcomingCard: View {
         // when they hold nothing, the scope's rows filtered here.
         let byTeam = team != nil && teamPages.paged && teamPages.query == team && !teamPages.items.isEmpty
         let paging: SportUpcomingLoader? = byTeam ? teamPages : (pages.paged ? pages : nil)
-        let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : all, chosen)
+        let rows = SportScheduleRules.filtered(byTeam ? self.rows(teamPages, in: teamMemo) : all, chosen)
         let open = panel.flatMap { id in rows.first { $0.id == id } }
         content(all: all, rows: rows, chosen: chosen, open: open, paging: paging)
             .task(id: pagesQuery) { await pages.start(pagesQuery) }
@@ -708,7 +699,9 @@ struct SportUpcomingCard: View {
         let app = app, presenter = presenter
         // #452 (1.20.1): Record opens over the list, which stays where it is under it; a play still closes it first.
         if let game = row.game {
-            if SportGamePress.opensPopUp(game, app: app) {
+            if SportCardRules.startedUnlisted(game, now: Date()) {
+                notice = PlannedNotice(title: game.title, words: SportCardRules.startedUnlistedWords) // over the list, which stays
+            } else if SportGamePress.opensPopUp(game, app: app) {
                 SportGamePress.select(game, app: app, presenter: presenter)
             } else {
                 closeThen { SportGamePress.select(game, app: app, presenter: presenter) }
@@ -817,7 +810,7 @@ struct SportUpcomingCard: View {
             return
         }
         let request = found.request, event = found.event, game = found.game, id = session.id
-        let failureThen = failureThen
+        let failureThen = failureThen, pages = presenter
         busy.insert(id)
         Task {
             let made = await browse.record(request, airing: airing, before: nil, after: nil, keepsBooking: true)
@@ -828,7 +821,9 @@ struct SportUpcomingCard: View {
             // #452 (1.20.1): the Record pop-up with its error opens over the list, which stays.
             // #452 (Codex R1, high): only through this opening of the list, and only with nothing over it: the answer can
             // come after the viewer closed Upcoming and opened another Record card, which it must never close.
-            failureThen? { app.record(event, game: game, error: error) }
+            // #618: else it is told in a line, over nothing.
+            let shown = failureThen? { app.record(event, game: game, error: error) } ?? false
+            if !shown { await SportRecordFlow.tellLate(event.title, error, app: app, browse: browse, pages: pages) }
         }
     }
 }

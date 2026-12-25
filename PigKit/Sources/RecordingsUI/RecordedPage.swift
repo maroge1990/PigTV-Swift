@@ -199,6 +199,8 @@ struct RecordedPage<Other: View>: View {
     @State private var askingReview = false
     @State private var gate = RecordedRules.HoldGate()
     @State private var watchPress: UUID?
+    /// #619: each recording's game, teams and card, kept between draws.
+    @State private var matches = RecordedPageMatches()
     /// Mac gate (1.18.1): the last library card focused (a pop-up holds focus while its Delete runs), and the card to
     /// focus once the Undo toast, which takes focus, has gone.
     @State private var lastCard: String?
@@ -234,34 +236,24 @@ struct RecordedPage<Other: View>: View {
     // MARK: What the page reads
 
     private var front: SportFront? { sport.front }
-    private var games: [SportsGame] { front?.games ?? [] }
-    private var known: [RecordTeam] { RecordingTeams.known(games: games, follows: front?.follows ?? []) }
 
+    /// What the Sport data says of each recording listed, from `matches` (#619: this runs at every draw).
     private func factsTable() -> [Int: RecordedRules.Facts] {
-        let follows = front?.follows.map(\.name) ?? []
-        let labels = model.sportFront.labels
-        let games = games, known = known
-        var table: [Int: RecordedRules.Facts] = [:]
+        let front = front, labels = sport.labels
+        matches.use(front: front, labels: labels)
         let failed = attention.compactMap { item -> Recording? in
             if case .recording(let value) = item { return value }
             return nil
         }
-        for item in shelf + failed {
-            let game = RecordingsTV.game(for: item, in: games)
-            let teams = RecordingTeams.match(item, games: games, known: known)?.map(\.name) ?? []
-            // #460: the recording's own league and sport (server 3.15.0) once the front page no longer has its game.
-            let own = RecordedRules.ownLeague(item)
-            let league = game?.league ?? own.league
-            var facts = RecordedRules.Facts()
-            facts.isSport = RecordingsTV.isSport(item, games: games) || own.league != nil || own.sport != nil
-            facts.league = league.map { SportLabels.label($0, in: labels) }
-            facts.sport = RecordedRules.sport(league: league, own: own.sport, front: front) // #460 Codex R1
-            facts.teams = teams
-            facts.followed = game?.followed == true
-                || teams.contains { team in follows.contains { RecordingTeams.same(team, $0) || RecordingTeams.same($0, team) } }
-            table[item.id] = facts
-        }
-        return table
+        let listed = shelf + failed
+        matches.recordings.keep(listed)
+        matches.looks.keep(listed)
+        return Dictionary(listed.map { ($0.id, match($0).facts) }, uniquingKeysWith: { _, last in last })
+    }
+
+    private func match(_ item: Recording) -> RecordedMatch {
+        let front = front, labels = sport.labels, names = matches.recordings.names
+        return matches.recordings.value(item) { RecordedMatch.make($0, front: front, labels: labels, names: names) }
     }
 
     private func progress(_ item: Recording) -> RecordingProgress { model.progress(for: item) }
@@ -292,12 +284,18 @@ struct RecordedPage<Other: View>: View {
         navigation.section = next
     }
 
-    private func look(_ item: Recording, facts: RecordedRules.Facts) -> RecordedLook {
-        let card = SportHomeRules.catchUpCard(item, front: front, labels: model.sportFront.labels)
-        let game = RecordingsTV.game(for: item, in: games)
+    private func look(_ item: Recording) -> RecordedLook {
+        let match = match(item)
+        var look = matches.looks.value(item) { self.look($0, match: match) }
+        look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) } // Today becomes Yesterday: never kept
+        return look
+    }
+
+    private func look(_ item: Recording, match: RecordedMatch) -> RecordedLook {
+        let card = SportHomeRules.catchUpCard(item, front: front, labels: sport.labels)
+        let game = match.game, facts = match.facts
         let follows = front?.follows.map(\.name) ?? []
         var look = RecordedLook(title: item.title)
-        look.day = item.started.map { RecordingsTV.date(of: $0, now: Date()) }
         look.isSport = facts.isSport
         look.followed = facts.followed
         look.league = game?.league ?? card.league // #460: the recording's own league once the game has gone
@@ -318,8 +316,8 @@ struct RecordedPage<Other: View>: View {
         return look
     }
 
-    private func groupLook(_ tile: RecordedRules.Tile, facts: RecordedRules.Facts) -> RecordedLook {
-        var look = look(tile.lead, facts: facts)
+    private func groupLook(_ tile: RecordedRules.Tile) -> RecordedLook {
+        var look = look(tile.lead)
         if tile.kind == .event {
             look.title = look.sides.count == 2 ? look.title : RecordedRules.title(tile)
         }
@@ -333,6 +331,7 @@ struct RecordedPage<Other: View>: View {
         let table = factsTable()
         let facts: (Recording) -> RecordedRules.Facts = { table[$0.id] ?? .none }
         let tiles = RecordedRules.tiles(shelf, facts: facts)
+        let _ = matches.cards.keep(tiles)
         let filter = RecordedRules.normalized(navigation.recordedFilter, tiles: tiles, facts: facts, progress: progress)
         let library = RecordedRules.filtered(tiles, filter, facts: facts, progress: progress)
         let entries = LibraryEntry.merged(library, attention: filter.isActive ? [] : attention, sort: filter.sort)
@@ -585,7 +584,7 @@ struct RecordedPage<Other: View>: View {
             RecordedPhoneHeading(title: "Continue watching", count: items.count)
             ForEach(shown) { item in
                 let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
-                cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)), metrics: layout.metrics, facts: facts,
+                cardButton(tile, id: "c:" + tile.id, look: look(item), metrics: layout.metrics, facts: facts,
                            selectTile: RecordedRules.tile(containing: item.id, in: tiles))
             }
             if items.count > RecordedPhoneMetrics.continueShown {
@@ -616,8 +615,7 @@ struct RecordedPage<Other: View>: View {
                     ForEach(entries) { entry in
                         switch entry {
                         case .tile(let tile):
-                            let lead = facts(tile.lead)
-                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
+                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile) : look(tile.lead),
                                        metrics: layout.metrics, facts: facts)
                         case .attention(let item):
                             attentionButton(item, id: "l:" + entry.id, metrics: layout.metrics, facts: facts)
@@ -732,7 +730,7 @@ struct RecordedPage<Other: View>: View {
                 LazyHStack(alignment: .top, spacing: RecordedLayout.gap) {
                     ForEach(items) { item in
                         let tile = RecordedRules.Tile(id: RecordedRules.tileID(.single, key: String(item.id)), kind: .single, parts: [item])
-                        cardButton(tile, id: "c:" + tile.id, look: look(item, facts: facts(item)),
+                        cardButton(tile, id: "c:" + tile.id, look: look(item),
                                    metrics: layout.continueMetrics, facts: facts,
                                    selectTile: RecordedRules.tile(containing: item.id, in: tiles))
                     }
@@ -769,8 +767,7 @@ struct RecordedPage<Other: View>: View {
                     ForEach(entries) { entry in
                         switch entry {
                         case .tile(let tile):
-                            let lead = facts(tile.lead)
-                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile, facts: lead) : look(tile.lead, facts: lead),
+                            cardButton(tile, id: "l:" + tile.id, look: tile.isGroup ? groupLook(tile) : look(tile.lead),
                                        metrics: metrics, facts: facts)
                         case .attention(let item):
                             attentionButton(item, id: "l:" + entry.id, metrics: metrics, facts: facts)
@@ -793,8 +790,11 @@ struct RecordedPage<Other: View>: View {
         let selected: Bool? = selecting ? selection.contains(tile) : nil
         let lead = facts(tile.lead)
         // #460 (Board H, H1): the Sport hub's card, from the recording's own league and colours.
-        let card = RecordedRules.hubCard(tile, state: state, isSport: lead.isSport, followed: lead.followed, front: front,
-                                         labels: model.sportFront.labels, progress: progress)
+        let front = front, labels = sport.labels
+        let card = matches.cards.value(tile) { tile in
+            RecordedRules.hubCard(tile, state: state, isSport: lead.isSport, followed: lead.followed, front: front,
+                                  labels: labels, progress: progress)
+        }
         return Button {
             guard gate.pressed(at: Date()) else { return }
             if selecting { selection.toggle(tile) } else { press(tile, look: look) }
@@ -817,14 +817,16 @@ struct RecordedPage<Other: View>: View {
 
     // MARK: Missed and failed (#416)
 
-    private func attentionLook(_ item: AttentionItem, facts: (Recording) -> RecordedRules.Facts) -> RecordedLook {
+    private func attentionLook(_ item: AttentionItem) -> RecordedLook {
         switch item {
         case .recording(let value):
-            var look = look(value, facts: facts(value))
+            var look = look(value)
             if look.logo == nil, !look.isSport { look.logo = value.image ?? value.channel_logo }
             return look
         case .schedule(let value):
-            var look = BookingLook.make(value, front: front, labels: model.sportFront.labels).header(title: value.title)
+            let front = front, labels = sport.labels, known = matches.bookings.known
+            var look = matches.bookings.value(value) { BookingLook.make($0, front: front, labels: labels, known: known) }
+                .header(title: value.title)
             if look.competition == nil { look.competition = value.channel_name }
             if look.logo == nil { look.logo = value.image }
             return look
@@ -833,7 +835,7 @@ struct RecordedPage<Other: View>: View {
 
     private func attentionButton(_ item: AttentionItem, id: String, metrics: SportHomeCardMetrics,
                                  facts: @escaping (Recording) -> RecordedRules.Facts) -> some View {
-        let look = attentionLook(item, facts: facts)
+        let look = attentionLook(item)
         let day = item.date.map { RecordingsTV.date(of: $0, now: Date()) }
         return Button {
             watchPress = nil
@@ -934,7 +936,7 @@ struct RecordedPage<Other: View>: View {
         case .watched, .unwatched:
             let target = row == .watched
             let parts = tile.parts.filter { $0.status == "completed" }
-            after.choose { Task { for part in parts { await model.toggleWatched(part, to: target) } } }
+            after.choose { Task { await model.setWatched(parts, to: target) } }
         case .delete:
             // Codex R1 (high): something still recording asks first (its capture stops and is erased): the card
             // turns into the question; Stop and delete answers it.
@@ -1047,7 +1049,7 @@ struct RecordedPage<Other: View>: View {
         switch panel {
         case .group(let id):
             if let tile = tiles.first(where: { $0.id == id }) {
-                let look = groupLook(tile, facts: facts(tile.lead))
+                let look = groupLook(tile)
                 RecordedGroupPanel(tile: tile, look: look, meta: groupMeta(tile, look: look),
                                    names: RecordedRules.partNames(tile), progress: progress, client: model.client,
                                    press: { index in

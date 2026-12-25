@@ -50,6 +50,11 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// 1.12.0 Codex R2 #6: the play a switch replaces (`replacing`). Its stop is the prerequisite; a stream release it could
     /// not confirm stops this play before its resolve.
     private var replaced: PlaybackModel?
+    /// PigTV #616: this play's stop has ended without the server confirming its stream's release.
+    private var releaseFailed = false
+    /// The play replaced had already failed to release its stream when this one was made, however long ago: it is asked again
+    /// before that failure is this play's.
+    private var asksReleaseAgain = false
 
     /// 1.12.0 Codex R2 #6: a switch (Quality, a zap, This game): `old` stops, and its stream is released, before this
     /// play resolves. When the server does not confirm that release, nothing is resolved: this play takes over the
@@ -57,6 +62,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// release does) and only then resolves.
     package func replacing(_ old: PlaybackModel) {
         replaced = old
+        asksReleaseAgain = old.releaseFailed
         prerequisite = Task { _ = await old.stop() }
     }
 
@@ -68,10 +74,17 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         sessionID = left
         old.sessionID = nil
     }
-    /// R11: told while this play is resolving, so no warm request runs then.
-    weak package var warmer: ChannelWarmer?
-    /// R11: the resolve adopted a stream the app warmed earlier.
-    private(set) package var warmAdopted = false
+
+    /// Asks for the release of the session taken over. -> whether nothing is left of it.
+    private func releaseAdopted() async -> Bool {
+        guard let left = sessionID else { return true }
+        do { try await client.release(left) }
+        catch PigTVError.http(404) { /* expired session */ }
+        catch { return false }
+        sessionID = nil
+        return true
+    }
+
     @Published private(set) package var ready = false
     /// The player screen can remain visible while the server releases its stream.
     @Published private(set) package var stopping = false
@@ -146,6 +159,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     package var serverIdentity: String? { client.info?.identity }
     /// The play has shown a picture (the tuning card covers the player until then).
     @Published private(set) package var hasPlayed = false
+    /// PigTV #616: the player is paused, whoever paused it (the viewer, a call, a stream started again): the Apple TV
+    /// player's icon and strip follow it.
+    @Published private(set) package var paused = false
     /// Mid-play, the player has been waiting for data for `bufferingAfter` seconds.
     @Published private(set) package var buffering = false
     // #6: nothing on screen for `startTimeout` after the item is installed is a failed start (reported as
@@ -179,6 +195,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     private var failedNotification: NSObjectProtocol?
     private var stallNotification: NSObjectProtocol?
     private var catchUpObserver: Any?
+    #if os(iOS)
+    private var interruptions: InterruptionWatch?
+    #endif
     /// #7 (D-36): this play is still building its hold at `LiveCatchUp.slowRate`.
     private(set) package var catchingUp = false
     @Published package var recordingPrompt: RecordingPrompt?
@@ -186,6 +205,10 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// #37 (C-W): what the player says during a long pause ("the stream stops in 2 minutes"), else nil.
     @Published private(set) package var pauseNotice: String?
     private var pausedAt: Date?
+    /// When the paused picture was put where it is: at the pause, or by the viewer's last seek since.
+    private var placedAt: Date?
+    /// PigTV #616: the live edge then, in the item's seconds.
+    private var pausedEdge: Double?
     private var pauseTimer: Task<Void, Never>?
     /// Apple 157 (156 Codex round 1, high): the pause state the server should have, and one sender at a time that
     /// always ends on the latest wish, so a slow "paused" can never land after the "resumed" that followed it.
@@ -271,6 +294,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         catchingUp = false // the seek lands on the held offset
         player.defaultRate = 1
         player.rate = 1
+        setPaused(false)
         behindLive = false
     }
 
@@ -281,6 +305,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         // #159: the seek window's own rule (a play still building its hold, build 72, is never moved back).
         guard let window = seekWindow() else { return }
         let target = window.skipTarget(seconds)
+        viewerSought()
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
     }
@@ -307,6 +332,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     package func seek(toFraction fraction: Double) {
         guard let window = seekWindow() else { return }
         let target = window.scrubTarget(at: fraction) // #159
+        viewerSought()
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         behindLive = !window.isLive(at: fraction)
     }
@@ -329,6 +355,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                         PlayerSeekWindow.liveTarget(start: window.start, end: window.end, live: window.live))
         let target = min(max(time, window.start), upper)
         behindLive = (window.end - target) > PlayerSeekWindow.liveMargin
+        viewerSought()
         guard let send = transportSeekQueue.request(target, exact: exact) else { return } // waits for the one in flight
         sendTransportSeek(send)
     }
@@ -386,12 +413,49 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// such as two "English" audio tracks, shared one id, so only the last could be chosen).
     nonisolated package static func trackKey(_ group: String, index: Int) -> String { "\(group).\(index)" }
 
+    /// PigTV #616: the viewer's choices in this play, chosen again in each new item (a reconnect starts on the stream's own).
+    private var chosenAudio: RememberedTrack?
+    private var chosenSubtitle: SubtitleChoice?
+    private enum SubtitleChoice: Equatable { case off, track(RememberedTrack) }
+    /// The item the choices were last applied to: once each, so a later choice stands.
+    private weak var tracksRestored: AVPlayerItem?
+
     package func loadTracks() async {
         guard let item = player.currentItem else { return }
         let asset = item.asset
-        audioGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
-        subtitleGroup = try? await asset.loadMediaSelectionGroup(for: .legible)
+        let audio = try? await asset.loadMediaSelectionGroup(for: .audible)
+        let subtitles = try? await asset.loadMediaSelectionGroup(for: .legible)
+        // The item may have been replaced (a reconnect) while these loaded.
+        guard player.currentItem === item else { return }
+        audioGroup = audio
+        subtitleGroup = subtitles
+        if tracksRestored !== item {
+            tracksRestored = item
+            restoreTracks(item: item)
+        }
         rebuildTracks(item: item)
+    }
+
+    private func restoreTracks(item: AVPlayerItem) {
+        if let audioGroup, let index = chosenAudio?.find(in: audioGroup.options.map(\.displayName)) {
+            item.select(audioGroup.options[index], in: audioGroup)
+        }
+        guard let subtitleGroup, let chosenSubtitle else { return }
+        switch chosenSubtitle {
+        case .off: item.select(nil, in: subtitleGroup)
+        case .track(let track):
+            if let index = track.find(in: subtitleGroup.options.map(\.displayName)) {
+                item.select(subtitleGroup.options[index], in: subtitleGroup)
+            }
+        }
+    }
+
+    private func clearTracks() {
+        if !audioTracks.isEmpty { audioTracks = [] }
+        if !subtitleTracks.isEmpty { subtitleTracks = [] }
+        audioGroup = nil
+        subtitleGroup = nil
+        trackOptions.removeAll()
     }
 
     private func rebuildTracks(item: AVPlayerItem) {
@@ -420,9 +484,15 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         guard let item = player.currentItem else { return }
         if id == Self.subtitleOffID {
             if let group = subtitleGroup { item.select(nil, in: group) }
+            chosenSubtitle = .off
         } else if let option = trackOptions[id] {
-            if let group = audioGroup, group.options.contains(option) { item.select(option, in: group) }
-            else if let group = subtitleGroup { item.select(option, in: group) }
+            if let group = audioGroup, let index = group.options.firstIndex(of: option) {
+                item.select(option, in: group)
+                chosenAudio = RememberedTrack(index: index, name: option.displayName)
+            } else if let group = subtitleGroup, let index = group.options.firstIndex(of: option) {
+                item.select(option, in: group)
+                chosenSubtitle = .track(RememberedTrack(index: index, name: option.displayName))
+            }
         }
         rebuildTracks(item: item)
     }
@@ -489,10 +559,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         viewerConflict = nil
         let generation = UUID()
         itemGeneration = generation
-        warmer?.beginStart(id)
         // Never cancel resolve: even a late result may own a session to release.
         resolveTask = Task { [self] in
-            defer { resolveTask = nil; warmer?.endStart(id) }
+            defer { resolveTask = nil }
             await prerequisite?.value
             if let old = replaced {
                 replaced = nil
@@ -502,10 +571,14 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 if let failure = await old.stop() {
                     adoptUnreleased(from: old)
                     guard !ended else { return }
-                    reconnecting = false
-                    error = failure
-                    canRetry = true
-                    return
+                    let released = asksReleaseAgain ? await releaseAdopted() : false
+                    guard !ended else { return }
+                    if !released {
+                        reconnecting = false
+                        error = failure
+                        canRetry = true
+                        return
+                    }
                 }
             }
             guard !ended else { return }
@@ -547,17 +620,15 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 let decision: PlaybackDecision = try await client.request("playback/resolve", method: "POST",
                     body: ResolveBody(sourceId: channel.sourceId, channelId: channel.rawID,
                         capabilities: PlaybackCapabilities.current(), force: forcing,
-                        audioEncode: audioEncode ? true : nil, eventId: eventID))
+                        audioEncode: audioEncode ? true : nil, eventId: eventID, stableId: channel.stableId))
                 resolving = false
                 PigTVSignpost.event("LiveResolveResponse")
-                warmAdopted = decision.warm == true
-                if warmAdopted { PigTVSignpost.event("LiveWarmAdopted") }
                 sessionID = decision.sessionId
                 provider = decision.provider
                 guard !ended else { return }
                 if let fallback = decision.fallback { adopt(fallback) }
                 // 1.12.0 Codex R1 #6: the feed the server is playing (a fallback's included) is never stepped to again.
-                stepDown.removeAll { $0.channel.id == channel.id }
+                stepDown.removeAll { $0.channel.isSame(as: channel) }
                 addressing = true
                 let url = try client.playbackURL(decision.url)
                 addressing = false
@@ -565,7 +636,6 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 context.strategy = ["direct", "transcode"].contains(decision.strategy) ? decision.strategy : "unknown"
                 context.container = ["hls", "mp4", "fmp4", "mpegts"].contains(decision.container ?? "") ? decision.container : nil
                 context.videoMode = ["copy", "encode"].contains(decision.videoMode ?? "") ? decision.videoMode : nil
-                context.warm = warmAdopted ? true : nil
                 context.origin = origin
                 context.path = url.path // URL query (including token/provider URL) is never sent.
                 context.resolveMs = Date().timeIntervalSince(resolveBegan) * 1000
@@ -575,10 +645,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 firstPlayReported = false
                 watchedSeconds = 0
                 stalls = 0
-                try await Task.detached(priority: .userInitiated) {
-                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                    try AVAudioSession.sharedInstance().setActive(true)
-                }.value
+                try await PlayerAudioSession.shared.use(by: id)
                 guard !ended else { return }
                 installItem(url: url, strategy: decision.strategy,
                             mode: DisplayMode.make(videoMode: decision.videoMode, info: decision.info),
@@ -611,6 +678,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                     self.error = hasPlayed ? "The stream ended. \(words ?? plain)" : words
                     canRetry = true
                 }
+                if !reconnecting { player.replaceCurrentItem(with: nil) } // no picture is coming (`clearItem`)
                 // Keep the session ID if cleanup fails so Retry/stop can retry release.
                 if let sessionID {
                     do { try await client.release(sessionID); self.sessionID = nil }
@@ -651,8 +719,10 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// #348: the server played `fallback.to` instead of the channel asked for (its placeholder): the player takes that
     /// channel's identity (name, logo, guide, favourite, the next resolve) and says so.
     package func adopt(_ fallback: ResolveFallback) {
-        guard fallback.toChannelID != channel.id else { return }
         let to = fallback.to
+        // #646: the channel asked for itself; not one that has its old position now.
+        let sameIdentity = to.stableId == nil || channel.stableId == nil || to.stableId == channel.stableId
+        guard fallback.toChannelID != channel.id || !sameIdentity else { return }
         let found = fallbackChannel?(to)
         channel = found?.0 ?? Channel(rawID: to.id ?? "", sourceId: to.sourceId ?? 0, name: to.name, logo: nil,
                                       category: nil, now: nil, next: nil, stableId: to.stableId)
@@ -789,9 +859,13 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             }
         }
         transportSeekQueue.reset()
+        #if os(iOS)
+        if interruptions == nil { interruptions = InterruptionWatch(player) { [weak self] in self?.playAfterInterruption() } }
+        #endif
         player.replaceCurrentItem(with: item)
         ready = true
         player.play()
+        if chosenAudio != nil || chosenSubtitle != nil { Task { await loadTracks() } }
         startConflictPolling()
     }
 
@@ -841,8 +915,11 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// viewer's and times nothing.
     package func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
         guard !ended else { return }
+        setPaused(status == .paused)
         updateWatchTime(playing: status == .playing)
+        let item = itemGeneration
         livePauseChanged(paused: status == .paused)
+        guard itemGeneration == item else { return } // the stream is starting again: this was the old one's
         switch status {
         case .playing:
             cancelWaitTimers()
@@ -878,6 +955,33 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         }
     }
 
+    /// PigTV #627: after a phone call or Siri that stopped it. A pause as far as the stream goes: one that lasted too long
+    /// goes to live, or starts again there (`livePauseChanged`).
+    private func playAfterInterruption() {
+        let generation = itemGeneration
+        Task {
+            try? await PlayerAudioSession.shared.use(by: id)
+            guard !ended else { await PlayerAudioSession.shared.letGo(by: id); return }
+            guard itemGeneration == generation, player.currentItem != nil else { return }
+            player.play()
+        }
+    }
+
+    /// The viewer's Play and Pause: shown at once, before the player's own report.
+    package func play() {
+        player.play()
+        setPaused(false)
+    }
+
+    package func pause() {
+        player.pause()
+        setPaused(true)
+    }
+
+    private func setPaused(_ now: Bool) {
+        if paused != now { paused = now }
+    }
+
     /// #37 (C-W): a viewer's pause after the first picture tells the server (it keeps the stream up to 30 min) and
     /// warns 2 minutes before the end; the resume tells it too, and goes to live (or starts again) when the paused point
     /// has gone. `now` for tests.
@@ -885,6 +989,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if paused {
             guard itemPlayed, pausedAt == nil else { return }
             pausedAt = now
+            place(at: now)
             if let sessionID { wantPause(sessionID, true) }
             pauseTimer?.cancel()
             pauseTimer = Task { [weak self] in
@@ -898,21 +1003,38 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             return
         }
         guard let at = pausedAt else { return }
+        let placed = now.timeIntervalSince(placedAt ?? at)
         pausedAt = nil
+        placedAt = nil
         pauseTimer?.cancel()
         pauseTimer = nil
         pauseNotice = nil
-        switch LivePause.resume(after: now.timeIntervalSince(at)) {
+        // PigTV #616: from where it is now: the paused picture can have been scrubbed since.
+        let behind = pausedEdge.map { $0 - player.currentTime().seconds } ?? 0
+        pausedEdge = nil
+        switch LivePause.resume(after: now.timeIntervalSince(at), placed: placed,
+                                rewound: behind.isFinite ? behind - PlayerSeekWindow.liveOffset : 0) {
         case .inPlace:
             if let sessionID { wantPause(sessionID, false) }
         case .toLive:
             if let sessionID { wantPause(sessionID, false) }
             goToLive()
         case .again:
-            // The server has ended the stream: back to live on a new one.
-            clearItem()
+            // The server has ended the stream: back to live on a new one. As a reconnect, so Picture in Picture stays.
+            reconnecting = hasPlayed
+            clearItem(reconnecting: true)
             start()
         }
+    }
+
+    private func place(at now: Date) {
+        placedAt = now
+        pausedEdge = seekWindow().flatMap { $0.live ? $0.end : nil }
+    }
+
+    /// The viewer moved the picture: while it is paused, its place in the window is counted from now.
+    private func viewerSought() {
+        if pausedAt != nil { place(at: Date()) }
     }
 
     /// For tests: whether a pause is being timed.
@@ -1057,7 +1179,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         let failedURL = currentURL
         let failedStrategy = currentStrategy
         let failedContext = eventContext
-        clearItem()
+        clearItem(reconnecting: true)
         // Build 27: two device errors have a known cure, tried once instead of
         // (and counting as) a recovery. Never forced, never repeated.
         if let fallback = PlaybackFallback.for(errorCodes), canRecover {
@@ -1103,6 +1225,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             scheduleRecovery(after: 0, session: failedSession)
         } else {
             reconnecting = false
+            player.replaceCurrentItem(with: nil) // no picture is coming (`clearItem`)
             error = hasPlayed ? "The stream ended. Try again to reconnect." : "This channel couldn’t start playing. Try again, or choose another channel."
             canRetry = true
         }
@@ -1143,6 +1266,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if takenOver {
             sessionID = nil
             reconnecting = false
+            player.replaceCurrentItem(with: nil)
             error = "Playback moved to another device."
             canRetry = false
         } else { start() }
@@ -1167,9 +1291,13 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         return parts.url
     }
 
-    private func clearItem() {
+    /// PigTV #616: `reconnecting`, in Picture in Picture: the last picture stays in its window until the new stream's (an
+    /// empty player closes the window, and the play with it).
+    private func clearItem(reconnecting: Bool = false) {
         // #37: a pause belongs to the item it paused
         pausedAt = nil
+        placedAt = nil
+        pausedEdge = nil
         pauseTimer?.cancel()
         pauseTimer = nil
         pauseNotice = nil
@@ -1190,11 +1318,18 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         conflictTask?.cancel()
         conflictTask = nil
         cancelWaitTimers()
+        setPaused(false)
+        clearTracks()
         itemPlayed = false
         recordingPrompt = nil
         player.pause()
         transportSeekQueue.reset()
-        player.replaceCurrentItem(with: nil)
+        #if os(iOS)
+        let keepsPicture = reconnecting && PictureInPictureState.shared.active
+        #else
+        let keepsPicture = false
+        #endif
+        if !keepsPicture { player.replaceCurrentItem(with: nil) }
         ready = false
     }
 
@@ -1357,6 +1492,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         if let stopTask { return await stopTask.value }
         ended = true
         stopping = true
+        #if os(iOS)
+        interruptions?.stop()
+        #endif
         clearItem()
         #if os(tvOS)
         // #35: leaving the player gives the TV back its default mode; a channel that handed its mode to the next one
@@ -1374,13 +1512,14 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 replaced = nil
                 if await old.stop() != nil { adoptUnreleased(from: old) }
             }
-            await Task.detached(priority: .utility) {
-                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            }.value
+            await PlayerAudioSession.shared.letGo(by: id)
             if let sessionID {
                 do { try await client.release(sessionID) }
                 catch PigTVError.http(404) { /* session already expired */ }
-                catch { return "Playback stopped on this device, but the server did not confirm releasing its stream. Check PigTV before starting another stream." }
+                catch {
+                    releaseFailed = true
+                    return "Playback stopped on this device, but the server did not confirm releasing its stream. Check PigTV before starting another stream."
+                }
                 self.sessionID = nil
             }
             return nil

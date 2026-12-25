@@ -170,7 +170,7 @@ nonisolated package enum SportScheduleRules {
         let when = SportHomeRules.when(game.start, calendar: context.calendar)
         let sessions = group.count > 1 ? weekendSessions(group) : slots(game, context: context)
         return Row(id: game.id, start: game.start, day: when.day, time: when.time,
-                   live: SportFrontText.showsLive(game), art: art, title: title,
+                   live: SportStatus.underWay(game.status), art: art, title: title,
                    subtitle: subtitle.isEmpty ? nil : subtitle, followed: followed(group),
                    competition: top.competition, league: game.league, sport: context.sport(game.league),
                    teams: twoSided ? game.competitors.map(\.name) : [],
