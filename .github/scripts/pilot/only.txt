@@ -1,0 +1,3 @@
+PigTVTests
+PigTVUITests/TopShelfCardsUITests
+PigTVUITests/SettingsUITests
