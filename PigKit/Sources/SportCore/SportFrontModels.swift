@@ -319,10 +319,6 @@ nonisolated extension SportFrontText {
         SportStatus.underWay(game.status) || (game.isOnAir && game.start > now) || startedOnAir(game, at: now)
     }
 
-    /// TestFlight 504: a front page game row's status (its clock, "Live") is drawn in S1's live style, the red dot and
-    /// red words, while the game shows live; a row with no status words has nothing to mark.
-    package static func rowStatusIsLive(_ game: SportsGame, status: String) -> Bool { !status.isEmpty && showsLive(game) }
-
     /// #218: a game of a weekly league's next round (C-R `nextRound`, past the 72 hours).
     package static func isNextRound(_ game: SportsGame) -> Bool { game.nextRound == true && game.status == "scheduled" }
 
@@ -697,46 +693,7 @@ nonisolated package enum SportFrontLayout {
         return order.map { Section(sport: $0, rails: rails[$0] ?? []) }
     }
 
-    /// Every followed sport once, in the order of `sports[]` (then any only a rail names).
-    package static func sports(_ front: SportFront) -> [String] {
-        var seen = Set<String>()
-        var out: [String] = []
-        for name in front.sports.map(\.sportName) + front.rails.map({ sport(of: $0.league, railSport: $0.sport, in: front) })
-        where seen.insert(name).inserted {
-            out.append(name)
-        }
-        return out
-    }
-
-    /// Mark (9 Dec 2026, round 50): a sport whose CATALOGUE has exactly one league is titled by that league's pill name
-    /// ("NFL", not "American football"; "UFC" for combat); a sport with several (golf's tours, motorsport, football) keeps
-    /// its own name, however many of them are followed — as the web does. The sport page, its full-list screen, the
-    /// front's chips and section titles, on every platform.
-    package static func sportTitle(_ sport: String, in front: SportFront? = nil, labels: [String: String] = [:]) -> String {
-        if let title = clientTitles[sport] { return title }
-        guard let league = oneLeagueSports[sport] else { return sport }
-        return SportLabels.label(league, in: labels)
-    }
-
-    /// The catalogue's sports with a single league. Mirrors server/services/sportCatalog.js (CATALOG): keep the two in
-    /// step when a league is added there. The app reads `sports/catalog` only when follows are on, so the list lives here.
-    package static let oneLeagueSports: [String: String] = [
-        "American football": "NFL", "Ice hockey": "NHL", "Baseball": "MLB", "Combat": "UFC", "Netball": "Super Netball"
-    ]
-
-    /// TestFlight 504 (Mark): sports the app titles by a short name of its own though the catalogue lists several leagues
-    /// ("Australian football" holds AFL and AFLW; the chip and heading read "AFL").
-    package static let clientTitles: [String: String] = ["Australian football": "AFL"]
-
     /// The sport a league belongs to: the rail's own, else its `sports[]` entry's, else the league itself.
-    /// D1 (build 2, server 1017; the server's Codex review): the server's `sections` decide the page when present and
-    /// none is a "fill" (1017+ never fills): an empty list then means no sections (the quiet state) and More sports is
-    /// the server's `more`, never rebuilt from the cards. An older server's filled list keeps the old behaviour.
-    package static func serverDecides(_ front: SportFront) -> Bool {
-        guard let sections = front.sections else { return false }
-        return !sections.contains { $0.reason == "fill" }
-    }
-
     package static func sport(of league: String, railSport: String? = nil, in front: SportFront) -> String {
         railSport ?? front.sports.first { $0.league == league }?.sport ?? league
     }

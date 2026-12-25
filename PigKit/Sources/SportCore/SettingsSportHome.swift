@@ -269,7 +269,7 @@ nonisolated package enum SettingsSportHome {
                 }
                 return cards.map { card -> Favourite in
                     let ids = card.ids, competition = card.competition
-                    let logo = ids.compactMap { SportBanners.cached($0.logo) }.first
+                    let logo = ids.compactMap { FixtureText.cached($0.logo) }.first
                         ?? kept[keptLogoKey(sport: entry.sport, team: ids.first, name: named.name)]
                         ?? named.logo
                     return Favourite(sport: entry.sport, name: named.name, logo: logo,
