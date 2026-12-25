@@ -32,7 +32,7 @@ nonisolated enum AlertPageRows {
                    ("Your sport this weekend", ["sportWeekend"])]),
         ("Recordings", [("No channel for a recording", ["gameNoChannel"]), ("Ready to watch", ["recordingReady"]), ("Failed or missed", ["recordingProblem"]),
                         ("Clashes", ["recordingClash"]), ("Download finished", [download])]),
-        ("Server", [("Problems", problems), ("Recorder stopped", ["recorderOff"]), ("New device signed in", ["newDevice"]), ("Backup failed", ["backupFailed"])]),
+        ("Server", [("Problems", problems), ("Recorder stopped", ["recorderOff"]), ("New device signed in", ["newDevice"]), ("Backup failed", ["backupFailed"]), ("Channel and guide updates", ["updates"])]),
     ]
 
     /// A kind the app has no words for is left alone; a row shows only the kinds the server listed (admins' own are not
