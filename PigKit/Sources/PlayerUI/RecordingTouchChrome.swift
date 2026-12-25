@@ -13,9 +13,9 @@ import SportCore
 /// #335: a recording still being made, played more than 30 s short of its live point, offers Go to live (red); for 8 s
 /// after the jump "Back to …" sits where Skip break does.
 struct RecordingTouchPlayer: View {
-    @ObservedObject var model: RecordingPlayerModel
+    let model: RecordingPlayerModel
     let close: () -> Void
-    @StateObject private var pip = PiPHandle()
+    @State private var pip = PiPHandle()
     @State private var lastInput = Date()
     /// Codex review of 406: a finger on a control or the scrub bar keeps the controls up (Skip break is in them now).
     @State private var hold = PlayerControlHold()
@@ -69,7 +69,7 @@ struct RecordingTouchPlayer: View {
         .pigAnimation(value: model.inBreak != nil)
         .pigAnimation(value: model.goLiveUndo)
         // PigTV #628: a recording that ends in its Picture in Picture window closes that too.
-        .onReceive(model.$finished) { if $0 { pip.controller?.stopPictureInPicture() } }
+        .onReceive(model.ending) { if $0 { pip.controller?.stopPictureInPicture() } }
         .task(id: lastInput) {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }

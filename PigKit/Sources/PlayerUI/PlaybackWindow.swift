@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import PigBase
 import PigState
 import RecordingsCore
@@ -169,7 +168,7 @@ final package class PigTVAppDelegate: NSObject, UIApplicationDelegate {
 /// Start Picture in Picture from PigTV's own controls (AVPlayerViewController
 /// has no API for it, so the live picture is an AVPlayerLayer view).
 @MainActor
-final package class PiPHandle: ObservableObject {
+final package class PiPHandle {
     /// Asked each time: it reads false until the audio session category is
     /// playback (set at launch, see PigTVAppDelegate). The iPhone simulator
     /// always reports false; the iPad simulator and devices report true.
