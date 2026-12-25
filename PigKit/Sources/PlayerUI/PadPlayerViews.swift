@@ -615,7 +615,7 @@ struct PadTracksCard: View {
 
 /// Thumbnails ride above the knob while a recording's bar is dragged, when the server has them.
 struct PadThumbnailPreview: View {
-    @ObservedObject var store: PlayerThumbnailStore
+    let store: PlayerThumbnailStore
     let time: Double
 
     var body: some View {
