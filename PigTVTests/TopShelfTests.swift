@@ -36,14 +36,37 @@ final class TopShelfTests: XCTestCase {
         let first = snapshot.channels[0]
         XCTAssertEqual(first.title, "Channel 0", "build 29: no channel number in the title")
         XCTAssertEqual(first.logo?.absoluteString, "http://tv.local:3000/api/logo/0")
-        XCTAssertEqual(first.programmes.map(\.title), ["Now 0", "Next 0"])
+        XCTAssertEqual(first.programmes.map(\.title), ["Now 0", "Next 0", "Later"])
         XCTAssertEqual(first.programme(at: now)?.title, "Now 0")
         XCTAssertEqual(first.programme(at: now.addingTimeInterval(2000))?.title, "Next 0")
-        XCTAssertNil(first.programme(at: now.addingTimeInterval(4000)))
+        XCTAssertEqual(first.programme(at: now.addingTimeInterval(4000))?.title, "Later", "#649: the title is right after next, too")
+        XCTAssertNil(first.programme(at: now.addingTimeInterval(8000)))
         XCTAssertEqual(PigTVLink.parse(first.playURL), PigTVLink.Play(sourceId: 1, id: "c0", name: "Channel 0", number: 500))
         // Nothing secret is written.
         let json = String(decoding: try snapshot.encoded(), as: UTF8.self)
         XCTAssertFalse(json.contains("secret-token"))
+    }
+
+    /// #649. Before: only now and next were kept, so a shelf read a few hours after the app last ran named no programme.
+    func testAChannelKeepsAboutADayOfProgrammesInOrderAndOnce() throws {
+        let model = try browse()
+        let hours = (0..<30).map { programme("H\($0)", from: Double($0) * 3600 - 60, to: Double($0 + 1) * 3600 - 60) }
+        model.guide = [GuideChannel(rawID: "c", sourceId: 1, name: "C", logo: nil, category: nil,
+                                    programmes: (hours + [programme("H3", from: 3 * 3600 - 60, to: 4 * 3600 - 60)]).reversed())]
+        let entry = try XCTUnwrap(model.topShelfSnapshot(now: now)?.channels.first)
+        XCTAssertEqual(entry.programmes.map(\.title), (0...24).map { "H\($0)" }, "a day, each once, in order")
+        XCTAssertEqual(entry.programme(at: now.addingTimeInterval(20 * 3600))?.title, "H20")
+    }
+
+    /// Review of #649. Before: a programme that starts a minute before the last one ends was left out.
+    func testAProgrammeThatStartsBeforeTheLastEndsIsKept() throws {
+        let model = try browse()
+        model.guide = [GuideChannel(rawID: "c", sourceId: 1, name: "C", logo: nil, category: nil, programmes: [
+            programme("Now", from: -600, to: 3600), programme("Early", from: 3540, to: 7200),
+            programme("Early", from: 3540, to: 7200), programme("Inside", from: 4000, to: 5000), programme("After", from: 7200, to: 9000)])]
+        let entry = try XCTUnwrap(model.topShelfSnapshot(now: now)?.channels.first)
+        XCTAssertEqual(entry.programmes.map(\.title), ["Now", "Early", "After"])
+        XCTAssertEqual(entry.programme(at: now.addingTimeInterval(5000))?.title, "Early")
     }
 
     func testFavouritesComeFirstAndFallBackToTheirOwnNowNext() throws {
