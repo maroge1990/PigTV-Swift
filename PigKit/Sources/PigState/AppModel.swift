@@ -56,6 +56,8 @@ final package class AppModel: ChangeSuppressing {
         // the cover has finished closing, never inherits its game or its channels.
         didSet {
             guard oldValue, !playerPresented else { return }
+            // #687: the closing player is on screen until its cover has gone, and keeps the look of the game it plays.
+            currentPlayback?.closedSportPlay = sportPlay
             forgetPlayLists()
             coverClosedAt = .now
         }
@@ -1292,6 +1294,12 @@ final package class AppModel: ChangeSuppressing {
 
     /// #334: the player's list shows the live games: a play from Sport, on a server with the Sport front page (C-R).
     package var playerShowsGames: Bool { sportPlay != nil && serverInfo?.features.sportFront == true }
+
+    /// #687: the game `playback`'s own player shows: a closing one keeps the game it was closed with.
+    package func sportPlay(of playback: PlaybackModel) -> SportPlay? { playback.closedSportPlay ?? sportPlay }
+    package func showsGames(for playback: PlaybackModel) -> Bool {
+        sportPlay(of: playback) != nil && serverInfo?.features.sportFront == true
+    }
 
     /// #334: a game chosen in the player's live games list plays on its preferred channel on air (#345: the first of
     /// its channels airing it now), with no channel picker, and the list stays the live games. The row may be from a cached answer: it is checked for a current

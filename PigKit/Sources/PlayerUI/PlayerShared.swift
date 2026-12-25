@@ -190,7 +190,7 @@ enum TuningMetrics {
 package struct TuningCard: View {
     @ObservedObject package var playback: PlaybackModel
     package let browse: BrowseModel?
-    /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
+    /// `AppModel.sportPlay(of:)`'s event: the play came from Sport (TC2), nil for every other play.
     package var sportEventID: String? = nil
     package let message: String
     @State private var shownAt = Date()

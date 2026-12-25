@@ -33,6 +33,10 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   for i in 1 2 3; do run "calm-$i" $ui; done ;;
+closing) run units -only-testing:PigTVTests/PlayerCoverTests -only-testing:PigTVTests/PlayerGamesTests -only-testing:PigTVTests/PlayerTuningCardTests -only-testing:PigTVTests/PlayerButtonsTests -only-testing:PigTVTests/RealPlaybackTests -only-testing:PigTVTests/RecordingStopTests -only-testing:PigTVTests/BrandRulesTests; again units PigTVTests
+  sed -i '' '/closedSportPlay = sportPlay/d' PigKit/Sources/PigState/AppModel.swift; ! grep -q 'closedSportPlay = sportPlay' PigKit/Sources/PigState/AppModel.swift || exit 1
+  compile -destination "id=$id" -derivedDataPath build || exit 1
+  run old -only-testing:PigTVTests/PlayerCoverTests/testAClosingTuningCardKeepsItsGame -only-testing:PigTVTests/PlayerCoverTests/testAClosingPlayersControlsStayTheGames; grep '^FAILED' out/old.txt && echo "UNITS PROVEN" || echo "UNITS NOT PROVEN" ;;
 fix) run units -only-testing:PigTVTests/RealPlaybackTests -only-testing:PigTVTests/RecordingStopTests -only-testing:PigTVTests/InterruptedPlayTests -skip-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; again units PigTVTests
   run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; grep -h DIAG out/diag.log | cut -c1-600
   git apply .github/scripts/old-app.patch && compile -destination "id=$id" -derivedDataPath build || exit 1
