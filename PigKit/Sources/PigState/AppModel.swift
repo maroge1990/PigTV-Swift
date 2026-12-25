@@ -148,10 +148,12 @@ final package class AppModel: ChangeSuppressing {
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
+    /// C-AD: the signed-in client, for `AlertCenter`.
+    package var alertsClient: APIClient? { client }
     @ObservationIgnored private let keychain = KeychainStore()
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var authGeneration = UUID()
-    @ObservationIgnored private var currentPlayback: PlaybackModel?
+    @ObservationIgnored private(set) var currentPlayback: PlaybackModel?
 
     package init() {
         // 1.17.0 (Codex fix check 2, medium): a delete an ended session left with no answer is sent by the one signed in
@@ -161,8 +163,9 @@ final package class AppModel: ChangeSuppressing {
     package var loggedIn: Bool { user != nil }
 
     package func restore() async {
-        // A link that is not played by this restore is dropped.
-        defer { pendingLink = nil }
+        // A link that is not played by this restore is dropped. A tapped alert that names its registration is kept
+        // (for its minute): the Offline screen's retry or a sign-in may still follow it, and it is checked then.
+        defer { if pendingAlert?.recipient == nil { pendingLink = nil } }
         guard !authBusy, !serverText.isEmpty, !loggedIn else { return }
         authBusy = true
         defer { authBusy = false }
@@ -209,7 +212,12 @@ final package class AppModel: ChangeSuppressing {
             // #54 (Apple 160): the saved sign-in is kept whatever the answer: a 401 at launch can be passing (the
             // server's database restored, a restart); Sign in offers it again, and signing in or pairing replaces it.
             // Only Sign out deletes it.
-            if error as? PigTVError == .unauthorised { canRestore = true }
+            if error as? PigTVError == .unauthorised {
+                canRestore = true
+                // C-AD: the saved sign-in was refused: this device's alerts stop until it is accepted again.
+                pendingLink = nil
+                AlertCenter.shared.signedOut()
+            }
             // Review of 205 (H1): every outcome leaves for the screen that says it. Before, a refusal answered to the
             // Offline screen's retry set the sign-in note while Offline stayed up, retrying every 20 s for ever.
             switch Self.restoreOutcome(error) {
@@ -305,6 +313,7 @@ final package class AppModel: ChangeSuppressing {
         #if os(iOS)
         RecordingDownloads.shared.signedIn(candidate) // a different account's downloads go
         #endif
+        if pendingAlert != nil { openPendingLink() } // C-AD: only an alert waits for a sign-in by hand
         password = ""
         pairing = nil
         canRestore = false
@@ -410,6 +419,7 @@ final package class AppModel: ChangeSuppressing {
         // goes, and left with no answer, stays logged and is sent again by this account's session (`keptForReplay`).
         browse?.markSigningOut()
         do {
+            AlertCenter.shared.signedOut() // C-AD: this account's alerts stop on this device
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)
             RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
@@ -478,6 +488,7 @@ final package class AppModel: ChangeSuppressing {
     private func endRefusedSession(_ refused: APIClient) async {
         guard refused === client, loggedIn, !sessionEnding else { return }
         sessionEnding = true
+        AlertCenter.shared.signedOut() // C-AD: at once, so nothing of this session's alerts does anything more
         // Its pages, queue and waiting actions go at once, and none runs or opens until the teardown is done.
         presenter.endSession()
         presenter.refusing = true
@@ -489,6 +500,7 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         pendingLink = nil
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         if let shown = shownReleaseAlert, error == shown { error = nil }
         shownReleaseAlert = nil
         var ended = 0
@@ -516,6 +528,7 @@ final package class AppModel: ChangeSuppressing {
         categoriesTask = nil
         cancelPairing()
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         cancelHandoff()
         pendingLink = nil
         sessionGeneration &+= 1
@@ -607,7 +620,7 @@ final package class AppModel: ChangeSuppressing {
     @ObservationIgnored private var pendingLink: (link: PendingLink, at: Date)?
 
     /// A Top Shelf link waiting for sign-in: a channel to play, or (#232) a game's card to open.
-    private enum PendingLink { case play(PigTVLink.Play), game(String) }
+    private enum PendingLink { case play(PigTVLink.Play), game(String), alert(AlertTap) }
 
     /// `pigtv://play?…`: plays that channel when signed in; ignored otherwise.
     package func open(_ url: URL) {
@@ -624,12 +637,23 @@ final package class AppModel: ChangeSuppressing {
         if loggedIn { play(link) } else { pendingLink = (.play(link), Date()) }
     }
 
+    /// C-AD: a tapped alert (from `LinkGate`; no link reaches this).
+    package func open(_ tap: AlertTap) {
+        guard !sessionEnding else { return }
+        if loggedIn { follow(tap) } else { pendingLink = (.alert(tap), Date()) }
+    }
+
+    private var pendingAlert: AlertTap? {
+        if case .alert(let tap) = pendingLink?.link { tap } else { nil }
+    }
+
     private func openPendingLink() {
         guard let pending = pendingLink, Date().timeIntervalSince(pending.at) < 60 else { return }
         pendingLink = nil
         switch pending.link {
         case .play(let link): play(link)
         case .game(let id): showGame(id)
+        case .alert(let tap): follow(tap)
         }
     }
 
@@ -718,7 +742,7 @@ final package class AppModel: ChangeSuppressing {
         return true
     }
 
-    private func revealGame(_ id: String, in browse: BrowseModel) {
+    func revealGame(_ id: String, in browse: BrowseModel) {
         guard self.browse === browse else { return } // signed out or switched meanwhile
         browse.sportFront.requestHero(id)
         requestedTab = "sport"
@@ -773,12 +797,12 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
+    @ObservationIgnored var pendingHandoff: Task<Void, Never>?
     /// #613: the closed play that was still being released when a play was asked for that had to wait (`playOverCovers`).
     /// Its release may end meanwhile, unconfirmed: the next play made, that one or a newer one that overtook it, answers for
     /// it before it resolves. Kept until then, until the release is confirmed, or until the session changes.
-    @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
-    @ObservationIgnored private var handoffGeneration = 0
+    @ObservationIgnored var closedBeforeHandoff: PlaybackModel?
+    @ObservationIgnored var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
     package func cancelHandoff() {
@@ -877,10 +901,10 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// The play whose player is on screen (or opening). Nil while a closed player's play is only waiting for the server.
-    private var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
+    var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
     /// #613: a play whose player was closed and whose stream is not released yet: closed while tuning, it waits for its
     /// resolve to answer, up to half a minute. It is not a play to switch from; a new one opens the player and replaces it.
-    private var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
+    var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
 
     /// #14, #179: watches the play that is waiting for its player screen; a switch before it appears re-arms it for
     /// the replacement, so an unseen play is always ended.
@@ -1114,7 +1138,10 @@ final package class AppModel: ChangeSuppressing {
         #if os(tvOS)
         let before = currentPlayback // the step-down goes only on the play made below
         #endif
-        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id { cancelPendingWatch() }
+        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id {
+            cancelPendingWatch()
+            ReminderAlertGate.drop()
+        }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let shownPlayback, shownPlayback.channel.id != chosen.id {
             leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
@@ -1206,6 +1233,7 @@ final package class AppModel: ChangeSuppressing {
         // Apple 89 (Codex round 2): an airing that has ended is never waited for (it would tune what follows).
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: false)
         // #20: when the chosen channel starts showing it, not the earliest of every channel.
         let start = event.start(on: chosen)
         if start.timeIntervalSince(now) <= SportRows.watchNowWindow {
@@ -1226,6 +1254,7 @@ final package class AppModel: ChangeSuppressing {
         guard let chosen = channel ?? event.best else { return }
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: true)
         remind(event, on: chosen, card: startCard(gameID), moves: 0)
     }
 
@@ -1237,15 +1266,18 @@ final package class AppModel: ChangeSuppressing {
     private func remind(_ event: SportEvent, on channel: SportEventChannel, card: SportStartCheck.Card?, moves: Int) {
         whenItStarts(event, on: channel, card: card, moves: moves) { app, event, channel, card in
             guard !SportStartCheck.isWatching(app.shownPlayback?.channel.id, event: event, on: channel, now: Date()) else {
+                ReminderAlertGate.answered()
                 app.pendingWatchTask = nil
                 return
             }
+            ReminderAlertGate.shown()
             let asked = WatchReminder(event: event, channel: channel, card: card)
             app.askedWatch = asked
             // The question goes with the airing: Watch could no longer play it.
             app.pendingWatchTask = Task { [weak app] in
                 do { try await Task.sleep(for: .seconds(max(0, asked.ends.timeIntervalSinceNow))) } catch { return }
                 guard !Task.isCancelled, let app, app.askedWatch == asked else { return }
+                ReminderAlertGate.answered()
                 app.cancelPendingWatch()
             }
         }
@@ -1257,6 +1289,7 @@ final package class AppModel: ChangeSuppressing {
     package func answerWatchReminder(_ asked: WatchReminder, watch: Bool, now: Date = Date()) {
         guard askedWatch == asked else { return }
         cancelPendingWatch()
+        ReminderAlertGate.answered()
         guard watch else { return }
         let shown = shownPlayback, page = presenter.generation
         pendingWatchTask = Task { [weak self] in
@@ -1268,6 +1301,7 @@ final package class AppModel: ChangeSuppressing {
                   self.presenter.presented == nil || self.presenter.generation == page else { return }
             guard case .now(let event, let channel) = found, let current = WatchOn.play(event, on: channel, now: now) else {
                 var words = PlayerQualityList.notAiring(asked.channel.name)
+                if case .off = found { ReminderAlertGate.drop() }
                 if case .later(let event, let channel) = found {
                     words = WatchReminder.moved
                     self.remind(event, on: channel, card: card, moves: 1)
@@ -1295,6 +1329,7 @@ final package class AppModel: ChangeSuppressing {
                               then: @escaping @MainActor (AppModel, SportEvent, SportEventChannel, SportStartCheck.Card?) -> Void) {
         let pending = PendingWatch(eventID: event.id, title: event.title, channelName: channel.name, at: event.start(on: channel))
         pendingWatch = pending
+        ReminderAlertGate.due(pending.at)
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -1308,7 +1343,11 @@ final package class AppModel: ChangeSuppressing {
                 then(self, event, channel, card)
             case .later(let event, let channel) where moves < SportStartCheck.maxMoves:
                 self.whenItStarts(event, on: channel, card: card, moves: moves + 1, then: then)
-            case .later, .off:
+            case .later: // moved too often: it is not waited for again
+                ReminderAlertGate.wait(for: nil, asks: false)
+                self.pendingWatchTask = nil
+            case .off:
+                ReminderAlertGate.drop()
                 self.pendingWatchTask = nil
             }
         }
@@ -1388,6 +1427,7 @@ final package class AppModel: ChangeSuppressing {
         cancelPairing()
         // Returning to the foreground never starts playback by itself.
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: nil, asks: false) // the app can't ask now: an alert held back for it shows
         cancelHandoff() // #178: nor does a Top Shelf or timer play that was waiting for pages to close
         #if os(iOS)
         // Picture in Picture keeps playing until its window is closed (which
@@ -1437,6 +1477,9 @@ final package class AppModel: ChangeSuppressing {
         model.fixtureRecordDefaults = RecordPlan.PadDefaults(before: 1, after: 5) // the server's shipped Settings (#358)
         model.guide = GuideFixtures.enlarged(GuideFixtures.channels(logos: true), to: GuideFixtures.requestedCount)
         if GuideFixtures.headingsRequested { model.guide = GuideFixtures.withHeadings(model.guide) } // #372
+        // As far as its programmes reach, as the guide's own fixture: a day alone ended Tomorrow's jump at 10 pm today when
+        // the test ran between midnight and 2 am (nothing here answers for the next day).
+        model.setGuideLoadedUntilForFixture(Date().addingTimeInterval(GuideFixtures.forwardHorizon))
         model.favourites = GuideFixtures.favourites(from: model.guide).map(model.asChannel)
         model.recordings = GuideFixtures.recordings()
         // 1.14.0: PIGTV_UI_TEST_RECORDINGS_JSON (base64, the server's `GET /api/recordings` rows) adds sport recordings

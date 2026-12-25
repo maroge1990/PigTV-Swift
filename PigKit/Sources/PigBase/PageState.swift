@@ -121,7 +121,9 @@ nonisolated package enum PageState: Equatable, Sendable {
     /// #280: Search over the loaded guide. A query under two letters shows its prompt (content); while the guide has not
     /// loaded, or has failed, the page says so; until the first search has run, its shape; then the results or E1. A
     /// search waiting on its debounce keeps the last results on screen (nothing jumps while typing).
-    package static func search(query: String, searched: String?, found: Bool, guide: PageState) -> PageState {
+    /// #641: `serverFailed`: the server's search failed, so what was found is the loaded guide's; with nothing there either,
+    /// nobody has looked for a team, a game or a recording: a failure, never "Nothing found".
+    package static func search(query: String, searched: String?, found: Bool, guide: PageState, serverFailed: Bool = false) -> PageState {
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 else { return .content }
         switch guide {
         case .loading: return .loading
@@ -129,7 +131,8 @@ nonisolated package enum PageState: Equatable, Sendable {
         default: break
         }
         guard searched != nil else { return .loading }
-        return found ? .content : .empty
+        if found { return .content }
+        return serverFailed ? .failed(PageWords.searchFailed) : .empty
     }
 }
 
@@ -245,6 +248,8 @@ nonisolated package enum PageWords {
 
     package static let guideFailed = PageFailure(reason: .couldNotLoad, title: "The TV Guide didn’t load",
                                          message: "PigTV couldn’t get the programme times from your server.")
+    package static let searchFailed = PageFailure(reason: .couldNotLoad, title: "Search didn’t work",
+                                          message: "PigTV couldn’t get an answer from your server.")
     /// #355: the Favourites chip when the favourites' request failed (Try again asks again).
     package static let favouritesFailed = PageFailure(reason: .couldNotLoad, title: "Your favourites didn’t load",
                                               message: "PigTV couldn’t get your favourite channels from your server.")

@@ -269,8 +269,12 @@ controls are not used for live play.
   memoisation would otherwise never notice. A failed guide page (initial load or an extension) is retried with backoff
   (`GuideNavigation.guidePageRetryDelays`, 8 s then 12 s — 3 attempts across ~20 s) before it surfaces; the error banner's
   Retry (`BrowseModel.retryGuide`) resumes from `guideCursor` — wherever paging stopped — instead of
-  restarting the whole guide. The on-disk guide cache is unchanged (`saveCache` still runs once, right when the initial
-  load's paging finishes, before any extension, so it stays about one day). Measured on 1 000 channels (offline fixture,
+  restarting the whole guide; so does the app's next freshness pass (#640; a guide that changed since is loaded again whole).
+  A jump keeps the channels still to come at the foot, empty, and a launch keeps its saved guide until the new one is whole.
+  The on-disk guide cache is unchanged (`saveCache` still runs once, right when the initial
+  load's paging finishes, before any extension, so it stays about one day; never for a later day). While the rows are a
+  later day's (a jump), `GuideData` keeps today's programmes apart and reads them again when they age (#639): the player and its Record ask `programmes(for:)`
+  or `programmesNow(on:of:)`, never a row's own list. Measured on 1 000 channels (offline fixture,
   `PIGTV_UI_TEST_CHANNELS=1000`): merging one 24 h slice into every row took **~200 ms** end to end (network round trip +
   JSON decode + the single rebuilt-array `guide` assignment), well under the UI's stall budget; tab-switch and grid-navigation
   perf tests (`TabSwitchUITests`, `GuideJourneysUITests`) show no regression. Pure functions and tests:

@@ -38,10 +38,11 @@ nonisolated package struct GuideProgramme: Codable, Equatable, Sendable {
     }
 
     /// Synthesised decoding would fail the whole guide page on one odd value: the #56 fields are read leniently (a
-    /// value of another type is nil), the four that were always there strictly, as before.
+    /// value of another type is nil), and so is the title (a guide may leave it out: it is then empty); the times and the
+    /// description strictly, as before.
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        title = try c.decode(String.self, forKey: .title)
+        title = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? ""
         description = try c.decodeIfPresent(String.self, forKey: .description)
         startTime = try c.decode(Double.self, forKey: .startTime)
         endTime = try c.decode(Double.self, forKey: .endTime)

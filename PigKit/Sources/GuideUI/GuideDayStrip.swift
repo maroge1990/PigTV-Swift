@@ -41,10 +41,12 @@ nonisolated struct GuidePanelContent: Equatable, Sendable {
         }
         let subtitle = programme.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let episode = subtitle?.isEmpty == false && subtitle != programme.title ? subtitle : nil
-        let line = [episode == nil ? nil : programme.title, channelText.isEmpty ? nil : channelText]
+        // A programme the guide sends without a title is under its channel's name: the panel is only empty with no focus.
+        let named = programme.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : programme.title
+        let line = [episode == nil ? nil : named, channelText.isEmpty ? nil : channelText]
             .compactMap { $0 }.joined(separator: " \u{00B7} ")
         let description = programme.description?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return GuidePanelContent(line: line, title: episode ?? programme.title,
+        return GuidePanelContent(line: line, title: episode ?? named ?? (channel?.isEmpty == false ? channel : nil) ?? channelText,
                                  description: description?.isEmpty == false ? description : nil, mark: mark, channel: channelText)
     }
 }

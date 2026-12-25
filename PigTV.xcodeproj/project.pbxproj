@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A48700023056B8D20018450A /* PigTVNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A48700013056B8D20018450A /* PigTVNotifications.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D0A100063056B8D20018450A /* PigKit in Frameworks */ = {isa = PBXBuildFile; productRef = D0A100023056B8D20018450A /* PigKit */; };
 		D0A100073056B8D20018450A /* PigKit in Frameworks */ = {isa = PBXBuildFile; productRef = D0A100033056B8D20018450A /* PigKit */; };
 		B2FE9B0C3056B8D20018450A /* PigTVTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B2FE9B013056B8D20018450A /* PigTVTopShelf.appex */; platformFilters = (tvos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -14,6 +15,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A48700093056B8D20018450A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B2FE99E33056B8D00018450A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A48700053056B8D20018450A;
+			remoteInfo = PigTVNotifications;
+		};
 		B2FE99F93056B8D20018450A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B2FE99E33056B8D00018450A /* Project object */;
@@ -45,6 +53,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B2FE9B0C3056B8D20018450A /* PigTVTopShelf.appex in Embed Foundation Extensions */,
+				A48700023056B8D20018450A /* PigTVNotifications.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -63,6 +72,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A48700013056B8D20018450A /* PigTVNotifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PigTVNotifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2FE99EB3056B8D00018450A /* PigTV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PigTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2FE99F83056B8D20018450A /* PigTVTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PigTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2FE9A023056B8D20018450A /* PigTVUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PigTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -71,6 +81,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A48700033056B8D20018450A /* Exceptions for "PigTVNotifications" folder in "PigTVNotifications" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A48700053056B8D20018450A /* PigTVNotifications */;
+		};
 		B2FE9B043056B8D20018450A /* Exceptions for "PigTVTopShelf" folder in "PigTVTopShelf" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -102,6 +119,14 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		A48700043056B8D20018450A /* PigTVNotifications */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A48700033056B8D20018450A /* Exceptions for "PigTVNotifications" folder in "PigTVNotifications" target */,
+			);
+			path = PigTVNotifications;
+			sourceTree = "<group>";
+		};
 		B2FE99ED3056B8D00018450A /* PigTV */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = PigTV;
@@ -137,6 +162,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		A48700073056B8D20018450A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B2FE99E83056B8D00018450A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -179,6 +211,7 @@
 				B2FE9A053056B8D20018450A /* PigTVUITests */,
 				D0A100083056B8D20018450A /* PigKit */,
 				B2FE9B023056B8D20018450A /* PigTVTopShelf */,
+				A48700043056B8D20018450A /* PigTVNotifications */,
 				B2FE99EC3056B8D00018450A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -190,6 +223,7 @@
 				B2FE99F83056B8D20018450A /* PigTVTests.xctest */,
 				B2FE9A023056B8D20018450A /* PigTVUITests.xctest */,
 				B2FE9B013056B8D20018450A /* PigTVTopShelf.appex */,
+				A48700013056B8D20018450A /* PigTVNotifications.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -197,6 +231,28 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		A48700053056B8D20018450A /* PigTVNotifications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A487000B3056B8D20018450A /* Build configuration list for PBXNativeTarget "PigTVNotifications" */;
+			buildPhases = (
+				A48700063056B8D20018450A /* Sources */,
+				A48700073056B8D20018450A /* Frameworks */,
+				A48700083056B8D20018450A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A48700043056B8D20018450A /* PigTVNotifications */,
+			);
+			name = PigTVNotifications;
+			packageProductDependencies = (
+			);
+			productName = PigTVNotifications;
+			productReference = A48700013056B8D20018450A /* PigTVNotifications.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		B2FE99EA3056B8D00018450A /* PigTV */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B2FE9A0C3056B8D20018450A /* Build configuration list for PBXNativeTarget "PigTV" */;
@@ -211,6 +267,7 @@
 			);
 			dependencies = (
 				B2FE9B0A3056B8D20018450A /* PBXTargetDependency */,
+				A487000A3056B8D20018450A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B2FE99ED3056B8D00018450A /* PigTV */,
@@ -318,6 +375,9 @@
 					B2FE9B083056B8D20018450A = {
 						CreatedOnToolsVersion = 27.0;
 					};
+					A48700053056B8D20018450A = {
+						CreatedOnToolsVersion = 27.0;
+					};
 				};
 			};
 			buildConfigurationList = B2FE99E63056B8D00018450A /* Build configuration list for PBXProject "PigTV" */;
@@ -341,11 +401,19 @@
 				B2FE99F73056B8D20018450A /* PigTVTests */,
 				B2FE9A013056B8D20018450A /* PigTVUITests */,
 				B2FE9B083056B8D20018450A /* PigTVTopShelf */,
+				A48700053056B8D20018450A /* PigTVNotifications */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		A48700083056B8D20018450A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B2FE99E93056B8D00018450A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -399,6 +467,13 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		A48700063056B8D20018450A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B2FE99E73056B8D00018450A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -430,6 +505,14 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A487000A3056B8D20018450A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				ios,
+			);
+			target = A48700053056B8D20018450A /* PigTVNotifications */;
+			targetProxy = A48700093056B8D20018450A /* PBXContainerItemProxy */;
+		};
 		B2FE99FA3056B8D20018450A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = B2FE99EA3056B8D00018450A /* PigTV */;
@@ -451,6 +534,66 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		A487000C3056B8D20018450A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 931;
+				DEVELOPMENT_TEAM = 6CUZWP49QT;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PigTVNotifications/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PigTV;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.34.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTV.Notifications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A487000D3056B8D20018450A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 931;
+				DEVELOPMENT_TEAM = 6CUZWP49QT;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PigTVNotifications/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = PigTV;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.34.0;
+				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTV.Notifications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 		B2FE9A0A3056B8D20018450A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -585,8 +728,10 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 904;
+				CURRENT_PROJECT_VERSION = 931;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -601,7 +746,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				"OTHER_LDFLAGS[sdk=appletv*]" = (
 					"$(inherited)",
 					"-framework",
@@ -628,8 +773,10 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = PigTV/PigTV.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "PigTV/PigTV-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "PigTV/PigTV-iOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 904;
+				CURRENT_PROJECT_VERSION = 931;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -644,7 +791,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				"OTHER_LDFLAGS[sdk=appletv*]" = (
 					"$(inherited)",
 					"-framework",
@@ -673,7 +820,7 @@
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -697,7 +844,7 @@
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -718,7 +865,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -739,7 +886,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				PRODUCT_BUNDLE_IDENTIFIER = au.markrogers.PigTVUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -758,7 +905,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 904;
+				CURRENT_PROJECT_VERSION = 931;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -769,7 +916,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-e",
@@ -795,7 +942,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = PigTVTopShelf/PigTVTopShelf.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 904;
+				CURRENT_PROJECT_VERSION = 931;
 				DEVELOPMENT_TEAM = 6CUZWP49QT;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PigTVTopShelf/Info.plist;
@@ -806,7 +953,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.33.0;
+				MARKETING_VERSION = 1.34.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-e",
@@ -830,6 +977,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		A487000B3056B8D20018450A /* Build configuration list for PBXNativeTarget "PigTVNotifications" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A487000C3056B8D20018450A /* Debug */,
+				A487000D3056B8D20018450A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		B2FE99E63056B8D00018450A /* Build configuration list for PBXProject "PigTV" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
