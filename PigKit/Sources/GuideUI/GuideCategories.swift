@@ -197,7 +197,7 @@ private struct GuideCategoryRowStyle: ButtonStyle {
 /// or hides; hold Select lifts a shown row (D14: rose ring, shadow, 1.03), Up/Down moves it, Select drops and saves, Menu
 /// puts it back. Hidden rows sit at the end, dimmed, without a number. No hint, count or footer (C9).
 package struct GuideCategoriesSettingsPage: View {
-    @ObservedObject package var model: GuideCategoriesModel
+    package let model: GuideCategoriesModel
     @State private var reorder: SportReorder?
     @FocusState private var focusedRow: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -315,7 +315,7 @@ package struct GuideCategoriesSettingsPage: View {
     }
 
     package init(model: GuideCategoriesModel) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
     }
 }
 #endif
