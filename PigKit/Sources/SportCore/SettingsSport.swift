@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 
 // Settings › Sport (D-44 batch 6, R5-SetSport-*): Score delay and the logos beside your sports. The rest of the page
@@ -21,15 +21,15 @@ nonisolated package enum ScoreDelay {
 /// revision}`; the front page applies the delay).
 /// A save sends the revision it read; a refused one (409: changed on another device, or any failure) reads the value
 /// again and says so.
-@MainActor
-final package class ScoreDelaySetting: ObservableObject {
-    @Published private(set) package var preferences: SportsPreferences?
-    @Published private(set) package var saving = false
-    @Published private(set) package var message = ""
+@MainActor @Observable
+final package class ScoreDelaySetting {
+    private(set) package var preferences: SportsPreferences?
+    private(set) package var saving = false
+    private(set) package var message = ""
     /// False once the server answered 404: it keeps no score delay (its score collector is off), so there is no row.
-    @Published private(set) package var shown = true
+    private(set) package var shown = true
     package let client: APIClient
-    @Published private var fixture = false
+    private var fixture = false
 
     package init(client: APIClient, fixture: Bool = false) {
         self.client = client
