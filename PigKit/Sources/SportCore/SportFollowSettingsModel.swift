@@ -972,7 +972,7 @@ final package class SportFollowSettingsModel: ObservableObject {
         guard canEdit, let follows else { message = Self.cannotChange; return false }
         if let error = SettingsSportHome.adding(follows, result, catalog: catalog).error { message = error; return false }
         // #431: the result's logo is kept for the new card (the follows' own may come later, or not from an older server).
-        if let logo = SportBanners.cached(result.logo) { keptLogos[SettingsSportHome.keptLogoKey(result)] = logo }
+        if let logo = FixtureText.cached(result.logo) { keptLogos[SettingsSportHome.keptLogoKey(result)] = logo }
         await save({ [catalog = self.catalog] state in
             let next = SettingsSportHome.adding(state, result, catalog: catalog)
             return next.error == nil ? next.state : nil

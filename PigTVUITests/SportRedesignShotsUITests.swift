@@ -1,7 +1,7 @@
 import XCTest
 
 // sport-followed-redesign (8 Dec 2026): T3 screenshots of the new Sport section against the agreed designs, on the server's
-// own answers (sport-front-0427.json, sport-front-banners.json; times moved to the clock). Visual tier only: it asserts
+// own answers (sport-front-0427.json; times moved to the clock). Visual tier only: it asserts
 // little and saves each screen to the attachments and, with TEST_RUNNER_PIGTV_SCREENSHOT_DIR, to that folder.
 final class SportRedesignShotsUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
@@ -33,7 +33,7 @@ final class SportRedesignShotsUITests: XCTestCase {
         }
     }
 
-    private func launch(banners: Bool = true) throws -> XCUIApplication {
+    private func launch() throws -> XCUIApplication {
         let read = { (name: String) throws -> [String: Any] in
             try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: UIFixture.url(name))) as? [String: Any])
         }
@@ -44,11 +44,6 @@ final class SportRedesignShotsUITests: XCTestCase {
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(
             withJSONObject: Self.moved(front, by: clock - (front["now"] as? Double ?? 0))).base64EncodedString()
-        if banners {
-            let answer = try read("sport-front-banners.json")
-            app.launchEnvironment["PIGTV_UI_TEST_BANNERS_JSON"] = try JSONSerialization.data(
-                withJSONObject: Self.moved(answer, by: clock - (answer["now"] as? Double ?? 0))).base64EncodedString()
-        }
         app.launch()
         return app
     }
@@ -73,14 +68,6 @@ final class SportRedesignShotsUITests: XCTestCase {
         shot(app, "tv-front-coming-up")
         remote.press(.up); remote.press(.up); remote.press(.up); sleep(1)
         shot(app, "tv-front-heading")
-    }
-
-    @MainActor
-    func testTheTelevisionFrontWithoutBanners() throws {
-        let app = try launch(banners: false)
-        XCTAssertTrue(app.descendants(matching: .any)["sport.front"].waitForExistence(timeout: 15))
-        sleep(2)
-        shot(app, "tv-front-fallback")
     }
     #else
     @MainActor
