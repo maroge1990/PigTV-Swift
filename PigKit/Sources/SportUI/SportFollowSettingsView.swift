@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import PigBase
 import PigState
 import PlayerCore
@@ -12,13 +11,13 @@ import SportCore
 // MARK: Questions
 
 /// Asks one SportQuestion at a time as an alert on the screen that owns it, and hands the answer back to the model.
-@MainActor
-final package class SportQuestionPresenter: ObservableObject {
-    @Published private(set) package var current: SportQuestion?
-    private var continuation: CheckedContinuation<Bool, Never>?
+@MainActor @Observable
+final package class SportQuestionPresenter {
+    private(set) package var current: SportQuestion?
+    @ObservationIgnored private var continuation: CheckedContinuation<Bool, Never>?
 
     /// The screen that shows the questions has closed: one asked from now on answers itself, as when it is dismissed.
-    package var closed = false {
+    @ObservationIgnored package var closed = false {
         didSet { if closed { dismiss() } }
     }
 
@@ -48,7 +47,7 @@ final package class SportQuestionPresenter: ObservableObject {
 }
 
 private struct SportQuestionAlert: ViewModifier {
-    @ObservedObject var presenter: SportQuestionPresenter
+    let presenter: SportQuestionPresenter
     func body(content: Content) -> some View {
         let q = presenter.current
         content
@@ -114,7 +113,7 @@ package enum SportSettingsRoute: Identifiable, Hashable {
 
 /// Score delay: −10, the delay, +10 (C-O; only where the server keeps it). #280: one level down from Settings › Sport.
 struct SportScoreDelayRow: View {
-    @ObservedObject var delay: ScoreDelaySetting
+    let delay: ScoreDelaySetting
     /// The iPhone's: the row's own words, no fill behind the two presses (`iphone-design/9-settings/A2`).
     var plain = false
 
@@ -182,7 +181,7 @@ struct SportScoreDelayRow: View {
 
 /// #280: Score delay's own page, one level down from Settings › Sport.
 struct SportScoreDelayScreen: View {
-    @ObservedObject var delay: ScoreDelaySetting
+    let delay: ScoreDelaySetting
 
     var body: some View {
         #if os(tvOS)
@@ -278,7 +277,7 @@ nonisolated enum SettingsSportType {
 /// set in Settings › Sport: dragged on iPhone and iPad, held and moved on the Apple TV's numbered rows (build 2 D10/D14).
 /// No Move up / Move down on this page (#317).
 package struct SportFollowScreen: View {
-    @ObservedObject package var model: SportFollowSettingsModel
+    package let model: SportFollowSettingsModel
     /// #278: the recording rules' store (Scheduled's too), so a rule changed or removed there redraws the switches.
     private let ruleStore: RecordingsStore
     package let sport: String
@@ -291,7 +290,7 @@ package struct SportFollowScreen: View {
         self.me = me
         self.frontFollows = frontFollows
     }
-    @StateObject private var questions = SportQuestionPresenter()
+    @State private var questions = SportQuestionPresenter()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     /// Follow a team…'s search (a cover on the TV, pushed on iOS from outside the Form, which is in edit mode).
@@ -593,7 +592,7 @@ package struct SportFollowScreen: View {
 
 /// The catalogue's sports not followed yet; choosing one follows it (with its first league) and closes the list.
 package struct SportAddSportScreen: View {
-    @ObservedObject package var model: SportFollowSettingsModel
+    package let model: SportFollowSettingsModel
     /// The sport just followed (nil: none).
     package let done: (String?) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -649,7 +648,7 @@ package struct SportAddSportScreen: View {
     }
 
     package init(model: SportFollowSettingsModel, done: @escaping (String?) -> Void) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
         self.done = done
     }
 }
@@ -658,7 +657,7 @@ package struct SportAddSportScreen: View {
 
 /// A search over the names the sport's followed leagues offer (deduped, any case, not followed already, up to 30).
 package struct SportNameSearchScreen: View {
-    @ObservedObject package var model: SportFollowSettingsModel
+    package let model: SportFollowSettingsModel
     package let sport: String
     @State private var query = ""
     @Environment(\.dismiss) private var dismiss
@@ -730,7 +729,7 @@ package struct SportNameSearchScreen: View {
     }
 
     package init(model: SportFollowSettingsModel, sport: String) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
         self.sport = sport
     }
 }
