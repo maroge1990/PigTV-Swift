@@ -145,10 +145,12 @@ final package class AppModel: ChangeSuppressing {
 
     @ObservationIgnored private var authRetry: (server: String, until: Date)?
     @ObservationIgnored private var client: APIClient?
+    /// C-AD: the signed-in client, for `AlertCenter`.
+    package var alertsClient: APIClient? { client }
     @ObservationIgnored private let keychain = KeychainStore()
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var authGeneration = UUID()
-    @ObservationIgnored private var currentPlayback: PlaybackModel?
+    @ObservationIgnored private(set) var currentPlayback: PlaybackModel?
 
     package init() {
         // 1.17.0 (Codex fix check 2, medium): a delete an ended session left with no answer is sent by the one signed in
@@ -158,8 +160,9 @@ final package class AppModel: ChangeSuppressing {
     package var loggedIn: Bool { user != nil }
 
     package func restore() async {
-        // A link that is not played by this restore is dropped.
-        defer { pendingLink = nil }
+        // A link that is not played by this restore is dropped. A tapped alert that names its registration is kept
+        // (for its minute): the Offline screen's retry or a sign-in may still follow it, and it is checked then.
+        defer { if pendingAlert?.recipient == nil { pendingLink = nil } }
         guard !authBusy, !serverText.isEmpty, !loggedIn else { return }
         authBusy = true
         defer { authBusy = false }
@@ -206,7 +209,12 @@ final package class AppModel: ChangeSuppressing {
             // #54 (Apple 160): the saved sign-in is kept whatever the answer: a 401 at launch can be passing (the
             // server's database restored, a restart); Sign in offers it again, and signing in or pairing replaces it.
             // Only Sign out deletes it.
-            if error as? PigTVError == .unauthorised { canRestore = true }
+            if error as? PigTVError == .unauthorised {
+                canRestore = true
+                // C-AD: the saved sign-in was refused: this device's alerts stop until it is accepted again.
+                pendingLink = nil
+                AlertCenter.shared.signedOut()
+            }
             // Review of 205 (H1): every outcome leaves for the screen that says it. Before, a refusal answered to the
             // Offline screen's retry set the sign-in note while Offline stayed up, retrying every 20 s for ever.
             switch Self.restoreOutcome(error) {
@@ -302,6 +310,7 @@ final package class AppModel: ChangeSuppressing {
         #if os(iOS)
         RecordingDownloads.shared.signedIn(candidate) // a different account's downloads go
         #endif
+        if pendingAlert != nil { openPendingLink() } // C-AD: only an alert waits for a sign-in by hand
         password = ""
         pairing = nil
         canRestore = false
@@ -407,6 +416,7 @@ final package class AppModel: ChangeSuppressing {
         // goes, and left with no answer, stays logged and is sent again by this account's session (`keptForReplay`).
         browse?.markSigningOut()
         do {
+            AlertCenter.shared.signedOut() // C-AD: this account's alerts stop on this device
             if let client { try keychain.remove(for: client.address) }
             #if os(iOS)
             RecordingDownloads.shared.removeAll() // offline downloads belong to the signed-in account
@@ -475,6 +485,7 @@ final package class AppModel: ChangeSuppressing {
     private func endRefusedSession(_ refused: APIClient) async {
         guard refused === client, loggedIn, !sessionEnding else { return }
         sessionEnding = true
+        AlertCenter.shared.signedOut() // C-AD: at once, so nothing of this session's alerts does anything more
         // Its pages, queue and waiting actions go at once, and none runs or opens until the teardown is done.
         presenter.endSession()
         presenter.refusing = true
@@ -604,7 +615,7 @@ final package class AppModel: ChangeSuppressing {
     @ObservationIgnored private var pendingLink: (link: PendingLink, at: Date)?
 
     /// A Top Shelf link waiting for sign-in: a channel to play, or (#232) a game's card to open.
-    private enum PendingLink { case play(PigTVLink.Play), game(String) }
+    private enum PendingLink { case play(PigTVLink.Play), game(String), alert(AlertTap) }
 
     /// `pigtv://play?…`: plays that channel when signed in; ignored otherwise.
     package func open(_ url: URL) {
@@ -621,12 +632,23 @@ final package class AppModel: ChangeSuppressing {
         if loggedIn { play(link) } else { pendingLink = (.play(link), Date()) }
     }
 
+    /// C-AD: a tapped alert (from `LinkGate`; no link reaches this).
+    package func open(_ tap: AlertTap) {
+        guard !sessionEnding else { return }
+        if loggedIn { follow(tap) } else { pendingLink = (.alert(tap), Date()) }
+    }
+
+    private var pendingAlert: AlertTap? {
+        if case .alert(let tap) = pendingLink?.link { tap } else { nil }
+    }
+
     private func openPendingLink() {
         guard let pending = pendingLink, Date().timeIntervalSince(pending.at) < 60 else { return }
         pendingLink = nil
         switch pending.link {
         case .play(let link): play(link)
         case .game(let id): showGame(id)
+        case .alert(let tap): follow(tap)
         }
     }
 
@@ -715,7 +737,7 @@ final package class AppModel: ChangeSuppressing {
         return true
     }
 
-    private func revealGame(_ id: String, in browse: BrowseModel) {
+    func revealGame(_ id: String, in browse: BrowseModel) {
         guard self.browse === browse else { return } // signed out or switched meanwhile
         browse.sportFront.requestHero(id)
         requestedTab = "sport"
@@ -770,12 +792,12 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
+    @ObservationIgnored var pendingHandoff: Task<Void, Never>?
     /// #613: the closed play that was still being released when a play was asked for that had to wait (`playOverCovers`).
     /// Its release may end meanwhile, unconfirmed: the next play made, that one or a newer one that overtook it, answers for
     /// it before it resolves. Kept until then, until the release is confirmed, or until the session changes.
-    @ObservationIgnored private var closedBeforeHandoff: PlaybackModel?
-    @ObservationIgnored private var handoffGeneration = 0
+    @ObservationIgnored var closedBeforeHandoff: PlaybackModel?
+    @ObservationIgnored var handoffGeneration = 0
 
     /// #178: a play waiting for open pages to close is dropped.
     package func cancelHandoff() {
@@ -874,10 +896,10 @@ final package class AppModel: ChangeSuppressing {
     }
 
     /// The play whose player is on screen (or opening). Nil while a closed player's play is only waiting for the server.
-    private var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
+    var shownPlayback: PlaybackModel? { playerPresented ? currentPlayback : nil }
     /// #613: a play whose player was closed and whose stream is not released yet: closed while tuning, it waits for its
     /// resolve to answer, up to half a minute. It is not a play to switch from; a new one opens the player and replaces it.
-    private var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
+    var closingPlayback: PlaybackModel? { playerPresented ? nil : currentPlayback }
 
     /// #14, #179: watches the play that is waiting for its player screen; a switch before it appears re-arms it for
     /// the replacement, so an unseen play is always ended.
