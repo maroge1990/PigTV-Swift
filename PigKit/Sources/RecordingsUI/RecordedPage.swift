@@ -1402,7 +1402,9 @@ struct RecordedGroupPanel: View {
                     }
                 }
                 .padding(.vertical, PigSpacing.xs)
+                .padding(.horizontal, RecordedPanelMetrics.partRoom)
             }
+            .padding(.horizontal, -RecordedPanelMetrics.partRoom)
             .scrollIndicators(.hidden)
         }
         .recordedPanel()
@@ -1460,6 +1462,23 @@ struct RecordedGroupPanel: View {
     }
 }
 
+/// #669: the room the panels' lists keep on each side, so a focused row's lift and ring are never cut by the list's
+/// scroll view. The list is widened by as much into the panel's own padding, so its rows stay in line with the title.
+/// Touch draws no focus: none.
+nonisolated enum RecordedPanelMetrics {
+    #if os(tvOS)
+    /// The widest a row can be: the panel less its own padding.
+    static let rowWidth = RecordedLayout(width: 0).panelWidth - 2 * PigSpacing.l
+    /// The filter's rows (`RecordedRowStyle`, `.control`).
+    static let rowRoom = PigFocusLift.control.focusRoom(forWidth: rowWidth)
+    /// A group's parts (`SportGameTileStyle`, `.tile`).
+    static let partRoom = PigFocusLift.tile.focusRoom(forWidth: rowWidth)
+    #else
+    static let rowRoom: CGFloat = 0
+    static let partRoom: CGFloat = 0
+    #endif
+}
+
 /// The filter (Mock 16): a right panel "Filter recordings", "Library · N matches", the rows (Content type, Watch status,
 /// Sport, League, Team when they have something to choose, Sort) with their value and ›, then Reset filters. A row opens
 /// its options in the panel; a choice applies at once (no Show button) and goes back to the rows. Back or a tap outside
@@ -1490,7 +1509,9 @@ struct RecordedFilterPanel: View {
                     if let row { options(row) } else { rows }
                 }
                 .padding(.vertical, PigSpacing.xs)
+                .padding(.horizontal, RecordedPanelMetrics.rowRoom)
             }
+            .padding(.horizontal, -RecordedPanelMetrics.rowRoom)
             .scrollIndicators(.hidden)
         }
         .recordedPanel()
