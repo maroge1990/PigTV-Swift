@@ -1,18 +1,17 @@
 import Foundation
-import Combine
 import PigBase
 
 /// C-I: the next 72 hours of sport events (`GET sports/events?hours=72`;
 /// an older server clamps it silently). The Guide's "Watch on…" reads them.
 /// One per signed-in session, owned by BrowseModel.
 @MainActor
-final package class SportModel: ObservableObject {
+final package class SportModel {
     package static let hours = 72
 
-    @Published private(set) package var events: [SportEvent] = []
+    private(set) package var events: [SportEvent] = []
     /// True once one load has finished.
-    @Published private(set) package var loaded = false
-    @Published private(set) package var error: String?
+    private(set) package var loaded = false
+    private(set) package var error: String?
     /// Set by the offline fixtures: no requests.
     package var isFixture = false
     package let client: APIClient
