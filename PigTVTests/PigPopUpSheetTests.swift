@@ -113,13 +113,22 @@ final class PigPopUpSheetHostedTests: XCTestCase {
         screen = shown
         site.shown = true
         try await wait { host.stage == .open && shown.element("row.0") != nil }
-        // Its slide has settled.
-        try await wait { abs((shown.element("pop.sheet")?.frame.maxY ?? 0) - self.phone.height) < 60 }
+        // Its slide has settled: on the screen, and in the same place three times running (read on its way, it is cut short).
+        var last = CGRect.null, still = 0
+        try await wait {
+            let now = shown.element("pop.sheet")?.frame ?? .null
+            still = now == last && now.minY < self.phone.height - 100 ? still + 1 : 0
+            last = now
+            return still >= 2
+        }
         return (shown, site, host)
     }
 
     private func wait(_ met: () -> Bool) async throws {
-        for _ in 0..<100 where !met() { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<100 {
+            if met() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertTrue(met(), "waited 5 s")
     }
 
@@ -155,6 +164,85 @@ final class PigPopUpSheetHostedTests: XCTestCase {
         host.requestClose()
         XCTAssertEqual(host.stage, .open)
         XCTAssertTrue(site.shown)
+    }
+
+    /// A view of UIKit's inside the sheet, whose place can be read on every frame.
+    private struct Marker: UIViewRepresentable {
+        let view: UIView
+        func makeUIView(context: Context) -> UIView { view }
+        func updateUIView(_ view: UIView, context: Context) {}
+    }
+
+    /// Where a view is drawn on each of the screen's frames.
+    private final class Frames: NSObject {
+        let view: UIView
+        private(set) var tops: [CGFloat] = []
+        private var link: CADisplayLink?
+
+        init(_ view: UIView) {
+            self.view = view
+            super.init()
+            link = CADisplayLink(target: self, selector: #selector(frame))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        func stop() { link?.invalidate() }
+
+        /// In the same place on the last five frames, and higher up than `line`.
+        func atRest(above line: CGFloat) -> Bool {
+            guard tops.count >= 5, let last = tops.last, last < line else { return false }
+            return tops.suffix(5).allSatisfy { abs($0 - last) < 0.5 }
+        }
+
+        @objc private func frame() {
+            guard let window = view.window, view.bounds.height > 0 else { return }
+            let drawn = view.layer.presentation() ?? view.layer
+            tops.append(drawn.convert(drawn.bounds, to: window.layer.presentation() ?? window.layer).minY)
+        }
+    }
+
+    private struct Sliding: View {
+        @Bindable var site: Site
+        let host: PigPopUpHost
+        let marker: UIView
+
+        var body: some View {
+            Color.black
+                .pigPopUp(isPresented: $site.shown) {
+                    Marker(view: marker).frame(height: 200).pigPopUpPresentation(width: .narrow)
+                }
+                .pigPopUpHost(host)
+        }
+    }
+
+    /// #674 (Mark, 25 Dec 2026): a pop-up was there at once: its offset was set, never animated. The close too.
+    func testItIsDrawnBelowTheScreenFirstThenSlidesUp() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Reduce Motion: it fades")
+        // A slow Mac can miss the frames on the way: three goes. Set at once, it is never seen on its way in any of them.
+        var seen: [String] = []
+        for _ in 1...3 {
+            let site = Site(), host = PigPopUpHost(), marker = UIView()
+            let shown = try HostedScreen(Sliding(site: site, host: host, marker: marker), size: phone)
+            screen = shown
+            let up = Frames(marker)
+            site.shown = true
+            try await wait { host.stage == .open }
+            // Up to 5 s for it to come to rest; a go the Mac stalled in counts as one where it was not seen.
+            for _ in 0..<100 where !up.atRest(above: phone.height - 150) { try await Task.sleep(for: .milliseconds(50)) }
+            up.stop()
+            let rested = up.atRest(above: phone.height - 150)
+            let place = up.tops.last ?? 0
+            let down = Frames(marker)
+            host.requestClose()
+            try await wait { host.entry == nil }
+            down.stop()
+            shown.close()
+            screen = nil
+            func onItsWay(_ tops: [CGFloat]) -> Bool { tops.contains { $0 > place + 5 && $0 < phone.height - 5 } }
+            if rested, onItsWay(up.tops), onItsWay(down.tops) { return }
+            seen.append("up \(up.tops.prefix(30)), down \(down.tops)")
+        }
+        XCTFail("it was never seen on its way: \(seen)")
     }
 
     private struct Menu: View {

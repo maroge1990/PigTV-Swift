@@ -149,6 +149,7 @@ final class GuidePhoneHostedTests: XCTestCase {
         try await press(screen, "guide.onNow.channel.\(browse.guide[0].id)")
         try await screen.find("card.channel.row", "its programmes")
         XCTAssertTrue(screen.exists("pop.sheet"))
+        try await screen.until("its slide has settled") { screen.element("card.watch").map { $0.frame.maxY <= 844 } ?? false }
         let watch = try await screen.find("card.watch")
         XCTAssertEqual(watch.frame.height, 50, accuracy: 1)
         XCTAssertGreaterThan(watch.frame.minY, 700, "at the foot")
