@@ -380,7 +380,7 @@ package struct GuideSearchPage: View {
 
     private func channelRow(_ channel: GuideChannel) -> some View {
         // The loaded guide's copy has the schedule (the search's row may not).
-        let programmes = model.programmes(of: channel)
+        let programmes = model.schedule(of: channel)
         let now = OnNowRow.make(programmes: programmes, now: Date()).current
         return SearchRowCard(action: { remember(); openChannel(channel) },
                              label: [channel.name, now.map { "on now: \($0.title)" }].compactMap { $0 }.joined(separator: ", ")) {
