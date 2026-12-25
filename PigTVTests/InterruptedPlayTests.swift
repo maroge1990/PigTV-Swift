@@ -70,6 +70,9 @@ final class InterruptedPlayTests: XCTestCase {
         playback.start()
         try await waitFor("playing") { playback.hasPlayed }
         try await check(playback.player, "live TV")
+        playback.player.play()
+        try await waitFor("playing on") { playback.player.rate != 0 }
+        try await interrupt(playback.player, wasPlaying: true)
         _ = await playback.stop()
         endInterruption()
         try await Task.sleep(for: .milliseconds(500))
