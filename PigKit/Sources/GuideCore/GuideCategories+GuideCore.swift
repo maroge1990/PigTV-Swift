@@ -1,4 +1,4 @@
-import Combine
+import Observation
 import SwiftUI
 import PigBase
 import SportCore
@@ -69,28 +69,28 @@ nonisolated package struct GuideCategoriesBody: Encodable, Equatable, Sendable {
 
 /// Settings › TV Guide › Categories: the account's categories (`library/categories?all=1`), changed at once and saved in
 /// the order made (each save the whole list). A failed save puts back the list the server last confirmed, then reads it.
-@MainActor
-final package class GuideCategoriesModel: ObservableObject {
+@MainActor @Observable
+final package class GuideCategoriesModel {
     /// Every category, shown ones first; nil until the first answer.
-    @Published private(set) package var categories: [PigBase.Category]?
+    private(set) package var categories: [PigBase.Category]?
     /// The page's read failed (the list may be out of date: it is not edited).
-    @Published private(set) package var failed: PageFailure?
+    private(set) package var failed: PageFailure?
     /// The list was read since the page opened, so an edit never sends an older list over another device's change
     /// (Codex round 2 on 1.2.0).
-    @Published private(set) package var fresh = false
+    private(set) package var fresh = false
     package let client: APIClient
     /// Every category (shown first, then hidden) after every change, at once (`confirmed` false) and again with the
     /// server's answer (`confirmed` true): the Guide's list and its All follow; its stored filter falls back to All only on
     /// a confirmed list (Codex round 1 on 1.2.0).
-    package var onChanged: (([PigBase.Category], _ confirmed: Bool) -> Void)?
-    private var saving: Task<Void, Never>?
-    private var latest: GuideCategoriesBody?
+    @ObservationIgnored package var onChanged: (([PigBase.Category], _ confirmed: Bool) -> Void)?
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var latest: GuideCategoriesBody?
     /// The list the server last confirmed (read, saved, or the app's own read), put back when a save fails.
-    private var confirmed: [PigBase.Category]?
+    @ObservationIgnored private var confirmed: [PigBase.Category]?
     /// Moves on every change made here, so a read that started before one never lands after it (Codex round 1 on 1.2.0).
-    private var generation = 0
+    @ObservationIgnored private var generation = 0
     /// The page's own read is under way (`refresh`).
-    private var refreshing = false
+    @ObservationIgnored private var refreshing = false
 
     package init(client: APIClient) { self.client = client }
 
@@ -165,7 +165,7 @@ final package class GuideCategoriesModel: ObservableObject {
         failed = nil
         fresh = true
     }
-    package var isFixture = false
+    @ObservationIgnored package var isFixture = false
     #endif
 
     private func apply(_ next: [PigBase.Category]) {
