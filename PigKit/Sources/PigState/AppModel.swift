@@ -572,6 +572,7 @@ final package class AppModel: ChangeSuppressing {
             guard let self else { return }
             self.refusalCheck = nil
             if refusedAgain { await self.endRefusedSession(refused) }
+            else if refused === self.client { self.browse?.sessionStands() } // #513
         }
     }
 
@@ -599,6 +600,7 @@ final package class AppModel: ChangeSuppressing {
         guard refused === client, loggedIn, !sessionEnding else { return }
         sessionEnding = true
         AlertCenter.shared.signedOut() // C-AD: at once, so nothing of this session's alerts does anything more
+        browse?.keepOpenRemoval(presenter) // #513: before the session's model goes
         // Its pages, queue and waiting actions go at once, and none runs or opens until the teardown is done.
         presenter.endSession()
         presenter.refusing = true
@@ -628,6 +630,7 @@ final package class AppModel: ChangeSuppressing {
         zapList = []
         sportPlay = nil
         // The Top Shelf stays as it was, as at a launch 401 (Sign out clears it).
+        browse?.keepOpenRemoval(presenter) // #513: and one offered while the play was ended
         clearSession(clearingTopShelf: false)
         canRestore = true
         savedSignInServer = serverText

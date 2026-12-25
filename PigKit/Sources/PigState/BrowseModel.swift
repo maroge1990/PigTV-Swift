@@ -163,6 +163,8 @@ final package class BrowseModel {
     package func quickRecordWaits(_ request: RecordRequest) -> Bool { recordingsData.quickRecordWaits(request) }
     package var reconcileRetry: Duration { get { recordingsData.reconcileRetry } set { recordingsData.reconcileRetry = newValue } }
     package func replayPendingRemovals() { recordingsData.replayPendingRemovals() }
+    package func keepOpenRemoval(_ presenter: AppPresenter) { recordingsData.keepOpenRemoval(presenter) }
+    package func sessionStands() { recordingsData.sessionStands() }
     package func deleteWithUndo(_ item: Recording, presenter: AppPresenter) { recordingsData.deleteWithUndo(item, presenter: presenter) }
     package func deleteSeveralWithUndo(_ items: [Recording], presenter: AppPresenter, confirmedLive: Set<Int> = []) { recordingsData.deleteSeveralWithUndo(items, presenter: presenter, confirmedLive: confirmedLive) }
     package func markSigningOut(_ on: Bool = true) { recordingsData.markSigningOut(on) }
