@@ -309,6 +309,7 @@ final package class AppModel: ChangeSuppressing {
         let resolvedUser: User
         if let user { resolvedUser = user }
         else { resolvedUser = try await probe.request("auth/me") }
+        try Task.checkCancellation() // given up meanwhile: nothing is saved
         let candidate = APIClient(address: address, token: token, info: info, accountID: resolvedUser.id)
         watchRefusals(candidate)
         try keychain.save(token: token, for: address)
@@ -355,28 +356,84 @@ final package class AppModel: ChangeSuppressing {
                 try Task.checkCancellation()
                 guard generation == authGeneration else { return }
                 pairing = pair
-                while Date() < pair.expiry {
-                    try await Task.sleep(for: .seconds(2))
-                    let poll: PairPoll = try await candidate.request("devices/pair/poll",
-                        query: [URLQueryItem(name: "code", value: pair.code)])
-                    try Task.checkCancellation()
+                // #648: a poll that gets no answer, or a server error, is asked again until the code runs out. An approved
+                // token, which the server gives once only, has its own limit: the code's time is no longer its concern.
+                var token: String?
+                var signIns = 0
+                var signInUntil = Date.distantFuture
+                while token == nil ? Date() < pair.expiry : (signIns < Self.pairingSignIns || Date() < signInUntil) {
+                    // Signing in follows the approval at once; only another try waits.
+                    if token == nil || signIns > 0 { try await waitForNextPoll() }
                     guard generation == authGeneration else { return }
-                    switch poll.status {
-                    case "pending": continue
-                    case "approved":
-                        guard let token = poll.token, !token.isEmpty else { throw PigTVError.decoding }
+                    if token == nil {
+                        guard Date() < pair.expiry else { break }
+                    } else {
+                        signIns += 1
+                    }
+                    do {
+                        if token == nil {
+                            token = try await pollPairing(pair.code, with: candidate)
+                            if token != nil { signInUntil = Date().addingTimeInterval(Self.pairingSignInTime) }
+                            continue
+                        }
+                        try Task.checkCancellation()
+                        guard generation == authGeneration else { return }
+                        guard let token else { continue }
                         try await accept(token: token, address: address, info: info)
                         return
-                    case "expired", "claimed":
-                        throw PigTVError.message("This pairing code is no longer available. Request another code.")
-                    default: throw PigTVError.decoding
+                    } catch {
+                        guard Self.pairingGoesOn(after: error, approved: token != nil) else { throw error }
                     }
                 }
+                if token != nil { throw PigTVError.message(PageWords.pairingAnswerLost) }
                 throw PigTVError.message("The pairing code expired. Request another code.")
             } catch {
                 if generation == authGeneration, !Task.isCancelled { recordAuthFailure(error, step: .pairing) }
             }
         }
+    }
+
+    /// One poll: the approved token, or nil while the code still waits.
+    private func pollPairing(_ code: String, with candidate: APIClient) async throws -> String? {
+        let poll: PairPoll
+        do {
+            poll = try await candidate.request("devices/pair/poll", query: [URLQueryItem(name: "code", value: code)], timeout: 10)
+        } catch PigTVError.decoding {
+            return nil // something else answered in the server's place (a network's own sign-in page): asked again
+        }
+        switch poll.status {
+        case "pending": return nil
+        case "approved":
+            guard let token = poll.token, !token.isEmpty else { throw PigTVError.decoding }
+            return token
+        // The token was given, and not to an answer that arrived here.
+        case "claimed": throw PigTVError.message(PageWords.pairingAnswerLost)
+        case "expired": throw PigTVError.message("This pairing code is no longer available. Request another code.")
+        default: throw PigTVError.decoding
+        }
+    }
+
+    /// #648: how often an approved sign-in is tried at least, and for how long.
+    private static let pairingSignIns = 3
+    private static let pairingSignInTime: TimeInterval = 60
+
+    /// #648: whether pairing goes on after `error`: the server could not be reached, answered with a server error (5xx), or
+    /// something else answered in its place (a redirect; for the sign-in, also an answer that is not PigTV's).
+    package static func pairingGoesOn(after error: Error, approved: Bool = false) -> Bool {
+        if UserMessage.isCancellation(error) { return false }
+        if case PigTVError.http(let status) = error { return (300..<400).contains(status) || (500..<600).contains(status) }
+        if approved, error as? PigTVError == .decoding { return true }
+        return error is URLError
+    }
+
+    /// #648: the app is in the background (set with the scene, `AppRootCover.sceneChanged`): nothing is polled, so no answer
+    /// with the one-time token is lost to the app being suspended.
+    @ObservationIgnored package var pairingHeld = false
+
+    /// Two seconds between polls. The clock runs on while the app is suspended, so a code is checked at once on return.
+    private func waitForNextPoll() async throws {
+        let next = ContinuousClock.now + .seconds(2)
+        repeat { try await Task.sleep(for: .milliseconds(200)) } while pairingHeld || ContinuousClock.now < next
     }
 
     package func cancelPairing() {
@@ -1422,7 +1479,8 @@ final package class AppModel: ChangeSuppressing {
     }
 
     package func background() async {
-        cancelPairing()
+        // #648: a code on screen stays (it is approved in a browser, often on this very device); an attempt with none yet ends.
+        if pairing == nil { cancelPairing() }
         // Returning to the foreground never starts playback by itself.
         cancelPendingWatch()
         ReminderAlertGate.wait(for: nil, asks: false) // the app can't ask now: an alert held back for it shows

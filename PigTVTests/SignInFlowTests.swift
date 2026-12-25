@@ -1,6 +1,8 @@
+import SwiftUI
 import XCTest
 @testable import GuideUI
 @testable import PigBase
+@testable import PigKit
 @testable import PigState
 @testable import RecordingsCore
 @testable import SettingsUI
@@ -114,11 +116,15 @@ final class SignInFlowTests: XCTestCase {
     // MARK: Pairing
 
     /// A pairing server: `start` answers a code expiring `expiresIn` seconds from now; each poll answers `poll(n)` (n from 1),
-    /// the first one only once `firstPollHeld` is false.
-    private func pairingServer(expiresIn: TimeInterval = 60, firstPollHeld: Locked<Bool>? = nil, poll: @escaping @Sendable (Int) -> String)
+    /// the first one only once `firstPollHeld` is false. `failing` answers the n-th request of a path instead (nil: as usual).
+    private func pairingServer(expiresIn: TimeInterval = 60, firstPollHeld: Locked<Bool>? = nil, poll: @escaping @Sendable (Int) -> String,
+                               failing: @escaping @Sendable (String, Int) -> LocalHTTPServer.Response? = { _, _ in nil })
         throws -> (LocalHTTPServer, ServerAddress) {
         let polls = Locked(0)
+        let asked = Locked<[String: Int]>([:])
         return try server { request in
+            asked.value[request.path, default: 0] += 1
+            if let failure = failing(request.path, asked.value[request.path] ?? 0) { return failure }
             switch request.path {
             case "/api/devices/pair/start":
                 let at = (Date().timeIntervalSince1970 + expiresIn) * 1000
@@ -207,6 +213,111 @@ final class SignInFlowTests: XCTestCase {
         XCTAssertEqual(requests(server, "/api/devices/pair/poll"), polls, "no request after Cancel")
         XCTAssertFalse(model.loggedIn)
         XCTAssertNil(model.signInError, "a cancel is not a failure")
+        XCTAssertNil(try KeychainStore().token(for: address))
+    }
+
+    /// #648. Before: one dropped connection, or a server error while it restarted, ended the pairing.
+    func testPairingGoesOnAfterAFailedCheckAndAFailedSignIn() async throws {
+        var dropped = LocalHTTPServer.Response.json("{}")
+        dropped.drop = true
+        let drop = dropped
+        let (server, address) = try pairingServer { n in
+            n == 1 ? #"{"status":"approved","token":"paired-token"}"# : #"{"status":"claimed"}"#
+        } failing: { path, n in
+            switch (path, n) {
+            case ("/api/devices/pair/poll", 1): drop
+            case ("/api/devices/pair/poll", 2): .json(#"{"error":"Starting"}"#, status: 503)
+            case ("/api/auth/me", 1): .json(#"{"error":"Starting"}"#, status: 503) // the token is already given
+            default: nil
+            }
+        }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("signed in after two failed checks", timeout: 30) { model.loggedIn && !model.authBusy }
+        XCTAssertEqual(try KeychainStore().token(for: address), "paired-token")
+        XCTAssertNil(model.signInError)
+        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), 3, "never asked for the token twice")
+    }
+
+    /// Review of #648. Before: an approved sign-in was dropped when the code ran out, and a network's own page ended the pairing.
+    func testAnApprovedSignInOutlivesTheCodeAndANetworksOwnPageIsWaitedOut() async throws {
+        let page = LocalHTTPServer.Response(status: 200, contentType: "text/html", body: Data("<html>Accept the terms</html>".utf8))
+        let (server, address) = try pairingServer(expiresIn: 15) { n in
+            n == 1 ? #"{"status":"approved","token":"paired-token"}"# : #"{"status":"claimed"}"#
+        } failing: { path, n in
+            switch (path, n) {
+            case ("/api/devices/pair/poll", 1): page
+            case ("/api/devices/pair/poll", 2): LocalHTTPServer.Response(status: 302, contentType: "text/html", body: Data())
+            case ("/api/auth/me", 1...6): n % 2 == 0 ? page : .json(#"{"error":"Starting"}"#, status: 503)
+            default: nil
+            }
+        }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("the code is shown") { model.pairing != nil }
+        let expiry = try XCTUnwrap(model.pairing?.expiry)
+        try await eventually("signed in", timeout: 60) { model.loggedIn && !model.authBusy }
+        XCTAssertGreaterThan(Date(), expiry, "after the code ran out")
+        XCTAssertEqual(try KeychainStore().token(for: address), "paired-token")
+        XCTAssertNil(model.signInError)
+    }
+
+    /// An answer PigTV gives and this app does not know still ends the pairing.
+    func testAnUnknownPairingAnswerEndsIt() async throws {
+        let (server, _) = try pairingServer { _ in #"{"status":"something new"}"# }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("said", timeout: 20) { model.signInError != nil && !model.authBusy }
+        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), 1)
+    }
+
+    /// #648. Before: leaving the app, often to approve the code in this device's own browser, threw the code away.
+    func testACodeSurvivesTheBackgroundAndIsCheckedOnReturn() async throws {
+        let approved = Locked(false)
+        let (server, address) = try pairingServer { _ in
+            approved.value ? #"{"status":"approved","token":"paired-token"}"# : #"{"status":"pending"}"#
+        }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("the code is shown") { model.pairing != nil }
+        await AppRootCover.sceneChanged(to: .background, model: model)?.value
+        XCTAssertEqual(model.pairing?.code, "ABCD12", "the code stays")
+        try await Task.sleep(for: .milliseconds(500)) // a check already on its way
+        let polls = requests(server, "/api/devices/pair/poll")
+        approved.value = true
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertEqual(requests(server, "/api/devices/pair/poll"), polls, "nothing is asked in the background")
+        XCTAssertFalse(model.loggedIn)
+        _ = AppRootCover.sceneChanged(to: .active, model: model)
+        try await eventually("checked on return") { model.loggedIn && !model.authBusy }
+        XCTAssertEqual(try KeychainStore().token(for: address), "paired-token")
+    }
+
+    func testACodeThatRanOutInTheBackgroundSaysSoOnReturn() async throws {
+        let (server, _) = try pairingServer(expiresIn: 3) { _ in #"{"status":"pending"}"# }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("the code is shown") { model.pairing != nil }
+        await AppRootCover.sceneChanged(to: .background, model: model)?.value
+        try await Task.sleep(for: .seconds(4))
+        _ = AppRootCover.sceneChanged(to: .active, model: model)
+        try await eventually("the expiry is said") { model.signInError != nil }
+        XCTAssertEqual(model.signInError?.check, "The pairing code expired. Request another code.")
+        XCTAssertNil(model.pairing)
+    }
+
+    func testAnApprovalWhoseAnswerWasLostSaysSo() async throws {
+        let (server, address) = try pairingServer { _ in #"{"status":"claimed"}"# }
+        let model = AppModel()
+        model.serverText = server.baseURL
+        model.startPairing()
+        try await eventually("the loss is said", timeout: 15) { model.signInError != nil }
+        XCTAssertEqual(model.signInError?.check, PageWords.pairingAnswerLost)
         XCTAssertNil(try KeychainStore().token(for: address))
     }
 
