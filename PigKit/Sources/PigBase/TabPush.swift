@@ -69,6 +69,7 @@ final package class TabPushCoordinator {
     /// Puts the push's delegate on the tab view's controller, wrapping the delegate SwiftUI gave it (every other message
     /// goes on to that one). Again whenever the controller's delegate is no longer the proxy (SwiftUI replaced it).
     package func install(on tabs: UITabBarController) {
+        if Trial671.on("nopush") { return }
         if let proxy, proxy.tabs === tabs, tabs.delegate === proxy { return }
         let proxy = (self.proxy?.tabs === tabs ? self.proxy : nil) ?? TabDelegateProxy(tabs: tabs)
         if let current = tabs.delegate, current !== proxy { proxy.inner = current }

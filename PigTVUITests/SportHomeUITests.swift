@@ -16,6 +16,7 @@ final class SportHomeUITests: XCTestCase {
     private static let packers = "espn:football/nfl:401"
     private static let chiefs = "espn:football/nfl:406"
 
+    private var trialFlags = ""
     private func focused(_ app: XCUIApplication) -> XCUIElement {
         // Focus can be between two targets for a moment while it moves: wait for it to land.
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
@@ -58,6 +59,7 @@ final class SportHomeUITests: XCTestCase {
             next(&after)
             app.launchEnvironment["PIGTV_UI_TEST_FRONT_NEXT_JSON"] = try JSONSerialization.data(withJSONObject: after).base64EncodedString()
         }
+        app.launchEnvironment["PIGTV_TRIAL671"] = trialFlags
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "front"
         app.launchEnvironment["PIGTV_UI_TEST_APPEARANCE"] = "dark"
         app.launchEnvironment["PIGTV_UI_TEST_FRONT_JSON"] = try JSONSerialization.data(withJSONObject: json).base64EncodedString()
@@ -111,6 +113,36 @@ final class SportHomeUITests: XCTestCase {
         }
         XCTAssertTrue(card.hasFocus, "focus on \(card.identifier): \(focused(app).identifier)")
     }
+
+    // MARK: Trial #671
+
+    @MainActor private func trial671(_ flags: String) throws {
+        trialFlags = flags
+        let app = try launch()
+        let any = app.descendants(matching: .any)
+        _ = toFirstLive(app)
+        walk(app, to: any["sport.home.button.catchUp"].firstMatch)
+        func say(_ at: String) {
+            let bar = app.tabBars.buttons.allElementsBoundByIndex.map {
+                "\($0.label)\($0.isSelected ? "[selected]" : "")\($0.hasFocus ? "[focus]" : "")" }
+            print("T671 \(flags) \(at): \(bar.joined(separator: " ")) | corner \(any["page.cornerMark"].firstMatch.label)")
+            attach(app, "t671-\(flags)-\(at)")
+        }
+        say("0-before")
+        XCUIRemote.shared.press(.select)
+        usleep(250_000); say("1-at-once")
+        sleep(2); say("2-later")
+        print("T671 \(flags) log: \(any["debug.trial671"].firstMatch.label)")
+        XCUIRemote.shared.press(.right); sleep(2); say("3-right")
+        XCUIRemote.shared.press(.down); sleep(1); say("4-down")
+        print("T671 \(flags) end: \(any["debug.trial671"].firstMatch.label)")
+    }
+    @MainActor func testTrialShipped() throws { try trial671("shipped") }
+    @MainActor func testTrialNoPush() throws { try trial671("nopush") }
+    @MainActor func testTrialNoStyle() throws { try trial671("nostyle") }
+    @MainActor func testTrialNeither() throws { try trial671("nopush,nostyle") }
+    @MainActor func testTrialFocus0() throws { try trial671("focus0") }
+    @MainActor func testTrialFocus300() throws { try trial671("focus300") }
 
     // MARK: No empty columns (#489)
 

@@ -195,6 +195,7 @@ struct LibraryView: View {
             if GuidePerfProbe.testHooks { GuidePerfProbeLabel().frame(width: 8, height: 8) } // #362
             #if os(tvOS)
             if TabPushProbe.enabled { TabPushProbeLabel() } // D11
+            Trial671Label()
             #endif
         }
         // Deciding the opening tab (nil → a tab) is not a switch.
@@ -223,6 +224,9 @@ struct LibraryView: View {
             searching = false
             #endif
             chosen = true
+            #if os(tvOS)
+            Trial671.shared.start(requested)
+            #endif
             tab = Self.tab(for: requested, sportEnabled: browse.sportEnabled)
             Self.tabSelected(tab ?? "", recordings: browse.recordingsNavigation)
         }

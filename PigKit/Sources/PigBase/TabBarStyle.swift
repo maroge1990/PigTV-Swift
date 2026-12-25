@@ -39,7 +39,7 @@ package enum TabBarStyle {
 
     package static func apply() {
         UITabBar.appearance().standardAppearance = appearance(focusInBar: false)
-        guard observer == nil else { return }
+        guard observer == nil, !Trial671.on("nostyle") else { return }
         observer = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification,
                                                           object: nil, queue: .main) { @Sendable note in
             // queue: .main, and focus updates are main-thread only, so the
