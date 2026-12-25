@@ -264,16 +264,7 @@ final package class BrowseModel {
 
     package var sport: SportModel { sportData.sport }
     package var sportEnabled: Bool { sportData.sportEnabled }
-    package var f1Page: F1PageModel { sportData.f1Page }
-    package var sportPagesEnabled: Bool { sportData.sportPagesEnabled }
-    package var nflPage: NFLPageModel { sportData.nflPage }
-    package var nflPageEnabled: Bool { sportData.nflPageEnabled }
-    package var cricketPage: CricketPageModel { sportData.cricketPage }
-    package var cricketPageEnabled: Bool { sportData.cricketPageEnabled }
-    package var leaguePages: LeaguePageModel { sportData.leaguePages }
-    package var leaguePageLeagues: [String] { sportData.leaguePageLeagues }
-    package var eventPages: SportEventsPageModel { sportData.eventPages }
-    package var eventPagesEnabled: Bool { sportData.eventPagesEnabled }
+    package var hideScores: HideScoresModel { sportData.hideScores }
     package var sportFront: SportFrontModel { sportData.sportFront }
     package var sportFollows: SportFollowSettingsModel { sportData.sportFollows }
     package var sportFollowsEnabled: Bool { sportData.sportFollowsEnabled }

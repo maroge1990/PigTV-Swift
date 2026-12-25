@@ -5,7 +5,7 @@ import XCTest
 @testable import SportCore
 @testable import SportUI
 
-// #280 (brand 1.8 §14): every Sport page model says which of its four states the page is in (`PageState`), and the
+// #280 (brand 1.8 §14): the Sport page's model says which of its four states the page is in (`PageState`), and the
 // words of those states are plain sentences. Before this, each view worked its state out inline: a first load that failed
 // left the sport pages spinning for ever (no error branch), and a league page whose server answered `available: false`
 // spun for ever too. The models are loaded against a stub server (`StateRoutes`): the server's own answers from the
@@ -33,15 +33,7 @@ final class PageStateTests: XCTestCase {
 
     private func fixture(_ name: String) throws -> Data { try SportFrontLayoutTests.fixture(name) }
 
-    private func pagesPart(_ path: [String]) throws -> Data {
-        var value: Any = try SportPagesFixture.json()
-        for key in path { value = try XCTUnwrap((value as? [String: Any])?[key], "no \(key)") }
-        return try JSONSerialization.data(withJSONObject: value)
-    }
-
     private static let empty = Data("{}".utf8)
-    private static let emptyPage = Data(#"{"available":true}"#.utf8)
-    private static let notAvailable = Data(#"{"available":false}"#.utf8)
 
     // MARK: The shared type
 
@@ -120,121 +112,6 @@ final class PageStateTests: XCTestCase {
         XCTAssertEqual(m.front, shown, "the content stays")
     }
 
-    // MARK: The league pages
-
-    /// One league page model, driven the same way for each: its route, a full answer, and how to load and read it.
-    private struct League {
-        let route: String
-        let full: Data
-        let load: @MainActor () async -> Void
-        let state: @MainActor () -> PageState
-        let label: String
-        /// Its polling while on screen, and the request that polling schedules next.
-        var keepFresh: @MainActor () async -> Void = {}
-        var schedule: @MainActor () -> RefreshSchedule? = { nil }
-        /// The healthy interval when nothing is live, in seconds.
-        var healthy: TimeInterval = 60
-    }
-
-    private func nfl() throws -> League {
-        let m = NFLPageModel(client: try client())
-        return League(route: "\(Self.base)/pages/nfl", full: try fixture("nfl-page-0379.json"), load: { await m.load() },
-                      state: { m.state(label: "NFL") }, label: "NFL", keepFresh: { await m.keepFresh() }, schedule: { m.schedule },
-                      healthy: Self.seconds(NFLPageModel.refreshInterval))
-    }
-
-    private func afl() throws -> League {
-        let m = LeaguePageModel(client: try client())
-        return League(route: "\(Self.base)/pages/league/AFL", full: try pagesPart(["leagues", "AFL"]), load: { await m.load("AFL") },
-                      state: { m.state("AFL", label: "AFL") }, label: "AFL", keepFresh: { await m.keepFresh("AFL") },
-                      schedule: { m.schedules["AFL"] }, healthy: Self.seconds(LeaguePageModel.refreshInterval))
-    }
-
-    private func ufc() throws -> League {
-        let m = SportEventsPageModel(client: try client())
-        return League(route: "\(Self.base)/pages/events", full: try pagesPart(["events", "UFC"]), load: { await m.load("UFC") },
-                      state: { m.state("UFC", label: "UFC") }, label: "UFC", keepFresh: { await m.keepFresh("UFC") },
-                      schedule: { m.schedules["UFC"] }, healthy: Self.seconds(SportEventsPageModel.refreshInterval))
-    }
-
-    private func f1() throws -> League {
-        let m = F1PageModel(client: try client())
-        return League(route: "\(Self.base)/pages/f1", full: try fixture("f1-page-0346.json"), load: { await m.load() },
-                      state: { m.state(label: "Formula 1") }, label: "Formula 1", keepFresh: { await m.keepFresh() },
-                      schedule: { m.schedule }, healthy: Self.seconds(F1PageModel.refreshInterval))
-    }
-
-    private func cricket() throws -> League {
-        let m = CricketPageModel(client: try client())
-        return League(route: "\(Self.base)/pages/cricket", full: try fixture("cricket-page-0387-live.json"), load: { await m.load() },
-                      state: { m.state(label: "Cricket") }, label: "Cricket", keepFresh: { await m.keepFresh() },
-                      schedule: { m.schedule }, healthy: Self.seconds(CricketPageModel.refreshInterval))
-    }
-
-    private func leagues() throws -> [League] { [try nfl(), try afl(), try ufc(), try f1(), try cricket()] }
-
-    func testEachLeaguePageLoadsToContent() async throws {
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, body: league.full)
-            XCTAssertEqual(league.state(), .loading, league.label)
-            await league.load()
-            XCTAssertEqual(league.state(), .content, league.label)
-        }
-    }
-
-    func testEachLeaguePageLoadsToEmpty() async throws {
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, body: Self.emptyPage)
-            await league.load()
-            XCTAssertEqual(league.state(), .empty, league.label)
-        }
-    }
-
-    func testEachLeaguePageFirstLoadThatFailsEndsInTheError() async throws {
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, status: 500)
-            await league.load()
-            XCTAssertEqual(league.state(), .failed(PageWords.leagueFailed(league.label)), league.label)
-        }
-    }
-
-    /// The four league pages that spun for ever: `available: false` is an honest state, "not available right now", with
-    /// Try again; never loading.
-    func testEachLeaguePageNotAvailableEndsInTheNotAvailableStateNeverLoading() async throws {
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, body: Self.notAvailable)
-            await league.load()
-            let state = league.state()
-            XCTAssertNotEqual(state, .loading, league.label)
-            XCTAssertEqual(state, .failed(PageWords.leagueNotAvailable(league.label)), league.label)
-            XCTAssertEqual(state.failure?.reason, .notAvailable, league.label)
-        }
-    }
-
-    func testEachLeaguePageRefreshThatFailsKeepsTheContentAndSaysItIsStale() async throws {
-        for league in try leagues() {
-            for second in [(500, Self.empty), (200, Self.notAvailable)] {
-                StateRoutes.reset()
-                StateRoutes.set(league.route, body: league.full)
-                await league.load()
-                StateRoutes.set(league.route, status: second.0, body: second.1)
-                await league.load()
-                guard case .stale(let since) = league.state() else {
-                    XCTFail("\(league.label) after a \(second.0) refresh: \(league.state())")
-                    continue
-                }
-                XCTAssertNotNil(since, league.label)
-                StateRoutes.set(league.route, body: league.full)
-                await league.load()
-                XCTAssertEqual(league.state(), .content, "\(league.label): the next good answer is current again")
-            }
-        }
-    }
-
     // MARK: One retry clock
 
     private static func seconds(_ duration: Duration) -> TimeInterval { Double(duration.components.seconds) }
@@ -263,19 +140,6 @@ final class PageStateTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(StateRoutes.count("\(Self.base)/front"), 1, "nothing asks again before the schedule")
         task.cancel()
-
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, status: 500)
-            let task = Task { await league.keepFresh() }
-            await waitForRequests(league.route, 1)
-            for _ in 0..<300 where league.schedule() == nil { try? await Task.sleep(for: .milliseconds(50)) }
-            XCTAssertEqual(league.state(), .failed(PageWords.leagueFailed(league.label)), league.label)
-            XCTAssertEqual(league.schedule()?.interval, league.healthy, "\(league.label): the healthy interval")
-            try? await Task.sleep(for: .milliseconds(600))
-            XCTAssertEqual(StateRoutes.count(league.route), 1, "\(league.label): nothing asks again before the schedule")
-            task.cancel()
-        }
     }
 
     // MARK: A retry changes nothing on screen until it has its answer (review of 204–205, H2)
@@ -312,24 +176,6 @@ final class PageStateTests: XCTestCase {
         XCTAssertTrue(stale.isStale)
         polls = await states({ front.state }, polls: 2) { await front.load() }
         XCTAssertEqual(polls, Array(repeating: stale, count: polls.count), "front: stale → stale")
-
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, status: 500)
-            await league.load()
-            let failed = PageState.failed(PageWords.leagueFailed(league.label))
-            polls = await states(league.state, polls: 2) { await league.load() }
-            XCTAssertEqual(polls, Array(repeating: failed, count: polls.count), "\(league.label): failed → failed")
-            StateRoutes.set(league.route, body: league.full)
-            await league.load()
-            XCTAssertEqual(league.state(), .content, league.label)
-            StateRoutes.set(league.route, status: 500)
-            await league.load()
-            let stale = league.state()
-            XCTAssertTrue(stale.isStale, league.label)
-            polls = await states(league.state, polls: 2) { await league.load() }
-            XCTAssertEqual(polls, Array(repeating: stale, count: polls.count), "\(league.label): stale → stale")
-        }
     }
 
     // MARK: An empty answer that may be out of date (Codex round 1, medium)
@@ -350,19 +196,6 @@ final class PageStateTests: XCTestCase {
         StateRoutes.set(frontRoute, body: Self.empty)
         await front.load()
         XCTAssertEqual(front.state, .empty, "front: a successful refresh clears the notice")
-
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, body: Self.emptyPage)
-            await league.load()
-            XCTAssertEqual(league.state(), .empty, league.label)
-            StateRoutes.set(league.route, status: 500)
-            await league.load()
-            XCTAssertTrue(league.state().showsEmpty && league.state().isStale, "\(league.label): \(league.state())")
-            StateRoutes.set(league.route, body: Self.emptyPage)
-            await league.load()
-            XCTAssertEqual(league.state(), .empty, "\(league.label): a successful refresh clears the notice")
-        }
     }
 
     // MARK: Leaving a page mid-refresh (review of 204, M4)
@@ -380,21 +213,6 @@ final class PageStateTests: XCTestCase {
         let fresh = SportFrontModel(client: try client())
         await fresh.load()
         XCTAssertEqual(fresh.state, .loading, "front: still loading, not “didn’t load”")
-
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.set(league.route, body: league.full)
-            await league.load()
-            StateRoutes.cancelled = [league.route]
-            await league.load()
-            XCTAssertEqual(league.state(), .content, "\(league.label): no false “Couldn’t update”")
-        }
-        for league in try leagues() {
-            StateRoutes.reset()
-            StateRoutes.cancelled = [league.route]
-            await league.load()
-            XCTAssertEqual(league.state(), .loading, "\(league.label): still loading, not “didn’t load”")
-        }
     }
 
     // MARK: Apple TV focus (review of 204–205, M5)

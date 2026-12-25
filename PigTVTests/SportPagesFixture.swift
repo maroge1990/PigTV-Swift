@@ -28,7 +28,4 @@ enum SportPagesFixture {
     }
 
     static func front() throws -> SportFront { try part(["front"]) }
-    static func events(_ league: String, change: (inout [String: Any]) -> Void = { _ in }) throws -> SportEventsPage {
-        try part(["events", league], change: change)
-    }
 }
