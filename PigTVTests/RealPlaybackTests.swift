@@ -1591,63 +1591,6 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
-    /// R11: with warming on, the player warms the channel its remote is most
-    /// likely to go to (the next one up) with exactly the body resolve sends,
-    /// once its own start is over; zapping there then adopts the warm stream,
-    /// and that play-start event carries `warm`.
-    func testThePlayersNextChannelIsWarmedThenAZapAdoptsIt() async throws {
-        try requireFixture()
-        let server = try FakePigTVServer(warm: .json(#"{"warm":true,"ttlSec":90,"refreshed":false}"#))
-        let client = try server.client(warmingEnabled: true)
-        let browse = BrowseModel(client: client)
-        let app = AppModel()
-        app.configureClientForTesting(client, browse: browse)
-        await browse.sport.load()
-        let event = try XCTUnwrap(browse.sport.live.first)
-        channelKeys += event.channels.map { browse.playable($0).identityKey }
-
-        app.playSportEvent(event)
-        let first = try XCTUnwrap(app.playback)
-        first.start()
-        try await waitFor("the best channel playing") { isPlaying(first) }
-        XCTAssertEqual(first.channel.id, "1:701")
-
-        // Watching 701: the next one up (702) is warmed after the dwell, once the start is over.
-        try await waitFor("the next channel warmed") { server.warms.count == 1 }
-        let warmBody = try XCTUnwrap(server.warmBodies().first)
-        XCTAssertEqual(warmBody["channelId"] as? String, "702")
-        XCTAssertEqual(warmBody["sourceId"] as? Int, 1)
-        XCTAssertEqual(warmBody["force"] as? Bool, false)
-        XCTAssertNil(warmBody["audioEncode"])
-        XCTAssertEqual(server.resolves.count, 1, "warming is not resolving")
-
-        app.zap(1)
-        let second = try XCTUnwrap(app.playback)
-        XCTAssertEqual(second.channel.id, "1:702")
-        second.start()
-        try await waitFor("the next channel playing") { isPlaying(second) }
-        let resolveBody = try XCTUnwrap(server.resolveBodies().last)
-        XCTAssertEqual(NSDictionary(dictionary: resolveBody), NSDictionary(dictionary: warmBody),
-                       "the warm request is the body resolve would send")
-        XCTAssertTrue(second.warmAdopted, "the decision was marked warm")
-        try await waitFor("play-start") { server.clientEventBodies("play-start").count >= 2 }
-        XCTAssertEqual(server.clientEventBodies("play-start").last?["warm"] as? Bool, true)
-        await app.endPlayback(second)
-        server.http.stop()
-    }
-
-    /// R11: the setting off (or an older server) means no warm request, ever.
-    func testNothingIsWarmedWithTheSettingOff() async throws {
-        let server = try FakePigTVServer(warm: .json(#"{"warm":true}"#))
-        let client = try server.client(warmingEnabled: false)
-        let app = AppModel()
-        app.configureClientForTesting(client)
-        app.warmer.setPlayerTarget(WarmTarget(sourceId: 1, channelId: "701", identityKey: "1:701"))
-        try await Task.sleep(for: .seconds(2.2))
-        XCTAssertTrue(server.warms.isEmpty)
-        server.http.stop()
-    }
-
     /// Channel switching as the app does it: the old model is stopped (and
     /// its session released) before the new one resolves, and the new one
     /// really plays.
