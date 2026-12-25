@@ -65,6 +65,15 @@ final class Invalidations {
 
 @MainActor
 extension Invalidations {
+    /// Calls `seen` just after each change `reads` could be redrawn by, as a screen would draw it. Keep the answer, and
+    /// `stop()` it at the end.
+    static func following(_ object: AnyObject, reads: @escaping @MainActor () -> Void,
+                          _ seen: @escaping @MainActor () -> Void) -> Invalidations {
+        let watch = Invalidations(observing: [object], reads: reads)
+        watch.afterEachChange = seen
+        return watch
+    }
+
     /// Invalidations seen while `event` runs (and 50 ms after it, for anything it set off).
     static func during(observing objects: [AnyObject] = [], reads: @escaping @MainActor () -> Void,
                        _ event: () async -> Void) async -> Int {
