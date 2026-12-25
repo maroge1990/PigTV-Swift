@@ -80,9 +80,9 @@ package struct CustomPlayerView: View {
     /// A scan holds the player paused under it; that is not a pause.
     private var paused: Bool { playback.paused && !transport.scanning }
     private var browse: BrowseModel? { app.browse }
-    private var channels: [Channel] { app.playerChannels }
+    private var channels: [Channel] { app.playerChannels(of: playback) }
     /// #334: the switcher holds the live games (a play from Sport).
-    private var gamesMode: Bool { app.playerShowsGames && browse != nil }
+    private var gamesMode: Bool { app.showsGames(for: playback) && browse != nil }
     /// The live games as they are now, the one playing included (read at a press; the switcher itself observes the models).
     private var allGames: [PlayerGame] {
         guard let browse else { return [] }
@@ -94,12 +94,12 @@ package struct CustomPlayerView: View {
         return PlayerGames.switcherGames(games, playing: playingGame(in: games))
     }
     private func playingGame(in games: [PlayerGame]) -> Int? {
-        PlayerGames.playing(games, eventID: app.sportPlay?.eventID, channelID: playback.channel.id)
+        PlayerGames.playing(games, eventID: app.sportPlay(of: playback)?.eventID, channelID: playback.channel.id)
     }
     /// 1.12.0 (item 5, Q9 C): the game's feeds, the Quality list's rows (#348's channels of the game, best first; the one
     /// playing listed first when a fallback put it outside them).
     private var qualityFeeds: [Channel] {
-        PlayerQualityList.feeds(app.playerGameChannels, playing: playback.channel) { $0.id }
+        PlayerQualityList.feeds(app.gameChannels(of: playback), playing: playback.channel) { $0.id }
     }
     /// How many rows the switcher has (Live games, or the channels).
     private var listCount: Int { gamesMode ? gameRows.count : channels.count }
@@ -211,7 +211,7 @@ package struct CustomPlayerView: View {
         }
         // #334: the live games are read again when a play from Sport begins (the Sport pages rest under the player),
         // and kept fresh while the switcher is open.
-        .task(id: app.sportPlay) {
+        .task(id: app.sportPlay(of: playback)) {
             guard gamesMode, let browse else { return }
             await browse.sportFront.refresh(preferences: browse.f1Page)
         }
@@ -443,7 +443,7 @@ package struct CustomPlayerView: View {
 
     /// Every id the game playing is known by: the play's event id, the Sport front game's and its event's.
     private func playingGameIDs() -> [String] {
-        var ids = [app.sportPlay?.eventID].compactMap { $0 }
+        var ids = [app.sportPlay(of: playback)?.eventID].compactMap { $0 }
         let games = allGames
         if let at = playingGame(in: games) {
             ids.append(games[at].id)
@@ -557,7 +557,7 @@ package struct CustomPlayerView: View {
             guard let browse, !busy else { notice = "No programme information to record"; return }
             busy = true
             Task {
-                notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay?.eventID)
+                notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay(of: playback)?.eventID)
                 busy = false
                 touch()
             }

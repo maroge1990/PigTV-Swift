@@ -561,7 +561,7 @@ extension PadLivePlayerChrome {
                 }
             }
         case .channels:
-            let channels = app.playerChannels
+            let channels = app.playerChannels(of: playback)
             placed(card: card, safe: safe, height: PlayerPhoneLayout.listHeight(count: channels.count)) {
                 PlayerPhoneList(scrollTo: PlayerChannels.index(of: playback.channel, in: channels), identifier: "player.pad.list.channels") {
                     ForEach(0..<channels.count, id: \.self) { index in

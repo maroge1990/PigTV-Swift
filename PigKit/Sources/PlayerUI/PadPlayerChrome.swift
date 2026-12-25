@@ -54,7 +54,7 @@ package struct PadLivePlayerChrome: View {
     @AppStorage(Labs.syncMarker) var syncMarker = false
 
     /// A play from Sport (P2): Live games and Quality.
-    private var sportMode: Bool { app.playerShowsGames }
+    private var sportMode: Bool { app.showsGames(for: playback) }
 
     package var body: some View {
         // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
@@ -80,7 +80,7 @@ package struct PadLivePlayerChrome: View {
         .pigAnimation(value: state.showsTransport)
         .task(id: playback.ready) { if playback.ready { await playback.loadTracks() } }
         // #334: the live games are read again when a play from Sport begins, and kept fresh while Live games is open.
-        .task(id: app.sportPlay) {
+        .task(id: app.sportPlay(of: playback)) {
             guard sportMode else { return }
             await browse.sportFront.refresh(preferences: browse.f1Page)
         }
@@ -198,7 +198,7 @@ package struct PadLivePlayerChrome: View {
 
     func playingGame(_ games: [PlayerGame]) -> Int? {
         // Codex round 2: with the Sport event known, only that event (a channel match could pick another game on it).
-        let event = app.sportPlay?.eventID
+        let event = app.sportPlay(of: playback)?.eventID
         return PlayerGames.playing(games, eventID: event, channelID: event == nil ? playback.channel.id : nil)
     }
 
@@ -312,7 +312,7 @@ package struct PadLivePlayerChrome: View {
                 guard playback.canRecord() else { return }
                 busy = true
                 Task {
-                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay?.eventID)
+                    notice = await PlayerCommands.recordNow(playback: playback, browse: browse, eventID: app.sportPlay(of: playback)?.eventID)
                     busy = false
                 }
             }
@@ -413,7 +413,7 @@ package struct PadLivePlayerChrome: View {
                 qualityRow(feeds, index)
             }
         case .channels:
-            let channels = app.playerChannels
+            let channels = app.playerChannels(of: playback)
             placedList(title: PlayerGames.channelsHeader, count: channels.count, screen: screen, buttonX: buttonX,
                        scrollTo: PlayerChannels.index(of: playback.channel, in: channels), identifier: "player.pad.list.channels") { index in
                 zapRow(channels, index, now: now)
@@ -450,7 +450,7 @@ package struct PadLivePlayerChrome: View {
 
     /// P2: this match on its feeds (the one playing included, with the ring); without a list of them, the one playing.
     var qualityFeeds: [Channel] {
-        let feeds = app.playerGameChannels
+        let feeds = app.gameChannels(of: playback)
         // Codex 1.10.0: a server fallback can play a channel outside the game's list: it is listed (and ringed) first.
         return feeds.contains { $0.isSame(as: playback.channel) } ? feeds : [playback.channel] + feeds
     }
