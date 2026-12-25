@@ -1,5 +1,5 @@
 # Advisory, this trial branch only (never merged, not a gate).
-# One timing test that failed once on the iPad: ten times with the internal steps, then ten times on the code before them, on one Mac.
+# One timing test, corrected: ten times with the internal steps, then ten times without them, on one Mac.
 name: Internal steps trial
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
     env: { REPEAT: '10' }
     steps:
       - uses: actions/checkout@v5
-        with: { fetch-depth: 80 }
+        with: { fetch-depth: 0 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - name: with the steps
@@ -24,6 +24,6 @@ jobs:
         if: always()
         run: |
           git rm -rq PigKit PigTVTests
-          git checkout 6e2499fe145ddc140238b0b9665c652e2a2b0a24 -- PigKit PigTVTests
+          git checkout 80f73603645594cf33b566c5940629e5cbded464 -- PigKit PigTVTests
           rm -rf units.xcresult
           bash .github/scripts/one.sh iOS "iPad Pro 13-inch" RealPlaybackTests/testTheStartWaitFollowsThePlayer
