@@ -25,6 +25,40 @@ final class AppPresenterTests: XCTestCase {
         XCTAssertNil(presenter.queued)
     }
 
+    /// PigTV#623: what must be said waits for the pop-up the viewer opened, and for one swapped in after it; never for a
+    /// player; an outside play keeps it; a session's end drops it. Before, there was nothing to wait with, so it was dropped.
+    func testAfterPopUpsWaitsForWhatIsOpenButNotForAPlayer() throws {
+        let presenter = AppPresenter()
+        var said: [Int] = []
+        presenter.afterPopUps { said.append(1) }
+        XCTAssertEqual(said, [1], "nothing open: at once")
+        presenter.present(.recording(try recording(1)))
+        presenter.afterPopUps { said.append(2) }
+        presenter.present(.recording(try recording(2)))
+        XCTAssertEqual(said, [1], "not between the two")
+        presenter.didDismiss()
+        XCTAssertEqual(presenter.presented?.id, "recording:2")
+        XCTAssertEqual(said, [1], "nor over the next one")
+        presenter.hostSet(nil)
+        XCTAssertEqual(said, [1], "nor while it closes")
+        presenter.didDismiss()
+        XCTAssertEqual(said, [1, 2])
+        presenter.present(.playRecording(try recording(3)))
+        presenter.afterPopUps { said.append(3) }
+        XCTAssertEqual(said, [1, 2, 3], "a player can stay up for hours")
+        presenter.present(.recording(try recording(4)))
+        presenter.didDismiss()
+        presenter.afterPopUps { said.append(4) }
+        presenter.outsidePlay()
+        presenter.didDismiss()
+        XCTAssertEqual(said, [1, 2, 3, 4], "kept through a play from outside")
+        presenter.present(.recording(try recording(5)))
+        presenter.afterPopUps { said.append(5) }
+        presenter.endSession()
+        presenter.didDismiss()
+        XCTAssertEqual(said, [1, 2, 3, 4], "its session has gone")
+    }
+
     func testDismissThenRunsTheActionOnlyOnceThePageHasGone() throws {
         let presenter = AppPresenter()
         var ran = 0

@@ -137,6 +137,8 @@ final package class AppPresenter {
         return item
     }
     @ObservationIgnored private var afterClose: [() -> Void] = []
+    /// PigTV#623: waiting for no pop-up or page to be open (`afterPopUps`).
+    @ObservationIgnored private var whenClear: [() -> Void] = []
 
     /// #54 (Codex review of 394): the session is ending: nothing new is presented until `endSession` has run.
     @ObservationIgnored package var refusing = false
@@ -188,6 +190,22 @@ final package class AppPresenter {
         close()
     }
 
+    /// PigTV#623: something to say that must not close what the viewer has opened: runs `action` now, or once the pop-up or
+    /// page that is open (and any opening after it) has gone. A player is no reason to wait: it can stay up for hours.
+    /// Kept through `outsidePlay`; dropped when the session ends.
+    package func afterPopUps(_ action: @escaping () -> Void) {
+        guard !refusing else { return }
+        whenClear.append(action)
+        runWhenClear()
+    }
+
+    private func runWhenClear() {
+        guard !refusing, !closing, queued == nil, presented?.isPlayer ?? true else { return }
+        let actions = whenClear
+        whenClear = []
+        for action in actions { action() }
+    }
+
     /// The host's binding: a nil write is the viewer closing the page (Menu, a swipe).
     package func hostSet(_ item: AppPresentation?) {
         if item == nil { close() } else if let item { present(item) }
@@ -217,6 +235,7 @@ final package class AppPresenter {
             presented = next
             generation += 1
         }
+        runWhenClear()
     }
 
     /// #54 (Codex review of 394): the session that owned what is open has ended (Sign out, or a confirmed refusal). Its
@@ -230,6 +249,7 @@ final package class AppPresenter {
         queued = nil
         closing = false
         afterClose = []
+        whenClear = []
     }
 
     // MARK: Undo toast

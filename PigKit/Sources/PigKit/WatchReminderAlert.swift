@@ -4,24 +4,35 @@ import SportCore
 import SwiftUI
 
 extension View {
-    /// PigTV#626: a "Remind me" whose game is starting asks here, over whatever is on screen.
+    /// PigTV#626: a "Remind me" whose game is starting asks here, over whatever is on screen; PigTV#623: and the app
+    /// says here what failed after its page had gone (`AppModel.say`).
     func watchReminderAlert(_ app: AppModel) -> some View {
         background(WatchReminderLayer(app: app).accessibilityHidden(true))
+    }
+}
+
+/// What the window shows: the question first (it is about now), else the oldest notice.
+private enum ShownAlert: Equatable {
+    case question(WatchReminder)
+    case notice(AppNotice)
+
+    @MainActor init?(_ app: AppModel) {
+        if let asked = app.askedWatch { self = .question(asked) } else if let notice = app.notices.first { self = .notice(notice) } else { return nil }
     }
 }
 
 /// Reads the question by itself, so asking redraws nothing else.
 private struct WatchReminderLayer: View {
     let app: AppModel
-    var body: some View { WatchReminderAlert(app: app, asked: app.askedWatch) }
+    var body: some View { WatchReminderAlert(app: app, shown: ShownAlert(app)) }
 }
 
 /// The question, the system's own alert in a window of its own: a page's `.alert` cannot show over a page, a pop-up or a
 /// player presented above it, and one in each of those would compete with their own (a recording that needs the stream
-/// asks at the same moment, a game's start). Closed by an answer, or when `asked` goes (the airing ended, the app left).
+/// asks at the same moment, a game's start). Closed by an answer, or when `shown` changes (the airing ended, the app left).
 private struct WatchReminderAlert: UIViewRepresentable {
     let app: AppModel
-    let asked: WatchReminder?
+    let shown: ShownAlert?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -33,9 +44,9 @@ private struct WatchReminderAlert: UIViewRepresentable {
 
     func updateUIView(_ view: SceneView, context: Context) {
         let coordinator = context.coordinator, app = app
-        view.attached = { [weak view] in if let view { coordinator.show(app.askedWatch, app: app, over: view) } }
+        view.attached = { [weak view] in if let view { coordinator.show(ShownAlert(app), app: app, over: view) } }
         // Not during the view update: a window's presentation runs layout. Read again then: it may have gone meanwhile.
-        Task { [weak view] in if let view { coordinator.show(app.askedWatch, app: app, over: view) } }
+        Task { [weak view] in if let view { coordinator.show(ShownAlert(app), app: app, over: view) } }
     }
 
     static func dismantleUIView(_ view: SceneView, coordinator: Coordinator) {
@@ -56,16 +67,16 @@ private struct WatchReminderAlert: UIViewRepresentable {
     }
 
     @MainActor final class Coordinator {
-        private var shown: WatchReminder?
+        private var shown: ShownAlert?
         private var window: UIWindow?
         private weak var under: UIWindow?
         private var ended = false
 
-        func show(_ asked: WatchReminder?, app: AppModel, over view: SceneView) {
-            guard !ended, asked != shown else { return }
+        func show(_ next: ShownAlert?, app: AppModel, over view: SceneView) {
+            guard !ended, next != shown else { return }
             close()
-            guard let asked, let under = view.lastWindow, let scene = under.windowScene else { return }
-            shown = asked
+            guard let next, let under = view.lastWindow, let scene = under.windowScene else { return }
+            shown = next
             self.under = under
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert
@@ -74,6 +85,24 @@ private struct WatchReminderAlert: UIViewRepresentable {
             window.tintColor = UIColor(named: "AccentColor")
             window.rootViewController = UIViewController()
             self.window = window
+            let alert = switch next {
+            case .question(let asked): question(asked, app: app)
+            case .notice(let notice): self.notice(notice, app: app)
+            }
+            window.makeKeyAndVisible()
+            window.rootViewController?.present(alert, animated: true)
+        }
+
+        private func notice(_ notice: AppNotice, app: AppModel) -> UIAlertController {
+            let alert = UIAlertController(title: notice.title, message: notice.message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in
+                self?.close()
+                app.dismissNotice(notice)
+            })
+            return alert
+        }
+
+        private func question(_ asked: WatchReminder, app: AppModel) -> UIAlertController {
             let alert = UIAlertController(title: asked.title, message: asked.message, preferredStyle: .alert)
             let watch = UIAlertAction(title: WatchReminder.watch, style: .default) { [weak self] _ in
                 self?.close()
@@ -85,8 +114,7 @@ private struct WatchReminderAlert: UIViewRepresentable {
                 app.answerWatchReminder(asked, watch: false)
             })
             alert.preferredAction = watch
-            window.makeKeyAndVisible()
-            window.rootViewController?.present(alert, animated: true)
+            return alert
         }
 
         /// The view has gone: nothing asked later shows from it.
