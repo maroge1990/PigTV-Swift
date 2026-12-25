@@ -888,8 +888,9 @@ struct SportHomePage: View {
                                              failureThen: { action in
                                                  // #452 (Codex R1, high): only this opening, with nothing over it.
                                                  guard SportUpcomingLateFailure.shows(opening: owner, current: list, presenter: app.presenter,
-                                                                                      sportPageUp: presenter?.presented != nil) else { return }
+                                                                                      sportPageUp: presenter?.presented != nil) else { return false }
                                                  action()
+                                                 return true
                                              }) { action in
                 guard list?.list == .comingUp, list?.generation == owner else { return }
                 pendingMenu = action
