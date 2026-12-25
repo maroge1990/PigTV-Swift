@@ -209,7 +209,7 @@ struct RecordingsScheduledSection: View {
             .focusSection()
             #endif
         }
-        .scrollClipDisabled()
+        .recordingsUnderHeader(phone: phone)
         #if os(iOS)
         .refreshable { await model.loadRecordings(); await model.reloadRules() }
         #endif
@@ -646,7 +646,7 @@ struct RecordingsRecurringSection: View {
             .focusSection()
             #endif
         }
-        .scrollClipDisabled()
+        .recordingsUnderHeader(phone: phone)
         #if os(iOS)
         .refreshable { await model.loadRecordings(); await model.reloadRules() }
         #endif
