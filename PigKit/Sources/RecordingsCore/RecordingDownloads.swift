@@ -303,15 +303,24 @@ nonisolated package struct RecordingDownloadStore: Sendable {
 
     /// Every file in the folder that no entry names (the manifest, its files, its attempts' files and resume data are
     /// kept): what a callback that landed after Sign out or a removal, or a crash between a move and the manifest, left.
-    package func sweep(keeping items: [RecordingDownload]) {
+    /// Returns the names it could not delete; `only`: no others are looked at.
+    @discardableResult
+    package func sweep(keeping items: [RecordingDownload], only: Set<String>? = nil) -> Set<String> {
         var keep: Set<String> = ["manifest.json"]
         for item in items {
             if let name = item.fileName { keep.insert(name) }
             keep.insert(RecordingDownloadRules.fileName(key: item.id, attempt: item.attempt))
             keep.insert(resumeDataURL(key: item.id).lastPathComponent)
         }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where !keep.contains(name) { try? FileManager.default.removeItem(at: file(name)) }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
+            return FileManager.default.fileExists(atPath: folder.path) ? only ?? [] : [] // cannot be listed: still to do
+        }
+        var left: Set<String> = []
+        for name in names where !keep.contains(name) && only?.contains(name) != false {
+            try? FileManager.default.removeItem(at: file(name))
+            if FileManager.default.fileExists(atPath: file(name).path) { left.insert(name) }
+        }
+        return left
     }
 
     package func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
@@ -654,13 +663,25 @@ final package class RecordingDownloads {
         store.saveLeftover(item)
     }
 
-    /// Deletes the leftovers' files again; true once none is left.
+    /// #376: files no entry names that a sweep could not delete. A removed download's leftover record can be missing (its
+    /// write failed, or the whole list was deleted), so what is still in the folder says what is left to delete.
+    @ObservationIgnored private var unswept: Set<String> = []
+
+    /// Deletes every file no entry names; one that cannot be deleted yet is tried again until it goes.
+    private func sweep() {
+        unswept = store.sweep(keeping: Array(items.values))
+        if !unswept.isEmpty { tidyLater() }
+    }
+
+    /// Deletes the leftovers' files, and those a sweep left, again; true once none is left.
     private func cleanUp() -> Bool {
         for (slot, item) in leftovers where store.remove(item, keepResumeData: items[item.id] != nil) {
             leftovers[slot] = nil
             store.clearLeftover(item)
         }
-        return leftovers.isEmpty
+        // Never by a list that cannot be read: it names nothing.
+        if !unswept.isEmpty, !manifestUnreadable { unswept = store.sweep(keeping: Array(items.values), only: unswept) }
+        return leftovers.isEmpty && unswept.isEmpty
     }
 
     /// Tries again, until it holds, to save what was set aside and to delete removed downloads' files.
@@ -762,7 +783,7 @@ final package class RecordingDownloads {
                 fileSize: store.size(RecordingDownloadRules.fileName(key: key, attempt: item.attempt)))
         }
         save()
-        store.sweep(keeping: Array(items.values)) // files nothing names (Codex sign-off of 412, M4)
+        sweep() // files nothing names (Codex sign-off of 412, M4)
     }
 
     // MARK: Reading
@@ -1134,6 +1155,7 @@ final package class RecordingDownloads {
             manifestUnreadable = false
             cancelUnheldTransfers()
             save() // no list at all reads as an empty one, so a save that fails changes nothing
+            sweep()
             return true
         }
     }
