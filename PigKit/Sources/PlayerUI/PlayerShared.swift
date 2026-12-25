@@ -190,7 +190,7 @@ enum TuningMetrics {
 package struct TuningCard: View {
     @ObservedObject package var playback: PlaybackModel
     package let browse: BrowseModel?
-    /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
+    /// `AppModel.sportPlay(of:)`'s event: the play came from Sport (TC2), nil for every other play.
     package var sportEventID: String? = nil
     package let message: String
     @State private var shownAt = Date()
@@ -621,13 +621,17 @@ enum PlayerCommands {
 
 extension AppModel {
     /// #348: the channels of the game playing, above the live games in the player's list (`PlayerGames.gameChannels`).
-    var playerGameChannels: [Channel] { PlayerGames.gameChannels(sportPlay: sportPlay, zapList: zapList) }
+    func gameChannels(of playback: PlaybackModel) -> [Channel] {
+        PlayerGames.gameChannels(sportPlay: sportPlay(of: playback), zapList: zapList(of: playback))
+    }
 
     /// The player's channel list: the guide's row order when playback began
     /// (the zap list), else the whole guide.
     var playerChannels: [Channel] {
         playerZapList // #372: without the guide's section headings
     }
+    /// #687: the list as `playback`'s own player shows it.
+    func playerChannels(of playback: PlaybackModel) -> [Channel] { playerZapList(of: playback) }
 }
 
 /// What a live play has on screen (Mark, 22 Dec 2026: every device as the iPad): once behind live the card names the
