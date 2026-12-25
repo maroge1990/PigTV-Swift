@@ -184,7 +184,7 @@ struct RecordingDownloadButton: View {
 /// Words and symbols for the downloads (pure, `RecordingDownloadsTests`).
 nonisolated enum RecordingDownloadsText {
     /// The downloads list on this device could not be read (Codex round 7 of #374): kept as it is, nothing deleted.
-    static let unreadable = "This device couldn’t read its list of downloads. They’re kept as they are; signing out removes them."
+    static let unreadable = "This device couldn’t read its list of downloads. They’re kept as they are. When you’re connected, you can delete them in Settings › Account."
 
     static func progress(_ item: RecordingDownload?) -> String {
         guard let item, item.state == .downloading, let fraction = item.fraction else { return "Preparing…" }

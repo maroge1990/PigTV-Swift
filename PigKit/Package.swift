@@ -30,7 +30,7 @@ let areas: [(name: String, uses: [String])] = [
     ("RecordingsUI", ["PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "PigState", "PlayerUI", "SportUI"]),
     ("GuideUI", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI"]),
     ("SearchUI", ["PigBase", "SportCore", "PlayerCore", "GuideCore", "SearchCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI"]),
-    ("SettingsUI", ["PigShared", "PigBase", "SportCore", "PlayerCore", "GuideCore", "PigState", "PlayerUI", "SportUI", "GuideUI"]),
+    ("SettingsUI", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "GuideCore", "PigState", "PlayerUI", "SportUI", "GuideUI"]),
     ("PigKit", ["PigShared", "PigBase", "SportCore", "RecordingsCore", "PlayerCore", "PigState", "PlayerUI", "SportUI", "RecordingsUI", "GuideUI", "SearchUI", "SettingsUI"]),
 ]
 
