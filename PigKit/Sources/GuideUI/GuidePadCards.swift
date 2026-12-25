@@ -28,7 +28,7 @@ struct GuidePadProgrammeCard: View {
     let openProgramme: (GuideChannel, GuideProgramme) -> Void
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the card opened with.
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.programmes(of: channel, near: programme) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -159,7 +159,7 @@ struct GuidePadChannelCard: View {
     /// A row: replaces this card with the programme's.
     let openProgramme: (GuideChannel, GuideProgramme) -> Void
 
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.schedule(of: channel) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in

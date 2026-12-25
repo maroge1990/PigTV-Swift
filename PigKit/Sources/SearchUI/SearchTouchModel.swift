@@ -114,7 +114,7 @@ final class SearchTouchModel {
             parts = ["Recording", recording.started.map { DetailText.day($0, now: now) }, recording.channel_name,
                      recording.status == "recording" ? "Recording now" : nil]
         case .channel(let channel):
-            let programmes = browse.programmes(of: channel)
+            let programmes = browse.schedule(of: channel)
             let current = OnNowRow.make(programmes: programmes, now: now).current
             parts = ["Channel", current.map { "On now: \($0.title)" }]
         case .programme(let hit):
