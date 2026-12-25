@@ -4,17 +4,12 @@ import PigState
 
 /// R9: a step one or more levels down from a Settings page on the iPad, drawn in place of the right side.
 nonisolated package enum SettingsPadStep: Hashable, Sendable {
-    /// A followed sport's page (its leagues and its teams or people).
-    case sport(String)
-    case addSport
     /// A sport's "Follow a team…" search.
     case follow(String)
 
     /// The step's name: its heading, and the back link's words on the step above it.
     package var title: String {
         switch self {
-        case .sport(let sport): sport
-        case .addSport: "Add a sport"
         case .follow(let sport): sport
         }
     }
@@ -66,27 +61,9 @@ extension EnvironmentValues {
     }
 }
 
-/// R9: a button's words, with its icon only off the iPad (no icons on the iPad's buttons).
-struct SettingsPlainLabel: View {
-    let title: String
-    let systemImage: String
-
-    var body: some View {
-        if PadIdiom.isPad { Text(title) } else { Label(title, systemImage: systemImage) }
-    }
-}
-
-extension View {
-    /// R9: on the iPad, a Settings button of a group, text only and `width` wide; elsewhere as it was.
-    @ViewBuilder
-    func settingsPadButton(width: CGFloat? = SettingsPadButtons.pair) -> some View {
-        if PadIdiom.isPad { buttonStyle(SettingsPadButtonStyle(width: width)) } else { self }
-    }
-}
-
 /// R9: one width for the buttons of a group (text only, never an icon) on the iPad's Settings pages.
 nonisolated package enum SettingsPadButtons {
-    /// A row's own action (Remove, Unfollow).
+    /// A row's own action (Delete the downloads of another account).
     package static let rowAction: CGFloat = 104
     /// A pair of actions (Stay signed in / Sign out, Add / No thanks).
     package static let pair: CGFloat = 180
