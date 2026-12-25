@@ -1202,6 +1202,10 @@ final package class RecordingsData {
                 if case .unknown = outcome { await self.startReconciling(key).value }
                 // Refused because it has started or moved (`CancelCondition`): shown as it is now.
                 if case .failed = outcome, condition != nil { await self.readSchedulesNow() }
+                // #572: kept because it records again: the library is read, so its row says so.
+                if kind == .recording, outcome == .failed(Self.noLongerFailed), !self.isFixture, !self.isRetired {
+                    await self.loadRecordings(startedAfter: Date())
+                }
             }
         }
     }
@@ -1291,7 +1295,9 @@ final package class RecordingsData {
 
     /// One removal's call. The item already gone (404, or the server's "not found") counts as done.
     /// The server is asked just before a delete that nobody was asked to stop a recording with (`stops` false): one being
-    /// made is kept, whatever the page says. PigTV #572 closes the moment between the answer and the delete.
+    /// made is kept, whatever the page says.
+    /// #572: such a delete also says `unlessRecording`, so one that starts between that answer and the delete is kept by the
+    /// server (409); an older server ignores it.
     /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
     private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, stops: Bool, condition: CancelCondition? = nil,
                                 takesSlot: Bool = true) async -> RemovalOutcome {
@@ -1320,7 +1326,8 @@ final package class RecordingsData {
                 // UI tests (Mac gate, 1.18.1): no server; the toast's end deletes it from the fixture's library.
                 if isFixture { recordings.removeAll { $0.id == id }; return .done }
                 #endif
-                let result: ActionResult = try await client.request("recordings/\(id)", method: "DELETE")
+                let result: ActionResult = try await client.request("recordings/\(id)", method: "DELETE",
+                    query: stops ? [] : [URLQueryItem(name: "unlessRecording", value: "true")])
                 guard result.success else { throw PigTVError.message("The server did not confirm the change.") }
             case .cancelSchedule:
                 // 1.18.0 (Codex R1, high): sent after its Undo (or replayed later), a cancel only: one that has failed or
@@ -1341,6 +1348,8 @@ final package class RecordingsData {
             return .done
         } catch PigTVError.http(404) {
             return .done
+        } catch PigTVError.http(409) where kind == .recording && !stops {
+            return .failed(Self.noLongerFailed) // #572
         } catch let error as URLError {
             // Codex sign-off of 320: no answer is not a refusal; the server may still have cancelled it.
             return .unknown(Self.actionText(PageWords.removeFailed, error) ?? PageWords.removeFailed)
