@@ -8,7 +8,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | Home | `SportHomePage`, `SportHomeCards`, `SportHomePhone` (iPhone), `SportFrontPadPage` (the iPad's pig); rules `SportHomeRules`, `SportHomeColumns` |
 | Banners' data (a Top Shelf link, a recording's game) | `SportFrontBannerModels`, `SportFrontBannerRules`; `SportFrontBanners` (what a press does) |
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
-| Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportUpcomingPaging`, `SportPlannedRecord` |
+| Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportScheduleMemo`, `SportUpcomingPaging`, `SportPlannedRecord` |
 | A game card, its colours, its long press | `SportGameCard`, `SportCardTint`, `SportsGameModels`, `SportHoldMenu` |
 | Pages' data, no page draws it since the sport pages went | `LeaguePageModel`, `NFLPageModel`, `F1PageModel` (also Hide scores), `CricketPageModel`, `SportEventsPageModel` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
@@ -23,7 +23,7 @@ C-P/C-Q/C-S/C-T/C-V pages.
 **Unit tests:**
 - Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportStartGapTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
 - Banners: `SportFrontBannersTests`
-- Lists and cards: `SportScheduleRulesTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
+- Lists and cards: `SportScheduleRulesTests`, `SportScheduleMemoTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
 - Remind me: `WatchReminderTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
