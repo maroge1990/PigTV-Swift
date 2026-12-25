@@ -27,6 +27,7 @@ enum GoldenChecks {
         "playback-resolve-error": "an error body, read as text (C-B)",
         "recordings-watch-409": "an error body",
         "sports-page-events-400": "an error body",
+        "sports-front-banners": "the banners earlier versions of the app show; this one has none (#624)",
         "sports-page-f1": oldPage,
         "sports-page-cricket": oldPage,
         "sports-page-nfl": oldPage,
@@ -145,10 +146,6 @@ enum GoldenChecks {
         _ = try decode(SportPagePreferences.self, "sports-pages-preferences"); mark("sports-pages-preferences")
         let front = try decode(SportFront.self, "sports-front"); mark("sports-front")
         try expect(!front.games.isEmpty && !front.follows.isEmpty, "sports-front: games and follows")
-        // 1.4.0 (C-Z): the banners, an event with its opponent, ground and stage
-        let banners = try decode(SportBanners.self, "sports-front-banners"); mark("sports-front-banners")
-        try expect(banners.banners.contains { $0.events.contains { $0.opponent != nil && $0.homeAway != nil && $0.stage != nil } },
-                   "sports-front-banners: an event with its opponent, ground and stage")
         try expect(front.games.contains { $0.stage?.value == "Round 20" }, "sports-front: a card with its stage (1.4.0)")
 
         // #57: the search answer, with the models Search uses. Its lists decode leniently (a bad row is skipped), so each

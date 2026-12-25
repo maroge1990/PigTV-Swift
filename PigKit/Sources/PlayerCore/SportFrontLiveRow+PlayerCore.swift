@@ -41,7 +41,8 @@ package enum SportRowTile {
     /// The colour of the sport button the game's sport has below the row (its first league's), so badge and button match.
     nonisolated package static func badgeColorName(_ game: SportsGame, in front: SportFront) -> String {
         let sport = front.sports.first { $0.league == game.league }?.sportName ?? game.league
-        let chip = SportFrontBannerRules.chip(sport, in: front)
-        return SportFrontText.leagueColorName(chip.league ?? game.league)
+        let league = front.sports.first { $0.sportName == sport }?.league ?? front.sections?.first { $0.sport == sport }?.leagues.first
+            ?? front.more?.first { $0.sport == sport }?.leagues.first
+        return SportFrontText.leagueColorName(league ?? game.league)
     }
 }
