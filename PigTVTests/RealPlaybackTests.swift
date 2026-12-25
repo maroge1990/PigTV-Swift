@@ -1120,6 +1120,29 @@ final class RealPlaybackTests: XCTestCase {
         server.http.stop()
     }
 
+    /// PigTV #616: the live playlist may need starting again now and then in a long match: only restarts with no good
+    /// stretch of playing between them end it.
+    func testLiveRestartsAreForgottenOnceItPlaysWell() async throws {
+        try requireFixture()
+        let server = try growingLiveServer(repeats: Locked(15), delay: Locked(0), held: Locked(false)) // 90 s of it
+        defer { server.http.stop() }
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243))
+        defer { UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4243)) }
+        for playsWell in [true, false] {
+            let playback = RecordingPlayerModel(recording: try inProgressRecording(), client: try server.client(), fromStart: true)
+            playback.forgetsRestartsAfter = playsWell ? 1 : 60
+            playback.start()
+            for n in 0...RecordingPlayerModel.maxLiveRestarts {
+                try await waitFor("the live recording to play, start \(n)", timeout: 12) { playback.hasPlayed }
+                let from = playback.player.currentTime().seconds
+                try await waitFor("2 s of it") { playback.player.currentTime().seconds > from + 2 }
+                playback.handleLiveStreamEnded()
+            }
+            XCTAssertEqual(playback.error == nil, playsWell)
+            await playback.stop()
+        }
+    }
+
     /// C-I: selecting a sport event plays its best channel (the first in
     /// `channels`) with the event's channels as the zap list, for real.
     func testSelectingASportEventPlaysItsBestChannel() async throws {
