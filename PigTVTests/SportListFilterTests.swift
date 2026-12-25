@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import GuideUI
 @testable import PigBase
@@ -91,6 +92,41 @@ final class SportListFilterTests: XCTestCase {
         XCTAssertNotNil(PigSwitchTests.code(String(source[pill..<end])).range(of: Self.menu, options: .regularExpression),
                         "the iPad keeps its Menu")
     }
+
+    #if os(tvOS)
+    /// PigTV#672: a filter keeps its width whatever is chosen, so the filters beside it keep theirs and their words. Fails
+    /// before: a pill was as wide as its words, and choosing American football cut League to "Leag…".
+    @MainActor
+    func testAFilterKeepsItsWidthWhateverIsChosen() {
+        func width(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: AnyView(view)).sizeThatFits(in: CGSize(width: 4_000, height: 1_000)).width
+        }
+        func pill(_ kind: SportListFilter.Kind, _ value: String?) -> CGFloat {
+            width(SportListFilterPill(kind: kind, choices: [], value: value, identifier: "pill") { _ in })
+        }
+        let long = "American football and every other sport with a very long name indeed"
+        for kind in SportListFilter.Kind.allCases {
+            for value in [nil, "NFL", "American football", long] {
+                XCTAssertEqual(pill(kind, value), SportListFilter.tvWidth(kind), accuracy: 0.5, "\(kind), \(value ?? "at rest")")
+            }
+        }
+        // The chosen value itself is readable: these fit whole beside the arrow.
+        let font = UIFont.systemFont(ofSize: SportUpcomingMetrics.pill, weight: .semibold)
+        for (kind, value) in [(SportListFilter.Kind.sport, "American football"), (.league, "UEFA Champions League"),
+                              (.team, "Wolverhampton Wanderers"), (.team, "Minnesota Timberwolves"), (.order, "Following first")] {
+            let words = (value as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThan(words, SportListFilter.tvWidth(kind) - 2 * SportUpcomingMetrics.pillInset - 36, value)
+        }
+        // The scope switch and the three filters side by side inside the card.
+        let scope = width(PigTwoWayChoice(options: SportScheduleRules.Scope.allCases.map {
+            PigChoiceOption(value: $0, title: $0.title, identifier: "scope.\($0.rawValue)")
+        }, selection: .constant(SportScheduleRules.Scope.following)))
+        let row = [SportListFilter.Kind.sport, .league, .team].map(SportListFilter.tvWidth).reduce(scope) {
+            $0 + SportUpcomingMetrics.controlGap + $1
+        }
+        XCTAssertLessThanOrEqual(row, SportScheduleRowMetrics.cardWidth - 2 * PigSpacing.xl)
+    }
+    #endif
 
     /// Item 17: one name for the list, the home column's.
     func testThePopUpsTitleIsTheColumnsName() {
