@@ -1,4 +1,5 @@
 import XCTest
+@testable import RecordingsCore
 @testable import PigBase
 @testable import PigState
 @testable import SettingsUI
@@ -345,5 +346,68 @@ final class SessionTeardownTests: XCTestCase {
         await model.background()
         XCTAssertNotNil(model.error, "the release's failure is shown")
         XCTAssertTrue(model.loggedIn)
+    }
+
+    /// maroge1990/PigTV#513: a delete still offering Undo when the server ends the session is logged, not sent on the
+    /// refused token, and sent when that account signs in again. Fails on the old code: the toast outlives the session
+    /// and its end finds the model gone.
+    func testADeleteOnItsUndoIsKeptWhenTheSessionIsRefused() async throws {
+        for several in [false, true] {
+            let refused = Locked(false)
+            let (server, _) = try plainServer { request in
+                if request.method == "DELETE", request.path.hasPrefix("/api/recordings/") { return .json(#"{"success":true}"#) }
+                return Self.signIn(refused, request)
+            }
+            let defaults = UserDefaults(suiteName: "pigtv.refused.\(UUID().uuidString)")!
+            let model = try await signedIn(at: server.baseURL)
+            let browse = try XCTUnwrap(model.browse)
+            browse.removalLog = PendingRemovalLog(defaults: defaults)
+            browse.recordings = try [40, 41].map {
+                try JSONDecoder().decode(Recording.self, from: Data(#"{"id":\#($0),"title":"News","status":"completed"}"#.utf8))
+            }
+            let scope = try XCTUnwrap(browse.removalScope)
+            if several {
+                browse.deleteSeveralWithUndo(browse.recordings, presenter: model.presenter)
+            } else {
+                browse.deleteWithUndo(browse.recordings[0], presenter: model.presenter)
+            }
+            try await refuse(model, refused)
+            XCTAssertNil(model.presenter.pendingUndo, "no toast over Sign in")
+            let log = PendingRemovalLog(defaults: defaults)
+            XCTAssertEqual(Set(log.pending(scope: scope).map(\.id)), several ? [40, 41] : [40], "kept")
+            XCTAssertFalse(server.requests.contains { $0.method == "DELETE" }, "nothing sent on the refused token")
+            refused.value = false
+            await model.restore()
+            let next = try XCTUnwrap(model.browse)
+            next.removalLog = log
+            next.replayPendingRemovals()
+            try await eventually("sent by the account's next session") { log.pending(scope: scope).isEmpty }
+            XCTAssertEqual(server.requests.filter { $0.method == "DELETE" }.count, several ? 2 : 1)
+        }
+    }
+
+    /// maroge1990/PigTV#513: a delete sent before the server's refusal is confirmed (its Undo ran out meanwhile, or it is
+    /// the first request refused) is kept too. Fails on the old code, which drops it as refused.
+    func testADeleteRefusedBeforeTheSessionEndsIsKept() async throws {
+        let refused = Locked(false)
+        let (server, _) = try plainServer { request in
+            if request.method == "DELETE", request.path.hasPrefix("/api/recordings/") {
+                return refused.value ? .json(#"{"error":"Invalid token"}"#, status: 401) : .json(#"{"success":true}"#)
+            }
+            return Self.signIn(refused, request)
+        }
+        let defaults = UserDefaults(suiteName: "pigtv.refused.\(UUID().uuidString)")!
+        let model = try await signedIn(at: server.baseURL)
+        let browse = try XCTUnwrap(model.browse)
+        browse.removalLog = PendingRemovalLog(defaults: defaults)
+        // Stop and delete, so the delete itself is the first request (no read of the list before it).
+        browse.recordings = [try JSONDecoder().decode(Recording.self, from: Data(#"{"id":40,"title":"News","status":"recording"}"#.utf8))]
+        let scope = try XCTUnwrap(browse.removalScope)
+        browse.deleteWithUndo(browse.recordings[0], presenter: model.presenter)
+        refused.value = true
+        model.presenter.commitPendingUndo()
+        try await eventually("Sign in, as after a 401 at launch") { !model.loggedIn }
+        let log = PendingRemovalLog(defaults: defaults)
+        try await eventually("kept") { log.pending(scope: scope).map(\.id) == [40] }
     }
 }
