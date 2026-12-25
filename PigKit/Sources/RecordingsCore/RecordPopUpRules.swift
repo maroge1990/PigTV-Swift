@@ -19,7 +19,9 @@ nonisolated package enum RecordPopUpRules {
     /// row (spec item 2; Codex R1 #14: never 2 + 1), the words shrinking to fit their share (`pillWidth`,
     /// `pillMinimumScale`). Four: all in a row when the widest label fits its share of `width` (with `spacing` between
     /// them), else 2 × 2. No width offered: one row. Half a point of slack so a row measured at its own width still fits.
-    package static func pillsPerRow(widest: Double, width: Double?, count: Int, spacing: Double) -> Int {
+    /// `stacked` (the iPhone's sheet): one to a row. Three across leave each about 90 pt there, which broke "programme" in two.
+    package static func pillsPerRow(widest: Double, width: Double?, count: Int, spacing: Double, stacked: Bool = false) -> Int {
+        if stacked { return 1 }
         guard count > 3, let width, width.isFinite else { return max(1, count) }
         let share = (width - spacing * Double(count - 1)) / Double(count)
         return widest <= share + 0.5 ? count : 2
@@ -27,8 +29,10 @@ nonisolated package enum RecordPopUpRules {
 
     /// Every pill's one width in a row of `perRow`: the widest label's own, never more than its share of `width`, so the
     /// row never runs past the card (a label wider than its share shrinks its words, `pillMinimumScale`).
-    package static func pillWidth(widest: Double, width: Double?, perRow: Int, spacing: Double) -> Double {
+    /// `stacked`: the full width, like the rows under them.
+    package static func pillWidth(widest: Double, width: Double?, perRow: Int, spacing: Double, stacked: Bool = false) -> Double {
         guard let width, width.isFinite, perRow > 0 else { return widest }
+        if stacked { return max(0, width) }
         let share = (width - spacing * Double(perRow - 1)) / Double(perRow)
         return max(0, min(widest, share))
     }

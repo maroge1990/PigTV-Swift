@@ -241,6 +241,22 @@ final class TouchPagesJourneyRulesTests: XCTestCase {
         }
     }
 
+    /// A show's three choices each have a row of the sheet on the iPhone. Three across broke "programme" over two lines.
+    func testTheIPhonesShowChoicesAreARowEach() async throws {
+        try only(.phone)
+        let screen = try await openRecord(.programme)
+        var last = CGRect.zero
+        for choice in ["record.what.this", "record.what.newEpisodes", "record.what.episodes"] {
+            let row = try await screen.find(choice)
+            XCTAssertEqual(row.frame.width, screen.window.bounds.width - 32, accuracy: 1, choice)
+            XCTAssertEqual(row.frame.height, 44, accuracy: 1, "\(choice): its words on one line")
+            XCTAssertGreaterThan(row.frame.minY, last.maxY, "\(choice): under the one before")
+            last = row.frame
+        }
+        let quality = try await screen.find("record.row.quality").frame
+        XCTAssertGreaterThan(quality.minY, last.maxY)
+    }
+
     /// Set to record has no Done: Save comes under Cancel recording once something has changed.
     func testTheIPhoneOffersSaveOnlyOnceSomethingHasChanged() async throws {
         try only(.phone)
