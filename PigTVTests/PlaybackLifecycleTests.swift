@@ -1,7 +1,6 @@
 import XCTest
 import AVFoundation
 import UIKit
-import Combine
 @testable import GuideUI
 @testable import PigBase
 @testable import PigState
@@ -481,16 +480,16 @@ final class PlaybackLifecycleTests: XCTestCase {
         let view = PlayerLayerView.LayerView()
         view.play = next.id
         window.addSubview(view)
-        let bind = next.$displayCriteria.sink { view.criteria = $0 }
+        let bind = Invalidations.following(next, reads: { _ = next.displayCriteria }) { view.criteria = next.displayCriteria }
         next.start()
         try await eventually { next.ready && recorder.resume != nil }
         XCTAssertEqual(recorder.sent, ["mode"], "still tuning: the previous mode holds")
         next.playbackStarted()
         XCTAssertEqual(recorder.sent, ["mode", "default"], "the first picture with criteria still unknown")
         recorder.resume?.resume()
-        try await eventually { next.displayCriteria != nil }
+        try await eventually { next.displayCriteria != nil && view.criteria != nil }
         XCTAssertEqual(recorder.sent, ["mode", "default", "mode"], "the current item's late answer applies")
-        bind.cancel()
+        bind.stop()
         view.removeFromSuperview()
         _ = await next.stop()
     }
@@ -512,7 +511,7 @@ final class PlaybackLifecycleTests: XCTestCase {
         let view = PlayerLayerView.LayerView()
         view.play = next.id
         window.addSubview(view)
-        let bind = next.$displayCriteria.sink { view.criteria = $0 }
+        let bind = Invalidations.following(next, reads: { _ = next.displayCriteria }) { view.criteria = next.displayCriteria }
         next.start()
         try await eventually { next.ready && recorder.resume != nil }
         let noAlternates = [PlayerErrorCode(domain: AVFoundationErrorDomain, code: -11868)]
@@ -522,7 +521,7 @@ final class PlaybackLifecycleTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(next.displayCriteria, "the replaced item's answer is not the current item's")
         XCTAssertEqual(recorder.sent, ["mode", "default"])
-        bind.cancel()
+        bind.stop()
         view.removeFromSuperview()
         _ = await next.stop()
     }
@@ -618,7 +617,9 @@ final class PlaybackLifecycleTests: XCTestCase {
         }
         let playback = model(try client(server))
         var installedAt: Date?
-        let watch = playback.$ready.sink { if $0, installedAt == nil { installedAt = Date() } }
+        let watch = Invalidations.following(playback, reads: { _ = playback.ready }) {
+            if playback.ready, installedAt == nil { installedAt = Date() }
+        }
         let began = Date()
         playback.start()
         try await eventually { installedAt != nil }
@@ -626,7 +627,7 @@ final class PlaybackLifecycleTests: XCTestCase {
         #if os(tvOS)
         XCTAssertNotNil(playback.displayCriteria)
         #endif
-        watch.cancel()
+        watch.stop()
         _ = await playback.stop()
     }
 
@@ -740,6 +741,18 @@ final class PlaybackLifecycleTests: XCTestCase {
         _ = await playback.stop()
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertTrue(server.captured.isEmpty)
+    }
+
+    /// Whether a recording is paused lives in its AVPlayer, which tells no view: the model does, at each of its own changes.
+    func testPausingARecordingRedrawsWhatShowsIt() async throws {
+        let server = SyntheticServer { _, _, _ in .init(status: 200, json: "{}") }
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":12,"title":"Synthetic","status":"completed"}"#.utf8))
+        let playback = RecordingPlayerModel(recording: recording, client: try client(server, modern: true))
+        for change in [playback.play, playback.pause, playback.togglePause] {
+            let redraws = await Invalidations.during(observing: [playback], reads: { _ = playback.paused }) { change() }
+            XCTAssertGreaterThan(redraws, 0)
+        }
+        await playback.stop()
     }
 
     func testRecordingDismissDuringPreparationStopsPolling() async throws {
