@@ -386,6 +386,102 @@ final class RecordedDeleteTests: XCTestCase {
         XCTAssertEqual(told.value, 0)
     }
 
+    /// #620: the delete was made but its answer was lost. Before, the row came back with "That couldn't be removed" until the
+    /// next list; now the recordings are asked first.
+    func testADeleteMadeWhoseAnswerWasLostNeverComesBack() async throws {
+        let deleted = Locked(false)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/recordings/40"):
+                deleted.value = true
+                var lost = LocalHTTPServer.Response.json("")
+                lost.drop = true
+                return lost
+            case ("GET", "/api/recordings"):
+                return .json(deleted.value ? "[]" : #"[{"id":40,"title":"Day 40","status":"completed"}]"#)
+            default: return .json("[]")
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        defer { model.retirePrivateCaches() }
+        model.recordings = try [recording(40)]
+        let presenter = presenter()
+        model.deleteWithUndo(model.recordings[0], presenter: presenter)
+        presenter.commitPendingUndo()
+        var cameBack = false
+        for _ in 0..<500 where !model.removalLog.all().isEmpty || !model.recordingStore.pendingRemovals.isEmpty {
+            if !shownIDs(model).isEmpty { cameBack = true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(deleted.value)
+        XCTAssertFalse(cameBack, "never back on the page")
+        XCTAssertEqual(shownIDs(model), [])
+        XCTAssertNil(model.actionError, "it was deleted: nothing went wrong")
+        XCTAssertEqual(model.actionMessage, "Recording deleted.")
+        XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty)
+    }
+
+    /// The server is still removing it (its files are large) when the request gives up: the first lists still have it. It
+    /// goes from the page, with its failure, as soon as a list no longer has it, with nothing asked of the viewer.
+    func testASlowDeleteWhoseAnswerWasLostGoesOnceTheServerIsDone() async throws {
+        let sent = Locked<Date?>(nil)
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/recordings/40"):
+                sent.value = Date()
+                var lost = LocalHTTPServer.Response.json("")
+                lost.drop = true
+                return lost
+            case ("GET", "/api/recordings"):
+                let done = sent.value.map { Date().timeIntervalSince($0) > 1.2 } ?? false
+                return .json(done ? "[]" : #"[{"id":40,"title":"Day 40","status":"completed"}]"#)
+            default: return .json("[]")
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        defer { model.retirePrivateCaches() }
+        model.recordingsData.reconcileRetry = .seconds(1)
+        model.recordings = try [recording(40)]
+        let presenter = presenter()
+        model.deleteWithUndo(model.recordings[0], presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.recordings.isEmpty }
+        XCTAssertEqual(shownIDs(model), [], "gone without a refresh")
+        await waitUntil { model.recordingStore.uncertainRemovals.isEmpty }
+        XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty)
+        XCTAssertNil(model.actionError, "its failure is no longer said")
+        XCTAssertEqual(model.actionMessage, "Recording deleted.")
+    }
+
+    /// #620: the delete never reached the server: the row is back with the reason, and the recordings (never the scheduled
+    /// list, which knows nothing of it and is down here) settle it, so it can be deleted again.
+    func testADeleteNotMadeIsSettledByTheRecordings() async throws {
+        let http = try LocalHTTPServer { request in
+            switch (request.method, request.path) {
+            case ("DELETE", "/api/recordings/40"): var lost = LocalHTTPServer.Response.json(""); lost.drop = true; return lost
+            case ("GET", "/api/recordings"): return .json(#"[{"id":40,"title":"Day 40","status":"completed"}]"#)
+            case ("GET", "/api/recordings/scheduled"): return .json(#"{"error":"down"}"#, status: 500)
+            default: return .notFound
+            }
+        }
+        defer { http.stop() }
+        let model = try model(http)
+        defer { model.retirePrivateCaches() }
+        model.recordingsData.reconcileRetry = .milliseconds(50)
+        model.recordings = try [recording(40)]
+        let presenter = presenter()
+        model.deleteWithUndo(model.recordings[0], presenter: presenter)
+        presenter.commitPendingUndo()
+        await waitUntil { model.actionError != nil }
+        XCTAssertEqual(model.actionError, PageWords.removeFailed)
+        XCTAssertEqual(shownIDs(model), [40], "it is back")
+        await waitUntil { model.recordingStore.uncertainRemovals.isEmpty }
+        XCTAssertTrue(model.recordingStore.uncertainRemovals.isEmpty, "settled: it can be deleted again")
+        XCTAssertEqual(shownIDs(model), [40])
+    }
+
     func testOneRecordingGoesTheSingleDeletesWay() throws {
         let log = Locked<[String]>([])
         let http = try server(log)
