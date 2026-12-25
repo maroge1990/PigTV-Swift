@@ -1,0 +1,3 @@
+PigTVUITests/PadPlayerUITests
+PigTVUITests/TouchPlayerButtonsUITests
+PigTVTests/RealPlaybackTests
