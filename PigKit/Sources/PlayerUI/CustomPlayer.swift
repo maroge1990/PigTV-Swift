@@ -86,7 +86,7 @@ package struct CustomPlayerView: View {
     /// The live games as they are now, the one playing included (read at a press; the switcher itself observes the models).
     private var allGames: [PlayerGame] {
         guard let browse else { return [] }
-        return PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+        return PlayerGames.current(front: browse.sportFront, preferences: browse.hideScores)
     }
     /// L4: the Live games section's rows: every live game but the one playing.
     private var gameRows: [PlayerGame] {
@@ -213,11 +213,11 @@ package struct CustomPlayerView: View {
         // and kept fresh while the switcher is open.
         .task(id: app.sportPlay(of: playback)) {
             guard gamesMode, let browse else { return }
-            await browse.sportFront.refresh(preferences: browse.f1Page)
+            await browse.sportFront.refresh(preferences: browse.hideScores)
         }
         .task(id: chrome == .channels && gamesMode) {
             guard chrome == .channels, gamesMode, let browse else { return }
-            await browse.sportFront.keepFresh(preferences: browse.f1Page)
+            await browse.sportFront.keepFresh(preferences: browse.hideScores)
         }
         .onMoveCommand(perform: move)
         .onPlayPauseCommand(perform: togglePause)
@@ -778,7 +778,7 @@ package struct CustomPlayerView: View {
 
     @ViewBuilder private func switcher(now: Date) -> some View {
         if gamesMode, let browse {
-            PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+            PlayerGamesReader(front: browse.sportFront, preferences: browse.hideScores) { games in
                 // L4: the game playing is not a Live games row. 1.12.0 (Q9 C): Live games only, no pills.
                 let rows = PlayerGames.switcherGames(games, playing: playingGame(in: games))
                 PlayerSwitcher(count: rows.count, conveyor: conveyor, gameRows: true) { index in

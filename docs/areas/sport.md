@@ -10,7 +10,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | Home's data and refresh | `SportFrontModel`, `SportFrontModels`, `SportData` |
 | Full lists: Live now, Coming up | `SportLiveGrid`, `SportListFilter`, `SportScheduleViews`; `SportLiveGridRules`, `SportListCardRules`, `SportScheduleRules`, `SportScheduleMemo`, `SportUpcomingPaging`, `SportPlannedRecord` |
 | A game card, its colours, its long press | `SportGameCard`, `SportCardTint`, `SportsGameModels`, `SportHoldMenu` |
-| Pages' data, no page draws it since the sport pages went | `LeaguePageModel`, `NFLPageModel`, `F1PageModel` (also Hide scores), `CricketPageModel`, `SportEventsPageModel` |
+| Hide scores, as every screen reads it | `HideScoresModel`, `SportPagePreferences` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
 | Shared rows' words, line art, sizes | `SportSkeletonModels`, `SportPageParts`, `SportLineArt`, `SportMetrics` |
 | "Remind me" at the start | `AppModel.remindWhenStarts` (PigState; looks the game up again: `SportStartCheck`), `WatchReminderAlert` (PigKit) |
@@ -18,16 +18,15 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server
-[contract](../../../PigTV/docs/CLIENT-CONTRACT.md) C-I events, C-R home, C-Z banners, C-U follows, C-AC upcoming, C-AA skeleton,
-C-P/C-Q/C-S/C-T/C-V pages.
+[contract](../../../PigTV/docs/CLIENT-CONTRACT.md) C-I events, C-R home, C-Z banners, C-U follows, C-AC upcoming, C-P's preferences.
 
 **Unit tests:**
 - Home: `SportHomeRulesTests`, `SportHomeColumnsTests`, `SportHomePhoneTests`, `SportStartGapTests`, `SportFrontTests`, `SportFrontLayoutTests`, `SportFrontPhoneTests`
 - Banners: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportScheduleMemoTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
-- Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
+- Recording a game by its card: `SportPageCardTests`
 - Remind me: `WatchReminderTests`, `SportStartCheckTests`
-- Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
+- Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `HideScoresModelTests`, `SportPageSpoilerTests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
 **Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`, `SportSeasonUITests`,
 `SportSettingsUITests`, `IPadSport*UITests`, `PhoneUprightUITests`, `WatchReminderUITests`.
