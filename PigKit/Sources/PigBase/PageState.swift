@@ -341,11 +341,6 @@ nonisolated package enum PageWords {
         guard let channel, !channel.isEmpty else { return "It’s recording now, so it can’t be moved." }
         return "It’s recording now on \(channel), so it can’t be moved."
     }
-    /// #329: the game's recording moved to another channel (the web's words).
-    package static func movedRecordingText(to channel: String, from was: String?) -> String {
-        guard let was, !was.isEmpty, was != channel else { return "Now recording on \(channel)." }
-        return "Now recording on \(channel) instead of \(was)."
-    }
     package static let chooseFailed = "That recording couldn’t be chosen. Try again."
     package static let ruleAddFailed = "The rule couldn’t be added. Try again."
     package static let ruleChangeFailed = "The rule couldn’t be changed. Try again."
