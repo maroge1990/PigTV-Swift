@@ -77,4 +77,28 @@ final class LiveReconnectTests: XCTestCase {
         XCTAssertEqual(playback.subtitleTracks.first(where: \.selected)?.id, PlaybackModel.subtitleOffID)
         _ = await playback.stop()
     }
+
+    /// PigTV #616: the Apple TV player's icon kept its own idea of a pause: one it had not made itself (a call, Siri, the
+    /// stream started again after a long pause) left it wrong until the next press.
+    func testThePausedIconFollowsThePlayer() async throws {
+        guard HLSFixture.isComplete else { throw XCTSkip("no fixture") }
+        let server = try FakePigTVServer()
+        defer { server.http.stop() }
+        let channel = Channel(rawID: "harness-paused", sourceId: 1, name: "Harness", logo: nil, category: nil, now: nil, next: nil)
+        let playback = PlaybackModel(channel: channel, client: try server.client())
+        playback.start()
+        try await waitFor("playing") { playback.hasPlayed }
+        XCTAssertFalse(playback.paused)
+        playback.player.pause() // not by the player's own button
+        try await waitFor("the pause shown") { playback.paused }
+        playback.player.play()
+        try await waitFor("playing on shown") { !playback.paused }
+        playback.pause()
+        XCTAssertTrue(playback.paused, "the button's own at once")
+        try await waitFor("the pause seen") { playback.isLivePaused }
+        // Played on after 31 minutes: the stream is started again, and it is not paused.
+        playback.livePauseChanged(paused: false, now: Date().addingTimeInterval(31 * 60))
+        XCTAssertFalse(playback.paused)
+        _ = await playback.stop()
+    }
 }
