@@ -16,9 +16,21 @@ import XCTest
 // BrandRulesTests (`testTheTuningCardShowsTheGameAndNoNextOrCloseOnTheTelevision`).
 final class PlayerTuningCardTests: XCTestCase {
     func testOneTuningCardFromTheResolveToTheFirstPicture() {
-        XCTAssertTrue(PlayerScreenLayers.showsTuningCard(ready: false, hasPlayed: false), "resolving")
-        XCTAssertTrue(PlayerScreenLayers.showsTuningCard(ready: true, hasPlayed: false), "installed, no picture yet")
-        XCTAssertFalse(PlayerScreenLayers.showsTuningCard(ready: true, hasPlayed: true), "the picture shows")
+        XCTAssertTrue(PlayerScreenLayers.showsTuningCard(ready: false, hasPlayed: false, reconnecting: false), "resolving")
+        XCTAssertTrue(PlayerScreenLayers.showsTuningCard(ready: true, hasPlayed: false, reconnecting: false), "installed, no picture yet")
+        XCTAssertFalse(PlayerScreenLayers.showsTuningCard(ready: true, hasPlayed: true, reconnecting: false), "the picture shows")
+    }
+
+    /// PigTV #616: the player's view, which owns Picture in Picture, went with every reconnect.
+    func testOnTouchThePlayerStaysUnderTheReconnectingCard() {
+        for ready in [false, true] {
+            XCTAssertTrue(PlayerScreenLayers.showsTuningCard(ready: ready, hasPlayed: true, reconnecting: true))
+            XCTAssertTrue(PlayerScreenLayers.showsPlayer(ready: ready, reconnecting: true, touch: true))
+            XCTAssertFalse(PlayerScreenLayers.showsPlayer(ready: ready, reconnecting: true, touch: false), "the Apple TV's")
+            for touch in [false, true] {
+                XCTAssertEqual(PlayerScreenLayers.showsPlayer(ready: ready, reconnecting: false, touch: touch), ready)
+            }
+        }
     }
 
     // MARK: T17 fixtures

@@ -1163,7 +1163,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         let failedURL = currentURL
         let failedStrategy = currentStrategy
         let failedContext = eventContext
-        clearItem()
+        clearItem(reconnecting: true)
         // Build 27: two device errors have a known cure, tried once instead of
         // (and counting as) a recovery. Never forced, never repeated.
         if let fallback = PlaybackFallback.for(errorCodes), canRecover {
@@ -1209,6 +1209,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
             scheduleRecovery(after: 0, session: failedSession)
         } else {
             reconnecting = false
+            player.replaceCurrentItem(with: nil) // no picture is coming (`clearItem`)
             error = hasPlayed ? "The stream ended. Try again to reconnect." : "This channel couldn’t start playing. Try again, or choose another channel."
             canRetry = true
         }
@@ -1273,7 +1274,9 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         return parts.url
     }
 
-    private func clearItem() {
+    /// PigTV #616: `reconnecting`, in Picture in Picture: the last picture stays in its window until the new stream's (an
+    /// empty player closes the window, and the play with it).
+    private func clearItem(reconnecting: Bool = false) {
         // #37: a pause belongs to the item it paused
         pausedAt = nil
         pausedEdge = nil
@@ -1303,7 +1306,12 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         recordingPrompt = nil
         player.pause()
         transportSeekQueue.reset()
-        player.replaceCurrentItem(with: nil)
+        #if os(iOS)
+        let keepsPicture = reconnecting && PictureInPictureState.shared.active
+        #else
+        let keepsPicture = false
+        #endif
+        if !keepsPicture { player.replaceCurrentItem(with: nil) }
         ready = false
     }
 
