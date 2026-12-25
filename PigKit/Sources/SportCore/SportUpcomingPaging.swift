@@ -227,6 +227,18 @@ nonisolated package enum SportUpcomingPaging {
         guard let followed = follow(team: team, games: within.compactMap(\.game), follows: follows) else { return nil }
         return SportUpcomingQuery(scope: scope, team: followed.name, league: filter.league == nil ? nil : followed.league)
     }
+
+    /// #544: All events' query when the league filter names a followed competition: the server lists its whole season
+    /// then, and 14 days without `league=`. Nil in Following (its rows reach the season's end already), with no league
+    /// chosen, or when the words fit two competitions with no sport chosen (the menu never offers that, `leagueChoices`; the
+    /// filter then works on the loaded pages).
+    package static func leagueQuery(scope: SportScheduleRules.Scope, filter: SportScheduleRules.Filter,
+                                    offered: [SportScheduleRules.Competition]) -> SportUpcomingQuery? {
+        guard scope == .all, let name = filter.league else { return nil }
+        let named = offered.filter { $0.name == name && (filter.sport == nil || $0.sport == filter.sport) }
+        guard named.count == 1 else { return nil }
+        return SportUpcomingQuery(scope: scope, league: named[0].league)
+    }
 }
 
 extension SportUpcomingPaging {
@@ -292,6 +304,8 @@ final package class SportUpcomingLoader: ObservableObject {
     private var restartedForCursor = false
     /// #437 (Codex R2, medium): the refused cursor's restart, owned by the loader (`restartFromFirstPage`), while it runs.
     private(set) package var restart: Task<Void, Never>?
+    /// The first page's request, owned by the loader (`firstPage`); a newer one cancels it.
+    private var first: Task<Void, Never>?
     /// The restart failed: Try again restarts again.
     private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
@@ -302,6 +316,12 @@ final package class SportUpcomingLoader: ObservableObject {
     package init(fetch: Fetch?) {
         self.fetch = fetch
         phase = fetch == nil ? .fallback : .idle
+    }
+
+    /// #544: `query`'s first page is still to come (not asked for yet, or on its way).
+    package func awaits(_ query: SportUpcomingQuery) -> Bool {
+        guard phase != .fallback else { return false }
+        return self.query != query || phase == .idle || phase == .loading
     }
 
     /// The server's pages are what Upcoming shows.
@@ -320,7 +340,7 @@ final package class SportUpcomingLoader: ObservableObject {
     package static func fetch(for client: APIClient) -> Fetch? {
         #if DEBUG
         if SportUpcomingFixture.pages != nil {
-            return { query, cursor in try SportUpcomingFixture.page(query, cursor: cursor) }
+            return { query, cursor in try await SportUpcomingFixture.answer(query, cursor: cursor) }
         }
         #endif
         guard client.info?.features.sportUpcoming == true else { return nil }
@@ -345,6 +365,12 @@ final package class SportUpcomingLoader: ObservableObject {
         let mine = generation
         loadingMore = true
         asked.insert(cursor)
+        // #544 (Codex round 2, high): the loader owns this request too. It ran in the footer's task: a competition cleared
+        // and chosen again cancelled it, and the new footer, which had found it on its way, was never asked again.
+        await Task { await self.runMore(query, cursor: cursor, fetch: fetch, generation: mine) }.value
+    }
+
+    private func runMore(_ query: SportUpcomingQuery, cursor: String, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, cursor)
             guard mine == generation else { return }
@@ -356,7 +382,6 @@ final package class SportUpcomingLoader: ObservableObject {
         } catch {
             guard mine == generation else { return }
             loadingMore = false
-            if UserMessage.isCancellation(error) { return }
             if SportUpcomingPaging.isMissing(error) {
                 // Codex R1 (medium): the route has gone (an older server answering now): `/front`'s Upcoming, as a
                 // first page's 404.
@@ -463,6 +488,16 @@ final package class SportUpcomingLoader: ObservableObject {
         loadingMore = false
         moreFailed = false
         asked = []
+        // #544 (Codex, high): the loader owns the request, as it owns a restart. It ran in the view's task: a filter cleared
+        // and chosen again before the cancelled one had unwound found it still loading, then it reset to `.idle` with
+        // nothing left to ask again (the spinner stayed).
+        first?.cancel()
+        let task = Task { await self.runFirstPage(query, fetch: fetch, generation: mine) }
+        first = task
+        await task.value
+    }
+
+    private func runFirstPage(_ query: SportUpcomingQuery, fetch: Fetch, generation mine: Int) async {
         do {
             let page = try await fetch(query, nil)
             guard mine == generation else { return }
@@ -473,12 +508,8 @@ final package class SportUpcomingLoader: ObservableObject {
             phase = .loaded
         } catch {
             guard mine == generation else { return }
-            if UserMessage.isCancellation(error) {
-                // Asked again when the list next appears.
-                phase = .idle
-                self.query = nil
-                return
-            }
+            // #544: a cancellation too: the loader owns this request and a newer one has been ruled out above, so it came
+            // from below (a session closed) and nothing would ask again: Try again, never a spinner for good.
             phase = SportUpcomingPaging.isMissing(error) ? .fallback : .failed
         }
     }
@@ -576,6 +607,21 @@ package enum SportUpcomingFixture {
         let index = cursor.flatMap { Int($0) } ?? 0
         guard list.indices.contains(index) else { throw PigTVError.http(400) }
         return list[index]
+    }
+
+    /// PIGTV_UI_TEST_UPCOMING_LEAGUE_WAIT (seconds): a competition's first page (`league=`, no cursor) takes this long, and
+    /// the first one asked for fails (PigTV#544: the spinner, then Try again).
+    private static let leagueWait = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_UPCOMING_LEAGUE_WAIT"].flatMap(Double.init)
+    private static var leagueFailed = false
+
+    package static func answer(_ query: SportUpcomingQuery, cursor: String?) async throws -> SportUpcomingPage {
+        if let leagueWait, query.league != nil, query.team == nil, cursor == nil {
+            let fails = !leagueFailed
+            leagueFailed = true
+            try await Task.sleep(for: .seconds(leagueWait))
+            if fails { throw PigTVError.http(500) }
+        }
+        return try page(query, cursor: cursor)
     }
 }
 #endif

@@ -29,7 +29,7 @@ C-P/C-Q/C-S/C-T/C-V pages.
 - Remind me: `WatchReminderTests`, `SportStartCheckTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
-**Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`,
+**Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`, `SportSeasonUITests`,
 `SportSettingsUITests`, `IPadSport*UITests`, `PhoneUprightUITests`, `WatchReminderUITests`.
 
 **Watch for:** a score must never show where scores are hidden. Recording a game belongs to [Recordings](recordings.md).
