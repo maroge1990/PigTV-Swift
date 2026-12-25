@@ -377,4 +377,20 @@ final class AlertTests: XCTestCase {
         XCTAssertTrue(try SourceFiles.text("RecordingDownloadsView.swift").contains(".closesForOutsidePlay { playing = nil }"))
         XCTAssertTrue(try SourceFiles.text("ContentView.swift").contains(".closesForOutsidePlay { offlineDownloads = nil }"))
     }
+
+    func testADownloadAfterSigningOutIsNotToldButOneBeforeTheSessionIsBackIs() async throws {
+        let server = try server()
+        defer { server.stop() }
+        let system = FakeSystem()
+        let store = defaults()
+        let center = AlertCenter(system: system, defaults: store)
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        AlertCenter(system: system, defaults: store).downloadFinished("a", inFront: false) // woken for the download
+        XCTAssertEqual(system.posted.count, 1)
+        center.signedOut()
+        center.downloadFinished("b", inFront: false)
+        AlertCenter(system: system, defaults: store).downloadFinished("c", inFront: false)
+        XCTAssertEqual(system.posted.count, 1)
+    }
 }
