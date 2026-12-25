@@ -180,8 +180,9 @@ final package class APIClient {
     }
 
     package func request<T: Decodable>(_ path: String, method: String = "GET",
-                               query: [URLQueryItem] = [], body: (any Encodable)? = nil) async throws -> T {
-        let data = try await send(path, method: method, query: query, body: body)
+                               query: [URLQueryItem] = [], body: (any Encodable)? = nil,
+                               timeout: TimeInterval? = nil) async throws -> T {
+        let data = try await response(path, method: method, query: query, body: body, timeout: timeout).data
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw PigTVError.decoding }
     }
