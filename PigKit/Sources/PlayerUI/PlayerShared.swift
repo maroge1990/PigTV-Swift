@@ -202,7 +202,7 @@ package struct TuningCard: View {
             return .programme(TuningCardContent.programme(channel: playback.channel.name, programme: programme))
         }
         let front = browse.sportFront.front
-        let hidden = SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers, answer: front?.spoilerFree, page: false)
+        let hidden = SportSpoilers.hidden(preference: browse.hideScores.hidesSpoilers, answer: front?.spoilerFree, page: false)
         return TuningCardContent.make(sportEventID: sportEventID, front: front, hidesScores: hidden,
                                       labels: browse.sportFront.labels, channel: playback.channel.name, programme: programme)
     }
@@ -534,7 +534,7 @@ struct PlayerRowPanel: ViewModifier {
 /// observing both (a refreshed answer or a changed Hide scores redraws the rows).
 struct PlayerGamesReader<Content: View>: View {
     @ObservedObject var front: SportFrontModel
-    @ObservedObject var preferences: F1PageModel
+    @ObservedObject var preferences: HideScoresModel
     @ViewBuilder let content: ([PlayerGame]) -> Content
 
     var body: some View { content(PlayerGames.current(front: front, preferences: preferences)) }
