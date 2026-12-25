@@ -1,0 +1,3 @@
+PigTVUITests/TouchLayoutUITests
+PigTVTests/TouchPagesJourneyRulesTests
+PigTVTests/RecordPopUpRulesTests
