@@ -371,7 +371,7 @@ final class RealPlaybackTests: XCTestCase {
     }
 
     private func harnessRecording() throws -> Recording {
-        try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":6}"#.utf8))
+        try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":3600}"#.utf8))
     }
 
     private static let oneBreak = #"{"status":"completed","markers":[{"id":1,"startMs":1000,"endMs":2000,"type":"ad"}]}"#
@@ -460,7 +460,7 @@ final class RealPlaybackTests: XCTestCase {
     func testRecordingReallyPlaysAndTheTimeObserverTicks() async throws {
         try requireFixture()
         let server = try FakePigTVServer()
-        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":6}"#.utf8))
+        let recording = try JSONDecoder().decode(Recording.self, from: Data(#"{"id":4242,"title":"Harness","status":"completed","duration_sec":3600}"#.utf8))
         let autoSkip = UserDefaults.standard.object(forKey: "pigtv.recordings.autoSkip")
         UserDefaults.standard.removeObject(forKey: Self.resumeKey(server, 4242))
         defer {
