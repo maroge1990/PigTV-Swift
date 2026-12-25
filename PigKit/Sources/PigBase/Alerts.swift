@@ -181,7 +181,7 @@ nonisolated package struct AlertTap: Equatable, Sendable {
             if count <= 1, let recordingID { return .recording(recordingID) }
             return .tab("recordings")
         case "recordingProblem", "recordingClash", "downloadFinished": return .tab("recordings")
-        case "providerDown", "diskLow", "subscriptionEnding", "dataStale", "newDevice", "backupFailed", "recorderOff": return .tab("settings")
+        case "providerDown", "diskLow", "subscriptionEnding", "dataStale", "newDevice", "backupFailed", "recorderOff", "updates": return .tab("settings")
         default: return .nowhere
         }
     }
