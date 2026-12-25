@@ -183,7 +183,7 @@ final package class SportFrontModel: ObservableObject {
     /// `preferences`, when given, are asked at the same time as the answer, which is published only once they have
     /// answered. The load is registered (`inFlight`) before either request is sent, so a caller arriving while the
     /// preferences are pending joins it and sends nothing of its own (Codex review of 403).
-    private func load(after preferences: F1PageModel?) async {
+    private func load(after preferences: HideScoresModel?) async {
         if let inFlight { await inFlight.value; return }
         #if DEBUG
         if holdsLoading { await preferences?.revalidatePreferences(); return }
@@ -263,7 +263,7 @@ final package class SportFrontModel: ObservableObject {
     /// The household's spoiler-free switch as the sport pages hold it (`preferences`) is revalidated before each load, so
     /// a change made elsewhere hides scores before the next answer arrives. Apple 90 (Codex round 2, high): the page
     /// (re)appearing forgets the choice first, so cached scores stay hidden until it is confirmed again.
-    package func keepFresh(preferences: F1PageModel? = nil) async {
+    package func keepFresh(preferences: HideScoresModel? = nil) async {
         preferences?.invalidatePreferences()
         await refresh(preferences: preferences)
         while !Task.isCancelled {
@@ -279,7 +279,7 @@ final package class SportFrontModel: ObservableObject {
     /// time as the preferences, not after them (the first refresh is what the launch splash waits for on Sport), in the
     /// one shared load (`load(after:)`); it is still published only once they have answered, and a failure of either is
     /// handled as before.
-    package func refresh(preferences: F1PageModel?) async {
+    package func refresh(preferences: HideScoresModel?) async {
         guard let preferences else { await load(); return }
         // A load already running: as before 403, the preferences are asked again, then that load is joined.
         if inFlight != nil {
