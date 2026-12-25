@@ -124,7 +124,7 @@ package struct CustomPlayerView: View {
     // 1.12.0 (item 5, T5; Q9 C): a play from Sport has the live sport card's row (Quality, no Favourite).
     private func buttons(at now: Date = Date()) -> PlayerButtons {
         let startOver = startOverRecording(at: now) != nil, goLive = playback.behindLive || paused
-        let lastChannel = app.previousChannel.map { $0.id != playback.channel.id } ?? false
+        let lastChannel = app.previousChannel.map { !$0.isSameListing(as: playback.channel) } ?? false
         if gamesMode {
             // 1.18.1 (#399 item 4, Q6 A): a single feed's Quality shows its quality only: no focus, no list.
             return PlayerButtons.liveSport(startOver: startOver, goLive: goLive, tracks: playback.hasTrackChoice,
@@ -187,7 +187,7 @@ package struct CustomPlayerView: View {
             buttonCursor.open(in: buttons())
             playback.refreshStartOverIfDue(browse: browse, infoOpened: true)
             favourite = browse?.isFavourite(playback.channel) ?? false
-            placeCursor(channels.firstIndex { $0.id == playback.channel.id } ?? 0)
+            placeCursor(PlayerChannels.index(of: playback.channel, in: channels) ?? 0)
         }
         // #132: the tuning card held focus until the first picture.
         .onChange(of: playback.hasPlayed) { _, played in if played { focused = true } }
@@ -412,7 +412,7 @@ package struct CustomPlayerView: View {
             let target = channels[cursor]
             setChrome(.hidden)
             // Browsing never resolved media; only this choice switches, via the existing release-before-switch path.
-            if target.id != playback.channel.id { app.switchPlayback(to: target) }
+            if !PlayerChannels.isPlaying(cursor, in: channels, playing: playback.channel) { app.switchPlayback(to: target) }
         case .tracks:
             // Apply the track but keep the card open so audio and subtitles can both be set; Back closes it.
             guard allTracks.indices.contains(trackCursor) else { return }
@@ -472,7 +472,7 @@ package struct CustomPlayerView: View {
             guard !PlayerSwitcherSections.tv(otherLiveGames: rows.count).isEmpty else { return }
             placeCursor(PlayerGames.switcherOpeningRow(playing: playing, count: rows.count))
         } else {
-            placeCursor(PlayerSwitcherStack.openingRow(playing: channels.firstIndex { $0.id == playback.channel.id },
+            placeCursor(PlayerSwitcherStack.openingRow(playing: PlayerChannels.index(of: playback.channel, in: channels),
                                                        count: channels.count))
         }
         setChrome(.channels)
@@ -809,7 +809,7 @@ package struct CustomPlayerView: View {
         if list.indices.contains(index) {
             // Build 29: the row is shared with the iOS channel panel; here the switcher draws its glass and ring.
             PlayerChannelRow(channel: list[index], browse: browse, highlighted: false,
-                             playing: list[index].id == playback.channel.id, now: now, bare: true)
+                             playing: PlayerChannels.isPlaying(index, in: list, playing: playback.channel), now: now, bare: true)
         }
     }
 
@@ -818,7 +818,7 @@ package struct CustomPlayerView: View {
             let channel = list[index]
             let programmes = browse?.programmes(for: channel) ?? []
             PlayerPeek(lead: channel.name, detail: GuideNavigation.programme(in: programmes, at: now)?.title,
-                       playing: channel.id == playback.channel.id)
+                       playing: PlayerChannels.isPlaying(index, in: list, playing: playback.channel))
         }
     }
 

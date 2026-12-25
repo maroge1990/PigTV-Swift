@@ -255,6 +255,19 @@ final package class APIClient {
                let code = serverError?.code, ["cancelling", "slotTaken"].contains(code) {
                 throw PigTVError.scheduleRefused(code: code, scheduleId: serverError?.scheduleId)
             }
+            // #479 (C-M since 1154): a schedule or series rule that names its channel by identity is refused, with nothing
+            // made, when that channel has left the list, and answers 503 while its playlist is being read again.
+            if method == "POST", path == "recordings/schedule", response.statusCode == 409, serverError?.code == "channel_gone" {
+                throw PigTVError.serverMessage(PageWords.channelGoneText, status: 409)
+            }
+            if method == "POST", path == "recordings/rules", response.statusCode == 400,
+               serverError?.error == "that channel is not in the playlist" {
+                throw PigTVError.serverMessage(PageWords.channelGoneText, status: 400)
+            }
+            if method == "POST", ["recordings/schedule", "recordings/rules"].contains(path), response.statusCode == 503,
+               serverError?.error != nil {
+                throw PigTVError.serverMessage(PageWords.listUpdatingText, status: 503)
+            }
             // C-M since 0444: a padding change the server refuses (400 a bad value, 409 not now) says why, in its words.
             // #329: so is a move ("Record on B instead") it refuses.
             if method == "PUT" || (method == "POST" && path.hasSuffix("/move")), path.hasPrefix("recordings/scheduled/"),

@@ -425,7 +425,11 @@ final package class GuideData {
             catch { return } // transient: guideLoadedUntil unchanged, retried on the next viewport move
             guard generation == guideGeneration else { return }
             for channel in page.channels where !channel.programmes.isEmpty {
-                merged[channel.id, default: []].append(contentsOf: channel.programmes)
+                merged[channel.identityKey, default: []].append(contentsOf: channel.programmes)
+                // A loaded row without an identity (an older server's, still on screen): by position, as before.
+                if channel.stableId != nil, let there = guideChannel(id: channel.id), there.stableId == nil {
+                    merged[channel.id, default: []].append(contentsOf: channel.programmes)
+                }
                 anyProgrammes = true
             }
             cursor = page.nextCursor
@@ -619,7 +623,7 @@ final package class GuideData {
     }
     /// The channel's programmes as the player needs them: what is on now, whatever day the Guide shows (#639).
     package func programmes(for channel: Channel) -> [GuideProgramme] {
-        guideChannel(id: channel.id).map { programmesNow(on: $0, of: channel) }
+        guideRow(id: channel.id, identityKey: channel.identityKey).map { programmesNow(on: $0, of: channel) }
             ?? channel.stableId.flatMap { _ in todays(channel.identityKey) } ?? []
     }
     /// #639: the row's own programmes, or today's while the rows are a later day's and the row is `channel`'s by stable id.
@@ -711,6 +715,8 @@ final package class GuideData {
     package var guideHeadingIDs: Set<String> { guideStore.headingIDs }
 
     package func isGuideHeading(id: String) -> Bool { guideHeadingIDs.contains(id) }
+    /// #646: for a channel that is not a row of this guide: by its own identity (`ChannelSet`).
+    package var guideHeadings: ChannelSet { guideStore.headingChannels }
     // C-A: the channel's number, a label only.
     package func number(for channel: GuideChannel) -> Int? { channel.number }
     // C-G: the guide marks a channel unreliable from its `health`.
@@ -726,7 +732,7 @@ final package class GuideData {
     }
     /// D-67 (#265): a channel's measured quality: its own, else its guide row's; nil when the server has not measured it.
     package func measured(for channel: Channel) -> MeasuredQuality? {
-        channel.measured?.known ?? guideChannel(id: channel.id)?.measured?.known
+        channel.measured?.known ?? guideRow(id: channel.id, identityKey: channel.identityKey)?.measured?.known
     }
     // The row's own logo, or nil when it has none.
     package func logo(for channel: GuideChannel) -> String? { logo(current: channel.logo) }
@@ -746,11 +752,18 @@ final package class GuideData {
 
     /// The guide's row for a channel: by id, else by stable identity (a
     /// playlist reorder changes the id but not the identity).
+    /// #646: a channel's own identity decides when it has one: the row at its position may be another channel's by now (a row
+    /// without an identity, an older server's, is taken as before).
     package func guideRow(id: String, identityKey: String) -> GuideChannel? {
-        if let row = guideChannel(id: id) { return row }
+        let there = guideChannel(id: id)
+        if let there, identityKey == id || there.stableId == nil || there.identityKey == identityKey { return there }
         guard identityKey != id else { return nil }
-        return guide.first { $0.identityKey == identityKey }
+        return guideStore.channel(identityKey: identityKey)
     }
+
+    /// #646: a page's channel as the loaded guide has it now, and its programmes (its own when the guide has no row for it).
+    package func guideRow(for channel: GuideChannel) -> GuideChannel? { guideRow(id: channel.id, identityKey: channel.identityKey) }
+    package func programmes(of channel: GuideChannel) -> [GuideProgramme] { guideRow(for: channel)?.programmes ?? channel.programmes }
 
     /// C-AB (server 1025): Settings › TV Guide › Categories and the Guide list card's "Edit categories…".
     package var guideCategoriesEnabled: Bool { client.info?.features.guideCategories == true }
