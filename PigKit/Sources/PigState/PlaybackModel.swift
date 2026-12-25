@@ -620,7 +620,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 let decision: PlaybackDecision = try await client.request("playback/resolve", method: "POST",
                     body: ResolveBody(sourceId: channel.sourceId, channelId: channel.rawID,
                         capabilities: PlaybackCapabilities.current(), force: forcing,
-                        audioEncode: audioEncode ? true : nil, eventId: eventID))
+                        audioEncode: audioEncode ? true : nil, eventId: eventID, stableId: channel.stableId))
                 resolving = false
                 PigTVSignpost.event("LiveResolveResponse")
                 sessionID = decision.sessionId
@@ -628,7 +628,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
                 guard !ended else { return }
                 if let fallback = decision.fallback { adopt(fallback) }
                 // 1.12.0 Codex R1 #6: the feed the server is playing (a fallback's included) is never stepped to again.
-                stepDown.removeAll { $0.channel.id == channel.id }
+                stepDown.removeAll { $0.channel.isSame(as: channel) }
                 addressing = true
                 let url = try client.playbackURL(decision.url)
                 addressing = false
@@ -719,8 +719,10 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// #348: the server played `fallback.to` instead of the channel asked for (its placeholder): the player takes that
     /// channel's identity (name, logo, guide, favourite, the next resolve) and says so.
     package func adopt(_ fallback: ResolveFallback) {
-        guard fallback.toChannelID != channel.id else { return }
         let to = fallback.to
+        // #646: the channel asked for itself; not one that has its old position now.
+        let sameIdentity = to.stableId == nil || channel.stableId == nil || to.stableId == channel.stableId
+        guard fallback.toChannelID != channel.id || !sameIdentity else { return }
         let found = fallbackChannel?(to)
         channel = found?.0 ?? Channel(rawID: to.id ?? "", sourceId: to.sourceId ?? 0, name: to.name, logo: nil,
                                       category: nil, now: nil, next: nil, stableId: to.stableId)

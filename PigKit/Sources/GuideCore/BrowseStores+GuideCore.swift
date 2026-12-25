@@ -7,14 +7,16 @@ import SportCore
 /// paging state. Changes a lot while a load pages in.
 @MainActor @Observable
 final package class GuideStore: ChangeSuppressing {
-    package var guide: [GuideChannel] = [] { didSet { guideIndex = nil; headings = nil } }
+    package var guide: [GuideChannel] = [] { didSet { guideIndex = nil; identityIndex = nil; headings = nil } }
     // Channel id → position in `guide`, built lazily after each change. The
     // full guide is ~18 000 channels, so per-render `first(where:)` scans in
     // the guide header and player channel list were measurable work.
     @ObservationIgnored private var guideIndex: [String: Int]?
+    /// #646: the same by `identityKey` (the first listing), for a channel no longer at the position it was listed at.
+    @ObservationIgnored private var identityIndex: [String: Int]?
     /// #372 (Codex review of 404): the ids of the guide's divider channels (GuideHeading), found once after each change,
     /// so the lists that leave them out (zapping, Search, the Top Shelf) never read programme titles on a press.
-    @ObservationIgnored private var headings: Set<String>?
+    @ObservationIgnored private var headings: (ids: Set<String>, channels: ChannelSet)?
     package var guideBusy = false
     package var guideError: String?
     package var guideHasMore = false
@@ -43,18 +45,32 @@ final package class GuideStore: ChangeSuppressing {
     /// published only while it has failed, for the error's countdown.
     package var schedule: RefreshSchedule?
 
-    package var headingIDs: Set<String> {
+    /// The section headings, by row id.
+    package var headingIDs: Set<String> { foundHeadings.ids }
+    /// #646: the same, to look up a channel that is not a row of this guide (a favourite, a link, a search's answer).
+    package var headingChannels: ChannelSet { foundHeadings.channels }
+    private var foundHeadings: (ids: Set<String>, channels: ChannelSet) {
         if let headings { return headings }
-        let found = Set(guide.lazy.filter(GuideHeading.isHeading).map(\.id))
-        headings = found
-        return found
+        let found = guide.filter(GuideHeading.isHeading)
+        let made = (ids: Set(found.map(\.id)), channels: ChannelSet(found))
+        headings = made
+        return made
     }
 
     package func channel(id: String) -> GuideChannel? {
+        let guide = guide // read even when nothing is found: the view that asked is drawn again when the guide changes
         if guideIndex == nil {
             guideIndex = Dictionary(guide.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
         return guideIndex?[id].map { guide[$0] }
+    }
+
+    package func channel(identityKey: String) -> GuideChannel? {
+        let guide = guide // as above
+        if identityIndex == nil {
+            identityIndex = Dictionary(guide.enumerated().map { ($1.identityKey, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        return identityIndex?[identityKey].map { guide[$0] }
     }
 
     package init() {}

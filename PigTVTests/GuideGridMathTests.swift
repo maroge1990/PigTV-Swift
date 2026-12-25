@@ -205,13 +205,19 @@ final class GuideGridMathTests: XCTestCase {
         let b = GuideChannel(rawID: "b", sourceId: 1, name: "Beta News", logo: nil, category: "news", programmes: [])
         let a2 = GuideChannel(rawID: "a2", sourceId: 1, name: "Alpha Sport HD", logo: nil, category: "sports", programmes: [], stableId: "x")
         let guide = [a, b, a2]
-        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: sports, search: "", onlyFavourites: false, favouriteKeys: []).map(\.id),
+        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: sports, search: "", onlyFavourites: false, favourites: ChannelSet()).map(\.id),
                        ["1:a", "1:a2"])
-        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: nil, search: "beta", onlyFavourites: false, favouriteKeys: []).map(\.id),
+        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: nil, search: "beta", onlyFavourites: false, favourites: ChannelSet()).map(\.id),
                        ["1:b"])
         // A cross-listed favourite (same stable identity) is shown once.
         XCTAssertEqual(GuideRowFilter.rows(from: guide, category: nil, search: "", onlyFavourites: true,
-                                           favouriteKeys: ["1:s:x"]).map(\.id), ["1:a"])
+                                           favourites: ChannelSet([a2])).map(\.id), ["1:a"])
+        // #646: a favourite's old position, which another channel has now, is not that channel.
+        let moved = GuideChannel(rawID: "a", sourceId: 1, name: "Moved", logo: nil, category: nil, programmes: [], stableId: "gone")
+        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: nil, search: "", onlyFavourites: true, favourites: ChannelSet([moved])).map(\.id), [])
+        // Without an identity on either side: by position, as before.
+        let old = GuideChannel(rawID: "a", sourceId: 1, name: "Old", logo: nil, category: nil, programmes: [])
+        XCTAssertEqual(GuideRowFilter.rows(from: guide, category: nil, search: "", onlyFavourites: true, favourites: ChannelSet([old])).map(\.id), ["1:a"])
     }
 
     func testClipAppearanceChangesOnlyWhenTheDrawingDoes() {
