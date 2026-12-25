@@ -55,6 +55,14 @@ final class AlertTests: XCTestCase {
         server.requests.filter { $0.method == "PUT" && $0.path.hasPrefix("/api/alerts/devices/") }
     }
 
+    /// A cover left up hides the player a tapped alert opens, which is then given up.
+    func testTheDownloadsCoversCloseForAPlayFromOutside() throws {
+        let downloads = try SourceFiles.text("RecordingDownloadsView.swift")
+        let root = try SourceFiles.text("ContentView.swift")
+        XCTAssertTrue(downloads.contains(".closesForOutsidePlay { playing = nil }"))
+        XCTAssertTrue(root.contains(".closesForOutsidePlay { offlineDownloads = nil }"))
+    }
+
     func testAPayloadIsRead() {
         let userInfo: [AnyHashable: Any] = ["pigtv": ["kind": "gameStarting", "gameId": "afl:1+2", "to": "abc"]]
         let tap = AlertTap(userInfo: userInfo, action: .record)

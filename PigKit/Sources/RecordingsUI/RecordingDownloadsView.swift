@@ -73,6 +73,8 @@ package struct RecordingDownloadsPage: View {
         .fullScreenCover(item: $playing) { play in
             RecordingPlayerScreen(recording: play.recording, client: play.client, download: play.media)
         }
+        // A play started from outside (a tapped alert) cannot show over this cover.
+        .closesForOutsidePlay { playing = nil }
     }
 
     private func row(_ item: RecordingDownload) -> some View {
