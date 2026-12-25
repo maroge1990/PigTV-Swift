@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+@testable import RecordingsCore
 @testable import GuideCore
 @testable import GuideUI
 @testable import PigBase
@@ -487,5 +488,16 @@ final class GuideQuietTests: XCTestCase {
         grid.layoutIfNeeded()
         XCTAssertGreaterThan(layout.fullPrepares, sideways, "a horizontal step re-lays the pinned column")
         assertDrawnAsLaidOut(grid, layout, "after scrolling sideways")
+    }
+
+    /// maroge1990/PigTV#363: Change recording chosen after its booking has gone says why. Fails on the old code (nil).
+    func testAChangeRecordingWhoseBookingHasGoneSaysWhy() {
+        let now = Date()
+        let programme = GuideProgramme(title: "On air", description: nil, startTime: (now - 600).timeIntervalSince1970 * 1000,
+                                       endTime: (now + 1800).timeIntervalSince1970 * 1000)
+        let shown = ProgrammeMenuItem.changeRecording(status: "Recording scheduled")
+        let rebuilt = ProgrammeMenuSubject(channelName: "Channel", programme: programme)
+        XCTAssertFalse(GuideView.stillOffered(shown, rebuilt, now: now))
+        XCTAssertEqual(GuideView.refusal(shown, rebuilt), RecordPlan.goneText)
     }
 }

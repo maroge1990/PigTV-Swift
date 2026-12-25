@@ -5,6 +5,7 @@ import PigBase
 import PigState
 import PlayerCore
 import PlayerUI
+import RecordingsCore
 import RecordingsUI
 import SportCore
 import SportUI
@@ -1013,6 +1014,7 @@ package struct GuideView: View {
         switch item {
         case .recordThis: return "The recording could not be scheduled."
         case .recordEvery: return "The rule could not be added."
+        case .changeRecording: return RecordPlan.goneText // #363: its booking has gone
         default: return nil
         }
     }
