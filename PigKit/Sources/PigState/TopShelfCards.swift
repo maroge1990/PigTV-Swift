@@ -50,7 +50,7 @@ nonisolated package enum TopShelfCardLayout {
     /// Bumped whenever the design changes, so every card is redrawn.
     /// 2: D-85 (S1 live marker, S6 solid text): every cached card is drawn again.
     /// 3: every logo at one size.
-    package static let version = 3
+    package static let version = 4
 
     /// The logo's drawn size in points: its native pixel size at the render
     /// scale (one logo pixel per card pixel), fitted to `box` keeping its
@@ -141,7 +141,7 @@ nonisolated package struct TopShelfCardContent: Equatable, Sendable {
     package var channel: String
     /// The programme (nil: a channel card).
     package var title: String?
-    /// S1 (D-85): the red live dot and "Live" are drawn before this line when set.
+    /// S1 (D-85): the red dot and "On now" are drawn before this line when set.
     package var live: Bool
     /// "7:30 – 9:00 pm" (empty on a channel card).
     package var line: String
@@ -223,8 +223,9 @@ package struct TopShelfCardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: PigSpacing.s) {
                 if content.live {
-                    // S1 (D-85): the red dot and "Live" in the live-text red, no badge.
-                    PigLiveLabel(text: "Live", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
+                    // S1 (D-85): the red dot and words in the live-text red, no badge. "On now", whatever is on (Mark, 25 Dec
+                    // 2026): the word Live is for a live broadcast.
+                    PigLiveLabel(text: "On now", font: .system(size: PigType.body, weight: .semibold), identifier: "topshelf.live")
                 }
                 if !content.line.isEmpty {
                     Text(content.line)
