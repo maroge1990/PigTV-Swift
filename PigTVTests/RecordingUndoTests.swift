@@ -514,4 +514,28 @@ final class RecordingUndoTests: XCTestCase {
         await stale.value
         XCTAssertFalse(shown(), "the answer from before the removal brought the rule back")
     }
+
+    /// maroge1990/PigTV#513: a removal answered 401 is sent later only when that refusal ends the session: not when the
+    /// confirming check finds the session stands.
+    func testARefusedRemovalIsKeptOnlyWhenTheSessionEnds() async throws {
+        for standing in [true, false] {
+            let log = Locked<[String]>([])
+            let http = try LocalHTTPServer { request in
+                log.value.append("\(request.method) \(request.path)")
+                if request.method == "DELETE" { return .json(#"{"error":"Invalid token"}"#, status: 401) }
+                return .json("[]")
+            }
+            defer { http.stop() }
+            let model = try model(http)
+            let rule = try JSONDecoder().decode(RecordingRule.self, from: Data(#"{"id":7,"kind":"series","match":"News","enabled":true}"#.utf8))
+            let presenter = presenter()
+            model.removeRuleWithUndo(rule, presenter: presenter)
+            presenter.commitPendingUndo()
+            await waitUntil { model.removalLog.all().isEmpty && !model.mutationBusy && model.actionError != nil }
+            if standing { model.sessionStands() }
+            model.keepOpenRemoval(presenter)
+            XCTAssertEqual(model.removalLog.all().map(\.id), standing ? [] : [7])
+            model.removalLog.remove(scope: try XCTUnwrap(model.removalScope), key: PendingRemoval.key(.rule, 7))
+        }
+    }
 }
