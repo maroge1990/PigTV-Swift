@@ -245,5 +245,6 @@ final class WatchReminderTests: XCTestCase {
         let code = try SourceFiles.text("SportGameCard.swift")
         XCTAssertTrue(code.contains("app?.remindWhenStarts("))
         XCTAssertFalse(code.contains("watchWhenStarts("))
+        XCTAssertTrue(code.contains("app?.tellServer(reminder: event, on: true, card: gameID)"), "the server keeps it too")
     }
 }

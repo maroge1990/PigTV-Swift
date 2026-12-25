@@ -2,6 +2,10 @@ import XCTest
 @testable import PigBase
 @testable import PigState
 @testable import SettingsUI
+@testable import SportCore
+#if os(iOS)
+import UserNotifications
+#endif
 
 /// C-AD: the app's side of PigTV's alerts: the payload and where it lands, the page's rows, and registering this device.
 @MainActor
@@ -371,4 +375,75 @@ final class AlertTests: XCTestCase {
         center.downloadFinished("d", inFront: false)
         XCTAssertEqual(system.posted, ["It’s ready to watch offline."])
     }
+
+    // MARK: Remind me: asked once (PigTV#626)
+
+    private func alert(_ game: String?, kind: String = "gameReminder", count: Int = 1) -> AlertTap {
+        AlertTap(kind: kind, gameID: game, count: count)
+    }
+
+    func testAnOpenAppHoldsBackTheAlertOfTheGameItAsksAbout() {
+        var alerts = ReminderAlerts<String>()
+        XCTAssertFalse(alerts.holds(alert("a"), "A"), "nothing is waited for")
+        XCTAssertNil(alerts.wait(for: "a", asks: true))
+        XCTAssertTrue(alerts.holds(alert("a"), "A"))
+        XCTAssertTrue(alerts.holds(alert("a", kind: "gameStarting"), "A"))
+        XCTAssertFalse(alerts.holds(alert("b"), "B"), "another game")
+        XCTAssertFalse(alerts.holds(alert("a", kind: "gameChanged"), "A"), "news of it")
+        XCTAssertFalse(alerts.holds(alert(nil, count: 2), "AB"), "several games in one")
+        // The app is left before the start: it can't ask, so the alert shows after all, once.
+        XCTAssertEqual(alerts.wait(for: nil, asks: false), "A")
+        XCTAssertNil(alerts.wait(for: nil, asks: false))
+        XCTAssertFalse(alerts.holds(alert("a"), "A"))
+    }
+
+    func testAnAlertAfterTheQuestionIsNotShownNorBroughtBack() {
+        var alerts = ReminderAlerts<String>()
+        _ = alerts.wait(for: "a", asks: true)
+        XCTAssertTrue(alerts.holds(alert("a"), "before"))
+        alerts.asked(true)
+        XCTAssertTrue(alerts.holds(alert("a"), "after"), "the broadcast starts before play")
+        XCTAssertNil(alerts.wait(for: nil, asks: false))
+
+        // It starts later after all: it is waited for again, and held again.
+        _ = alerts.wait(for: "a", asks: true)
+        alerts.asked(true)
+        alerts.asked(false)
+        XCTAssertTrue(alerts.holds(alert("a"), "new start"))
+        XCTAssertEqual(alerts.wait(for: nil, asks: false), "new start")
+    }
+
+    /// One wait at a time: the game it leaves has only its alert.
+    func testAWaitForAnotherGameShowsTheAlertHeldForTheFirst() {
+        var alerts = ReminderAlerts<String>()
+        _ = alerts.wait(for: "a", asks: true)
+        _ = alerts.holds(alert("a"), "A")
+        XCTAssertNil(alerts.wait(for: "a", asks: true), "the same game again")
+        XCTAssertEqual(alerts.wait(for: "b", asks: true), "A")
+        XCTAssertTrue(alerts.holds(alert("b"), "B"))
+        XCTAssertNil(alerts.wait(for: "b", asks: false), "Watch when it starts, for that game: it has been answered")
+        XCTAssertFalse(alerts.holds(alert("b"), "B"), "that one asks nothing")
+    }
+
+    #if os(iOS)
+    private func request(_ game: String) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.userInfo = ["pigtv": ["kind": "gameReminder", "gameId": game]]
+        return UNNotificationRequest(identifier: "AlertTests", content: content, trigger: nil)
+    }
+
+    /// `AppModel` keeps the gate: Remind me holds the game's alert, "Watch when it starts" and signing out do not.
+    func testRemindMeHoldsItsGamesAlertBack() {
+        let app = AppModel()
+        defer { app.cancelPendingWatch(); ReminderAlertGate.drop() }
+        let now = Date().timeIntervalSince1970
+        let game = SportEvent(id: "e", title: "Packers v Bears", league: "NFL", startTime: (now + 3600) * 1000,
+                              endTime: (now + 7200) * 1000, channels: [SportEventChannel(sourceId: 1, rawID: "w1", name: "Watch One")])
+        app.remindWhenStarts(game, gameID: "nfl:1")
+        XCTAssertTrue(ReminderAlertGate.holds(request("nfl:1")))
+        XCTAssertFalse(ReminderAlertGate.holds(request("nfl:2")))
+        app.watchWhenStarts(game, gameID: "nfl:1")
+        XCTAssertFalse(ReminderAlertGate.holds(request("nfl:1")))
+    }
+    #endif
 }

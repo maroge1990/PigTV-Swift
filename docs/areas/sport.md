@@ -14,6 +14,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
 | Shared rows' words, line art, sizes | `SportSkeletonModels`, `SportPageParts`, `SportLineArt`, `SportMetrics` |
 | "Remind me" at the start | `AppModel.remindWhenStarts` (PigState; looks the game up again: `SportStartCheck`), `WatchReminderAlert` (PigKit) |
+| "Remind me" and the server's alert | kept by the server too (`AppModel.tellServer`); with the app open only the question shows: `ReminderAlerts` (PigState) |
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server

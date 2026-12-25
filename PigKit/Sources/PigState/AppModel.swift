@@ -500,6 +500,7 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         pendingLink = nil
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         if let shown = shownReleaseAlert, error == shown { error = nil }
         shownReleaseAlert = nil
         var ended = 0
@@ -527,6 +528,7 @@ final package class AppModel: ChangeSuppressing {
         categoriesTask = nil
         cancelPairing()
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         cancelHandoff()
         pendingLink = nil
         sessionGeneration &+= 1
@@ -1136,7 +1138,10 @@ final package class AppModel: ChangeSuppressing {
         #if os(tvOS)
         let before = currentPlayback // the step-down goes only on the play made below
         #endif
-        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id { cancelPendingWatch() }
+        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id {
+            cancelPendingWatch()
+            ReminderAlertGate.drop()
+        }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let shownPlayback, shownPlayback.channel.id != chosen.id {
             leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
@@ -1228,6 +1233,7 @@ final package class AppModel: ChangeSuppressing {
         // Apple 89 (Codex round 2): an airing that has ended is never waited for (it would tune what follows).
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: false)
         // #20: when the chosen channel starts showing it, not the earliest of every channel.
         let start = event.start(on: chosen)
         if start.timeIntervalSince(now) <= SportRows.watchNowWindow {
@@ -1248,6 +1254,7 @@ final package class AppModel: ChangeSuppressing {
         guard let chosen = channel ?? event.best else { return }
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: true)
         remind(event, on: chosen, card: startCard(gameID), moves: 0)
     }
 
@@ -1317,6 +1324,7 @@ final package class AppModel: ChangeSuppressing {
                               then: @escaping @MainActor (AppModel, SportEvent, SportEventChannel, SportStartCheck.Card?) -> Void) {
         let pending = PendingWatch(eventID: event.id, title: event.title, channelName: channel.name, at: event.start(on: channel))
         pendingWatch = pending
+        ReminderAlertGate.asked(false)
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -1327,10 +1335,12 @@ final package class AppModel: ChangeSuppressing {
             self.pendingWatch = nil
             switch found {
             case .now(let event, let channel):
+                ReminderAlertGate.asked(true)
                 then(self, event, channel, card)
             case .later(let event, let channel) where moves < SportStartCheck.maxMoves:
                 self.whenItStarts(event, on: channel, card: card, moves: moves + 1, then: then)
             case .later, .off:
+                ReminderAlertGate.asked(true)
                 self.pendingWatchTask = nil
             }
         }
@@ -1410,6 +1420,7 @@ final package class AppModel: ChangeSuppressing {
         cancelPairing()
         // Returning to the foreground never starts playback by itself.
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: nil, asks: false) // the app can't ask now: an alert held back for it shows
         cancelHandoff() // #178: nor does a Top Shelf or timer play that was waiting for pages to close
         #if os(iOS)
         // Picture in Picture keeps playing until its window is closed (which
