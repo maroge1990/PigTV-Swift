@@ -26,6 +26,8 @@ final package class AppModel: ChangeSuppressing {
     private(set) package var signInRetry: SignInFailure.Step?
     private(set) package var authBusy = false
     private(set) package var canRestore = false
+    /// #647: the address the saved sign-in is for, once one was tried: the form may name another by then.
+    @ObservationIgnored private var savedSignInServer: String?
     /// A saved sign-in exists but the restore could not finish: the Offline screen's title and sentence (the server could
     /// not be reached, or it answered that it could not sign in yet).
     private(set) package var unreachable: OfflineNotice?
@@ -156,10 +158,17 @@ final package class AppModel: ChangeSuppressing {
     }
     package var loggedIn: Bool { user != nil }
 
-    package func restore() async {
-        // A link that is not played by this restore is dropped. A tapped alert that names its registration is kept
-        // (for its minute): the Offline screen's retry or a sign-in may still follow it, and it is checked then.
-        defer { if pendingAlert?.recipient == nil { pendingLink = nil } }
+    /// #647: how long the check at launch waits for a server that does not answer, before the Offline screen (which goes on
+    /// trying, with the usual time for each try: a server slow to wake still signs in). It was 35 s behind the splash.
+    package static let launchTimeout: TimeInterval = 8
+
+    /// `timeout`: how long each request may go unanswered (nil: the client's own).
+    package func restore(timeout: TimeInterval? = nil) async {
+        // A link that is not played by this restore is dropped, but for a server that could not be reached (#647): the Offline
+        // screen's next try, within the link's minute, plays it. A tapped alert goes by its own rule, as a sign-in by hand opens
+        // it too: one that names its registration is kept, for its minute, and checked then; any other is dropped.
+        var keepsLink = false
+        defer { if pendingAlert.map({ $0.recipient == nil }) ?? !keepsLink { pendingLink = nil } }
         guard !authBusy, !serverText.isEmpty, !loggedIn else { return }
         authBusy = true
         defer { authBusy = false }
@@ -169,16 +178,19 @@ final package class AppModel: ChangeSuppressing {
             let address = try ServerAddress(serverText)
             guard let token = try keychain.token(for: address) else { return }
             canRestore = true
+            savedSignInServer = serverText
             let candidate = APIClient(address: address, token: token)
             // #55 (Apple 161): who is signed in is asked at the same time as what the server can do (it was one after
             // the other, behind the splash); the categories are no longer waited for (below).
-            let userAnswer = Task { () async throws -> User in try await candidate.request("auth/me") }
+            let userAnswer = Task { () async throws -> User in try await candidate.request("auth/me", timeout: timeout) }
             defer { userAnswer.cancel() } // nothing left running if info fails first
-            let info: ServerInfo = try await candidate.request("info")
+            let info: ServerInfo = try await candidate.request("info", timeout: timeout)
             words = .server
             try info.validate()
             words = .saved
-            let user = try await userAnswer.value
+            // Cancelled ("Use a different server" during a try), the answer still awaited is given up too.
+            let user = try await withTaskCancellationHandler { try await userAnswer.value } onCancel: { userAnswer.cancel() }
+            try Task.checkCancellation()
             let authenticated = APIClient(address: address, token: token, info: info, accountID: user.id)
             watchRefusals(authenticated)
             self.client = authenticated
@@ -217,6 +229,7 @@ final package class AppModel: ChangeSuppressing {
             switch Self.restoreOutcome(error) {
             case .offline(let notice):
                 unreachable = notice
+                keepsLink = true
             case .signIn:
                 unreachable = nil
                 noteSignInFailure(error, words: words, retry: .saved)
@@ -226,8 +239,8 @@ final package class AppModel: ChangeSuppressing {
 
     /// Where a restore that did not finish goes (pure, `SignInRestoreTests`).
     package enum RestoreOutcome: Equatable {
-        /// The Offline screen, which retries every 20 s: the server could not be reached, or it answered with a server
-        /// error (5xx). Nothing on the sign-in form can help with either; the saved sign-in is probably fine, and the
+        /// The Offline screen, which retries every 20 s: the server could not be reached, it answered with a server error
+        /// (5xx), or something else answered in its place (#647: a Wi-Fi's own sign-in page). Nothing on the sign-in form can help with any; the saved sign-in is probably fine, and the
         /// next attempt finishes once the server is back (it may be starting up or updating).
         case offline(OfflineNotice)
         /// Sign in, with the note saying why (a refused saved sign-in, a server too old or not PigTV, an account
@@ -242,6 +255,9 @@ final package class AppModel: ChangeSuppressing {
                                               : OfflineNotice.unreachableMessage))
         }
         if case PigTVError.http(let status) = error, (500..<600).contains(status) { return .offline(.notReady) }
+        // #647: a redirect, or an answer that is not PigTV's (a web page).
+        if case PigTVError.http(let status) = error, (300..<400).contains(status) { return .offline(.notPigTV) }
+        if error as? PigTVError == .decoding { return .offline(.notPigTV) }
         return .signIn
     }
 
@@ -395,7 +411,16 @@ final package class AppModel: ChangeSuppressing {
         }
     }
 
-    /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
+    /// #647: back from "Use a different server" to the Offline screen: what was typed goes, and the address is the saved
+    /// sign-in's again, which the screen names and goes on trying.
+    package func backToOffline() {
+        cancelPairing()
+        signInError = nil
+        signInAtServer = false
+        password = ""
+        if let savedSignInServer { serverText = savedSignInServer }
+    }
+
     /// #374: the saved sign-in for the server in `serverText`, as a fingerprint (never the token): the Offline screen shows
     /// downloads only while it is the one their owner signed in with.
     package func savedCredentialFingerprint() -> String? {
@@ -403,6 +428,7 @@ final package class AppModel: ChangeSuppressing {
         return APIClient.fingerprint(token: token)
     }
 
+    /// `chooseServer`: signed out from "Use a different server", so Sign in asks for the server first.
     package func logout(chooseServer: Bool = false) async {
         if let currentPlayback { await endPlayback(currentPlayback) }
         guard !playbackBusy else { return }
@@ -1686,6 +1712,9 @@ nonisolated package struct OfflineNotice: Equatable, Sendable {
     /// kept and the screen keeps trying; nothing on the sign-in form would help.
     package static let notReady = OfflineNotice(title: "Your server isn’t ready yet",
                                         message: "It may be starting up or updating, and your sign-in is kept.")
+    /// #647: something answered at the server's address, and it was not PigTV: often a Wi-Fi's own sign-in page.
+    package static let notPigTV = OfflineNotice(title: unreachableTitle,
+                                        message: "Something else answered, so this network may need you to sign in to it first.")
 }
 
 /// Brand 1.8 §8 and upgrade row 2 (maroge1990/PigTV#280): the splash shows only when there is a sign-in to restore. With

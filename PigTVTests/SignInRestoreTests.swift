@@ -1,5 +1,6 @@
 import XCTest
 @testable import PigBase
+@testable import PigShared
 @testable import PigState
 @testable import RecordingsCore
 @testable import SportUI
@@ -236,14 +237,188 @@ final class SignInRestoreTests: XCTestCase {
                        .offline(OfflineNotice(title: OfflineNotice.unreachableTitle,
                                               message: OfflineNotice.timedOutMessage)))
         // N11: the page says one line under its title.
-        for message in [OfflineNotice.unreachableMessage, OfflineNotice.timedOutMessage, OfflineNotice.notReady.message] {
+        for message in [OfflineNotice.unreachableMessage, OfflineNotice.timedOutMessage, OfflineNotice.notReady.message,
+                        OfflineNotice.notPigTV.message] {
             XCTAssertEqual(message.components(separatedBy: ". ").count, 1, message)
         }
         for status in [500, 502, 503] { XCTAssertEqual(AppModel.restoreOutcome(PigTVError.http(status)), .offline(.notReady), "\(status)") }
-        for error: Error in [PigTVError.unauthorised, PigTVError.forbidden, PigTVError.http(404), PigTVError.decoding,
+        for error: Error in [PigTVError.unauthorised, PigTVError.forbidden, PigTVError.http(404),
                              PigTVError.rateLimited(retryAfterSec: 60), PigTVError.message("too old")] {
             XCTAssertEqual(AppModel.restoreOutcome(error), .signIn, "\(error)")
         }
+        // #647: something else answered in the server's place.
+        for error in [PigTVError.http(302), .http(307), .decoding] {
+            XCTAssertEqual(AppModel.restoreOutcome(error), .offline(.notPigTV), "\(error)")
+        }
+    }
+
+    // MARK: #647: a server that does not answer, or something else in its place
+
+    /// Before: a launch waited the client's own 35 s behind the splash.
+    func testTheLaunchCheckGivesUpSoonerAndTheServerCanStillSignInLater() async throws {
+        XCTAssertLessThanOrEqual(AppModel.launchTimeout, 10)
+        let held = Locked(true)
+        let live = try LocalHTTPServer { request in
+            var answer: LocalHTTPServer.Response = switch request.path {
+            case "/api/info": .json(Self.info)
+            case "/api/auth/me": .json(#"{"id":1,"username":"mark","role":"admin"}"#)
+            default: .json("[]")
+            }
+            answer.held = held
+            return answer
+        }
+        defer { live.stop() }
+        let address = try ServerAddress(live.baseURL)
+        let keychain = KeychainStore()
+        try keychain.save(token: "fixture-token", for: address)
+        defer { try? keychain.remove(for: address) }
+        let model = AppModel()
+        model.serverText = live.baseURL
+        let began = Date()
+        await model.restore(timeout: 1)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 10)
+        XCTAssertEqual(model.unreachable?.message, OfflineNotice.timedOutMessage)
+        held.value = false
+        await model.restore()
+        XCTAssertTrue(model.loggedIn, "the Offline screen's next try signs in")
+        XCTAssertNil(model.unreachable)
+    }
+
+    /// Review of #647. Before: a Top Shelf card pressed while the server was away was forgotten when it came back.
+    func testALinkIsPlayedOnceTheServerIsBack() async throws {
+        let away = Locked(true)
+        let live = try LocalHTTPServer { request in
+            if away.value { return .json(#"{"error":"Starting"}"#, status: 503) }
+            switch request.path {
+            case "/api/info": return .json(Self.info)
+            case "/api/auth/me": return .json(#"{"id":1,"username":"mark","role":"admin"}"#)
+            default: return .json("[]")
+            }
+        }
+        defer { live.stop() }
+        let address = try ServerAddress(live.baseURL)
+        let keychain = KeychainStore()
+        try keychain.save(token: "fixture-token", for: address)
+        defer { try? keychain.remove(for: address) }
+        let model = AppModel()
+        model.serverText = live.baseURL
+        model.open(PigTVLink.playURL(sourceId: 1, id: "pos_3", name: "Channel", stableId: "a"))
+        await model.restore()
+        XCTAssertEqual(model.unreachable, .notReady)
+        away.value = false
+        await model.restore()
+        XCTAssertTrue(model.loggedIn)
+        for _ in 0..<300 where model.playback == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let playback = try XCTUnwrap(model.playback, "the card's channel plays")
+        XCTAssertEqual(playback.channel.stableId, "a")
+        await model.endPlayback(playback)
+    }
+
+    /// C-AD with #647: a tapped alert is opened by a sign-in by hand too, so the Offline screen keeps only one that names its
+    /// registration (checked against the account then); any other is dropped, as before #647.
+    func testTheOfflineScreenKeepsOnlyAnAlertThatNamesItsRegistration() async throws {
+        for named in [true, false] {
+            let away = Locked(true)
+            let live = try LocalHTTPServer { request in
+                if away.value { return .json(#"{"error":"Starting"}"#, status: 503) }
+                switch request.path {
+                case "/api/info": return .json(Self.info)
+                case "/api/auth/me": return .json(#"{"id":1,"username":"mark","role":"admin"}"#)
+                default: return .json("[]")
+                }
+            }
+            defer { live.stop() }
+            let address = try ServerAddress(live.baseURL)
+            let keychain = KeychainStore()
+            try keychain.save(token: "fixture-token", for: address)
+            defer { try? keychain.remove(for: address) }
+            let defaults = UserDefaults.standard
+            let before = [AlertCenter.installKey, AlertCenter.ownerKey].map { ($0, defaults.string(forKey: $0)) }
+            defer { for (key, value) in before { defaults.set(value, forKey: key) } }
+            defaults.set("this-device", forKey: AlertCenter.installKey)
+            defaults.set(AlertCenter.scope(server: address.url, account: 1), forKey: AlertCenter.ownerKey)
+            let model = AppModel()
+            model.serverText = live.baseURL
+            model.open(AlertTap(kind: "recordingProblem", recipient: named ? "this-device" : nil))
+            await model.restore()
+            XCTAssertEqual(model.unreachable, .notReady)
+            model.requestedTab = nil
+            away.value = false
+            await model.restore()
+            XCTAssertTrue(model.loggedIn)
+            for _ in 0..<(named ? 300 : 100) where model.requestedTab == nil { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(model.requestedTab, named ? "recordings" : nil)
+        }
+    }
+
+    /// Review of #647. Before: "Use a different server" during a try left the form, and its Back, dead until the try ended.
+    func testATryThatIsGivenUpFreesTheFormAtOnce() async throws {
+        for slow in ["/api/info", "/api/auth/me"] {
+            let held = Locked(true)
+            let live = try LocalHTTPServer { request in
+                var answer = LocalHTTPServer.Response.json(request.path == "/api/info" ? Self.info : #"{"id":1,"username":"mark","role":"admin"}"#)
+                if request.path == slow { answer.held = held }
+                return answer
+            }
+            defer { held.value = false; live.stop() }
+            let address = try ServerAddress(live.baseURL)
+            let keychain = KeychainStore()
+            try keychain.save(token: "fixture-token", for: address)
+            defer { try? keychain.remove(for: address) }
+            let model = AppModel()
+            model.serverText = live.baseURL
+            let attempt = Task { await model.restore() }
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertTrue(model.authBusy, slow)
+            attempt.cancel()
+            for _ in 0..<300 where model.authBusy { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertFalse(model.authBusy, slow)
+            XCTAssertFalse(model.loggedIn, slow)
+            XCTAssertNil(model.signInError, slow)
+        }
+    }
+
+    /// Before: a hotel Wi-Fi's own page left for Sign in, as if the saved sign-in had been refused.
+    func testAWiFisOwnPageGoesToOfflineAndKeepsTheSignIn() async throws {
+        for page in [LocalHTTPServer.Response(status: 302, contentType: "text/html", body: Data()),
+                     LocalHTTPServer.Response(status: 200, contentType: "text/html", body: Data("<html>Accept the terms</html>".utf8))] {
+            let live = try LocalHTTPServer { _ in page }
+            defer { live.stop() }
+            let address = try ServerAddress(live.baseURL)
+            let keychain = KeychainStore()
+            try keychain.save(token: "fixture-token", for: address)
+            defer { try? keychain.remove(for: address) }
+            let model = AppModel()
+            model.serverText = live.baseURL
+            await model.restore()
+            XCTAssertEqual(model.unreachable, .notPigTV, "\(page.status)")
+            XCTAssertNil(model.signInError, "\(page.status)")
+            XCTAssertEqual(try keychain.token(for: address), "fixture-token")
+        }
+    }
+
+    /// Before: "Use a different server" had no way back, and an address typed there stayed.
+    func testBackFromADifferentServerIsTheSavedServersOfflineScreenAgain() async throws {
+        let dead = try deadAddress()
+        let address = try ServerAddress(dead)
+        let keychain = KeychainStore()
+        try keychain.save(token: "fixture-token", for: address)
+        defer { try? keychain.remove(for: address) }
+        let model = AppModel()
+        model.serverText = dead
+        await model.restore()
+        XCTAssertEqual(model.unreachable, .unreachable)
+        model.signInAtServer = true
+        model.serverText = "not an address at all"
+        let reached = await model.checkServer()
+        XCTAssertFalse(reached)
+        XCTAssertNotNil(model.signInError)
+        model.backToOffline()
+        XCTAssertEqual(model.serverText, dead)
+        XCTAssertNil(model.signInError)
+        XCTAssertFalse(model.signInAtServer)
+        XCTAssertEqual(model.unreachable, .unreachable, "still the Offline screen")
+        XCTAssertEqual(model.savedCredentialFingerprint(), APIClient.fingerprint(token: "fixture-token"), "with its downloads")
     }
 
     /// Before: the note stayed after "Try again" signed in, and showed again on the sign-in form after a later Sign out;
