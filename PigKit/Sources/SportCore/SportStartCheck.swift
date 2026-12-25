@@ -13,31 +13,54 @@ nonisolated package enum SportStartCheck {
         case off
     }
 
+    /// The C-R card a wait goes by: its id, which a moved game keeps, and its start when last read (nil: not known).
+    package struct Card: Equatable, Sendable {
+        package let id: String
+        package var start: Double?
+
+        package init(id: String, start: Double?) {
+            self.id = id
+            self.start = start
+        }
+
+        /// The same card in a newer answer.
+        package func read(in front: SportFront?) -> Card { Card(id: id, start: front?.game(id)?.start ?? start) }
+    }
+
     /// The contract's limit: a wait moves on at most three times.
     package static let maxMoves = 3
     /// A start this close is now.
     package static let slack: TimeInterval = 5
+    /// A card whose start has gone back by more than this has been moved, whatever the guide still lists.
+    package static let movedBy: TimeInterval = 600
 
-    /// `front` and `events`: the server's answers just read (C-R, C-I); nil when one could not be read. `gameID`: the C-R
-    /// card's id, which a moved game keeps; a C-I event's id changes with its start, so a game known only by its event is
-    /// found by its id, else by its league and title. One that neither answer has is taken as it was.
-    package static func check(_ event: SportEvent, on channel: SportEventChannel, gameID: String?, front: SportFront?,
+    /// `front` and `events`: the server's answers just read (C-R, C-I); nil when one could not be read. A C-I event's
+    /// id changes with its start, so a game known only by its event is found by its id, else by its league and title. One
+    /// that neither answer has is taken as it was.
+    package static func check(_ event: SportEvent, on channel: SportEventChannel, card: Card?, front: SportFront?,
                               events: [SportEvent]?, now: Date) -> Found {
-        if let gameID, let game = front?.game(gameID) {
+        if let card, let front, let game = front.game(card.id) {
             if game.terminal { return .off }
-            if let fresh = SportFrontText.event(game) { return place(fresh, asked: channel, now: now) }
-            // No channel lists it now: moved, it is waited for at its new time (and looked up again then).
-            let start = Date(timeIntervalSince1970: game.start / 1000)
-            guard start.timeIntervalSince(now) > slack else { return .now(event, channel) }
-            let moved = SportEvent(id: event.id, title: event.title, league: event.league, startTime: game.start,
-                                   endTime: max(game.end ?? 0, game.start + max(60_000, event.endTime - event.startTime)),
-                                   channels: [untimed(channel)], kind: event.kind, serverEventID: nil)
-            return .later(moved, untimed(channel))
+            let ahead = game.start / 1000 - now.timeIntervalSince1970 > slack
+            // Put back, though the guide may still list the old time (a rain delay): waited for at its new one, and looked up
+            // again then. Never judged by the broadcast's own start, which may be well before play.
+            if ahead, let start = card.start, game.start - start > movedBy * 1000 { return .later(moved(event, to: game, on: channel), untimed(channel)) }
+            if let fresh = SportFrontText.event(game) {
+                // The server's clock a little behind this one: it leaves out a channel that starts now while another is on.
+                if !fresh.channels.contains(where: { same($0, channel) }), event.airing(on: channel).start > front.now { return .now(event, channel) }
+                return place(fresh, asked: channel, now: now)
+            }
+            // No channel lists it now.
+            if ahead { return .later(moved(event, to: game, on: channel), untimed(channel)) }
+            // The guide has it on now, yet the server gives no channel to watch: it knows the game is off, though the card
+            // may say only `unknown` (ESPN is read every 15 minutes when nothing in the competition is due).
+            let at = now.timeIntervalSince1970 * 1000
+            return game.events.contains { $0.start <= at && at < $0.end } ? .off : .now(event, channel)
         }
-        let same = (events ?? []).filter {
+        let listed = (events ?? []).filter {
             !$0.isReplay && ($0.id == event.serverEventID || ($0.league == event.league && $0.title == event.title)) && $0.end > now
         }
-        let found = same.first { $0.id == event.serverEventID } ?? same.min { $0.startTime < $1.startTime }
+        let found = listed.first { $0.id == event.serverEventID } ?? listed.min { $0.startTime < $1.startTime }
         guard let found, !found.channels.isEmpty else { return .now(event, channel) }
         return place(found, asked: channel, now: now)
     }
@@ -45,12 +68,20 @@ nonisolated package enum SportStartCheck {
     private static func place(_ event: SportEvent, asked: SportEventChannel, now: Date) -> Found {
         let open = event.channels.filter { event.end(on: $0) > now }
         func begun(_ channel: SportEventChannel) -> Bool { event.start(on: channel).timeIntervalSince(now) <= slack }
-        if let kept = open.first(where: { $0.identityKey == asked.identityKey || $0.id == asked.id }) {
+        if let kept = open.first(where: { same($0, asked) }) {
             return begun(kept) ? .now(event, kept) : .later(event, kept)
         }
         if let best = open.first(where: begun) { return .now(event, best) }
         guard let next = open.min(by: { event.start(on: $0) < event.start(on: $1) }) else { return .off }
         return .later(event, next)
+    }
+
+    private static func same(_ a: SportEventChannel, _ b: SportEventChannel) -> Bool { a.identityKey == b.identityKey || a.id == b.id }
+
+    private static func moved(_ event: SportEvent, to game: SportsGame, on channel: SportEventChannel) -> SportEvent {
+        SportEvent(id: event.id, title: event.title, league: event.league, startTime: game.start,
+                   endTime: max(game.end ?? 0, game.start + max(60_000, event.endTime - event.startTime)),
+                   channels: [untimed(channel)], kind: event.kind, serverEventID: nil)
     }
 
     /// A channel without the old airing's times: the moved event's own count.

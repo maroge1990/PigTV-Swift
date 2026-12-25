@@ -18,7 +18,8 @@ final class SportStartCheckTests: XCTestCase {
     }
 
     /// The front page with the game: its status, moved by `moved`, on `channels` (id, start and end from `start`, in hours).
-    private func front(_ status: String = "scheduled", moved: Double = 0, on channels: [(String, Double, Double)]) throws -> SportFront {
+    private func front(_ status: String = "scheduled", moved: Double = 0, on channels: [(String, Double, Double)],
+                       airing: Bool = false, clock: Double? = nil) throws -> SportFront {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: SportFrontTests.fixture()) as? [String: Any])
         var game = try XCTUnwrap((json["games"] as? [[String: Any]])?.first { $0["id"] as? String == Self.id })
         game["status"] = status
@@ -26,12 +27,14 @@ final class SportStartCheckTests: XCTestCase {
         game["channels"] = channels.map {
             ["sourceId": 1, "id": $0.0, "name": $0.0, "start": Self.start + $0.1 * Self.hour, "end": Self.start + $0.2 * Self.hour]
         }
+        game["events"] = airing ? [["id": "old", "start": Self.start, "end": Self.start + 3 * Self.hour]] : []
         json["games"] = [game]
+        json["now"] = clock ?? Self.start
         return try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    private func check(_ front: SportFront?, events: [SportEvent]? = nil, at: Date? = nil) -> (what: String, channel: String?, start: Double?) {
-        switch SportStartCheck.check(set, on: one, gameID: front == nil ? nil : Self.id, front: front, events: events, now: at ?? now) {
+    private func check(_ front: SportFront?, events: [SportEvent]? = nil, was: Double? = start) -> (what: String, channel: String?, start: Double?) {
+        switch SportStartCheck.check(set, on: one, card: front == nil ? nil : .init(id: Self.id, start: was), front: front, events: events, now: now) {
         case .now(let event, let channel): ("now", channel.rawID, event.airing(on: channel).start)
         case .later(let event, let channel): ("later", channel.rawID, event.airing(on: channel).start)
         case .off: ("off", nil, nil)
@@ -43,6 +46,8 @@ final class SportStartCheckTests: XCTestCase {
             XCTAssertEqual(check(try front(status, on: [("w1", 0, 3)])).what, "off", status)
         }
         XCTAssertEqual(check(try front(on: [("w1", -3, 0)])).what, "off", "its broadcast has ended")
+        // ESPN read a while ago: the card says only `unknown`, and gives no channel although the guide has it on now.
+        XCTAssertEqual(check(try front("unknown", on: [], airing: true)).what, "off", "unknown")
     }
 
     func testOnTimeIsNowOnItsOwnChannel() throws {
@@ -52,6 +57,8 @@ final class SportStartCheckTests: XCTestCase {
         }
         let other = check(try front(on: [("best", -0.5, 3)]))
         XCTAssertEqual([other.what, other.channel], ["now", "best"], "its channel no longer shows it: another does")
+        let behind = check(try front(on: [("best", -0.5, 3)], clock: Self.start - 2_000))
+        XCTAssertEqual([behind.what, behind.channel], ["now", "w1"], "the server's clock is 2 s behind: not on there yet")
     }
 
     func testMovedLaterWaitsForTheNewTime() throws {
@@ -61,6 +68,13 @@ final class SportStartCheckTests: XCTestCase {
         let unlisted = check(try front(moved: 48 * Self.hour, on: []))
         XCTAssertEqual([unlisted.what, unlisted.channel], ["later", "w1"], "not listed again yet")
         XCTAssertEqual(unlisted.start, Self.start + 48 * Self.hour)
+        // A rain delay: the guide still has the old time.
+        let rain = check(try front(moved: 2 * Self.hour, on: [("w1", 0, 3)]))
+        XCTAssertEqual([rain.what, rain.channel], ["later", "w1"])
+        XCTAssertEqual(rain.start, Self.start + 2 * Self.hour)
+        // Coverage that starts an hour before play is not a delay.
+        XCTAssertEqual(check(try front(moved: Self.hour, on: [("w1", 0, 3)]), was: Self.start + Self.hour).what, "now")
+        XCTAssertEqual(check(try front(moved: Self.hour, on: [("w1", 0, 3)]), was: nil).what, "now", "start not known")
     }
 
     /// A C-I event's id changes with its start: known by its event alone, a moved game is found by its title.
