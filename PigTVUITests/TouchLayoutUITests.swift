@@ -162,6 +162,39 @@ final class TouchLayoutUITests: XCTestCase {
         XCTAssertTrue(football.waitForExistence(timeout: 5), "the menu stopped answering")
     }
 
+    @MainActor
+    func testDiagTiles() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "settings-sport"
+        app.launch()
+        let any = app.descendants(matching: .any)
+        let menu = any["settings.menu.sport"].firstMatch
+        _ = menu.waitForExistence(timeout: 15); sleep(4)
+        var log: [String] = []
+        func tiles(_ at: String) {
+            let list = any.matching(NSPredicate(format: "identifier BEGINSWITH 'settings.sport.tile.'")).allElementsBoundByIndex
+            log.append("\(at): menu \(menu.exists) " + list.prefix(6).compactMap { (try? $0.snapshot()).map { "\($0.identifier.dropFirst(20)) \($0.frame)" } }.joined(separator: " | "))
+        }
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        let far = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        for drag in [false, true] {
+            menu.tap(); sleep(2); tiles("open")
+            let football = any["settings.sport.tile.Football"].firstMatch, cricket = any["settings.sport.tile.Cricket"].firstMatch
+            if drag {
+                football.press(forDuration: 1, thenDragTo: cricket, withVelocity: .slow, thenHoldForDuration: 0.5); sleep(2); tiles("dragged")
+            }
+            football.swipeUp(); sleep(2); tiles("swipeUp")
+            if football.exists {
+                let from = football.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -250))); sleep(2); tiles("250 up")
+            }
+            edge.press(forDuration: 0.05, thenDragTo: far); sleep(2); tiles("edge 1")
+            edge.press(forDuration: 0.05, thenDragTo: far); sleep(2); tiles("edge 2")
+            if !menu.exists { log.append(String(app.debugDescription.prefix(2500))); break }
+        }
+        XCTFail(log.joined(separator: "\n"))
+    }
+
     private func attach(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
