@@ -48,7 +48,7 @@ final class GuideChromeTests: XCTestCase {
                      GuideChannel(rawID: "c", sourceId: 1, name: "ESPN 2", logo: nil, category: "ESPN", programmes: [])]
         let categories = GuideChips.categories(for: GuideChips.sport, in: [sports, news, espn])
         XCTAssertEqual(GuideRowFilter.rows(from: guide, categories: categories, search: "", onlyFavourites: false,
-                                           favouriteKeys: []).map(\.rawID), ["a", "c"])
+                                           favourites: ChannelSet()).map(\.rawID), ["a", "c"])
         XCTAssertNil(GuideChips.categories(for: "all", in: [sports, news]))
         XCTAssertTrue(GuideChips.isSelected(GuideChip(id: GuideChips.sport, title: "Sport"), filter: sports.id, in: [sports, news]),
                       "a stored filter on the lone sport category selects the Sport chip")

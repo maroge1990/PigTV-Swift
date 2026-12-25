@@ -832,7 +832,7 @@ package struct GuideView: View {
         // D-44 (Apple 110): Search is its own page now; the rows are no longer filtered by channel name.
         let search = ""
         let onlyFavourites = filter == "favourites"
-        let keys = Set(model.favourites.map(\.identityKey) + model.favourites.map(\.id))
+        let favourites = ChannelSet(model.favourites)
         // C-AB: All leaves the account's hidden categories out (Favourites and a chosen category do not).
         let hidden = app.hiddenCategories
         // Small guides (and the very first rows) are filtered at once; a large
@@ -840,7 +840,7 @@ package struct GuideView: View {
         // newer inputs arrived meanwhile.
         if rows.isEmpty || guide.count < GuideRowsInput.offMainThreshold {
             rows = GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                       onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
+                                       onlyFavourites: onlyFavourites, favourites: favourites, hidden: hidden)
             rowsWindow = window
             rowsVersion += 1
             return
@@ -848,7 +848,7 @@ package struct GuideView: View {
         rowsRefresh = Task { @MainActor in
             let filtered = await Task.detached(priority: .userInitiated) {
                 GuideRowFilter.rows(from: guide, categories: categories, search: search,
-                                    onlyFavourites: onlyFavourites, favouriteKeys: keys, hidden: hidden)
+                                    onlyFavourites: onlyFavourites, favourites: favourites, hidden: hidden)
             }.value
             guard !Task.isCancelled, lastRowsInput == input else { return }
             rowsRefresh = nil
@@ -1068,7 +1068,8 @@ package struct GuideView: View {
         case .recordEvery:
             guard let programme = target.programme else { return .stays(error: nil) }
             guard await model.addRule(RuleBody(kind: "series", match: programme.title, sourceId: channel.sourceId,
-                                               channelId: channel.rawID, channelName: channel.name, newOnly: true)) else {
+                                               channelId: channel.rawID, channelName: channel.name, newOnly: true,
+                                               stableId: channel.stableId)) else {
                 return .stays(error: model.actionError ?? "The rule could not be added.")
             }
             return .closes {}
