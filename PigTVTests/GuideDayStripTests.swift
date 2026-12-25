@@ -293,6 +293,17 @@ final class GuideDayStripTests: XCTestCase {
     }
     #endif
 
+    /// #360 (G1), PigTV#469: the focus is observable, so whatever body reads it is re-evaluated by every press in the grid:
+    /// only the panel may (it is the last type in the file), and the page reports it without reading it.
+    func testOnlyThePanelReadsTheGridsFocus() throws {
+        let view = try SourceFiles.text("GuideView.swift")
+        let parts = view.components(separatedBy: "private struct GuideFocusedPanel: View {")
+        XCTAssertEqual(parts.count, 2)
+        let page = parts[0].components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        XCTAssertEqual(page.filter { $0.contains("moment.focus") }, [])
+        XCTAssertTrue(parts[1].contains("moment.focus"))
+    }
+
     /// The wiring: the TV's chosen chip, the lit chip on the iPad and the iPhone sideways read what the grid reports.
     func testTheStripsReadWhatTheGridShows() throws {
         let view = try SourceFiles.text("GuideView.swift")
