@@ -621,8 +621,9 @@ controls are not used for live play.
   (`SportHomeLayout.phone`, `SportHomePhone.swift`): the tab's header, then Live now, Coming up and Catch up
   (`SportHomeRules.phoneLanes`), three full-width cards each (up to five when Coming up is alone;
   `SportLiveGridRules.phone`) and the button into the full
-  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; Coming up's carry the competition
-  over the two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
+  list. All live games and All coming up are sheets of rows (`SportPhoneListRow`; a followed game on the follow
+  tint, the others with no backing and a line between, `SportPhoneRowLook`; Coming up's carry the competition over the
+  two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
   A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
 - **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no

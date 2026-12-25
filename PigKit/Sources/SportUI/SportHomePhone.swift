@@ -72,6 +72,7 @@ struct SportPhoneListRow: View {
     /// Over the sides (Coming up).
     var competition: String? = nil
     let mark: PigRecordingState?
+    let look: SportPhoneRowLook
     let client: APIClient?
 
     var body: some View {
@@ -92,7 +93,16 @@ struct SportPhoneListRow: View {
         }
         .padding(.horizontal, PigSpacing.m)
         .frame(maxWidth: .infinity, minHeight: competition == nil ? M.row : M.upcomingRow)
-        .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: M.rowCorner, style: .continuous))
+        .background {
+            if look == .followed {
+                RoundedRectangle(cornerRadius: M.rowCorner, style: .continuous).fill(Color.pigSelection)
+            }
+        }
+        // In the gap between two rows, halfway.
+        .overlay(alignment: .bottom) {
+            if look == .plain(line: true) { Divider().overlay(Color.pigBorder).offset(y: M.gap / 2) }
+        }
+        .contentShape(Rectangle())
     }
 
     private func line(_ side: Side) -> some View {
@@ -148,16 +158,17 @@ struct SportPhoneListRow: View {
 
 extension SportPhoneListRow {
     /// A game of All live games.
-    init(live game: SportsGame, front: SportFront, hidden: Bool, now: Date, mark: PigRecordingState?, client: APIClient?) {
+    init(live game: SportsGame, front: SportFront, hidden: Bool, now: Date, mark: PigRecordingState?, last: Bool,
+         client: APIClient?) {
         let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
         let scores = SportHomeRules.scores(game, in: front, hidden: hidden)
         self.init(content: Self.content(game, stars: stars, scores: scores),
                   status: .live(SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now)), league: game.league,
-                  mark: mark, client: client)
+                  mark: mark, look: .of(followed: game.followed == true, last: last), client: client)
     }
 
     /// A row of Coming up.
-    init(upcoming row: SportScheduleRules.Row, front: SportFront, client: APIClient?) {
+    init(upcoming row: SportScheduleRules.Row, front: SportFront, last: Bool, client: APIClient?) {
         let content: Content
         if let game = row.twoSided {
             let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
@@ -168,7 +179,7 @@ extension SportPhoneListRow {
             content = .event(title: row.title, subtitle: row.subtitle, logo: logo, followed: row.followed)
         }
         self.init(content: content, status: .upcoming(day: row.day, time: row.time), league: row.league,
-                  competition: row.competition, mark: row.mark, client: client)
+                  competition: row.competition, mark: row.mark, look: .of(followed: row.followed, last: last), client: client)
     }
 
     private static func content(_ game: SportsGame, stars: [Int], scores: [SportHomeRules.Score]?) -> Content {
