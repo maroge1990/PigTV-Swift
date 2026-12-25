@@ -63,6 +63,22 @@ final class AlertTests: XCTestCase {
         XCTAssertTrue(root.contains(".closesForOutsidePlay { offlineDownloads = nil }"))
     }
 
+    func testADownloadAfterSigningOutIsNotToldButOneBeforeTheSessionIsBackIs() async throws {
+        let server = try server()
+        defer { server.stop() }
+        let system = FakeSystem()
+        let store = defaults()
+        let center = AlertCenter(system: system, defaults: store)
+        await center.signedIn(try client(server))
+        await center.setDevice(on: true)
+        AlertCenter(system: system, defaults: store).downloadFinished("a", inFront: false) // woken for the download
+        XCTAssertEqual(system.posted.count, 1)
+        center.signedOut()
+        center.downloadFinished("b", inFront: false)
+        AlertCenter(system: system, defaults: store).downloadFinished("c", inFront: false)
+        XCTAssertEqual(system.posted.count, 1)
+    }
+
     func testAPayloadIsRead() {
         let userInfo: [AnyHashable: Any] = ["pigtv": ["kind": "gameStarting", "gameId": "afl:1+2", "to": "abc"]]
         let tap = AlertTap(userInfo: userInfo, action: .record)
