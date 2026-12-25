@@ -1355,6 +1355,65 @@ final class RecordingDownloadsTests: XCTestCase {
         XCTAssertTrue(store.savedLeftovers().isEmpty, "its record goes with it")
     }
 
+    /// #376: a file that cannot be deleted, whose leftover record cannot be written either, across a relaunch. Before: the
+    /// next launch's one sweep failed too, and nothing tried again.
+    func testAFileWithNoLeftoverRecordIsDeletedOnceItCanBeAfterARelaunch() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        let scope = RecordingDownloadRules.scope(address: address, accountID: 1)
+        var items: [RecordingDownload] = []
+        for id in [1, 2] {
+            var item = RecordingDownload(recording: try recording(id), scope: scope, state: .done)
+            item.attempt = "now"
+            item.fileName = RecordingDownloadRules.fileName(key: item.id, attempt: "now")
+            try Data([2, 2, 2]).write(to: store.file(try XCTUnwrap(item.fileName)))
+            items.append(item)
+        }
+        XCTAssertTrue(store.save(items))
+        let gone = store.file(try XCTUnwrap(items[0].fileName)), kept = store.file(try XCTUnwrap(items[1].fileName))
+        try Data([1]).write(to: store.leftoversFolder) // no record can be written there
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: gone.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: gone.path)
+            try? FileManager.default.removeItem(at: store.leftoversFolder)
+        }
+        let defaults = try signedInDefaults()
+        do {
+            let model = RecordingDownloads(store: store, defaults: defaults)
+            XCTAssertTrue(model.remove(items[0]))
+        } // killed
+        XCTAssertEqual(store.load().map(\.id), [items[1].id], "the removal is saved")
+        XCTAssertTrue(store.savedLeftovers().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: gone.path), "its file could not be deleted")
+
+        let relaunched = RecordingDownloads(store: store, defaults: defaults)
+        relaunched.manifestRetryDelay = .milliseconds(100)
+        relaunched.reattach([])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: gone.path), "nor by the launch's sweep")
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: gone.path)
+        for _ in 0..<250 where FileManager.default.fileExists(atPath: gone.path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gone.path), "deleted once it could be")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "the other download stays")
+    }
+
+    /// #376: deleting a list that cannot be read, while one of its files cannot be deleted. Before: the file stayed.
+    func testAFileLeftByDeletingAnUnreadableListIsDeletedOnceItCanBe() async throws {
+        let store = RecordingDownloadStore(folder: folder)
+        store.prepare()
+        try Data("{not json".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        let film = store.file("film.mp4")
+        try Data([2, 2, 2]).write(to: film)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: film.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: film.path) }
+        let model = RecordingDownloads(store: store, defaults: try signedInDefaults())
+        model.manifestRetryDelay = .milliseconds(100)
+        XCTAssertTrue(model.delete(.unreadable))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: film.path))
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: film.path)
+        for _ in 0..<250 where FileManager.default.fileExists(atPath: film.path) { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: film.path), "deleted once it could be")
+    }
+
     /// Codex round 15 of #374: a scan of the session's tasks applied after a newer sign-in cancels only what is not that
     /// newer account's.
     func testAnOlderTaskScanNeverCancelsTheNewAccountsDownload() throws {
