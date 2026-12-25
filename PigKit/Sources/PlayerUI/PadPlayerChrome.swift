@@ -189,7 +189,7 @@ package struct PadLivePlayerChrome: View {
     /// shows the programme being watched, its start and what follows it.
     func viewing(_ now: Date) -> Date { playback.viewing(now) }
 
-    private var hasLastChannel: Bool { app.previousChannel.map { $0.id != playback.channel.id } ?? false }
+    private var hasLastChannel: Bool { app.previousChannel.map { !$0.isSameListing(as: playback.channel) } ?? false }
 
     func cardButtons() -> [PadPlayerButton] {
         sportMode ? PadPlayerButton.liveSport(tracks: playback.hasTrackChoice, lastChannel: hasLastChannel)
@@ -409,13 +409,13 @@ package struct PadLivePlayerChrome: View {
         case .quality:
             let feeds = qualityFeeds
             placedList(title: "Quality", count: feeds.count, screen: screen, buttonX: buttonX,
-                       scrollTo: feeds.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.quality") { index in
+                       scrollTo: PlayerChannels.index(of: playback.channel, in: feeds), identifier: "player.pad.list.quality") { index in
                 qualityRow(feeds, index)
             }
         case .channels:
             let channels = app.playerChannels
             placedList(title: PlayerGames.channelsHeader, count: channels.count, screen: screen, buttonX: buttonX,
-                       scrollTo: channels.firstIndex { $0.id == playback.channel.id }, identifier: "player.pad.list.channels") { index in
+                       scrollTo: PlayerChannels.index(of: playback.channel, in: channels), identifier: "player.pad.list.channels") { index in
                 zapRow(channels, index, now: now)
             }
         default:
@@ -432,7 +432,8 @@ package struct PadLivePlayerChrome: View {
                 quality: PadPlayerCard.feedDetail(measured: browse.measured(for: feed) ?? feed.measured,
                                                   server: feed.serverQuality, channelName: feed.name),
                 channelName: feed.name)
-            channelRow(feed, title: row.title, detail: row.detail, identifier: "player.pad.feed.\(index)", feed: true)
+            channelRow(feed, playing: PlayerChannels.isPlaying(index, in: feeds, playing: playback.channel),
+                       title: row.title, detail: row.detail, identifier: "player.pad.feed.\(index)", feed: true)
         }
     }
 
@@ -442,7 +443,8 @@ package struct PadLivePlayerChrome: View {
             let channel = channels[index]
             let row = PadPlayerCard.channelListRow(
                 channelName: channel.name, programme: GuideNavigation.programme(in: browse.programmes(for: channel), at: now)?.title)
-            channelRow(channel, title: row.title, detail: row.detail, identifier: "player.pad.channel.\(index)")
+            channelRow(channel, playing: PlayerChannels.isPlaying(index, in: channels, playing: playback.channel),
+                       title: row.title, detail: row.detail, identifier: "player.pad.channel.\(index)")
         }
     }
 
@@ -450,7 +452,7 @@ package struct PadLivePlayerChrome: View {
     var qualityFeeds: [Channel] {
         let feeds = app.playerGameChannels
         // Codex 1.10.0: a server fallback can play a channel outside the game's list: it is listed (and ringed) first.
-        return feeds.contains { $0.id == playback.channel.id } ? feeds : [playback.channel] + feeds
+        return feeds.contains { $0.isSame(as: playback.channel) } ? feeds : [playback.channel] + feeds
     }
 
     private func placedList<Row: View>(title: String, count: Int, screen: PadScreen, buttonX: CGFloat, scrollTo: Int? = nil,
@@ -490,10 +492,9 @@ package struct PadLivePlayerChrome: View {
 
     /// 1.11.1 (item 15): list rows carry no channel number (the card's own title keeps it).
     /// `feed` (1.12.0 Codex R2 #5): a row of the Quality list, switched to only while it airs the game (`switchFeed`).
-    private func channelRow(_ channel: Channel, title: String, detail: String?, identifier: String,
+    private func channelRow(_ channel: Channel, playing: Bool, title: String, detail: String?, identifier: String,
                             feed: Bool = false) -> some View {
-        let playing = channel.id == playback.channel.id
-        return PadListRow(title: title, detail: detail,
+        PadListRow(title: title, detail: detail,
                           playing: playing, identifier: identifier) {
             touch(); state.choseRow()
             if !playing {

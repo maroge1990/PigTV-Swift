@@ -105,10 +105,10 @@ final package class AppModel: ChangeSuppressing {
     /// #372 (Codex review of 404): the channels channel up/down, the player's list and Go to number go
     /// through: the zap list in its order without the channels the guide now draws as section headings (a row saved
     /// from the small first page can turn into one once the whole guide arrives), else the guide's own playable rows.
-    /// The heading ids are found once per change of the guide (`BrowseModel.guideHeadingIDs`), never per press.
+    /// The headings are found once per change of the guide (`BrowseModel.guideHeadings`), never per press.
     package var playerZapList: [Channel] {
-        let headings = browse?.guideHeadingIDs ?? []
-        let saved = headings.isEmpty ? zapList : zapList.filter { !headings.contains($0.id) }
+        let headings = browse?.guideHeadings ?? ChannelSet()
+        let saved = headings.isEmpty ? zapList : zapList.filter { !headings.contains($0) }
         if !saved.isEmpty { return saved }
         return browse.map { model in model.playableChannels(model.guide) } ?? []
     }
@@ -750,22 +750,23 @@ final package class AppModel: ChangeSuppressing {
     /// The channel a link names: the guide's row when loaded, else one built
     /// from the link's own fields.
     package func channel(for link: PigTVLink.Play) -> Channel {
-        if let row = browse?.guideChannel(id: link.channelKey), let browse { return browse.asChannel(row) }
-        if let favourite = browse?.favourites.first(where: { $0.id == link.channelKey }) { return favourite }
-        return Channel(rawID: link.id, sourceId: link.sourceId, name: link.name ?? "Channel", logo: nil,
-                       category: nil, now: nil, next: nil, number: link.number)
+        let named = Channel(rawID: link.id, sourceId: link.sourceId, name: link.name ?? "Channel", logo: nil,
+                            category: nil, now: nil, next: nil, stableId: link.stableId, number: link.number)
+        // #646: by the channel's own identity when the link has it: its position may be another channel's by now.
+        if let browse, let row = browse.guideRow(id: named.id, identityKey: named.identityKey) { return browse.asChannel(row) }
+        return browse?.favourites.first { $0.isSame(as: named) } ?? named
     }
 
     private func play(_ link: PigTVLink.Play) {
         // #372 (Codex check of 415): a link to a channel the loaded guide draws as a heading changes nothing: not the
         // zap list (nor with it the live games list), not a Start over hand-off.
-        if browse?.isGuideHeading(id: link.channelKey) == true { return }
+        if browse?.guideHeadings.contains(self.channel(for: link)) == true { return }
         if afterStartOverRelease({ $0.play(link) }) { return }
         let channel = channel(for: link)
         // #13: a Top Shelf channel zaps through the guide, not whatever list the last play left behind.
         zapList = []
         if let shownPlayback {
-            if shownPlayback.channel.id != channel.id { switchPlayback(to: channel) }
+            if !shownPlayback.channel.isSame(as: channel) { switchPlayback(to: channel) }
         } else {
             playOverCovers { $0.beginPlayback(channel) }
         }
@@ -872,7 +873,7 @@ final package class AppModel: ChangeSuppressing {
     package func beginPlayback(_ channel: Channel, origin: String? = nil, airing: FeedAiring? = nil) {
         // #372 (Codex sign-off of 405): never a channel the loaded guide draws as a section heading, whichever page asked
         // (the Guide's own Search host and its detail pages called this without the check).
-        if browse?.isGuideHeading(id: channel.id) == true { return }
+        if browse?.guideHeadings.contains(channel) == true { return }
         if afterStartOverRelease({ $0.beginPlayback(channel, origin: origin, airing: airing) }) { return }
         cancelHandoff() // #178: whatever starts now wins over a play still waiting for pages to close
         guard closingPlayback != nil || (!playbackBusy && currentPlayback == nil), !sessionEnding, let client else { return }
@@ -933,14 +934,14 @@ final package class AppModel: ChangeSuppressing {
                         onSwitch: (@MainActor () -> Void)? = nil) -> Bool {
         // #372 (Codex check of 412): a switch from an active player (a Top Shelf link, Last channel) refuses a heading too,
         // before anything changes: the current play goes on.
-        if browse?.isGuideHeading(id: channel.id) == true { return false }
+        if browse?.guideHeadings.contains(channel) == true { return false }
         // Codex sign-off of 408: a switch waiting for a Start over's release keeps what a switch keeps: the channel it
         // leaves (Last channel), the zap list and the Sport play (its event id), put back only if it still owns the
         // hand-off when it runs (endPlayback clears them).
         if let leaving = currentPlayback, startOverRelease != nil {
             let left = leaving.channel, list = zapList, sport = sportPlay, origin = origin ?? leaving.origin
             if afterStartOverRelease(needsRelease: true, { app in
-                if left.id != channel.id {
+                if !left.isSameListing(as: channel) {
                     app.previousChannel = left
                     app.zapList = list
                     app.sportPlay = sport
@@ -955,7 +956,7 @@ final package class AppModel: ChangeSuppressing {
         }) { return true }
         cancelHandoff() // #178
         // #613: only from a play on screen: a switch opens no player.
-        guard let old = shownPlayback, let client, old.channel.id != channel.id, !sessionEnding else { return false }
+        guard let old = shownPlayback, let client, !old.channel.isSameListing(as: channel), !sessionEnding else { return false }
         previousChannel = old.channel
         previousContext = leavingContext ?? PlayContext(channelID: old.channel.id, sportPlay: sportPlay, zapList: zapList)
         leavingContext = nil
@@ -999,7 +1000,7 @@ final package class AppModel: ChangeSuppressing {
     /// built (Codex review of 320: the server filters on `eventId` exactly, so a made-up one would lose its own
     /// inference).
     package static func fallbackEventID(sportPlay: SportPlay?, zapList: [Channel], channel: Channel) -> String? {
-        guard let sportPlay, zapList.contains(where: { $0.id == channel.id || $0.identityKey == channel.identityKey })
+        guard let sportPlay, zapList.contains(where: { $0.isSame(as: channel) })
         else { return nil }
         return sportPlay.serverEventID
     }
@@ -1072,7 +1073,7 @@ final package class AppModel: ChangeSuppressing {
     package func goToChannel(numberText: String) -> Bool {
         guard let number = Int(numberText.trimmingCharacters(in: .whitespacesAndNewlines)), number > 0,
               let channel = channel(number: number) else { return false }
-        if channel.id != currentPlayback?.channel.id { switchPlayback(to: channel) }
+        if currentPlayback?.channel.isSameListing(as: channel) != true { switchPlayback(to: channel) }
         return true
     }
 
@@ -1081,7 +1082,7 @@ final package class AppModel: ChangeSuppressing {
         // #372: never onto a divider channel (the Guide's section headings).
         let list = playerZapList
         guard !list.isEmpty else { return }
-        let index = list.firstIndex { $0.id == current.id } ?? -1
+        let index = PlayerChannels.index(of: current, in: list) ?? -1
         let next = list[((index + step) % list.count + list.count) % list.count]
         switchPlayback(to: next)
     }
@@ -1115,7 +1116,7 @@ final package class AppModel: ChangeSuppressing {
             ReminderAlertGate.drop()
         }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
-        if let shownPlayback, shownPlayback.channel.id != chosen.id {
+        if let shownPlayback, !shownPlayback.channel.isSameListing(as: chosen) {
             leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
         }
         zapList = channels
@@ -1131,7 +1132,7 @@ final package class AppModel: ChangeSuppressing {
         let bounded = pick?.feed ?? (withinAiring ? channel : nil)
         let airing = bounded.map { FeedAiring(start: event.start(on: $0), end: event.end(on: $0)) }
         if let shownPlayback {
-            if shownPlayback.channel.id != chosen.id { switchPlayback(to: chosen, origin: origin, airing: airing) }
+            if !shownPlayback.channel.isSameListing(as: chosen) { switchPlayback(to: chosen, origin: origin, airing: airing) }
         } else {
             beginPlayback(chosen, origin: origin, airing: airing)
         }
@@ -1143,7 +1144,7 @@ final package class AppModel: ChangeSuppressing {
             // with no automatic step-down.
             model.stepDown = pick.stepDown.compactMap { feed -> PlaybackModel.StepDownFeed? in
                 let channel = browse.playable(feed)
-                guard !browse.isGuideHeading(id: channel.id) else { return nil } // #372: never a section heading
+                guard !browse.guideHeadings.contains(channel) else { return nil } // #372: never a section heading
                 return PlaybackModel.StepDownFeed(channel: channel, programmes: browse.programmes(for: channel),
                                                   start: event.start(on: feed), end: event.end(on: feed))
             }
