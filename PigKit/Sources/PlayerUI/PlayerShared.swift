@@ -110,7 +110,7 @@ package struct BufferingPill: View {
 /// #348: "Sportsnet Event has nothing on · Playing Sportsnet One": a short, non-blocking pill at the top of the player
 /// (BufferingPill's look) for `seconds`, read by VoiceOver once; it takes no touch, press or focus and has no button.
 package struct FallbackNotice: View {
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package static let seconds: Double = 4
     @State private var shown: String?
 
@@ -148,7 +148,7 @@ package struct FallbackNotice: View {
     }
 
     package init(playback: PlaybackModel) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
     }
 }
 
@@ -188,7 +188,7 @@ enum TuningMetrics {
 /// middle, timing row, grey line, spinner + "Tuning…" (or "Reconnecting…"), then the slow-start line. No "Next" row. On
 /// Apple TV nothing is drawn under it (TC4: Menu/Back closes the player; the call site makes the card hold the focus).
 package struct TuningCard: View {
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package let browse: BrowseModel?
     /// `AppModel.sportPlay?.eventID`: the play came from Sport (TC2), nil for every other play.
     package var sportEventID: String? = nil
@@ -241,7 +241,7 @@ package struct TuningCard: View {
     }
 
     package init(playback: PlaybackModel, browse: BrowseModel?, sportEventID: String? = nil, message: String) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
         self.browse = browse
         self.sportEventID = sportEventID
         self.message = message
