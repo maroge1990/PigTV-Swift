@@ -214,6 +214,8 @@ struct SportUpcomingCard: View {
     /// both stay `fallback` and the rows come from the front page's cards, as before.
     @StateObject private var pages: SportUpcomingLoader
     @StateObject private var teamPages: SportUpcomingLoader
+    @State private var allMemo = SportScheduleMemo()
+    @State private var teamMemo = SportScheduleMemo()
 
     init(app: AppModel, browse: BrowseModel, front: SportFront, frontAt: Date?, labels: [String: String], flow: SportRecordFlow,
          arriveAt: String? = nil, resume: SportScheduleRules.Place? = nil,
@@ -246,12 +248,6 @@ struct SportUpcomingCard: View {
 
     private var timeZone: TimeZone { SportScheduleRules.timeZone(front.timezone) }
 
-    private var context: SportScheduleRules.Context {
-        let front = front
-        return SportScheduleRules.Context(labels: labels, timeZone: timeZone, now: Date(),
-                                          sport: { SportFrontLayout.sport(of: $0, in: front) })
-    }
-
     private func mark(_ game: SportsGame) -> PigRecordingState? {
         SportHomeRules.mark(game, waiting: SportFutureRecord.waiting(game, answered: presenter?.futureAnswer(game)) != nil)
     }
@@ -263,24 +259,19 @@ struct SportUpcomingCard: View {
                                   hidden: store.pendingRemovals.union(store.tombstones.keys))
     }
 
-    /// The front page's cards to come (its near window): an older server's Upcoming, and the list until the first page
-    /// of `sports/upcoming` has come.
-    private var frontRows: [SportScheduleRules.Row] {
-        SportScheduleRules.rows(scope, cards: SportHomeRules.comingUp(front), context: context, mark: { mark($0) })
-    }
-
-    /// #437: a loader's pages as rows (the near window's cards, then the season's schedule and calendar cards).
-    private func pagedRows(_ loader: SportUpcomingLoader) -> [SportScheduleRules.Row] {
-        let planned = plannedRecord
-        return SportScheduleRules.rows(scope, upcoming: loader.items, frontGames: front.games, asOf: front.now, context: context,
-                                       mark: { mark($0) },
-                                       plannedMark: { planned.mark($0, answered: presenter?.futureAnswer($0)) })
+    /// PigTV#622: the rows of `loader`'s pages (nil: of the front page's cards), built again only when something they show
+    /// has changed: this runs at every redraw, and a season is over a thousand rows.
+    private func rows(_ loader: SportUpcomingLoader?, in memo: SportScheduleMemo) -> [SportScheduleRules.Row] {
+        let store = browse.recordingStore
+        return memo.rows(.init(scope: scope, items: loader?.items, front: front, labels: labels, rules: store.rules,
+                               schedules: store.schedules, removing: store.pendingRemovals, removed: Set(store.tombstones.keys),
+                               answers: presenter?.futureAnswers ?? [:]))
     }
 
     /// Every row of the scope (the menus and the header's range come from these): the server's pages once the first
     /// has come, else the front page's.
     private var allRows: [SportScheduleRules.Row] {
-        pages.paged ? pagedRows(pages) : frontRows
+        rows(pages.paged ? pages : nil, in: allMemo)
     }
 
     /// #437: the scope's query (a new scope starts again from the first page).
@@ -302,7 +293,7 @@ struct SportUpcomingCard: View {
         // when they hold nothing, the scope's rows filtered here.
         let byTeam = team != nil && teamPages.paged && teamPages.query == team && !teamPages.items.isEmpty
         let paging: SportUpcomingLoader? = byTeam ? teamPages : (pages.paged ? pages : nil)
-        let rows = SportScheduleRules.filtered(byTeam ? pagedRows(teamPages) : all, chosen)
+        let rows = SportScheduleRules.filtered(byTeam ? self.rows(teamPages, in: teamMemo) : all, chosen)
         let open = panel.flatMap { id in rows.first { $0.id == id } }
         content(all: all, rows: rows, chosen: chosen, open: open, paging: paging)
             .task(id: pagesQuery) { await pages.start(pagesQuery) }
