@@ -923,7 +923,7 @@ struct SportHomePage: View {
                                        arriveAt: arrival, close: { list = nil }) { game in
                         listButton(game) {
                             SportPhoneListRow(live: game, front: front, hidden: hidden, now: Date(), mark: mark(game),
-                                              client: browse.client)
+                                              last: game.id == games.last?.id, client: browse.client)
                         }
                     }
                 }
