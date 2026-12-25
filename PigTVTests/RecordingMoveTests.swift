@@ -60,7 +60,7 @@ final class RecordingMoveTests: XCTestCase {
                                        airing: kayo, before: nil, after: nil)
         XCTAssertTrue(made)
         XCTAssertNil(browse.actionError)
-        XCTAssertEqual(browse.actionMessage, "Now recording on Kayo 2 instead of Fox Footy.")
+        XCTAssertNil(browse.actionMessage, "#682: a move that works says nothing")
         XCTAssertNil(browse.scheduleAlready, "never \"Already set to record on Fox Footy\"")
         XCTAssertTrue(http.requests(path: "/api/recordings/schedule", method: "POST").isEmpty, "nothing new is made")
         let move = try XCTUnwrap(http.requests(path: "/api/recordings/scheduled/7/move", method: "POST").first)
