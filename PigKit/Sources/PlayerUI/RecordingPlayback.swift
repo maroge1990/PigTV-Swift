@@ -61,6 +61,8 @@ final class RecordingPlayerModel: ObservableObject {
     var markersBudget: Duration = .seconds(3)
     private var lastSkipped: Int?
     private var generation = UUID()
+    /// This player in `PlayerAudioSession`.
+    private let soundID = UUID()
     private var lastServerSave: Double?
     /// C-L: play a recording that is still being made from its start (its
     /// live HLS playlist), switching to the finished file when that goes.
@@ -258,10 +260,7 @@ final class RecordingPlayerModel: ObservableObject {
                     guard !stopped else { return }
                     url = try client.playbackURL(playback.url)
                 }
-                try await Task.detached(priority: .userInitiated) {
-                    try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                    try AVAudioSession.sharedInstance().setActive(true)
-                }.value
+                try await PlayerAudioSession.shared.use(by: soundID)
                 try Task.checkCancellation()
                 guard !stopped else { return }
                 let item = AVPlayerItem(url: url)
@@ -342,10 +341,7 @@ final class RecordingPlayerModel: ObservableObject {
     /// again and carries on at the same position (`liveEnded`).
     private func installLive(_ watch: RecordingWatch, generation: UUID) async throws {
         let url = try client.playbackURL(watch.url)
-        try await Task.detached(priority: .userInitiated) {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            try AVAudioSession.sharedInstance().setActive(true)
-        }.value
+        try await PlayerAudioSession.shared.use(by: soundID)
         try Task.checkCancellation()
         guard !stopped, self.generation == generation else { return }
         let item = AVPlayerItem(url: url)
@@ -929,9 +925,7 @@ final class RecordingPlayerModel: ObservableObject {
         let send = savesToServer ? final.map { sendPosition($0) } : nil
         await pending?.value
         await send?.value
-        await Task.detached(priority: .utility) {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        }.value
+        await PlayerAudioSession.shared.letGo(by: soundID)
     }
 }
 
