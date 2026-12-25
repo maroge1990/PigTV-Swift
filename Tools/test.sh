@@ -426,10 +426,9 @@ if [ "$TIER" = cloud ]; then
     [ -f "$GOLDEN/routes.json" ] || { echo "cloud: no golden answers at $GOLDEN (set PIGTV_GOLDEN_DIR)" >&2; exit 1; }
     (cd "$CLOUD/src" && PIGTV_GOLDEN_DIR="$GOLDEN" xcodebuild -quiet -project PigTV.xcodeproj -scheme PigTV -testPlan XcodeCloud \
         -destination "platform=iOS Simulator,name=$IPHONE" -derivedDataPath "$CLOUD/dd" build-for-testing) || exit $?
-    # Restructure (phase 2): the package's sources (PigKit/) go too, as Cloud's test machine has neither layout.
-    rm -rf "$CLOUD/src/PigTV" "$CLOUD/src/PigKit" "$CLOUD/src/Shared"
+    # The package's sources (PigKit/) go too: Cloud's test machine has no source tree.
+    rm -rf "$CLOUD/src/PigTV" "$CLOUD/src/PigKit"
     [ ! -e "$CLOUD/src/PigTV" ] || { echo "cloud: the copy's PigTV/ is still there" >&2; exit 1; }
-    [ ! -e "$CLOUD/src/Shared" ] || { echo "cloud: the copy's Shared/ is still there" >&2; exit 1; }
     [ ! -e "$CLOUD/src/PigKit" ] || { echo "cloud: the copy's PigKit/ is still there" >&2; exit 1; }
     ls "$CLOUD"/dd/Build/Products/*/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
         || ls "$CLOUD"/dd/Build/Products/*/PigTV.app/PlugIns/PigTVTests.xctest/golden/routes.json >/dev/null 2>&1 \
