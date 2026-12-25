@@ -389,12 +389,49 @@ final package class PlaybackModel: ObservableObject, Identifiable {
     /// such as two "English" audio tracks, shared one id, so only the last could be chosen).
     nonisolated package static func trackKey(_ group: String, index: Int) -> String { "\(group).\(index)" }
 
+    /// PigTV #616: the viewer's choices in this play, chosen again in each new item (a reconnect starts on the stream's own).
+    private var chosenAudio: RememberedTrack?
+    private var chosenSubtitle: SubtitleChoice?
+    private enum SubtitleChoice: Equatable { case off, track(RememberedTrack) }
+    /// The item the choices were last applied to: once each, so a later choice stands.
+    private weak var tracksRestored: AVPlayerItem?
+
     package func loadTracks() async {
         guard let item = player.currentItem else { return }
         let asset = item.asset
-        audioGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
-        subtitleGroup = try? await asset.loadMediaSelectionGroup(for: .legible)
+        let audio = try? await asset.loadMediaSelectionGroup(for: .audible)
+        let subtitles = try? await asset.loadMediaSelectionGroup(for: .legible)
+        // The item may have been replaced (a reconnect) while these loaded.
+        guard player.currentItem === item else { return }
+        audioGroup = audio
+        subtitleGroup = subtitles
+        if tracksRestored !== item {
+            tracksRestored = item
+            restoreTracks(item: item)
+        }
         rebuildTracks(item: item)
+    }
+
+    private func restoreTracks(item: AVPlayerItem) {
+        if let audioGroup, let index = chosenAudio?.find(in: audioGroup.options.map(\.displayName)) {
+            item.select(audioGroup.options[index], in: audioGroup)
+        }
+        guard let subtitleGroup, let chosenSubtitle else { return }
+        switch chosenSubtitle {
+        case .off: item.select(nil, in: subtitleGroup)
+        case .track(let track):
+            if let index = track.find(in: subtitleGroup.options.map(\.displayName)) {
+                item.select(subtitleGroup.options[index], in: subtitleGroup)
+            }
+        }
+    }
+
+    private func clearTracks() {
+        if !audioTracks.isEmpty { audioTracks = [] }
+        if !subtitleTracks.isEmpty { subtitleTracks = [] }
+        audioGroup = nil
+        subtitleGroup = nil
+        trackOptions.removeAll()
     }
 
     private func rebuildTracks(item: AVPlayerItem) {
@@ -423,9 +460,15 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         guard let item = player.currentItem else { return }
         if id == Self.subtitleOffID {
             if let group = subtitleGroup { item.select(nil, in: group) }
+            chosenSubtitle = .off
         } else if let option = trackOptions[id] {
-            if let group = audioGroup, group.options.contains(option) { item.select(option, in: group) }
-            else if let group = subtitleGroup { item.select(option, in: group) }
+            if let group = audioGroup, let index = group.options.firstIndex(of: option) {
+                item.select(option, in: group)
+                chosenAudio = RememberedTrack(index: index, name: option.displayName)
+            } else if let group = subtitleGroup, let index = group.options.firstIndex(of: option) {
+                item.select(option, in: group)
+                chosenSubtitle = .track(RememberedTrack(index: index, name: option.displayName))
+            }
         }
         rebuildTracks(item: item)
     }
@@ -795,6 +838,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         player.replaceCurrentItem(with: item)
         ready = true
         player.play()
+        if chosenAudio != nil || chosenSubtitle != nil { Task { await loadTracks() } }
         startConflictPolling()
     }
 
@@ -1205,6 +1249,7 @@ final package class PlaybackModel: ObservableObject, Identifiable {
         conflictTask?.cancel()
         conflictTask = nil
         cancelWaitTimers()
+        clearTracks()
         itemPlayed = false
         recordingPrompt = nil
         player.pause()
