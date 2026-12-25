@@ -1,6 +1,7 @@
 import XCTest
 import CoreGraphics
 @testable import PigBase
+@testable import PlayerUI
 @testable import SportCore
 @testable import SportUI
 
@@ -136,6 +137,22 @@ final class PigLogoContrastTests: XCTestCase {
         }
         XCTAssertEqual(PigLogoContrast.backing(sample: swansea, ground: .raised, dark: true),
                        PigLogoContrast.backing(sample: swansea, card: darkCard))
+    }
+
+    /// PigTV#673: badges take the light-page logo on light cards only. Fails before it: every badge took the dark-page logo.
+    /// The media panel, dark appearance and a card in its teams' colours stay dark in either appearance.
+    @MainActor
+    func testOnlyALightCardTakesTheLightPageLogo() throws {
+        func light(_ ground: PigLogoContrast.Ground, dark: Bool, surface: PigLogoContrast.RGB? = nil) throws -> Bool {
+            PigLogoContrast.isLight(try XCTUnwrap(SportBadge.card(surface: surface, ground: ground, league: "NFL", dark: dark)))
+        }
+        for ground in [PigLogoContrast.Ground.canvas, .surface, .raised, .leagueCard] {
+            XCTAssertTrue(try light(ground, dark: false), "\(ground) in light appearance")
+            XCTAssertFalse(try light(ground, dark: true), "\(ground) in dark appearance")
+        }
+        XCTAssertFalse(try light(.media, dark: false))
+        let tint = PigLogoContrast.rgb(SportCardTint.tint(try XCTUnwrap(SportCardTint.RGB(hex: "FB4F14")))) // the Broncos' orange
+        XCTAssertFalse(try light(.leagueCard, dark: false, surface: tint))
     }
 
     /// A 4 x 4 badge: the inner 2 x 2 opaque in the colour, the ring round it clear (and coloured, to prove it is left out).
