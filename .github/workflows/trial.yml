@@ -1,0 +1,43 @@
+# Advisory, this trial branch only (never merged, not a gate).
+name: Internal steps trial
+on:
+  push:
+    branches: ['claude/project-thread-0f4ma3']
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  first:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: new-tv, p: tvOS, m: Apple TV 4K }
+          - { name: new-iphone, p: iOS, m: iPhone 17 }
+    name: ${{ matrix.name }}
+    steps: &steps
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - if: matrix.ref
+        run: |
+          git rm -rq PigKit PigTVTests
+          git checkout ${{ matrix.ref }} -- PigKit PigTVTests
+          git checkout ${{ matrix.tests }} -- PigTVTests/Support/Invalidations.swift PigTVTests/LibrarySearchTests.swift PigTVTests/PlaybackLifecycleTests.swift PigTVTests/RealPlaybackTests.swift
+      - run: bash .github/scripts/one.sh "${{ matrix.p }}" "${{ matrix.m }}" "${{ matrix.only }}"
+  second:
+    needs: first
+    runs-on: xcode-27
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: new-ipad, p: iOS, m: iPad Pro 13-inch }
+          - { name: old-tv, p: tvOS, m: Apple TV 4K, ref: bdccccd036362bfd074cda78f34a1c7e6ea34731, tests: 7ecfcb70eef571c059d586ad12949c09d6e2712c, only: SportFrontLaunchTests SportPageSpoilerTests PlayerGamesTests SportUpcomingPagingTests LibrarySearchTests PlaybackLifecycleTests RealPlaybackTests }
+    name: ${{ matrix.name }}
+    steps: *steps
