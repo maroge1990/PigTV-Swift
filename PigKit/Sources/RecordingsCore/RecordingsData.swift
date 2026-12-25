@@ -391,7 +391,7 @@ final package class RecordingsData {
                 body: ScheduleBody(sourceId: channel.sourceId, channelItemId: channel.rawID,
                     channelName: channel.name, channelLogo: channel.logo, title: programme.title,
                     description: programme.description, programStart: programme.startTime,
-                    programEnd: programme.endTime, preBufferMin: before, postBufferMin: after, gameId: gameId))
+                    programEnd: programme.endTime, preBufferMin: before, postBufferMin: after, gameId: gameId, stableId: channel.stableId))
             await loadRecordings(startedAfter: Date())
             // Codex sign-off of #347 (high): an older server answers with the existing schedule of the channel and start,
             // whatever its game. One naming another game is not this game's recording: nothing was made for it.
@@ -979,7 +979,7 @@ final package class RecordingsData {
             return own.endTime
         }
         if let source = schedule.source_id, let item = schedule.channel_item_id, !item.isEmpty,
-           let listed = loadedGuideRow("\(source):\(item)"),
+           let listed = loadedGuideRow("\(source):\(item)"), Self.sameChannel(schedule, listed), // #646: not another's slot
            let own = listed.programmes.first(where: { Int64($0.startTime) == start }) {
             return own.endTime
         }

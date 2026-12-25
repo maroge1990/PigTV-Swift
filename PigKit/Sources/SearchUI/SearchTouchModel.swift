@@ -39,7 +39,7 @@ final class SearchTouchModel {
     func current(_ item: SearchTabItem) -> SearchTabItem {
         switch item {
         case .programme(let hit):
-            guard let channel = browse.guideChannel(id: hit.channel.id) else { return item }
+            guard let channel = browse.guideRow(for: hit.channel) else { return item }
             return .programme(GuideSearchHit(channel: channel, programme: GuideAiring.current(hit.programme, in: channel.programmes) ?? hit.programme))
         case .recording(let recording):
             // The search may be the newer of the two: what it says has finished stays so.
@@ -52,7 +52,7 @@ final class SearchTouchModel {
 
     /// A programme the loaded guide no longer has where the search put it: something else may be on. Its channel's list tells.
     func moved(_ item: SearchTabItem) -> GuideChannel? {
-        guard case .programme(let hit) = item, let channel = browse.guideChannel(id: hit.channel.id),
+        guard case .programme(let hit) = item, let channel = browse.guideRow(for: hit.channel),
               GuideAiring.current(hit.programme, in: channel.programmes) == nil else { return nil }
         return channel
     }
@@ -114,7 +114,7 @@ final class SearchTouchModel {
             parts = ["Recording", recording.started.map { DetailText.day($0, now: now) }, recording.channel_name,
                      recording.status == "recording" ? "Recording now" : nil]
         case .channel(let channel):
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             let current = OnNowRow.make(programmes: programmes, now: now).current
             parts = ["Channel", current.map { "On now: \($0.title)" }]
         case .programme(let hit):

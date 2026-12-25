@@ -105,7 +105,8 @@ nonisolated package enum TopShelfGames {
             id: row.id, title: row.title, league: row.league, clock: row.clock,
             sides: row.sides?.map { TopShelfSnapshot.Game.Side(name: $0.name, code: $0.code, logo: $0.logo) },
             scores: row.recording ? nil : scores, recording: row.recording,
-            channel: best.map { TopShelfSnapshot.Game.Channel(sourceId: $0.sourceId, id: $0.rawID, name: $0.name, number: $0.number) })
+            channel: best.map { TopShelfSnapshot.Game.Channel(sourceId: $0.sourceId, id: $0.rawID, name: $0.name, number: $0.number,
+                                                                      stableId: $0.stableId) })
     }
 }
 
@@ -133,12 +134,12 @@ extension BrowseModel {
         // exported: with it on screen the snapshot is built as with no guide at all.
         // #372: never a divider channel (the Guide's section headings), whether in the line-up or (Codex review of 404) a
         // favourite saved before the Guide drew it as a heading; with only such favourites, the line-up's channels.
-        let headings = guideHeadingIDs
-        let rows = guideIsPreview ? [] : Array(guide.lazy.filter { !headings.contains($0.id) }.prefix(TopShelfSnapshot.limit))
-        let favourites = headings.isEmpty ? self.favourites : self.favourites.filter { !headings.contains($0.id) }
+        let headings = guideHeadings
+        let rows = guideIsPreview ? [] : Array(guide.lazy.filter { !headings.contains($0) }.prefix(TopShelfSnapshot.limit))
+        let favourites = headings.isEmpty ? self.favourites : self.favourites.filter { !headings.contains($0) }
         if !favourites.isEmpty {
             let entries = favourites.prefix(TopShelfSnapshot.limit).map { favourite -> TopShelfSnapshot.Entry in
-                if !guideIsPreview, let row = guideChannel(id: favourite.id) {
+                if !guideIsPreview, let row = guideRow(id: favourite.id, identityKey: favourite.identityKey) {
                     let entry = topShelfEntry(row, now: now)
                     if window <= now || !entry.programmes.isEmpty { return entry }
                 }
@@ -149,7 +150,8 @@ extension BrowseModel {
                     .map { TopShelfSnapshot.Slot(title: $0.title, start: $0.start, end: $0.end) }
                 return TopShelfSnapshot.Entry(id: favourite.rawID, sourceId: favourite.sourceId, name: favourite.name,
                                               number: favourite.number,
-                                              logo: absoluteLogo(logo(for: favourite)), programmes: slots)
+                                              logo: absoluteLogo(logo(for: favourite)), programmes: slots,
+                                              stableId: favourite.stableId)
             }
             return TopShelfSnapshot(kind: "favourites", channels: Array(entries), savedAt: now)
         }
@@ -174,7 +176,7 @@ extension BrowseModel {
         let slots = [current, next].compactMap { $0 }
             .map { TopShelfSnapshot.Slot(title: $0.title, start: $0.start, end: $0.end) }
         return TopShelfSnapshot.Entry(id: row.rawID, sourceId: row.sourceId, name: row.name, number: number(for: row),
-                                      logo: absoluteLogo(logo(for: row)), programmes: slots)
+                                      logo: absoluteLogo(logo(for: row)), programmes: slots, stableId: row.stableId)
     }
 
     /// The logo as an absolute http(s) URL (relative server paths resolved
