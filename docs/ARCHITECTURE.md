@@ -455,6 +455,11 @@ controls are not used for live play.
   length (`RecordingResume.reachedEnd`; short of it, it broke off and is a stop, below). Its place, the end, is sent first.
   One still being made stays open at the end of what there is, unless the server says it has finished by then. A place in
   the last 30 s is never offered as Resume. Tests `RecordingStopTests`.
+- **After a phone call or Siri (PigTV #627, Mark's choice, 24 Dec 2026; iPhone and iPad, live TV and recordings).** What the
+  interruption stopped plays on when it ends, if the system says it may; what the viewer had paused stays paused
+  (`PlaybackInterruption`, fed by `InterruptionWatch`: the player's own reason for stopping, and the audio session's
+  interruption). Not behind another app, unless in Picture in Picture: then when PigTV is back. A live play still ends when
+  the app goes to the background, so a call that takes the whole screen ends it. Tests `PlaybackInterruptionTests`.
 - **Offline downloads (Apple 420, server 0926, #374; iPad and iPhone only).** A finished recording's page has
   **Download** (`RecordingDownloadButton`): `RecordingDownloads` (one background `URLSession`,
   `au.markrogers.PigTV.recording-downloads`, Wi-Fi only) asks the server to prepare the same MP4 Play uses
