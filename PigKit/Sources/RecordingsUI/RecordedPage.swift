@@ -514,7 +514,7 @@ struct RecordedPage<Other: View>: View {
                     .padding(.bottom, PigSpacing.l)
                     .padding(.vertical, PigSpacing.s)
                 }
-                .scrollClipDisabled()
+                .recordingsUnderHeader(phone: phone)
                 #if os(iOS)
                 .refreshable { await model.loadRecordings(); await model.reloadRules() }
                 #endif
@@ -1459,6 +1459,31 @@ struct RecordedGroupPanel: View {
         .accessibilityLabel([name, length, state == .unwatched ? RecordedRules.unwatchedWord : state == .watched ? "Watched" : nil]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityIdentifier("recorded.panel.part.\(index)")
+    }
+}
+
+nonisolated enum RecordingsTopEdge {
+    /// #670: how far above the list its top edge starts, inside the gap under the header, and how tall its fade is: a
+    /// card the Apple TV brings to the list's top keeps its lift and ring clear of the fade. Touch draws no focus.
+    #if os(tvOS)
+    static let rise = PigSpacing.m
+    static let fade = PigSpacing.xxs
+    #else
+    static let rise: CGFloat = 0
+    static let fade = PigSpacing.s
+    #endif
+}
+
+extension View {
+    /// #670: a Recordings list ends under the page's header (`SportPageTopMask`): cards that scroll up no longer pass
+    /// over it. At the sides and below it may still draw past its frame (a focused card grows; the continue rail; the
+    /// tab bar). No fade on the iPhone, as its Sport page.
+    func recordingsUnderHeader(phone: Bool) -> some View {
+        scrollClipDisabled()
+            .mask {
+                SportPageTopMask(overdraw: SportPageTopMask.tvOverdraw, fade: !phone, fadeHeight: RecordingsTopEdge.fade)
+                    .padding(.top, -RecordingsTopEdge.rise)
+            }
     }
 }
 
