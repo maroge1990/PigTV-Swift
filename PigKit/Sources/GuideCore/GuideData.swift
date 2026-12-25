@@ -47,6 +47,9 @@ final package class GuideData {
     // Set during a refresh: the visible guide is kept until the first new page
     // arrives, then replaced, so a background refresh never blanks the grid.
     private var replacePending = false
+    /// #640: a jump's day comes in pages: the channels whose page is still to come stay at the foot of `guide`, with no
+    /// programmes, so the Guide never has fewer channels than before (nor when a page fails).
+    private var awaited: [GuideChannel] = []
     /// #360/#361 (C1): the rows on screen are the small first page (`fetchGuidePreview`), not a guide: the full guide's
     /// first page replaces them, and they are never saved, never commit a version and never set `guideLoadedUntil`.
     private(set) package var guideIsPreview = false
@@ -124,6 +127,7 @@ final package class GuideData {
             generation = guideGeneration
             guideCursor = nil
             loadedGuideIds = []
+            awaited = []
             replacePending = keepVisible && !guide.isEmpty
             stagedGuide = swap && replacePending ? [] : nil
             stagedLoadedAt = nil
@@ -238,14 +242,20 @@ final package class GuideData {
                 replacePending = false
                 // #393 (Codex, high): the asked day, its loaded edge and its rows, together.
                 let jumped = guideAskedWindow != nil
+                var known: [String: [GuideProgramme]] = [:]
                 if let day = guideAskedWindow {
                     guideAskedWindow = nil
+                    if day <= Date(), let today { known = today.programmes } // back on today: what is on now, meanwhile
                     keepToday(before: day)
                     window = day
                     guideLoadedUntil = day.addingTimeInterval(GuideNavigation.loadedDuration)
                 }
-                guide = page.channels
                 loadedGuideIds = Set(page.channels.map(\.id))
+                awaited = jumped && !guideIsPreview && page.nextCursor != nil
+                    ? guide.filter { !loadedGuideIds.contains($0.id) }.map { row in
+                        isGuideHeading(id: row.id) ? row : row.withProgrammes(row.stableId.flatMap { _ in known[row.identityKey] } ?? [])
+                    } : []
+                guide = page.channels + awaited
                 // Codex round 2 (high): a jump's rows are a new day's programmes even when the channels (count, ids) are
                 // the same, so the Guide is told, in the same change as the day and its edge.
                 if jumped && !guideIsPreview { guideProgrammesVersion += 1 }
@@ -257,9 +267,16 @@ final package class GuideData {
                 // id set, instead of rebuilding `Set(guide.map(\.id))` (and
                 // re-filtering into a fresh array) on every page.
                 let additions = page.channels.filter { loadedGuideIds.insert($0.id).inserted }
-                // In place on the store: through the forwarding property it would
-                // copy the whole array for every page.
-                guideStore.guide.append(contentsOf: additions)
+                if awaited.isEmpty {
+                    // In place on the store: through the forwarding property it would
+                    // copy the whole array for every page.
+                    guideStore.guide.append(contentsOf: additions)
+                } else {
+                    let here = guide.dropLast(awaited.count) + additions
+                    awaited = page.nextCursor == nil ? [] : awaited.filter { !loadedGuideIds.contains($0.id) }
+                    guide = here + awaited
+                    guideProgrammesVersion += 1 // often the same channels: told, as a jump's first page is
+                }
             }
             if guideError != nil { guideError = nil }
             if !staged { guideAskedWindow = nil } // the asked day's first page is here
@@ -462,7 +479,8 @@ final package class GuideData {
                 if !self.fromCache {
                     self.window = GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn)
                 }
-                await self.loadGuide(reset: true, keepVisible: self.fromCache, preview: true)
+                // #640: the saved guide stays whole until the new one is (a page that fails never leaves 500 channels).
+                await self.loadGuide(reset: true, keepVisible: self.fromCache, preview: true, swap: self.fromCache)
             }
         }
         initialGuideLoad = task
@@ -555,12 +573,15 @@ final package class GuideData {
     }
 
     private func refreshShownGuide(maxAge: TimeInterval) async {
-        let loaded = guideLoadedAt ?? .distantPast
-        guard fromCache || Date().timeIntervalSince(loaded) > maxAge, !guideBusy, !guidePaging else { return }
-        if stagedGuide != nil, guideHasMore {
-            await loadGuide(reset: false)
+        guard !guideBusy, !guidePaging else { return }
+        if guideHasMore {
+            await resumeStoppedGuide()
             return
         }
+        let loaded = guideLoadedAt ?? .distantPast
+        // A reload of rows that are not every channel's failed before its first page: due whatever their age.
+        let cut = guideError != nil && !rowsWhole
+        guard fromCache || cut || Date().timeIntervalSince(loaded) > maxAge else { return }
         // Codex round 2 (medium): a jump whose first page failed still owns the day asked for: the pass asks for that day
         // (the old day on screen is stale too), never today's, so Try again keeps its target.
         if let asked = guideAskedWindow, !guide.isEmpty {
@@ -570,10 +591,25 @@ final package class GuideData {
         // Review of 386 (medium): a load started while the version answer was awaited (Jump to…'s day) is newer than this
         // pass: its paging is never cancelled for the day this pass was about.
         let generation = guideGeneration
-        if await tryMarkFreshByVersion() { return }
+        if !cut, await tryMarkFreshByVersion() { return }
         guard generation == guideGeneration, !guideBusy, !guidePaging else { return }
         await loadGuide(reset: true, keepVisible: true, swap: true,
                         day: GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn))
+    }
+
+    /// #640: a load that stopped part-way carries on from the page that failed. Its cursor is a place in one answer, so rows
+    /// from a guide that has changed since, or from hours ago, are loaded again whole, behind the ones on screen.
+    private func resumeStoppedGuide() async {
+        let generation = guideGeneration
+        let version = try? await client.guideVersion()
+        guard generation == guideGeneration, !guideBusy, !guidePaging, guideHasMore else { return }
+        let age = Date().timeIntervalSince(stagedLoadedAt ?? guideLoadedAt ?? .distantPast)
+        if version == nil ? age < 3600 : version == loadingVersion && age < Self.staleAfter {
+            await loadGuide(reset: false)
+        } else {
+            await loadGuide(reset: true, keepVisible: true, swap: true,
+                              day: window > Date() ? window : GuideNavigation.rounded(Date()).addingTimeInterval(-GuideNavigation.leadIn))
+        }
     }
 
     package func guideChannel(id: String) -> GuideChannel? {
