@@ -8,6 +8,17 @@ import XCTest
 // Resume position: server vs local source, the Resume / Start over question
 // and when a position is worth saving.
 final class RecordingResumeTests: XCTestCase {
+    /// PigTV #628: the end of a recording is not a place to resume from; a play that ends short of the file broke off.
+    func testTheEndOfARecording() {
+        XCTAssertTrue(RecordingResume.atEnd(position: 3_575, of: 3_600))
+        XCTAssertFalse(RecordingResume.atEnd(position: 3_500, of: 3_600))
+        XCTAssertFalse(RecordingResume.atEnd(position: 3_575, of: nil))
+        XCTAssertFalse(RecordingResume.atEnd(position: 0, of: 0))
+        XCTAssertTrue(RecordingResume.reachedEnd(clock: 3_599.2, duration: 3_600))
+        XCTAssertFalse(RecordingResume.reachedEnd(clock: 1_800, duration: 3_600))
+        XCTAssertTrue(RecordingResume.reachedEnd(clock: 1_800, duration: .nan), "a length it does not say")
+    }
+
     func testResumeFraction() {
         XCTAssertEqual(Recording.resumeFraction(position: 900, duration: 1800), 0.5)
         XCTAssertNil(Recording.resumeFraction(position: 5, duration: 1800), "barely started")
