@@ -446,7 +446,8 @@ package struct RecordPage: View {
         // 1.12.0 (item 2): one width, never cut. Codex R1 #14: a show's three always one row, the words shrinking to
         // fit their share (never 2 + 1); only four choices go 2 × 2 when they do not fit. Follow-up: past the smallest
         // size they wrap (`RecordPillLabel`), never "…". 1.12.1 (I1): the iPad's pills, at touch sizes.
-        RecordPillRows(spacing: Metrics.pillSpacing) {
+        // The iPhone's sheet has one to a row, the full width: three across broke their words.
+        RecordPillRows(spacing: Metrics.pillSpacing, stacked: inSheet) {
             ForEach(whats, id: \.self) { option in
                 let words = Self.pillWords(RecordPlan.title(option, request: request, leagueLabel: leagueLabel))
                 Button { what = option } label: {
@@ -1080,6 +1081,8 @@ private struct RecordPillLabel: View {
 
 private struct RecordPillRows: Layout {
     var spacing: CGFloat
+    /// One to a row (the iPhone's sheet).
+    var stacked = false
 
     /// Each pill's size and how many sit in a row, for a width offered (nil: unbounded).
     private func measure(_ subviews: Subviews, width: CGFloat?) -> (cell: CGSize, perRow: Int) {
@@ -1091,10 +1094,10 @@ private struct RecordPillRows: Layout {
         }
         let offered = width.flatMap { $0.isFinite ? Double($0) : nil }
         let perRow = RecordPopUpRules.pillsPerRow(widest: Double(widest.width), width: offered,
-                                                  count: subviews.count, spacing: Double(spacing))
+                                                  count: subviews.count, spacing: Double(spacing), stacked: stacked)
         // Codex R1 #14: one width, at most its share (a show's three stay one row; their words shrink to fit).
         widest.width = CGFloat(RecordPopUpRules.pillWidth(widest: Double(widest.width), width: offered, perRow: perRow,
-                                                          spacing: Double(spacing)))
+                                                          spacing: Double(spacing), stacked: stacked))
         // Codex R1 #14 follow-up: the height at that width, so words that wrap there (never cut) make every pill as tall.
         let atWidth = ProposedViewSize(width: widest.width, height: nil)
         widest.height = subviews.map { $0.sizeThatFits(atWidth).height }.max() ?? widest.height
