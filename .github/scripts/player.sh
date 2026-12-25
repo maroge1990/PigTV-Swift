@@ -2,7 +2,7 @@
 # player.sh <full|quick|proof> <platform> <simulator>. Trial only: compile, then the player's tests (quick), all unit tests and the player's
 # screen tests (full), or the new tests on the old behaviour, which must fail (proof). What fails runs once more, alone.
 set -uo pipefail
-mode=$1; p=$2; m=$3; mkdir -p out; bad=0; H=.github/scripts
+mode=$1; p=$2; m=$3; E=${4:-expected.txt}; mkdir -p out; bad=0; H=.github/scripts
 export PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden" SIMULATOR_PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden"
 sign=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=)
 compile() { xcodebuild build-for-testing -IDEBuildingContinueBuildingAfterErrors=YES -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV "$@" "${sign[@]}" > out/build.log 2>&1 \
@@ -26,8 +26,8 @@ again() { # what failed in $1, target $2, once more
 only() { sed "s/^/-only-testing:$1\//" "$2" | tr '\n' ' '; }
 case "$mode" in
 quick) run units $(only PigTVTests $H/quick.txt); again units PigTVTests ;;
-proof) run proof $(only PigTVTests $H/expected.txt)
-  while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/expected.txt ;;
+proof) run proof $(only PigTVTests $H/$E)
+  while read -r t; do grep -q "^FAILED $t" out/proof.txt && echo "PROVEN $t" || { echo "NOT PROVEN $t"; bad=1; }; done < $H/$E ;;
 full) run screens $(only PigTVUITests $H/screens.txt); again screens PigTVUITests
   run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests ;;
 esac
