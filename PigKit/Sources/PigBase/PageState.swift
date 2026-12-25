@@ -193,6 +193,9 @@ nonisolated package enum PageWords {
         return "Couldn’t update. Showing what you had at \(since.formatted(date: .omitted, time: .shortened))."
     }
 
+    /// #650: the Guide's channels are there, and its categories are not.
+    package static let categoriesFailed = "Your categories didn’t load, so you can’t choose by category yet."
+
     // MARK: Sport
 
 
