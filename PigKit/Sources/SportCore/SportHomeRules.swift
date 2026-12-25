@@ -126,12 +126,15 @@ nonisolated package enum SportHomeRules {
         return drawn.map { Lane(column: $0, span: spans[$0] ?? 1, limit: (spans[$0] ?? 1) * rows) }
     }
 
+    /// PigTV#677: Coming up's cards on the iPhone when it is the only section, just enough to fill the screen.
+    package static let phoneAlone = 5
+
     /// The iPhone's sections: Live now, Coming up, Catch up, three cards each (Mark, 22 Dec 2026); one with nothing in it
-    /// is not drawn. `unknown` as in `lanes`.
+    /// is not drawn. Coming up alone has `phoneAlone` (Mark, 25 Dec 2026). `unknown` as in `lanes`.
     package static func phoneLanes(catchUp: Int, live: Int, comingUp: Int, unknown: Bool = false) -> [Lane] {
         let counts: [(Column, Int)] = [(.liveNow, live), (.comingUp, comingUp), (.catchUp, catchUp)]
         return counts.filter { $0.1 > 0 || ($0.0 == .comingUp && unknown) }
-            .map { Lane(column: $0.0, span: 1, limit: perColumn) }
+            .map { Lane(column: $0.0, span: 1, limit: $0.0 == .comingUp && live == 0 && catchUp == 0 ? phoneAlone : perColumn) }
     }
 
     /// Where a lane's card goes: rows of `across`, left to right, then down (a two-lane column two across, an iPad in
