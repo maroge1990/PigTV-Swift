@@ -107,7 +107,6 @@
 			membershipExceptions = (
 				"Fixtures/sport-front-0381.json",
 				"Fixtures/sport-front-0427.json",
-				"Fixtures/sport-front-banners.json",
 				"Fixtures/sport-pages-d43.json",
 			);
 			target = B2FE9A013056B8D20018450A /* PigTVUITests */;

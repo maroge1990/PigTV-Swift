@@ -624,15 +624,9 @@ struct SportHomePage: View {
     }
 
     /// A Top Shelf game link (`SportFrontModel.reveal`): focus goes to its card when the home shows it, else to the column.
-    private func reveal(_ value: SportFrontBannerRules.Reveal?, live: [SportsGame], comingUp: [SportsGame],
+    private func reveal(_ value: SportsGame.ID?, live: [SportsGame], comingUp: [SportsGame],
                         limits: (live: Int, comingUp: Int)) {
-        guard let value else { return }
-        // Codex 1.14.0 R1 (medium): the game asked for, not the banner's id (a banner reveal names the banner).
-        let id: String
-        switch value {
-        case .row(let game): id = model.homeReveal ?? game
-        case .banner(let banner, _, _): id = model.homeReveal ?? banner
-        }
+        guard let id = value else { return }
         switch SportHomeRules.revealTarget(id, live: live, comingUp: comingUp, liveLimit: limits.live,
                                            comingUpLimit: limits.comingUp) {
         case .card(let column)?:
