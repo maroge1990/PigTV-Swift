@@ -217,9 +217,10 @@ package struct RecordingsView: View {
         }
     }
 
-    /// The stale notice under the library, once there is one.
+    /// The stale notice under the section on show, once there is one: Scheduled goes by its own list (#620).
     @ViewBuilder
     private var recordedNotice: some View {
+        let state = navigation.section == .scheduled ? model.scheduledState(isEmpty: model.schedules.isEmpty) : self.state
         if state.isStale {
             PigStaleNotice(since: state.staleSince, retry: { await model.loadRecordings() }, identifier: "recordings.stale")
                 .padding(.horizontal, RecordingsMetrics.pagePadding).padding(.bottom, PigSpacing.s)
@@ -235,7 +236,7 @@ package struct RecordingsView: View {
                      phone: compact) {
             recordedOther
         }
-        .safeAreaInset(edge: .bottom) { recordedNotice } // the recordings and the bookings are one answer
+        .safeAreaInset(edge: .bottom) { recordedNotice }
     }
 
     private var recordedShowsDownloads: Bool {
@@ -330,13 +331,6 @@ package struct RecordingsView: View {
                     // Deleted (or gone) meanwhile: nothing to show.
                     Color.clear.onAppear { padCard = nil }
                 }
-            case .all:
-                PadCard(width: .wide, hug: false, close: { padCard = nil }) {
-                    RecordingsPadAllList(items: shelf, progress: { model.progress(for: $0) },
-                                         teams: { RecordingTeams.match($0, games: games, known: knownTeams) },
-                                         league: { RecordingsTV.league($0, games: games) }, client: model.client,
-                                         open: { item in afterCard { padCard = .recording(item.id) } })
-                }
             }
         }
         .ignoresSafeArea()
@@ -347,7 +341,6 @@ package struct RecordingsView: View {
 /// 1.11.0 (iPad): the centred card the Recordings page shows.
 enum RecordingsPadCard: Hashable, Identifiable {
     case recording(Int)
-    case all
     var id: Self { self }
 }
 

@@ -936,7 +936,7 @@ struct RecordedPage<Other: View>: View {
         case .watched, .unwatched:
             let target = row == .watched
             let parts = tile.parts.filter { $0.status == "completed" }
-            after.choose { Task { for part in parts { await model.toggleWatched(part, to: target) } } }
+            after.choose { Task { await model.setWatched(parts, to: target) } }
         case .delete:
             // Codex R1 (high): something still recording asks first (its capture stops and is erased): the card
             // turns into the question; Stop and delete answers it.

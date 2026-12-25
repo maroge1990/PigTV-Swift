@@ -5,7 +5,7 @@ import XCTest
 @testable import SportCore
 
 // #357 (Codex review of 359-360, medium): a cancellation's own reads gave up after `reconcileTries` and left it in
-// progress, and only a recordings load (which stops at a failed `/recordings`) or those reads could settle it: with the
+// progress, and only a recordings load (which stopped, until #620, at a failed `/recordings`) or those reads could settle it: with the
 // files list down, Record stayed disabled for the session. The reads now go on, less often, while it is unresolved, and
 // any accepted scheduled-list read asked for after it was marked settles it.
 @MainActor
@@ -51,13 +51,13 @@ final class ReconcileKeepsGoingTests: XCTestCase {
     }
 
     func testAnyAcceptedReadAskedAfterTheRefusalSettlesIt() async throws {
-        // The refusal's own first read still finds it cancelling; every later read finds the cancel ended.
-        let (browse, request, http) = try await refused { $0 <= 1 ? "cancelling" : "scheduled" }
+        // The refusal's own first read and its reload's still find it cancelling; every later read finds the cancel ended.
+        let (browse, request, http) = try await refused { $0 <= 2 ? "cancelling" : "scheduled" }
         defer { http.stop(); browse.retirePrivateCaches() }
         browse.reconcileRetry = .seconds(30) // its own next read is far off
         let made = await browse.record(request, airing: request.airings[0], before: nil, after: nil)
         XCTAssertFalse(made)
-        for _ in 0..<500 where http.requests(path: "/api/recordings/scheduled").count < 2 {
+        for _ in 0..<500 where http.requests(path: "/api/recordings/scheduled").count < 3 {
             try await Task.sleep(for: .milliseconds(10))
         }
         try await Task.sleep(for: .milliseconds(200))

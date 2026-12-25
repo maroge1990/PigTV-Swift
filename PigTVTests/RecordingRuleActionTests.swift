@@ -55,12 +55,12 @@ final class RecordingRuleActionTests: XCTestCase {
     }
 
     func testAFailedDeleteIsShown() async throws {
-        let http = try server(delete: 404)
+        let http = try server(delete: 500)
         defer { http.stop() }
         let (model, rule) = try model(http)
-        let ok = await model.deleteRule(rule)
+        let ok = await model.deleteRule(id: rule.id)
         XCTAssertFalse(ok)
-        XCTAssertEqual(model.actions.actionError, PageWords.ruleDeleteFailed, "#280: plain words, not the system's")
+        XCTAssertEqual(model.actions.actionError, PageWords.followChangeFailed, "#280: plain words, not the system's")
         XCTAssertNil(model.actions.actionMessage)
     }
 
@@ -71,11 +71,11 @@ final class RecordingRuleActionTests: XCTestCase {
         async let first = model.setRule(rule, enabled: false)
         for _ in 0..<100 where !model.actions.mutationBusy { await Task.yield() }
         XCTAssertTrue(model.actions.mutationBusy, "the sheet's buttons are off while it runs")
-        let second = await model.deleteRule(rule)
+        let second = await model.setRule(rule, enabled: true)
         XCTAssertFalse(second, "a second change while one runs is refused")
         let firstResult = await first
         XCTAssertTrue(firstResult)
         XCTAssertEqual(model.actions.actionMessage, "Rule turned off.")
-        XCTAssertTrue(http.requests(path: "/api/recordings/rules/7", method: "DELETE").isEmpty)
+        XCTAssertEqual(http.requests(path: "/api/recordings/rules/7", method: "PUT").count, 1)
     }
 }

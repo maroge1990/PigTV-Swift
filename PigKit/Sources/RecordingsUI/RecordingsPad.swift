@@ -168,103 +168,6 @@ nonisolated struct RecordingsPadLayout: Equatable, Sendable {
 }
 
 #if os(iOS)
-/// The page's type (A6: the smallest 12, labels 14).
-private enum RecordingsPadType {
-    static let label: Font = .system(size: PigPadType.label, weight: .bold)
-    static let name: Font = .system(size: PigPadType.rowTitle, weight: .semibold)
-    static let status: Font = .system(size: PigPadType.rowTitle, weight: .semibold)
-    static let second: Font = .system(size: PigPadType.meta)
-    static let disc: CGFloat = ((RecordingsPadLayout.rowHeight - 2 * PigSpacing.s - PigSpacing.xs) / 2).rounded(.down)
-    static let statusWidth: CGFloat = 150
-    static let bar: CGFloat = 4
-}
-
-/// R2: the Apple TV's recording row at the iPad's size: a game's two teams (logo and name each), else the title on one or
-/// two lines; the status column (Recording in red, Preparing, Watched or the date, with the league or channel under
-/// it); the mark top-right; Continue's rose progress bar along the foot.
-struct RecordingsPadRow: View {
-    let item: Recording
-    let progress: RecordingProgress
-    let teams: [RecordTeam]?
-    var league: String? = nil
-    var client: APIClient? = nil
-    var showsBar = false
-    let action: () -> Void
-
-    var body: some View {
-        let status = RecordingsTV.status(item, progress: progress, league: league, now: Date())
-        let recording = item.status == "recording"
-        Button(action: action) {
-            HStack(spacing: PigSpacing.m) {
-                Group {
-                    if let teams, teams.count == 2 {
-                        VStack(alignment: .leading, spacing: PigSpacing.xs) {
-                            ForEach(Array(teams.enumerated()), id: \.offset) { _, team in
-                                HStack(spacing: PigSpacing.s) {
-                                    RecordingsPadTeamBadge(team: team, league: league ?? "", client: client)
-                                    Text(team.name).lineLimit(1)
-                                }
-                            }
-                        }
-                    } else {
-                        Text(item.title).lineLimit(2)
-                    }
-                }
-                .font(RecordingsPadType.name)
-                .foregroundStyle(Color.pigText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(Color.pigBorder).frame(width: 1, height: 56)
-                VStack(alignment: .leading, spacing: PigSpacing.xxs) {
-                    Text(status.0).font(RecordingsPadType.status).lineLimit(1)
-                        .foregroundStyle(recording ? Color.pigLiveText : Color.pigText)
-                    if let second = status.1 {
-                        Text(second).font(RecordingsPadType.second).foregroundStyle(Color.pigSecondary).lineLimit(1)
-                    }
-                }
-                .pigFigures()
-                .frame(width: RecordingsPadType.statusWidth, alignment: .leading)
-            }
-            .padding(.horizontal, PigSpacing.m).padding(.vertical, PigSpacing.s)
-            .frame(maxWidth: .infinity, minHeight: CGFloat(RecordingsPadLayout.rowHeight),
-                   maxHeight: CGFloat(RecordingsPadLayout.rowHeight))
-            .opacity(progress.watched ? 0.55 : 1)
-            .overlay(alignment: .topTrailing) {
-                if let mark = RecordingsTV.mark(item, progress: progress) {
-                    PigRecordingMark(state: mark).padding(PigSpacing.s).accessibilityHidden(true)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if showsBar {
-                    PigProgressBar(fraction: progress.barFraction, height: RecordingsPadType.bar)
-                        .padding(.horizontal, PigSpacing.m).padding(.bottom, PigSpacing.xs)
-                        .accessibilityIdentifier("recordings.row.bar")
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(RecordingLabel.text(item, progress: progress))
-        .accessibilityValue(RecordingsTV.mark(item, progress: progress)?.words ?? "")
-        .accessibilityIdentifier("recordings.row")
-    }
-}
-
-/// Also fix: a game's team always draws its logo (`SportBadge`, through the logo cache; its letters only while the logo
-/// loads or when the team has none), beside its name: never two grey one-letter discs.
-private struct RecordingsPadTeamBadge: View {
-    let team: RecordTeam
-    let league: String
-    let client: APIClient?
-
-    var body: some View {
-        SportBadge(name: team.name, logo: team.logo, league: league, client: client, size: RecordingsPadType.disc,
-                   monogram: RecordingsTV.monogram(team.name))
-            .frame(width: RecordingsPadType.disc, height: RecordingsPadType.disc)
-    }
-}
-
 /// A ScrollView exactly as tall as its content, up to `cap` (R7: a card hugs its content and scrolls inside only past its
 /// cap).
 struct PadHugScroll<Content: View>: View {
@@ -429,34 +332,6 @@ struct RecordingPadCard: View {
         if let error = model.actionError {
             Text(error).font(.system(size: PigPadType.meta)).foregroundStyle(Color.pigSecondary).multilineTextAlignment(.center)
         }
-    }
-}
-
-/// R4: "All N recordings ›": every recording as the page's rows, two columns, in a card that scrolls inside.
-struct RecordingsPadAllList: View {
-    let items: [Recording]
-    let progress: (Recording) -> RecordingProgress
-    let teams: (Recording) -> [RecordTeam]?
-    let league: (Recording) -> String?
-    let client: APIClient
-    let open: (Recording) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PigSpacing.m) {
-            Text("All recordings").font(.system(size: PigPadType.heading, weight: .bold)).accessibilityAddTraits(.isHeader)
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: CGFloat(RecordingsPadLayout.columnGap)), GridItem(.flexible())],
-                          spacing: CGFloat(PadMetrics.gap)) {
-                    ForEach(items) { item in
-                        RecordingsPadRow(item: item, progress: progress(item), teams: teams(item), league: league(item),
-                                         client: client, showsBar: progress(item).fraction != nil) { open(item) }
-                            .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-                            .clipShape(RoundedRectangle(cornerRadius: PigRadius.card, style: .continuous))
-                    }
-                }
-            }
-        }
-        .accessibilityIdentifier("recordings.allPage")
     }
 }
 #endif
