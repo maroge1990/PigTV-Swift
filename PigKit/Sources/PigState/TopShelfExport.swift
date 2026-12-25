@@ -163,12 +163,18 @@ extension BrowseModel {
 
     private func topShelfEntry(_ row: GuideChannel, now: Date) -> TopShelfSnapshot.Entry {
         let current = GuideNavigation.programme(in: row.programmes, at: now)
-        let next = row.programmes.filter { $0.start >= (current?.end ?? now) && $0.end > $0.start }
-            .min { $0.start < $1.start }
-        let slots = [current, next].compactMap { $0 }
-            .map { TopShelfSnapshot.Slot(title: $0.title, start: $0.start, end: $0.end) }
+        // #649: what follows too, for about a day: the Top Shelf is read long after the app last ran, and its titles say
+        // what is on then. Each once (a provider may list a programme twice), also one that starts a little before the last ends.
+        var slots = [current].compactMap { $0 }
+        for programme in row.programmes.filter({ $0.start < now.addingTimeInterval(TopShelfSnapshot.programmeSpan) && $0.end > $0.start })
+            .sorted(by: { $0.start < $1.start }) {
+            let follows = slots.last.map { programme.start > $0.start && programme.end > $0.end } ?? (programme.start >= now)
+            if follows { slots.append(programme) }
+        }
         return TopShelfSnapshot.Entry(id: row.rawID, sourceId: row.sourceId, name: row.name, number: number(for: row),
-                                      logo: absoluteLogo(logo(for: row)), programmes: slots, stableId: row.stableId)
+                                      logo: absoluteLogo(logo(for: row)),
+                                      programmes: slots.map { TopShelfSnapshot.Slot(title: $0.title, start: $0.start, end: $0.end) },
+                                      stableId: row.stableId)
     }
 
     /// The logo as an absolute http(s) URL (relative server paths resolved
