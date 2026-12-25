@@ -1,6 +1,5 @@
 import XCTest
 import AVFoundation
-import Combine
 @testable import GuideUI
 @testable import PigBase
 @testable import PigState
@@ -266,16 +265,17 @@ final class RealPlaybackTests: XCTestCase {
         playback.start()
         try await waitFor("playing before exit") { isPlaying(playback) }
         var returnedToTuning = false
-        let observation = playback.$ready.dropFirst().sink { ready in
-            if !ready && !playback.stopping { returnedToTuning = true }
+        // As the screen draws it: after each change.
+        let observation = Invalidations.following(playback, reads: { _ = (playback.ready, playback.stopping) }) {
+            if !playback.ready && !playback.stopping { returnedToTuning = true }
         }
         _ = await playback.stop()
-        XCTAssertFalse(returnedToTuning, "stop must publish its closing state before clearing ready")
+        XCTAssertFalse(returnedToTuning, "never drawn as tuning again: stopping and not ready arrive together")
         XCTAssertTrue(playback.stopping)
         XCTAssertFalse(playback.ready)
         XCTAssertNil(playback.player.currentItem)
         XCTAssertEqual(server.http.requests(path: "/api/playback/s1", method: "DELETE").count, 1)
-        withExtendedLifetime(observation) {}
+        observation.stop()
         server.http.stop()
     }
 
@@ -873,19 +873,18 @@ final class RealPlaybackTests: XCTestCase {
         let playback = RecordingPlayerModel(recording: try inProgressRecording(), client: try server.client(), fromLive: true)
         // Ended the moment it is ready: this runs before the player can report that it plays.
         let ended = Locked(false)
-        let ready = playback.$ready.filter { $0 }.first().sink { _ in
-            Task { @MainActor in
-                XCTAssertFalse(playback.hasPlayed)
-                repeats.value = 30
-                ended.value = true
-                playback.handleLiveStreamEnded()
-            }
+        let ready = Invalidations.following(playback, reads: { _ = playback.ready }) {
+            guard playback.ready, !ended.value else { return }
+            XCTAssertFalse(playback.hasPlayed)
+            repeats.value = 30
+            ended.value = true
+            playback.handleLiveStreamEnded()
         }
         playback.start()
         try await waitFor("the live recording to play", timeout: 25) { ended.value && playback.hasPlayed }
         XCTAssertGreaterThan(playback.player.currentTime().seconds, 140, "the live point now, not the one found before")
         XCTAssertNil(playback.error)
-        ready.cancel()
+        ready.stop()
         await playback.stop()
         server.http.stop()
     }
