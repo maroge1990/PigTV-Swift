@@ -13,7 +13,7 @@ The Sport tab, follows and hide-scores. The server decides what is a game; the a
 | Pages' data, no page draws it since the sport pages went | `LeaguePageModel`, `NFLPageModel`, `F1PageModel` (also Hide scores), `CricketPageModel`, `SportEventsPageModel` |
 | Follows | `SportFollowSettingsView`, `SportFollowSettingsModel`, `SportFollowModels`, `SettingsSportHomeView`, `SettingsSport` |
 | Shared rows' words, line art, sizes | `SportSkeletonModels`, `SportPageParts`, `SportLineArt`, `SportMetrics` |
-| "Remind me" at the start; a failure said over everything | `AppModel.remindWhenStarts`, `AppModel.say` (PigState), `WatchReminderAlert` (PigKit) |
+| "Remind me" at the start; a failure said over everything | `AppModel.remindWhenStarts` (looks the game up again: `SportStartCheck`), `AppModel.say` (PigState), `WatchReminderAlert` (PigKit) |
 | "Watch on…" for a guide event | `SportModel`, `SportModels`, `SportChannelCard` |
 
 **Read as needed:** [`ARCHITECTURE.md`](../ARCHITECTURE.md) › Sport, and Settings › Sport · server
@@ -25,7 +25,7 @@ C-P/C-Q/C-S/C-T/C-V pages.
 - Banners: `SportFrontBannersTests`
 - Lists and cards: `SportScheduleRulesTests`, `SportScheduleMemoTests`, `SportUpcomingPagingTests`, `SportPlannedRecordTests`, `SportLiveGridRulesTests`, `SportCard*Tests`, `SportListFilterTests`
 - Pages: `SportPage*Tests`, `CricketPageTests`, `F1PageTests`, `NFLPageTests`, `SportEventsTests`
-- Remind me, failures said late: `WatchReminderTests`, `AppNoticeTests`, `QuickRecordPressReadTests`
+- Remind me, failures said late: `WatchReminderTests`, `SportStartCheckTests`, `AppNoticeTests`, `QuickRecordPressReadTests`
 - Follows, hidden scores: `SportFollowTests`, `SettingsSport*Tests`, `SportSpoiler*Tests`, `SportHideScoresWriterTests`
 
 **Screen tests:** `SportHomeUITests`, `SportFrontUITests`, `SportUpcomingUITests`,
