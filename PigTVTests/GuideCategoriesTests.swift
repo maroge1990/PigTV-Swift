@@ -70,15 +70,15 @@ final class GuideCategoriesTests: XCTestCase {
                      GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "kids", programmes: []),
                      GuideChannel(rawID: "b", sourceId: 1, name: "ABC Kids", logo: nil, category: "Films", programmes: []),
                      GuideChannel(rawID: "c", sourceId: 2, name: "Cinema", logo: nil, category: "films", programmes: [])]
-        let all = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false, favouriteKeys: [],
+        let all = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false, favourites: ChannelSet(),
                                       hidden: [kids])
         XCTAssertEqual(all.map(\.category), ["news", "Films", "films"],
                        "the kids listing leaves All; the same channel's other listing stays")
         let favourites = GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: true,
-                                             favouriteKeys: Set(guide.map(\.id)), hidden: [kids])
+                                             favourites: ChannelSet(guide), hidden: [kids])
         XCTAssertTrue(favourites.contains { $0.rawID == "b" }, "Favourites keep a channel in a hidden category")
         XCTAssertEqual(GuideRowFilter.rows(from: guide, categories: nil, search: "", onlyFavourites: false,
-                                           favouriteKeys: []).count, 4, "nothing hidden: everything")
+                                           favourites: ChannelSet()).count, 4, "nothing hidden: everything")
     }
 
     func testThePanelSaysTheEpisodeTitleUnderTheProgrammeAndChannel() {

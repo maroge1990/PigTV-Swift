@@ -45,7 +45,7 @@ extension BrowseModel {
         if title == plain(programme.title) {
             // A card opened before the guide was read again shows the episode that was here (Codex, round 2's check, high).
             // By the channel's own identity: a playlist put in another order gives it another id.
-            let current = guide.first { $0.identityKey == channel.identityKey } ?? guide.first { $0.id == channel.id }
+            let current = guideRow(for: channel)
             if let now = current?.programmes
                 .first(where: { Int64($0.startTime) == Int64(programme.startTime) }), !Self.sameEpisode(now, programme) { return true }
             // The first list has nothing to compare with: read well after the guide, any of its bookings may have moved since.
@@ -53,7 +53,7 @@ extension BrowseModel {
             guard fromCache || recordingStore.movedStarts[schedule.id].map({ $0 > guideLoadedAt ?? .distantPast }) == true
                     || guideLoadedAt.map({ recordingStore.firstListed[schedule.id] ?? $0 > $0.addingTimeInterval(120) }) == true else { return false }
         }
-        let listed = channel.programmes.isEmpty ? guide.first { $0.id == channel.id }?.programmes ?? [] : channel.programmes
+        let listed = channel.programmes.isEmpty ? programmes(of: channel) : channel.programmes
         return listed.contains {
             plain($0.title) == title && Int64($0.startTime) != Int64(programme.startTime)
                 && abs($0.startTime - programme.startTime) <= Self.followsWithin
