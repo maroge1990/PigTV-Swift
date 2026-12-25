@@ -48,7 +48,7 @@ extension AppModel {
                   let event = Self.eventToActOn(game, at: Date()) else { return }
             // One not on yet: what is playing stays until it starts, as "Watch when it starts" does.
             if tap.action == .watch, SportFrontText.playable(game, at: Date()) == nil {
-                watchWhenStarts(event)
+                watchWhenStarts(event, gameID: id)
                 return
             }
         }
@@ -74,7 +74,7 @@ extension AppModel {
                   let game = browse.sportFront.front?.game(id), let event = Self.eventToActOn(game, at: Date()) else { return }
             if tap.action == .record { record(event, game: game) }
             else if let onAir = SportFrontText.playable(game, at: Date()) { playSportEvent(onAir) }
-            else { watchWhenStarts(event) }
+            else { watchWhenStarts(event, gameID: id) }
         case .recording:
             requestedTab = "recordings"
             guard let recording else { return }
@@ -86,11 +86,15 @@ extension AppModel {
         }
     }
 
+    /// The front page's card of an event.
+    func cardID(of event: SportEvent) -> String? {
+        browse?.sportFront.front?.games.first { SportFrontText.event($0)?.id == event.id }?.id
+    }
+
     /// Remind me, kept by the server by the front card's id (`card`, else found by the event). Says so when the server
     /// sends alerts and did not keep it.
     package func tellServer(reminder event: SportEvent, on: Bool, card: String? = nil) {
-        let found = browse?.sportFront.front?.games.first { SportFrontText.event($0)?.id == event.id }
-        let id = card ?? found?.id
+        let id = card ?? cardID(of: event)
         Task { [weak self] in
             if let id, await AlertCenter.shared.remind(gameID: id, on: on) { return }
             guard id != nil || AlertCenter.shared.serverMaySend else { return }

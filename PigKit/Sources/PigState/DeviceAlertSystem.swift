@@ -113,10 +113,10 @@ final package nonisolated class AlertResponses: NSObject, UNUserNotificationCent
         }))
     }
 
-    /// Shown while the app is open too.
+    /// Shown while the app is open too, but for a game the app itself is about to ask about (`ReminderAlerts`).
     package func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .list, .sound])
+        completionHandler(ReminderAlertGate.holds(notification.request) ? [] : [.banner, .list, .sound])
     }
 
     package func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
