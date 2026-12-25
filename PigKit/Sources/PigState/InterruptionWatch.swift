@@ -13,9 +13,10 @@ final package class InterruptionWatch {
     package init(_ player: AVPlayer, onScreen: @escaping @MainActor () -> Bool = InterruptionWatch.appOnScreen,
                  resume: @escaping @MainActor () -> Void) {
         let center = NotificationCenter.default
+        let reasonKey = AVPlayer.rateDidChangeReasonKey
         observers = [
             center.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { @Sendable [weak self] note in
-                let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey]
+                let reason = note.userInfo?[reasonKey]
                 let interrupted = (reason as? AVPlayer.RateDidChangeReason) == .audioSessionInterrupted
                     || (reason as? String) == AVPlayer.RateDidChangeReason.audioSessionInterrupted.rawValue
                 MainActor.assumeIsolated {
