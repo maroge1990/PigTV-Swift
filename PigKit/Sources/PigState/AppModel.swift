@@ -1234,7 +1234,7 @@ final package class AppModel: ChangeSuppressing {
             playSportEvent(event, channel: chosen)
             return
         }
-        whenItStarts(event, on: chosen, gameID: gameID) { app, event, channel in
+        whenItStarts(event, on: chosen, card: startCard(gameID)) { app, event, channel, _ in
             app.pendingWatchTask = nil
             app.playFromOutside(event, channel: channel)
         }
@@ -1242,21 +1242,27 @@ final package class AppModel: ChangeSuppressing {
 
     /// PigTV#626 (Mark, 24 Dec 2026: "Ask first"): "Remind me": at the start a question with a Watch button, never a
     /// switch by itself, whatever is playing (before, it left a recording or another game for it). Nothing is asked when
-    /// the game is already playing, on that channel or (PigTV#652) any other that airs it. As `watchWhenStarts`, one at a time and only while the app stays in the foreground.
+    /// the game is already playing, on that channel or (PigTV#652) any other that airs it. As `watchWhenStarts`, one at a
+    /// time and only while the app stays in the foreground.
     package func remindWhenStarts(_ event: SportEvent, channel: SportEventChannel? = nil, gameID: String? = nil, now: Date = Date()) {
         guard let chosen = channel ?? event.best else { return }
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
-        remind(event, on: chosen, gameID: gameID, moves: 0)
+        remind(event, on: chosen, card: startCard(gameID), moves: 0)
     }
 
-    private func remind(_ event: SportEvent, on channel: SportEventChannel, gameID: String?, moves: Int) {
-        whenItStarts(event, on: channel, gameID: gameID, moves: moves) { app, event, channel in
+    /// The card a wait goes by, with its start as the front page has it now.
+    private func startCard(_ gameID: String?) -> SportStartCheck.Card? {
+        gameID.map { SportStartCheck.Card(id: $0, start: nil).read(in: browse?.sportFront.front) }
+    }
+
+    private func remind(_ event: SportEvent, on channel: SportEventChannel, card: SportStartCheck.Card?, moves: Int) {
+        whenItStarts(event, on: channel, card: card, moves: moves) { app, event, channel, card in
             guard !SportStartCheck.isWatching(app.shownPlayback?.channel.id, event: event, on: channel, now: Date()) else {
                 app.pendingWatchTask = nil
                 return
             }
-            let asked = WatchReminder(event: event, channel: channel, gameID: gameID)
+            let asked = WatchReminder(event: event, channel: channel, card: card)
             app.askedWatch = asked
             // The question goes with the airing: Watch could no longer play it.
             app.pendingWatchTask = Task { [weak app] in
@@ -1269,22 +1275,26 @@ final package class AppModel: ChangeSuppressing {
 
     /// The question's answer. Watch plays the reminder's channel, only while it airs the game (`WatchOn.play`, checked
     /// again just before its resolve); one that no longer does plays nothing and says so. PigTV#652: the game is looked up
-    /// again first (the question may have been up a while): moved, the reminder waits for its new time.
+    /// again first (the question may have been up a while): moved, it says so and the reminder waits for its new time.
     package func answerWatchReminder(_ asked: WatchReminder, watch: Bool, now: Date = Date()) {
         guard askedWatch == asked else { return }
         cancelPendingWatch()
         guard watch else { return }
         let shown = shownPlayback, page = presenter.generation
         pendingWatchTask = Task { [weak self] in
-            guard let found = await self?.lookAgain(asked.event, on: asked.channel, gameID: asked.gameID, now: now) else { return }
+            guard let (found, card) = await self?.lookAgain(asked.event, on: asked.channel, card: asked.card, now: now) else { return }
             // Cancelled: signed out, in the background, or another watch set. Something else opened meanwhile stays.
             guard !Task.isCancelled, let self else { return }
             self.pendingWatchTask = nil
-            guard self.shownPlayback === shown, self.presenter.generation == page else { return }
+            guard self.shownPlayback == nil || self.shownPlayback === shown,
+                  self.presenter.presented == nil || self.presenter.generation == page else { return }
             guard case .now(let event, let channel) = found, let current = WatchOn.play(event, on: channel, now: now) else {
-                let words = PlayerQualityList.notAiring(asked.channel.name)
+                var words = PlayerQualityList.notAiring(asked.channel.name)
+                if case .later(let event, let channel) = found {
+                    words = WatchReminder.moved
+                    self.remind(event, on: channel, card: card, moves: 1)
+                }
                 if self.shownPlayback == nil { self.error = words } else { self.playerNotice = words }
-                if case .later(let event, let channel) = found { self.remind(event, on: channel, gameID: asked.gameID, moves: 1) }
                 return
             }
             self.playFromOutside(current, channel: channel, withinAiring: true)
@@ -1303,8 +1313,8 @@ final package class AppModel: ChangeSuppressing {
     /// Runs `then` at the event's start on the channel, unless cancelled first (`cancelPendingWatch`). PigTV#652: the game is
     /// looked up again then: over, cancelled or postponed, nothing runs; moved later, it waits for that (three times at
     /// most); else `then` gets it as it is now.
-    private func whenItStarts(_ event: SportEvent, on channel: SportEventChannel, gameID: String?, moves: Int = 0,
-                              then: @escaping @MainActor (AppModel, SportEvent, SportEventChannel) -> Void) {
+    private func whenItStarts(_ event: SportEvent, on channel: SportEventChannel, card: SportStartCheck.Card?, moves: Int = 0,
+                              then: @escaping @MainActor (AppModel, SportEvent, SportEventChannel, SportStartCheck.Card?) -> Void) {
         let pending = PendingWatch(eventID: event.id, title: event.title, channelName: channel.name, at: event.start(on: channel))
         pendingWatch = pending
         pendingWatchTask = Task { [weak self] in
@@ -1312,14 +1322,14 @@ final package class AppModel: ChangeSuppressing {
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             // Cancelled as it woke: a newer one for the same game may be waiting, and equal to this one.
             guard !Task.isCancelled, self?.pendingWatch == pending,
-                  let found = await self?.lookAgain(event, on: channel, gameID: gameID) else { return }
+                  let (found, card) = await self?.lookAgain(event, on: channel, card: card) else { return }
             guard !Task.isCancelled, let self, self.pendingWatch == pending else { return }
             self.pendingWatch = nil
             switch found {
             case .now(let event, let channel):
-                then(self, event, channel)
+                then(self, event, channel, card)
             case .later(let event, let channel) where moves < SportStartCheck.maxMoves:
-                self.whenItStarts(event, on: channel, gameID: gameID, moves: moves + 1, then: then)
+                self.whenItStarts(event, on: channel, card: card, moves: moves + 1, then: then)
             case .later, .off:
                 self.pendingWatchTask = nil
             }
@@ -1329,14 +1339,15 @@ final package class AppModel: ChangeSuppressing {
     /// How long a reminder waits for the server before it takes the game as it was.
     package static var lookAgainLimit: Duration = .seconds(5)
 
-    /// PigTV#652: the game as the server has it now (`SportStartCheck`): the front page's card, else the C-I events. An
-    /// answer that fails or is late counts as none.
-    private func lookAgain(_ event: SportEvent, on channel: SportEventChannel, gameID: String?, now: Date? = nil) async -> SportStartCheck.Found {
-        guard let browse, !browse.isFixture else { return .now(event, channel) }
+    /// PigTV#652: the game as the server has it now (`SportStartCheck`): the front page's card, else the C-I events; and the
+    /// card as it was read. An answer that fails or is late counts as none.
+    private func lookAgain(_ event: SportEvent, on channel: SportEventChannel, card: SportStartCheck.Card?,
+                           now: Date? = nil) async -> (SportStartCheck.Found, SportStartCheck.Card?) {
+        guard let browse, !browse.isFixture else { return (.now(event, channel), card) }
         let client = browse.client, limit = Self.lookAgainLimit
         let answer = await withTaskGroup(of: (SportFront?, [SportEvent]?)?.self) { group in
             group.addTask {
-                if let gameID, let front: SportFront = try? await client.decodedOffMain("sports/front"), front.game(gameID) != nil {
+                if let card, let front: SportFront = try? await client.decodedOffMain("sports/front"), front.game(card.id) != nil {
                     return (front, nil)
                 }
                 let events: SportEventsResponse? = try? await client.decodedOffMain("sports/events",
@@ -1348,7 +1359,8 @@ final package class AppModel: ChangeSuppressing {
             group.cancelAll()
             return first
         }
-        return SportStartCheck.check(event, on: channel, gameID: gameID, front: answer?.0, events: answer?.1, now: now ?? Date())
+        let found = SportStartCheck.check(event, on: channel, card: card, front: answer?.0, events: answer?.1, now: now ?? Date())
+        return (found, card?.read(in: answer?.0))
     }
 
     /// Drops a watch or a reminder that is waiting, and a reminder's question on screen.
@@ -1661,13 +1673,14 @@ nonisolated package struct PendingWatch: Equatable, Sendable {
 nonisolated package struct WatchReminder: Equatable, Sendable {
     package let event: SportEvent
     package let channel: SportEventChannel
-    /// Its C-R card's id, to look it up again (PigTV#652).
-    package var gameID: String? = nil
+    /// Its C-R card, to look it up again (PigTV#652).
+    package var card: SportStartCheck.Card? = nil
     package var title: String { event.title }
     package var message: String { "Starting now on \(channel.name)" }
     package var ends: Date { event.end(on: channel) }
     package static let watch = "Watch"
     package static let notNow = "Not now"
+    package static let moved = "The game now starts later. PigTV will ask you again then."
 }
 
 /// What the Offline screen says (review of 205, H1): its title and one line (N11). It retries by itself every 20 s.
