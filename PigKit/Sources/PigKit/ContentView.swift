@@ -397,7 +397,7 @@ struct PlayerHost: View {
 }
 
 struct PlayerScreen: View {
-    @ObservedObject var playback: PlaybackModel
+    let playback: PlaybackModel
     let app: AppModel
     @Environment(\.dismiss) private var dismiss
     /// tvOS: the button that holds focus in the tuning, reconnecting, error and conflict states. Without a claim the
@@ -407,7 +407,7 @@ struct PlayerScreen: View {
     @State private var lastInput = Date()
     /// Codex review of 406: a finger on a control or the scrub bar keeps the controls up.
     @State private var hold = PlayerControlHold()
-    @StateObject private var pip = PiPHandle()
+    @State private var pip = PiPHandle()
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// 1.10.0 (SPEC-1.10.0 P1, P6): the card, pills, transport and open list. Build 31: PigTV's controls are the only
