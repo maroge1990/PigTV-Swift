@@ -75,7 +75,7 @@ final class RecordingRuleActionTests: XCTestCase {
         XCTAssertFalse(second, "a second change while one runs is refused")
         let firstResult = await first
         XCTAssertTrue(firstResult)
-        XCTAssertEqual(model.actions.actionMessage, "Rule turned off.")
+        XCTAssertNil(model.actions.actionMessage, "#682: a plain success says nothing")
         XCTAssertEqual(http.requests(path: "/api/recordings/rules/7", method: "PUT").count, 1)
     }
 }
