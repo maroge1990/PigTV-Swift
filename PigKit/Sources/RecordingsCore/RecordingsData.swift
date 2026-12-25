@@ -757,8 +757,8 @@ final package class RecordingsData {
     }
 
     /// 1.6.2 (item 29, #329): "Record on B instead": the game's schedule (not started) moves to `airing`, keeping its id,
-    /// game and padding (the web's words when it has: "Now recording on B instead of A."). A refusal says why in the
-    /// server's words (it started recording meanwhile, or something else has that slot).
+    /// game and padding. A move that works says nothing (#682: no descriptors). A refusal says why in the server's words
+    /// (it started recording meanwhile, or something else has that slot).
     /// `ownsSlot` (1.12.0, Codex R1 #3): as `schedule`'s.
     package func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool {
         guard ownsSlot || !mutationBusy, !isRetired else { return false }
@@ -770,12 +770,11 @@ final package class RecordingsData {
         defer { mutationBusy = false }
         let channel = airing.channel
         do {
-            let moved = try await client.moveSchedule(id: schedule.id, to: ScheduleMoveBody(
+            _ = try await client.moveSchedule(id: schedule.id, to: ScheduleMoveBody(
                 sourceId: channel.sourceId, channelItemId: channel.rawID, stableId: channel.stableId, channelName: channel.name,
                 channelLogo: channel.logo,
                 programStart: airing.programme.startTime, programEnd: airing.programme.endTime))
             await loadRecordings(startedAfter: Date())
-            actionMessage = PageWords.movedRecordingText(to: moved.channel_name ?? channel.name, from: schedule.channel_name)
             PigHaptic.play(.record)
             return true
         } catch PigTVError.serverMessage(let text, _) {
