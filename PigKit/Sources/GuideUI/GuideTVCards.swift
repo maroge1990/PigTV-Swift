@@ -27,7 +27,7 @@ struct GuideTVProgrammeCard: View {
     @FocusState private var focused: Action?
 
     /// The loaded guide's copy of the channel (it extends and refreshes), else the one the card opened with.
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.programmes(of: channel, near: programme) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -147,7 +147,7 @@ struct GuideTVChannelCard: View {
     let openProgramme: (GuideProgramme) -> Void
     @FocusState private var watchFocused: Bool
 
-    private var programmes: [GuideProgramme] { model.programmes(of: channel) }
+    private var programmes: [GuideProgramme] { model.schedule(of: channel) }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
