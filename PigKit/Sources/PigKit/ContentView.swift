@@ -442,28 +442,17 @@ struct PlayerScreen: View {
                             .pigPrimaryButton().playerStateFocus($stateFocus)
                     }
                 }
-            } else if playback.reconnecting {
-                // Build 29: the tuning card on iOS too.
-                VStack(spacing: PigSpacing.l) {
-                    TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
-                               message: "Reconnecting…")
-                        .tuningCardFocus($stateFocus)
-                    if TuningCardContent.showsClose {
-                        Button(PageWords.closePlayer) { dismiss() }.playerStateFocus($stateFocus)
-                    }
-                }
-                .environment(\.colorScheme, .dark)
-                #if os(tvOS)
-                .onExitCommand { dismiss() }
-                #endif
             } else {
                 // #349: one layer from the resolve until the first picture. The player is installed underneath once
                 // `ready` (#6: it loads there while the HDMI mode switches and the first segments arrive), and the one
                 // tuning card stays above it with the same identity, so it is not rebuilt (a second "Tuning…" screen,
                 // its slow hint's clock restarted) when `ready` flips. The card owns the remote (Close, Menu) until the
                 // picture shows (1.12.0, T17: on Apple TV the card itself holds the focus and Menu closes; no Close).
+                // The same card says "Reconnecting…"; on touch the player stays underneath it (PigTV #616).
+                let tuning = PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed,
+                                                                reconnecting: playback.reconnecting)
                 ZStack {
-                    if playback.ready {
+                    if PlayerScreenLayers.showsPlayer(ready: playback.ready, reconnecting: playback.reconnecting) {
                         Group {
                             #if os(tvOS)
                             CustomPlayerView(playback: playback, app: app) { app.closePlayer(playback) }
@@ -471,22 +460,23 @@ struct PlayerScreen: View {
                                 // (it takes focus then).
                                 .disabled(!playback.hasPlayed)
                             #else
-                            touchPlayer
+                            touchPlayer(controls: !tuning)
                                 // #349: the card's Close is the only one: the player under it takes no touch until the
                                 // picture shows (its controls are drawn from then, `touchPlayer`).
-                                .allowsHitTesting(playback.hasPlayed)
+                                .allowsHitTesting(!tuning)
+                                .accessibilityHidden(tuning)
                             #endif
                         }
                         .overlay(alignment: .top) {
-                            if playback.hasPlayed, playback.buffering { BufferingPill().allowsHitTesting(false) }
+                            if !tuning, playback.buffering { BufferingPill().allowsHitTesting(false) }
                         }
                     }
-                    if PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed) {
+                    if tuning {
                         ZStack {
                             Color.pigMediaCanvas.ignoresSafeArea()
                             VStack(spacing: PigSpacing.l) {
                                 TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
-                                           message: "Tuning…")
+                                           message: playback.reconnecting ? "Reconnecting…" : "Tuning…")
                                     .tuningCardFocus($stateFocus)
                                 // 1.12.0 (T17, TC4): Apple TV has no Close player here (Menu/Back closes the player);
                                 // touch keeps it.
@@ -562,12 +552,13 @@ struct PlayerScreen: View {
         // #132: an installed player with no picture yet shows the tuning card, which claims focus (its Close
         // on touch; 1.12.0, T17: the card itself on Apple TV). #349: the same
         // card as while resolving, so the claim is made once.
-        return PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed) ? "tuning" : "ready"
+        return PlayerScreenLayers.showsTuningCard(ready: playback.ready, hasPlayed: playback.hasPlayed, reconnecting: false)
+            ? "tuning" : "ready"
     }
 
     #if os(iOS)
     /// The picture (AVKit, with its own controls off) and PigTV's controls over it (build 31).
-    private var touchPlayer: some View {
+    private func touchPlayer(controls: Bool) -> some View {
         ZStack {
             NativePlayer(player: playback.player, pip: pip, onClosed: { app.closePlayer(playback) })
                 .ignoresSafeArea()
@@ -584,7 +575,7 @@ struct PlayerScreen: View {
                 .accessibilityLabel("Video")
                 .accessibilityHint("Shows or hides the player controls")
             // #349: no controls under the tuning card (its Close is the only one) until the picture shows.
-            if padChrome.visible, playback.hasPlayed, let browse = app.browse {
+            if padChrome.visible, controls, let browse = app.browse {
                 PadLivePlayerChrome(playback: playback, app: app, browse: browse, pip: pip, slim: !padPlayer, state: $padChrome,
                                     close: { dismiss() }, touch: { lastInput = Date() })
                     .transition(.opacity)
@@ -608,9 +599,21 @@ struct PlayerScreen: View {
 }
 
 /// #349: the player screen's tuning layer (pure, `PlayerTuningCardTests`): one tuning card from the resolve until the
-/// first picture, whether or not the item is installed underneath yet.
+/// first picture, whether or not the item is installed underneath yet, and while the stream reconnects.
 nonisolated enum PlayerScreenLayers {
-    static func showsTuningCard(ready: Bool, hasPlayed: Bool) -> Bool { !(ready && hasPlayed) }
+    static func showsTuningCard(ready: Bool, hasPlayed: Bool, reconnecting: Bool) -> Bool { reconnecting || !(ready && hasPlayed) }
+
+    /// PigTV #616: on touch the player stays while the stream reconnects. Its view owns Picture in Picture, which closed for
+    /// good each time the stream had to reconnect. The Apple TV's is put in again with the new stream.
+    static func showsPlayer(ready: Bool, reconnecting: Bool, touch: Bool = PlayerScreenLayers.touch) -> Bool {
+        reconnecting ? touch : ready
+    }
+
+    #if os(iOS)
+    static let touch = true
+    #else
+    static let touch = false
+    #endif
 }
 
 
