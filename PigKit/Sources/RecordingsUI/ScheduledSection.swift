@@ -58,10 +58,10 @@ struct BookingLook {
     var showsBadges: Bool { sides.count == 2 && sides.contains { $0.logo != nil } }
 
     /// A booking as the Sport data shows it (the Scheduled rows, and #416: a missed one's card).
-    static func make(_ item: ScheduledRecording, front: SportFront?, labels: [String: String]) -> BookingLook {
+    /// `known`: every team with a logo (`RecordingTeams.known`), worked out once for all the rows.
+    static func make(_ item: ScheduledRecording, front: SportFront?, labels: [String: String], known: [RecordTeam]) -> BookingLook {
         let games = front?.games ?? []
         let follows = front?.follows.map(\.name) ?? []
-        let known = RecordingTeams.known(games: games, follows: front?.follows ?? [])
         let game = item.game.flatMap { id in games.first { $0.id == id } }
         var look = BookingLook()
         look.league = game?.league
@@ -135,6 +135,9 @@ struct RecordingsScheduledSection: View {
     @FocusState private var focus: String?
     #endif
 
+    /// #619: each booking's teams, kept between draws.
+    @State private var matches = RecordedMatches<ScheduledRecording, BookingLook>()
+
     private var store: RecordingsStore { model.recordingStore }
     private var state: PageState {
         model.recordingsState(isEmpty: bookings.isEmpty, failure: PageWords.scheduledFailed)
@@ -142,6 +145,7 @@ struct RecordingsScheduledSection: View {
 
     var body: some View {
         let days = ScheduledRules.days(bookings, now: Date())
+        let _ = matches.keep(bookings)
         Group {
             switch state {
             case .loading:
@@ -214,7 +218,10 @@ struct RecordingsScheduledSection: View {
     // MARK: A row
 
     private func bookingLook(_ item: ScheduledRecording) -> BookingLook {
-        BookingLook.make(item, front: sport.front, labels: sport.labels)
+        let front = sport.front, labels = sport.labels
+        matches.use(front: front, labels: labels)
+        let known = matches.known
+        return matches.value(item) { BookingLook.make($0, front: front, labels: labels, known: known) }
     }
 
     private func row(_ item: ScheduledRecording) -> some View {
