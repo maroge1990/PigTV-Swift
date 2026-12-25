@@ -440,6 +440,24 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.schedule(of: m.guide[1249]), m.guide[1249].programmes, "back on today: the row's own")
     }
 
+    /// #392 (review): an entry days long, on since before now, does not hide today's programmes or make them read as gone.
+    func testAnEntryDaysLongLeavesTodayAlone() async throws {
+        let m = try model()
+        m.window = today
+        await m.loadGuide()
+        try await eventually { !m.guidePagingActive && !m.guideHasMore }
+        let coming = try XCTUnwrap(GuideNavigation.ordered(m.guide[1249].programmes).first { $0.start > Date() })
+        try await jump(m, to: today.addingTimeInterval(2 * 24 * 3600))
+        let row = m.guide[1249]
+        let long = GuideProgramme(title: "All week", description: nil, startTime: (Date().timeIntervalSince1970 - 90_000) * 1000,
+                                  endTime: m.window.addingTimeInterval(24 * 3600).timeIntervalSince1970 * 1000)
+        let filled = GuideChannel(rawID: row.rawID, sourceId: row.sourceId, name: row.name, logo: row.logo, category: row.category,
+                                  programmes: [long] + row.programmes, stableId: row.stableId)
+        m.guide = [filled]
+        XCTAssertTrue(m.schedule(of: filled).contains(coming))
+        XCTAssertEqual(GuideAiring.current(coming, in: m.programmes(of: filled, near: coming)), coming)
+    }
+
     /// #392 (review): the days between today and the one the Guide shows are not loaded. Today's last programme has no "Next
     /// on" from the later day, and one from between, found by Search, has not gone from the guide.
     func testNothingFollowsAcrossTheDaysThatAreNotLoaded() async throws {
@@ -486,7 +504,7 @@ final class GuideLoadReviewTests: XCTestCase {
         XCTAssertEqual(m.activeSchedule(channel: row, programme: pair.1)?.id, 4, "its own")
 
         // One from the days between, an hour before the later day, whose slot took a booking of that day's.
-        let shown = try XCTUnwrap(GuideNavigation.ordered(row.programmes).first { $0.start >= m.window })
+        let shown = try XCTUnwrap(GuideNavigation.ordered(row.programmes).first)
         let found = GuideProgramme(title: "A film found", description: nil, startTime: shown.startTime - 7_200_000, endTime: shown.startTime - 3_600_000)
         let moved: [String: Any] = ["id": 5, "title": shown.title, "channel_name": row.name, "source_id": row.sourceId, "channel_item_id": row.rawID,
                                     "program_start": Int64(found.startTime), "program_end": Int64(found.endTime), "status": "scheduled"]

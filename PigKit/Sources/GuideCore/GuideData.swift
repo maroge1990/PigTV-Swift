@@ -781,8 +781,11 @@ final package class GuideData {
     }
     /// Today's programmes when the Guide shows a later day that `programme` comes before and has no part in (nil otherwise).
     package func keptToday(of channel: GuideChannel, at programme: GuideProgramme) -> [GuideProgramme]? {
+        let now = Date() // an entry days long that began before now is over every programme of today: only itself is that day's
         guard channel.stableId != nil, programme.start < window, let today = todays(channel.identityKey),
-              !programmes(of: channel).contains(where: { $0.startTime < programme.endTime && programme.startTime < $0.endTime }) else { return nil }
+              !programmes(of: channel).contains(where: {
+                  $0.startTime == programme.startTime || ($0.start > now && $0.startTime < programme.endTime && programme.startTime < $0.endTime)
+              }) else { return nil }
         return today
     }
     package var todayLoadedAt: Date? { today?.loadedAt }
