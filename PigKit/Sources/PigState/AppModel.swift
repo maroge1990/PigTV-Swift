@@ -41,6 +41,9 @@ final package class AppModel: ChangeSuppressing {
     private(set) package var hiddenCategories: [PigBase.Category] = []
     /// The categories have been read for this session (the Guide's stored filter falls back to All only after that).
     private(set) package var categoriesLoaded = false
+    /// #650: they could not be read, and none were before: the Guide says so in its place (it was an alert over the app, each
+    /// time the Guide came on screen). A later read that fails keeps what is there and is asked again.
+    private(set) package var categoriesFailed = false
     /// C-AB: the categories are as the server last confirmed them (false while a change made here is being saved: the
     /// Guide's stored filter falls back to All only on a confirmed list).
     private(set) package var categoriesSettled = true
@@ -235,6 +238,12 @@ final package class AppModel: ChangeSuppressing {
                 noteSignInFailure(error, words: words, retry: .saved)
             }
         }
+    }
+
+    /// #650: "Use saved sign-in": for the server it was saved with, whatever address the form has now (it did nothing then).
+    package func restoreSaved() async {
+        if let savedSignInServer { serverText = savedSignInServer }
+        await restore()
     }
 
     /// Where a restore that did not finish goes (pure, `SignInRestoreTests`).
@@ -597,6 +606,7 @@ final package class AppModel: ChangeSuppressing {
         // The Top Shelf stays as it was, as at a launch 401 (Sign out clears it).
         clearSession(clearingTopShelf: false)
         canRestore = true
+        savedSignInServer = serverText
         noteSignInFailure(PigTVError.unauthorised, words: .saved, retry: .saved)
     }
 
@@ -624,6 +634,7 @@ final package class AppModel: ChangeSuppressing {
         categories = []
         hiddenCategories = []
         categoriesLoaded = false
+        categoriesFailed = false
         categoriesSettled = true
         categoriesReading = false
         categoriesReadAt = nil
@@ -653,8 +664,16 @@ final package class AppModel: ChangeSuppressing {
             categoriesReadAt = Date()
         } catch {
             guard !Task.isCancelled, self.client === client, !UserMessage.isCancellation(error) else { return }
-            self.error = UserMessage.text(for: error)
+            if !categoriesLoaded { change(\.categoriesFailed, to: true) }
         }
+    }
+
+    /// The Guide's "Try again".
+    package func retryCategories() async {
+        categoriesTask?.cancel()
+        let task = Task { await self.loadCategories() }
+        categoriesTask = task
+        await task.value
     }
 
     /// C-AB: the account's categories (shown and hidden) as the Guide uses them. `confirmed` false: a change made here,
@@ -663,6 +682,7 @@ final package class AppModel: ChangeSuppressing {
         categories = all.filter { !$0.hidden }
         hiddenCategories = all.filter(\.hidden)
         categoriesLoaded = true
+        change(\.categoriesFailed, to: false)
         categoriesSettled = confirmed
         if confirmed, browse?.guideCategoriesEnabled == true { browse?.guideCategories.seed(all) }
     }
