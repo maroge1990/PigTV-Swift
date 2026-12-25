@@ -1,0 +1,32 @@
+# Trial branches only (units/**, never merged, not a gate): unit tests and this change's screen tests, one device a job.
+name: Units
+on:
+  push:
+    branches: ['units/**']
+permissions:
+  contents: read
+concurrency:
+  group: units-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  device:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone, platform: iOS, sim: 'iPhone 17e' }
+          - { name: ipad, platform: iOS, sim: 'iPad Pro 13-inch' }
+          - { name: tv, platform: tvOS, sim: 'Apple TV 4K' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 80 }
+      - uses: actions/checkout@v5
+        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
+      - run: bash .github/scripts/units.sh "${{ matrix.platform }}" "${{ matrix.sim }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: '${{ matrix.name }}', path: out, retention-days: 3 }
