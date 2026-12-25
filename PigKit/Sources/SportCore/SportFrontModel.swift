@@ -11,23 +11,14 @@ final package class SportFrontModel: ObservableObject {
     package static let liveRefreshInterval: Duration = .seconds(20)
 
     @Published private(set) package var front: SportFront?
-    /// C-Z (#21): the banner carousel's answer, asked with `front` while the Apple TV page (or the iPad's) is on screen
-    /// and the server has `sportFrontBanners`. A failed read keeps the last answer without its results, scores and
-    /// ladders (Codex round 1, high: `banners(previous:refreshed:)`), or none (the page builds its banners from C-R's
-    /// follows); it never fails the page. C-Z's outcome is applied whatever C-R's read did (Codex sign-off, high).
-    @Published private(set) package var banners: SportBanners?
-    /// The page that draws the banners is on screen (the iPhone's, `SportFrontPhonePage`).
-    package var bannersWanted = false
-    /// The server has C-Z (`features.sportFrontBanners`).
-    package var bannersEnabled: Bool { client.info?.features.sportFrontBanners == true }
     @Published private(set) package var loaded = false
     @Published private(set) package var error: String?
     /// The last refresh failed: what is shown is an older answer (`updatedAt`).
     @Published private(set) package var stale = false
     /// When the answer shown was received.
     @Published private(set) package var updatedAt: Date?
-    /// 1.15.0 (Codex fix check, medium): when that answer arrived from the server, before the preferences and banners it
-    /// was published with: a scheduled list asked for after this is newer than its recording marks (Upcoming's
+    /// 1.15.0 (Codex fix check, medium): when that answer arrived from the server, before the preferences it was
+    /// published with: a scheduled list asked for after this is newer than its recording marks (Upcoming's
     /// Cancelling…). Nil for a fixture.
     private(set) package var receivedAt: Date?
     /// #280: the polling's next request, for a failed page's countdown (one retry clock).
@@ -42,11 +33,9 @@ final package class SportFrontModel: ObservableObject {
         guard let selectedFollowKey else { return nil }
         return front?.follows.firstIndex { $0.key == selectedFollowKey }
     }
-    /// Codex round 1 (medium): where the Sport front page shows a game the Top Shelf asked for (`requestHero`): a banner's
-    /// event or a tile in the row. The page clears it once shown (`revealed()`).
-    @Published private(set) package var reveal: SportFrontBannerRules.Reveal?
-    /// 1.14.0 (Codex R1): the game id the last Top Shelf link asked for, for the Sport home (its reveal names a banner).
-    private(set) package var homeReveal: SportsGame.ID?
+    /// Codex round 1 (medium): the game the Top Shelf asked for (`requestHero`), once the answer on screen has it for the
+    /// Sport home to show. The page clears it once shown (`revealed()`).
+    @Published private(set) package var reveal: SportsGame.ID?
     /// A game asked for that the answer on screen did not have: looked for again in the next answer, then dropped.
     private var revealPending: SportsGame.ID?
     /// A card the viewer made the hero with a long press; it wins while it is on the page.
@@ -111,13 +100,6 @@ final package class SportFrontModel: ObservableObject {
         resolveReveal(final: true)
     }
 
-    /// Codex round 1 (high): the banners after a refresh whose C-R read succeeded: C-Z's new answer, else (its read failed)
-    /// the previous banners with every result, score and ladder removed (they may give away a game this login has since
-    /// come to have unwatched, which the server would now hide); none before a first answer.
-    nonisolated package static func banners(previous: SportBanners?, refreshed: SportBanners?) -> SportBanners? {
-        refreshed ?? previous?.withoutResults
-    }
-
     /// The viewer flipped the hero to a follow (its live or next game).
     package func select(follow index: Int) {
         guard let front, front.follows.indices.contains(index) else { return }
@@ -139,18 +121,16 @@ final package class SportFrontModel: ObservableObject {
             requestedHero = id
         }
         revealPending = id
-        homeReveal = id
         resolveReveal(final: false)
     }
 
-    /// Where the page shows the game asked for, from the answer on screen and its banners (C-Z's, else built from C-R).
-    /// `final`: a new answer came; a game it does not have either is dropped.
+    /// The page shows the game asked for once the answer on screen has it: a followed name's game, or one that is live or
+    /// starting soon. `final`: a new answer came; a game it does not have either is dropped.
     private func resolveReveal(final: Bool) {
         guard let id = revealPending, let front else { return }
-        let found = SportFrontBannerRules.reveal(id, banners: SportFrontBannerRules.banners(answer: banners, front: front),
-                                                 front: front)
-        if found != nil || final { revealPending = nil }
-        if let found { reveal = found }
+        let found = SportFrontBannerRules.shows(id, front: front)
+        if found || final { revealPending = nil }
+        if found { reveal = id }
     }
 
     /// The page showed the game asked for.
@@ -168,7 +148,7 @@ final package class SportFrontModel: ObservableObject {
 
     package func load() async { await load(after: nil) }
 
-    /// 1.5.0 (R3): after a write the banners show (Watched / Unwatched): a load that begins after it, never one in flight
+    /// 1.5.0 (R3): after a write the page shows (Watched / Unwatched): a load that begins after it, never one in flight
     /// from before (it may have been read before the write).
     package func loadAfterWrite() async {
         if let earlier = inFlight {
@@ -191,32 +171,15 @@ final package class SportFrontModel: ObservableObject {
         guard !isFixture else { await preferences?.revalidatePreferences(); loaded = true; return }
         let client = client
         let task = Task { [weak self] in
-            // 1.15.0 (Codex fix check, medium): when the answer arrived (before the preferences and banners it waits for).
+            // 1.15.0 (Codex fix check, medium): when the answer arrived (before the preferences it waits for).
             let asked = Task { () async throws -> (SportFront, Date) in
                 let answer: SportFront = try await client.decodedOffMain("sports/front")
                 return (answer, Date())
             }
-            // C-Z: the banners at the same time as the front answer, published with it.
-            let wantsBanners = self?.bannersWanted == true && self?.bannersEnabled == true
-            let askedBanners = wantsBanners
-                ? Task { () async throws -> SportBanners in try await client.decodedOffMain("sports/front/banners") } : nil
             await preferences?.revalidatePreferences()
-            guard let self else { asked.cancel(); askedBanners?.cancel(); return }
-            // Codex sign-off (high): C-Z's outcome is handled whatever C-R's is. A new C-Z answer is taken (one that now
-            // withholds a result too); a failed one leaves the banners without results, scores or ladders, also when
-            // C-R failed and the page goes on showing the previous answer.
-            let outcome: Result<(SportFront, Date), any Error>
-            do { outcome = .success(try await asked.value) } catch { outcome = .failure(error) }
-            if let askedBanners {
-                let refreshed = try? await askedBanners.value
-                let next = Self.banners(previous: self.banners, refreshed: refreshed)
-                if next != self.banners { self.banners = next }
-                // Codex sign-off round 3 (medium): C-R failed and its previous answer stays on screen: a game asked for
-                // (Top Shelf) is looked for in the fresh banners; not found, the request is kept for the next answer.
-                if case .failure(let error) = outcome, !UserMessage.isCancellation(error) { self.resolveReveal(final: false) }
-            }
+            guard let self else { asked.cancel(); return }
             do {
-                let (answer, arrived) = try outcome.get()
+                let (answer, arrived) = try await asked.value
                 self.apply(answer)
                 self.error = nil
                 self.stale = false
@@ -239,13 +202,13 @@ final package class SportFrontModel: ObservableObject {
     /// 1.4.2 (TestFlight 1.4.1 item 14): the reloads asked for by a change to the schedules or rules (tests read it).
     private(set) package var changeReloads = 0
 
-    /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a banner):
-    /// the banner's record mark and the cards' come from this answer, which was reloaded only on appearing and on its
+    /// A schedule or recording rule was made, changed or cancelled (the Record page, the Guide, Recordings, a card):
+    /// the cards' record marks come from this answer, which was reloaded only on appearing and on its
     /// 60 s timer, so the mark showed only after leaving Sport and coming back. A page loaded this session reloads now,
     /// and so does one whose first load is in flight (Codex round 1: that load may have read the state before the
     /// change); one never loaded loads when it opens.
     package func recordingsChanged() {
-        guard !isFixture, front != nil || banners != nil || inFlight != nil else { return }
+        guard !isFixture, front != nil || inFlight != nil else { return }
         changeReloads += 1
         Task { await reloadAfterChange() }
     }
@@ -309,9 +272,6 @@ final package class SportFrontModel: ObservableObject {
     private var holdsLoading = false
 
     package func setLabels(_ labels: [String: String]) { self.labels = labels }
-
-    /// C-Z for the simulator and UI tests (`PIGTV_UI_TEST_BANNERS_JSON`) and the unit tests.
-    package func setFixtureBanners(_ banners: SportBanners?) { self.banners = banners }
 
     /// #280 (`PIGTV_UI_TEST_SPORT_STATE`): the page in one of its states for the simulator and UI tests: `loading` (no
     /// answer, and none comes), `failed` (the first load failed), `empty` (nothing followed), `stale` (`front` on screen,
