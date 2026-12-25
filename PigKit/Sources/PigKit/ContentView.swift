@@ -466,7 +466,7 @@ struct PlayerScreen: View {
                     if playback.ready {
                         Group {
                             #if os(tvOS)
-                            CustomPlayerView(playback: playback, app: app) { Task { await app.endPlayback(playback) } }
+                            CustomPlayerView(playback: playback, app: app) { app.closePlayer(playback) }
                                 // #132: no remote input reaches the hidden player's actions until it shows a picture
                                 // (it takes focus then).
                                 .disabled(!playback.hasPlayed)
@@ -518,9 +518,7 @@ struct PlayerScreen: View {
             get: { playback.recordingPrompt != nil },
             set: { if !$0 { playback.recordingPrompt = nil } }
         ), presenting: playback.recordingPrompt) { prompt in
-            Button("Stop playback for recording") {
-                Task { await app.endPlayback(playback) }
-            }
+            Button("Stop playback for recording") { app.closePlayer(playback) }
             Button("Keep watching", role: .cancel) { playback.keepWatching(prompt) }
         } message: { prompt in
             Text("\(prompt.title) on \(prompt.channelName) is due to record. Stop playback to allow it? If you keep watching, the recording will wait for the stream.")
@@ -571,7 +569,7 @@ struct PlayerScreen: View {
     /// The picture (AVKit, with its own controls off) and PigTV's controls over it (build 31).
     private var touchPlayer: some View {
         ZStack {
-            NativePlayer(player: playback.player, pip: pip, onClosed: { Task { await app.endPlayback(playback) } })
+            NativePlayer(player: playback.player, pip: pip, onClosed: { app.closePlayer(playback) })
                 .ignoresSafeArea()
             // A tap on the picture (anywhere not on a control) shows or hides
             // the controls.
