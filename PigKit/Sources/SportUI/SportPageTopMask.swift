@@ -11,22 +11,25 @@ package struct SportPageTopMask: View {
     package var fade = true
     /// How far past its sides and bottom a page may draw on the Apple TV (#263): more than a focused card grows.
     package static let tvOverdraw: CGFloat = 200
+    /// #670: a shorter fade, for a page whose focused cards need the room (nil: `fade`'s usual height).
+    package var fadeHeight: CGFloat?
     /// The fade over the page's first points.
     package static let fade: CGFloat = PigSpacing.s
     package var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: top)
             if fade {
-                LinearGradient(colors: [.clear, Color.pigAccent], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                LinearGradient(colors: [.clear, Color.pigAccent], startPoint: .top, endPoint: .bottom).frame(height: fadeHeight ?? Self.fade)
             }
             Rectangle().fill(Color.pigAccent) // a mask reads only alpha: any opaque role
         }
         .padding(.horizontal, -overdraw).padding(.bottom, -overdraw)
     }
 
-    package init(overdraw: CGFloat = 0, top: CGFloat = 0, fade: Bool = true) {
+    package init(overdraw: CGFloat = 0, top: CGFloat = 0, fade: Bool = true, fadeHeight: CGFloat? = nil) {
         self.overdraw = overdraw
         self.top = top
         self.fade = fade
+        self.fadeHeight = fadeHeight
     }
 }
