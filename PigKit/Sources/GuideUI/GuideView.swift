@@ -399,6 +399,10 @@ package struct GuideView: View {
         if state.isStale {
             PigStaleNotice(since: state.staleSince, retry: { await model.retryGuide() }, identifier: "guide.stale")
                 .padding(.horizontal, PigSpacing.l)
+        } else if app.categoriesFailed, state.showsContent || state.showsEmpty {
+            PigStaleNotice(since: nil, retry: { await app.retryCategories() }, identifier: "guide.categoriesFailed",
+                           text: PageWords.categoriesFailed)
+                .padding(.horizontal, PigSpacing.l)
         }
     }
 
