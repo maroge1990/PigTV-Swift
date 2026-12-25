@@ -697,18 +697,12 @@ controls are not used for live play.
   and opens its competitions at once when the catalogue has more than one (`opensCompetitions`). The T3 shots' hook
   `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The
   iPhone's is the same page (`SettingsSportLook.phone`; iPhone design spec, section 8): Scores first, tiles and favourites
-  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. A sport's page (`SportFollowScreen`, a
-  `detailCover` on tvOS, a NavigationLink on iOS): Stop following, its leagues (Remove, Add a league under the catalogue's headings; none for a one-league sport), its teams or players with "Record every
-  game" (a C-M `team` rule; only with `recordingRules` and for team sports) and Unfollow (on Apple TV and iPad since
-  1.12.0, item 12, Q5b C, `SportTeamRow.isSwitch`: the row is the switch, disc, name and the rose recording mark,
-  filled for every game recorded and a ring for not; Select or a tap toggles it, Unfollow is hold Select, confirmed on
-  the TV, or the context menu or swipe on iPad; no buttons and no star, the overview's names drop it too; a toggle for
-  VoiceOver with Unfollow as an action; the iPhone keeps its row), and "Follow a team…" (a search over
-  the followed leagues' `sports/names`, 30 at most). `SportFollowLogic` (`SportFollowModels.swift`) is the web's
+  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. "Follow a team…"
+  (`SportNameSearchScreen`, on an older server) is a search over the followed leagues' `sports/names`, 30 at most. `SportFollowLogic` (`SportFollowModels.swift`) is the web's
   `SportFollowModel` rule for rule; `SportFollowSettingsModel` (`BrowseModel.sportFollows`) loads the follows, catalogue,
   rules, suggestions and names each time the section appears, and sends each change as a whole-list `PUT sports/follows`
   one after another, each built from the state its turn finds; the server's answer is what shows ("Not saved: …" and a
-  re-read otherwise). Unfollowing asks whether to keep a "Record every game" (`forgetRules`). Questions are alerts on the
+  re-read otherwise). Unfollowing asks whether to keep a "Record every game" (`unfollowTeam`). Questions are alerts on the
   screen that asked (`SportQuestionPresenter`). A spoiler-free change makes the sport pages' preferences
   (`BrowseModel.hideScores`) unknown until read again. The last answer is kept per server and account (`UserDefaults`, key
   `sportFollows.lastCopy.<CacheScope digest>`): offline it is shown read-only. Fixture `PIGTV_UI_TEST_SCREEN=settings-sport`

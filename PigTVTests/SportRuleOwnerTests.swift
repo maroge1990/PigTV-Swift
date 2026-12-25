@@ -27,6 +27,8 @@ final class SportRuleOwnerTests: XCTestCase {
         /// How long a PUT's answer waits.
         let putDelay = Locked<TimeInterval>(0)
         let postStatus = Locked(200)
+        /// The account's follows, whose changes are kept (Arsenal in Football).
+        let follows = Locked(#"{"spoilerFree":false,"sports":[{"sport":"Football","leagues":["Premier League"],"teams":["Arsenal"]}]}"#)
         /// Until when a mutation's answer is held; a mutation arriving before then overlaps it.
         let heldUntil = Locked(Date.distantPast)
         let overlaps = Locked(0)
@@ -60,6 +62,15 @@ final class SportRuleOwnerTests: XCTestCase {
                 rules.nextID.value += 1
                 rules.rows.value.append(row)
                 return .json(rules.json(row))
+            case ("GET", "/api/sports/catalog"):
+                return .json(#"{"sports":[{"sport":"Football","leagues":[{"league":"Premier League","label":"Premier League","heading":null}]}]}"#)
+            case ("GET", "/api/sports/follows"):
+                return .json(rules.follows.value)
+            case ("PUT", "/api/sports/follows"):
+                let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
+                let kept: [String: Any] = ["spoilerFree": false, "sports": body["sports"] ?? [Any]()]
+                rules.follows.value = (try? JSONSerialization.data(withJSONObject: kept)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+                return .json(rules.follows.value)
             case ("PUT", _):
                 guard let id, let i = rules.rows.value.firstIndex(where: { $0.id == id }) else { return .notFound }
                 let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Bool] ?? [:]
@@ -169,8 +180,6 @@ final class SportRuleOwnerTests: XCTestCase {
         XCTAssertTrue(settings.ruleIsBusy("Football", "Arsenal"), "its switch waits for the removal")
         await settings.setRecording("Football", "Arsenal", on: true) { _ in false }
         await settings.setRecording("Football", "Arsenal", on: false) { _ in true }
-        let left = await settings.forgetRules("Football", ["Arsenal"]) { _ in XCTFail("nothing to ask about"); return false }
-        XCTAssertTrue(left.failed.isEmpty)
         XCTAssertEqual(rules.requests("POST /api/recordings/rules") + rules.requests("PUT /api/recordings/rules/3")
                        + rules.requests("DELETE /api/recordings/rules/3"), 0, "nothing brings it back or deletes it: \(rules.log.value)")
         presenter.commitPendingUndo()
@@ -195,10 +204,12 @@ final class SportRuleOwnerTests: XCTestCase {
         let presenter = presenter()
         browse.presenter = presenter
         await browse.reloadRules()
-        await settings.loadRules()
+        await settings.load()
         browse.removeRuleWithUndo(try XCTUnwrap(team(browse)), presenter: presenter)
         XCTAssertNotNil(presenter.pendingUndo)
-        await settings.unfollow("Football", "Arsenal") { _ in XCTFail("the rule is already being removed"); return true }
+        let unfollowed = await settings.unfollowTeam("Football", "Arsenal") { _ in XCTFail("the rule is already being removed"); return true }
+        XCTAssertTrue(unfollowed.done)
+        XCTAssertEqual(settings.follows?.entry("Football")?.teams, [])
         XCTAssertNil(presenter.pendingUndo, "the unfollow settled the Undo: it can no longer restore the rule")
         await waitUntil { browse.recordingStore.pendingRemovals.isEmpty && !browse.mutationBusy }
         XCTAssertEqual(rules.requests("DELETE /api/recordings/rules/3"), 1, "the removal went ahead, once")
@@ -217,12 +228,14 @@ final class SportRuleOwnerTests: XCTestCase {
         let presenter = presenter()
         browse.presenter = presenter
         await browse.reloadRules()
-        await settings.loadRules()
+        await settings.load()
         browse.recordingStore.pendingRemovals.insert("rule:3") // its DELETE is on its way
         XCTAssertTrue(settings.ruleRemovalPending("Football", "Arsenal"))
         var committed = false
         presenter.offerUndo("Recording deleted", commit: { committed = true })
-        await settings.unfollow("Football", "Arsenal") { _ in XCTFail("the rule is already being removed"); return true }
+        let unfollowed = await settings.unfollowTeam("Football", "Arsenal") { _ in XCTFail("the rule is already being removed"); return true }
+        XCTAssertTrue(unfollowed.done)
+        XCTAssertEqual(settings.follows?.entry("Football")?.teams, [])
         XCTAssertFalse(committed, "another action's Undo is not committed by the unfollow")
         XCTAssertEqual(presenter.pendingUndo?.message, "Recording deleted", "it is still open")
     }
