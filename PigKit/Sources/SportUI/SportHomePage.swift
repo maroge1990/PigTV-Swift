@@ -280,7 +280,7 @@ struct SportHomePage: View {
     let browse: BrowseModel
     private let model: SportFrontModel
     private let hideScores: HideScoresModel
-    @StateObject private var flow = SportRecordFlow()
+    @State private var flow = SportRecordFlow()
     @State private var list: SportHomeListRequest?
     /// The list's filters (Mock 5 B: All sports, Following first).
     @State private var sport: String?
