@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import PigBase
+import PigState
 import RecordingsCore
 
 // iPhone/iPad full-screen playback support: forced landscape on iPhone and
@@ -142,6 +143,11 @@ final package class PigTVAppDelegate: NSObject, UIApplicationDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         // Offline downloads: reconnect the background session, so a download that went on while the app was not running
         // reports in (and one that finished is moved into place).
+        // C-AD: alerts are listened for before anything can finish or be tapped.
+        AlertResponses.activate()
+        RecordingDownloads.shared.onFinished = { key in
+            AlertCenter.shared.downloadFinished(key, inFront: UIApplication.shared.applicationState == .active)
+        }
         RecordingDownloads.shared.activate()
         return true
     }
