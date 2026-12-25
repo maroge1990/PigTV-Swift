@@ -172,7 +172,7 @@ package enum SportGamePress {
         case .none:
             // PigTV#652: nothing to watch, and too late to set to record: say so (before, a press did nothing).
             if SportCardRules.startedUnlisted(game, now: Date()) {
-                app.presenter.tell("\(game.title): \(SportCardRules.startedUnlistedWords)")
+                app.presenter.answer("\(game.title): \(SportCardRules.startedUnlistedWords)")
             }
         }
     }
@@ -213,7 +213,7 @@ package enum SportGamePress {
     /// PigTV#623: the recordings list could not be read at the press, so nothing plays: say so (before, a press did nothing).
     static func tellUnread(_ app: AppModel, _ browse: BrowseModel) {
         guard !browse.isRetired, app.browse === browse else { return }
-        app.presenter.tell(unreadWords)
+        app.presenter.answer(unreadWords)
     }
 
     /// How old the recordings list may be when a finished game's card is pressed.
