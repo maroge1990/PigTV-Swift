@@ -456,6 +456,86 @@ final class SignInRestoreTests: XCTestCase {
         XCTAssertNil(model.signInError, "never on a fresh sign-in form after Sign out")
     }
 
+    // MARK: #650
+
+    /// Before: "Use saved sign-in" did nothing, without a word, once another address had been typed.
+    func testUseSavedSignInGoesToTheServerItIsFor() async throws {
+        let accepted = Locked(false)
+        let live = try LocalHTTPServer { request in
+            switch request.path {
+            case "/api/info": .json(Self.info)
+            case "/api/auth/me": accepted.value ? .json(#"{"id":1,"username":"mark","role":"admin"}"#) : .json(#"{"error":"Invalid token"}"#, status: 401)
+            default: .json("[]")
+            }
+        }
+        defer { live.stop() }
+        let address = try ServerAddress(live.baseURL)
+        let keychain = KeychainStore()
+        try keychain.save(token: "fixture-token", for: address)
+        defer { try? keychain.remove(for: address) }
+        let model = AppModel()
+        model.serverText = live.baseURL
+        await model.restore()
+        XCTAssertTrue(model.canRestore)
+        accepted.value = true
+        model.serverText = "http://192.0.2.1:3000"
+        await model.restoreSaved()
+        XCTAssertTrue(model.loggedIn)
+        XCTAssertEqual(model.serverText, live.baseURL)
+    }
+
+    /// Before: an alert over the app, and again each time the Guide came on screen while the read went on failing.
+    func testCategoriesThatDoNotLoadAreSaidInTheGuideNotInAnAlert() async throws {
+        let failing = Locked(true)
+        let live = try LocalHTTPServer { request in
+            switch request.path {
+            case "/api/info": .json(Self.info)
+            case "/api/auth/me": .json(#"{"id":1,"username":"mark","role":"admin"}"#)
+            case "/api/library/categories":
+                failing.value ? .json(#"{"error":"Busy"}"#, status: 500) : .json(#"[{"id":"sport","sourceId":1,"name":"Sport","channelCount":3}]"#)
+            default: .json("{}")
+            }
+        }
+        defer { live.stop() }
+        let address = try ServerAddress(live.baseURL)
+        let keychain = KeychainStore()
+        try keychain.save(token: "fixture-token", for: address)
+        defer { try? keychain.remove(for: address) }
+        let model = AppModel()
+        model.serverText = live.baseURL
+        await model.restore()
+        XCTAssertTrue(model.loggedIn)
+        await model.retryCategories()
+        XCTAssertTrue(model.categoriesFailed)
+        XCTAssertNil(model.error, "no alert")
+        failing.value = false
+        await model.retryCategories()
+        XCTAssertFalse(model.categoriesFailed)
+        XCTAssertEqual(model.categories.map(\.name), ["Sport"])
+        failing.value = true
+        await model.retryCategories()
+        XCTAssertFalse(model.categoriesFailed, "the ones it has stay")
+        XCTAssertEqual(model.categories.map(\.name), ["Sport"])
+        XCTAssertNil(model.error)
+        await model.logout()
+    }
+
+    /// Before: a position kept on this device stayed for ever, long after its recording had gone.
+    func testSavedPositionsOfGoneRecordingsAreClearedOut() throws {
+        let name = "pigtv.positions.test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        for key in ["pigtv.resume.ab.1", "pigtv.resume.ab.2", "pigtv.resume.ab.3", "pigtv.resume.cd.2"] { defaults.set(60.0, forKey: key) }
+        RecordingResume.setPending(90, resumeKey: "pigtv.resume.ab.2", defaults: defaults)
+        RecordingResume.clearOld(like: "pigtv.resume.ab.1", kept: [1, 3], defaults: defaults)
+        XCTAssertEqual(defaults.double(forKey: "pigtv.resume.ab.1"), 60)
+        XCTAssertNil(defaults.object(forKey: "pigtv.resume.ab.2"))
+        XCTAssertEqual(defaults.double(forKey: "pigtv.resume.ab.3"), 60)
+        XCTAssertEqual(defaults.double(forKey: "pigtv.resume.cd.2"), 60, "another account's or server's")
+        XCTAssertEqual(RecordingResume.pending("pigtv.resume.ab.2", defaults: defaults)?.position, 90, "still to be sent")
+    }
+
     // MARK: Review of 205 (M2): the note's Try again retries the attempt that failed
 
     func testTryAgainRetriesTheAttemptThatFailedAndOnlyWhereItCanHelp() async throws {
