@@ -25,10 +25,26 @@ package struct WarmTarget: Equatable, Sendable {
     package let channelId: String
     /// The channel's durable key, for the audio-encode memory resolve also reads.
     package let identityKey: String
+    /// The channel's own identity, as its resolve names it (#646).
+    package var stableId: String? = nil
+}
+
+/// Where a playing channel is in a list the player steps through.
+package enum PlayerChannels {
+    /// Its own listing, else (#646: the list was read since, in another order) the channel itself wherever it is now.
+    package static func index(of channel: Channel, in list: [Channel]) -> Int? {
+        list.firstIndex { $0.isSameListing(as: channel) } ?? list.firstIndex { $0.isSame(as: channel) }
+    }
+
+    /// Whether the row at `index` is the one that `channel`, playing, is marked on: one row, wherever the channel is now.
+    package static func isPlaying(_ index: Int, in list: [Channel], playing channel: Channel) -> Bool {
+        list.indices.contains(index) && list[index].isSame(as: channel)
+            && (list[index].id == channel.id || Self.index(of: channel, in: list) == index)
+    }
 }
 
 extension Channel {
-    package var warmTarget: WarmTarget { WarmTarget(sourceId: sourceId, channelId: rawID, identityKey: identityKey) }
+    package var warmTarget: WarmTarget { WarmTarget(sourceId: sourceId, channelId: rawID, identityKey: identityKey, stableId: stableId) }
 }
 
 @MainActor
@@ -157,10 +173,10 @@ final package class ChannelWarmer {
     /// channel when the viewer has just switched (they often flip back),
     /// otherwise the next one up, as `AppModel.zap(1)` would pick it.
     package static func likelyNext(current: Channel, previous: Channel?, justSwitched: Bool, list: [Channel]) -> Channel? {
-        if justSwitched, let previous, previous.id != current.id { return previous }
+        if justSwitched, let previous, !previous.isSame(as: current) { return previous }
         guard !list.isEmpty else { return nil }
-        let index = list.firstIndex { $0.id == current.id } ?? -1
+        let index = PlayerChannels.index(of: current, in: list) ?? -1
         let next = list[(index + 1) % list.count]
-        return next.id == current.id ? nil : next
+        return next.isSame(as: current) ? nil : next
     }
 }
