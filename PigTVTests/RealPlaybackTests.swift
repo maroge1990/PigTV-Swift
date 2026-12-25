@@ -846,7 +846,7 @@ final class RealPlaybackTests: XCTestCase {
     }
 
     /// PigTV #685: a pause made as the time runs out is kept whatever the player still says of itself. Its late report of
-    /// playing, which comes only now and then, is stood in for by setting its rate behind the model's back.
+    /// having been asked to play, which comes only now and then, is stood in for by setting its rate behind the model's back.
     func testAPauseAsTheStartWaitRunsOutIsKept() async throws {
         try requireFixture()
         let server = try heldMediaServer(Locked(true))

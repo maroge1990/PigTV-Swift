@@ -766,6 +766,8 @@ final class RecordingPlayerModel: ObservableObject {
 
     func play() {
         player.play()
+        // PigTV #685: its pause ended the start's wait, and one played on from at once may never be reported.
+        if rateObservation != nil, !hasPlayed, error == nil, startTimer == nil { armStartTimer(generation: generation) }
         objectWillChange.send()
     }
 
@@ -777,7 +779,7 @@ final class RecordingPlayerModel: ObservableObject {
 
     /// PigTV #685: the viewer's pause ends the start's wait itself. Asked whether it is paused as the time runs out, the
     /// player can still answer as it was before. Only once it was asked to play, as `startRanOutOfTime`; playing on begins
-    /// the wait again (`updateStartTimer`).
+    /// the wait again (`play`, `updateStartTimer`).
     private func endStartWait() {
         guard rateObservation != nil else { return }
         startTimer?.cancel()
