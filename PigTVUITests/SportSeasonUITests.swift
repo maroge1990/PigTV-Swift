@@ -76,6 +76,8 @@ final class SportSeasonUITests: XCTestCase {
         XCTAssertTrue(retry.waitForExistence(timeout: Self.wait + 10), "a failure offers Try again")
         XCTAssertFalse(find(app, "sport.upcoming.empty").exists, "nor after a failure")
         attachPicture(app, "544-try-again")
+        let filters = ["sport", "league", "team"].map { find(app, "sport.upcoming.filter.\($0)") }
+        let short = filters.map(\.frame.width)
         press(app, retry)
         XCTAssertTrue(spinner.waitForExistence(timeout: 5), "the spinner again")
 
@@ -84,6 +86,10 @@ final class SportSeasonUITests: XCTestCase {
         let last = find(app, "sport.upcoming.row.\(Self.last)")
         XCTAssertTrue(last.waitForExistence(timeout: 10), "its last game, four months ahead")
         XCTAssertFalse(find(app, "sport.upcoming.row.\(UpcomingPagesFixture.chiefs)").exists, "the NBA's games alone")
+        // PigTV#672, the upright iPad: beside a short range the filters were cut to a letter; under the title they are whole.
+        for (filter, before) in zip(filters, short) {
+            XCTAssertEqual(filter.frame.width, before, accuracy: 2, "\(filter.identifier) keeps its width")
+        }
         attachPicture(app, "544-season")
     }
 
