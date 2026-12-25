@@ -10,7 +10,7 @@ import SportCore
 
 @MainActor
 extension SportGamePress {
-    /// 1.5.0 (R3): Watched / Unwatched and Delete on the banner's own recording, by its id only (Codex round 1, high:
+    /// 1.5.0 (R3): Watched / Unwatched and Delete on the card's own recording, by its id only (Codex round 1, high:
     /// never another copy of the game), from the list as it is, else a fresh one; nothing when it has gone or is being
     /// removed. Delete acts at once with the 10 s Undo, as on Recordings; one still recording is only deleted once Stop and
     /// delete was answered (`confirmedLive`): `asksFirst` puts the question (audit B2; Codex, high).
@@ -28,7 +28,7 @@ extension SportGamePress {
             switch action {
             case .toggleWatched:
                 await browse.toggleWatched(recording, to: watched)
-                await browse.sportFront.loadAfterWrite() // the banner's Watched / Unwatched is the server's
+                await browse.sportFront.loadAfterWrite() // the card's Watched / Unwatched is the server's
             case .delete where recording.status == "recording" && !confirmedLive: asksFirst?(recording)
             case .delete: browse.deleteWithUndo(recording, presenter: app.presenter)
             default: break
