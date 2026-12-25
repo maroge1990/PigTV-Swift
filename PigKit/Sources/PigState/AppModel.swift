@@ -1555,19 +1555,13 @@ final package class AppModel: ChangeSuppressing {
     // Offline Home fixture (PIGTV_UI_TEST_SCREEN=home): the guide fixture
     // plus favourites, recordings, sport events and logos.
     /// `sportFront`: the server also has the Sport front page (C-R; PIGTV_UI_TEST_SCREEN=front).
-    /// `cricket`: and the Cricket page (C-S).
-    /// `pageLeagues`, `events`: the C-T leagues and the C-V pages (D-43 sport pages, PIGTV_UI_TEST_PAGES_JSON).
-    package func injectHomeFixture(sportFront: Bool = false, cricket: Bool = false, sportFollows: Bool = false,
-                           pageLeagues: [String] = [], events: Bool = false) {
+    package func injectHomeFixture(sportFront: Bool = false, sportFollows: Bool = false) {
         // #377: PIGTV_UI_TEST_GUIDE_FILTER starts the Guide on that filter, stored as a choice would be (a test that
         // chose a category through More left it chosen for the next test).
         if let filter = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_FILTER"] {
             UserDefaults.standard.set(filter, forKey: "pigtv.guide.filter")
         }
-        let leagues = (try? JSONSerialization.data(withJSONObject: pageLeagues)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        let front = (sportFront ? #","sportFront":true,"sportPages":true,"sportPageNfl":true"# : "") + (cricket ? #","sportPageCricket":true"# : "")
-            + (sportFollows ? #","sportFollows":true"# : "")
-            + (pageLeagues.isEmpty ? "" : #","sportPageLeagues":"# + leagues) + (events ? #","sportPageEvents":true"# : "")
+        let front = (sportFront ? #","sportFront":true,"sportPages":true"# : "") + (sportFollows ? #","sportFollows":true"# : "")
         guard let address = try? ServerAddress("http://127.0.0.1:3000"),
               let info = try? JSONDecoder().decode(ServerInfo.self, from: Data((#"{"name":"PigTV","version":"3.9.0","build":"0503","apiVersion":1,"features":{"library":true,"playbackResolve":true,"sportsEvents":true,"guideCategories":true"# + front + "}}").utf8)) else { return }
         let client = APIClient(address: address, token: "fixture", info: info, accountID: 1)
@@ -1677,8 +1671,7 @@ final package class AppModel: ChangeSuppressing {
     package func injectPlayerGamesFixture(_ front: SportFront, playing: String) {
         guard let browse else { return }
         browse.sportFront.setFixture(front)
-        browse.f1Page.setFixture(F1Page(available: false),
-                                 preferences: SportPagePreferences(sports: front.sports.map(\.league)))
+        browse.hideScores.setFixture(SportPagePreferences(sports: front.sports.map(\.league)))
         sportPlay = SportPlay(eventID: playing)
     }
 

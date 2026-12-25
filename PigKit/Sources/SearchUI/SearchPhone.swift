@@ -478,7 +478,7 @@ struct SearchPhoneLook {
             if row.live {
                 var clock = "Live"
                 if let game = row.game, let front = browse.sportFront.front {
-                    let hidden = SportSpoilers.hidden(preference: browse.f1Page.hidesSpoilers, answer: front.spoilerFree, page: false)
+                    let hidden = SportSpoilers.hidden(preference: browse.hideScores.hidesSpoilers, answer: front.spoilerFree, page: false)
                     clock = SportHomeRules.liveStatus(game, in: front, hidden: hidden, now: now)
                 }
                 trailing = .live(clock)

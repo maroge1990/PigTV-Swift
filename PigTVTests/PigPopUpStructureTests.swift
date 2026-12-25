@@ -34,7 +34,7 @@ final class PigPopUpStructureTests: XCTestCase {
                                    .sheet: (3, "detailCover: the iPhone's pages, and pages on the iPad (Settings), not pop-ups")],
         "AppPresenter.swift": [.cover: (1, "the recording players")],
         "ContentView.swift": [.cover: (2, "the offline downloads page and the player")],
-        "PigTVApp.swift": [.cover: (2, "the player, over the UI tests' fixture screens")],
+        "PigTVApp.swift": [.cover: (1, "the player, over the UI tests' fixture screens")],
         "RecordingDownloadsView.swift": [.cover: (1, "the recording player")],
         "RecordingsView.swift": [.cover: (1, "the recording player (recordingPlayerCover)")],
     ]

@@ -57,7 +57,7 @@ package enum AppFreshness {
         // hides them; the answer's own `spoilerFree` still hides a change made since on another device.
         if !browse.topShelfPreferencesAsked {
             browse.topShelfPreferencesAsked = true
-            await browse.f1Page.revalidatePreferences()
+            await browse.hideScores.revalidatePreferences()
         }
         let front = browse.sportFront
         if let at = front.updatedAt, now.timeIntervalSince(at) < sportFrontMaxAge { return }
