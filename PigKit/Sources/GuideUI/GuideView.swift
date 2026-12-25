@@ -255,8 +255,8 @@ package struct GuideView: View {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     clock.now = Date()
                     #if os(tvOS)
-                    // The app was asleep with the Guide on screen.
-                    if Date().timeIntervalSince(moment.seen) >= GuideReturn.away { comeBack(focusGrid: gridHasFocus) }
+                    // The app was asleep with the Guide on screen; left awake, the grid stays where it is.
+                    if Date().timeIntervalSince(moment.seen) >= 120 { comeBack(focusGrid: gridHasFocus) }
                     moment.seen = Date()
                     #endif
                     // Audit F6: the long-press menu's Watch on… reads these; at most ~5 minutes old while the Guide is up.
@@ -888,13 +888,16 @@ package struct GuideView: View {
     }
     #if os(tvOS)
     /// #642: the Guide is on screen again (its tab, or the player closed over it). The grid keeps its place, so one left
-    /// for long would show programmes from hours ago; the focus follows where it is given back (`restoreFocus`).
+    /// for long would show programmes from hours ago; the focus goes along (`refocusTarget`).
     private func comeBack(focusGrid: Bool = false) {
         var seen = moment.seen
         #if DEBUG
         if let hours = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_GUIDE_AWAY"].flatMap(Double.init) { seen -= hours * 3600 }
         #endif
-        if GuideReturn.atNow(shown: moment.shown, seen: seen, now: Date()) { goTo(Date(), focusGrid: focusGrid) }
+        // A day asked for whose programmes have not come counts as shown.
+        let now = Date()
+        let shown = moment.viewport == GuideNavigation.rounded(now) ? moment.shown : moment.viewport
+        if GuideReturn.atNow(shown: shown, seen: seen, now: now) { goTo(Date(), focusGrid: focusGrid) }
     }
     #endif
     // Move the visible window; as it approaches the end of the loaded data,

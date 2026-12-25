@@ -147,6 +147,7 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
     /// #642: back on the Guide's tab after hours away: at now, also when a later day was being looked at.
     @MainActor
     func testTheGuideComesBackAtNowWhateverDayWasShown() throws {
+        startClearOfTheHalfHour()
         let app = XCUIApplication()
         app.launchEnvironment["PIGTV_UI_TEST_SCREEN"] = "home"
         app.launchEnvironment["PIGTV_UI_TEST_GUIDE_AWAY"] = "3"
@@ -177,19 +178,18 @@ final class GuideJourneysUITests: XCTestCase, TVJourney {
             XCTAssertTrue(waitUntil(5) { viewport(app) != before }, "the grid did not move")
             Thread.sleep(forTimeInterval: 1)
         }
-        choose(1)
-        let first = try XCTUnwrap(iso.date(from: viewport(app)))
-        tab("Recordings")
-        tab("TV Guide")
-        if Calendar.current.isDateInToday(first) {
-            XCTAssertTrue(waitUntil(5, atNow), "back at now, not \(viewport(app))")
+        func leaveAndComeBack() {
+            tab("Recordings")
+            XCTAssertTrue(waitUntil(10) { !grid.exists || !grid.isHittable }, "the Guide did not go")
+            tab("TV Guide")
+            XCTAssertTrue(waitUntil(10, atNow), "back at now, not \(viewport(app))")
         }
+        choose(1)
+        leaveAndComeBack()
         choose(3)
         let later = viewport(app)
         XCTAssertFalse(Calendar.current.isDateInToday(try XCTUnwrap(iso.date(from: later))), "not a later day: \(later)")
-        tab("Recordings")
-        tab("TV Guide")
-        XCTAssertTrue(waitUntil(10, atNow), "back at now, not \(viewport(app))")
+        leaveAndComeBack()
     }
 
     /// TV3: the programme's card swaps for its channel's without the grid taking the focus; the hold menu opens on Record
