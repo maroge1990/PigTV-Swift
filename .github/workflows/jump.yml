@@ -24,15 +24,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try2:
     needs: try1
-    if: always() && needs.try1.result != 'skipped' && needs.try1.outputs.ran != '1'
+    if: "!cancelled() && needs.try1.result != 'skipped' && needs.try1.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -45,15 +46,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try3:
     needs: try2
-    if: always() && needs.try2.result != 'skipped' && needs.try2.outputs.ran != '1'
+    if: "!cancelled() && needs.try2.result != 'skipped' && needs.try2.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -66,15 +68,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try4:
     needs: try3
-    if: always() && needs.try3.result != 'skipped' && needs.try3.outputs.ran != '1'
+    if: "!cancelled() && needs.try3.result != 'skipped' && needs.try3.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -87,15 +90,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try5:
     needs: try4
-    if: always() && needs.try4.result != 'skipped' && needs.try4.outputs.ran != '1'
+    if: "!cancelled() && needs.try4.result != 'skipped' && needs.try4.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -108,15 +112,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try6:
     needs: try5
-    if: always() && needs.try5.result != 'skipped' && needs.try5.outputs.ran != '1'
+    if: "!cancelled() && needs.try5.result != 'skipped' && needs.try5.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -129,15 +134,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try7:
     needs: try6
-    if: always() && needs.try6.result != 'skipped' && needs.try6.outputs.ran != '1'
+    if: "!cancelled() && needs.try6.result != 'skipped' && needs.try6.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -150,15 +156,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try8:
     needs: try7
-    if: always() && needs.try7.result != 'skipped' && needs.try7.outputs.ran != '1'
+    if: "!cancelled() && needs.try7.result != 'skipped' && needs.try7.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -171,15 +178,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try9:
     needs: try8
-    if: always() && needs.try8.result != 'skipped' && needs.try8.outputs.ran != '1'
+    if: "!cancelled() && needs.try8.result != 'skipped' && needs.try8.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -192,15 +200,16 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old
   try10:
     needs: try9
-    if: always() && needs.try9.result != 'skipped' && needs.try9.outputs.ran != '1'
+    if: "!cancelled() && needs.try9.result != 'skipped' && needs.try9.outputs.ran != '1'"
     runs-on: xcode-27
     timeout-minutes: 240
     outputs: { ran: '${{ steps.ran.outputs.ran }}' }
@@ -213,9 +222,10 @@ jobs:
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
       - run: bash .github/scripts/units.sh fix
       - name: The same tests on the old code
-        if: always()
+        if: success() || failure()
         run: |
-          git checkout 05e0d4c44872a609c925f12bc4c0f6e89a8f0017 -- PigKit/Sources
+          git checkout c6982a33fe0fce8587b9c4b8a5c4974f6ebabe96 -- PigKit/Sources PigTVTests
+          git checkout "$GITHUB_SHA" -- PigTVTests/GuideLoadReviewTests.swift
           rm -rf build-* units-* tests-*
           echo "OLD CODE" | tee -a "$GITHUB_STEP_SUMMARY"
           bash .github/scripts/units.sh old

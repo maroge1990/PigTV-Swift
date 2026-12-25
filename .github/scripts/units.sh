@@ -53,6 +53,10 @@ if [ "$1" = old ]; then
 else
   one tvOS "Apple TV 4K" || bad=1
   rm -rf build-tvOS
+  # Both passed whole on the version before (run 51724621959, try3); since then only the grid's focus rules changed.
+  only=(); for c in GuideLoadReviewTests GuideHeadingTests GuideHeadingReviewTests GuideGridMathTests GuideGridCorrectionTests \
+    GuideDayStripTests GuideQuietTests ChannelArtworkTests SearchTabListTests LibrarySearchTests PageStatesTests PlayerRecordTests TopShelfTests; do
+    only+=("-only-testing:PigTVTests/$c"); done
   one iOS "iPad Pro 13-inch" || bad=1
   one iOS "iPhone 17e" || bad=1
 fi
