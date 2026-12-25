@@ -45,4 +45,37 @@ final class GuideGridCorrectionTests: XCTestCase {
         XCTAssertTrue(now.cell === old.cell, "the same cell, reconfigured rather than reloaded: focus on it is kept")
         XCTAssertEqual(controller.visibleProgrammesForTesting().first { $0.section == 1 }?.title, "News", "other rows untouched")
     }
+
+    /// #367: a correction that leaves a row as many programmes but two with one start (A, B, C become A, B, B) is one cell
+    /// fewer: the grid compared the raw counts and told the collection view nothing. Alone, then beside a row that gains a
+    /// programme, whose batch UIKit refused (an exception).
+    func testACorrectionWithOneStartTwiceIsOneCellFewer() throws {
+        let start = Date().addingTimeInterval(-10 * 60).timeIntervalSince1970 * 1000
+        func row(_ id: String, _ slots: [(String, Double)]) -> GuideChannel {
+            GuideChannel(rawID: id, sourceId: 1, name: "Channel \(id)", logo: nil, category: nil, programmes: slots.map { title, minutes in
+                GuideProgramme(title: title, description: nil, startTime: start + minutes * 60_000, endTime: start + (minutes + 30) * 60_000)
+            })
+        }
+        let three = [("A", 0.0), ("B", 30), ("C", 60)], twice = [("A", 0.0), ("B", 30), ("B again", 30)]
+        for beside in [false, true] {
+            let controller = GuideGridViewController()
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            controller.loadViewIfNeeded()
+            controller.view.layoutIfNeeded()
+            controller.applyForTesting(rows: [row("a", three), row("b", three)], revision: GuideGridRevision(programmes: 1, loadedAt: nil))
+            controller.view.layoutIfNeeded()
+            let grid = try XCTUnwrap(controller.collectionView)
+            XCTAssertEqual(grid.numberOfItems(inSection: 0), 4)
+            controller.applyForTesting(rows: [row("a", twice), row("b", beside ? three + [("D", 90)] : three)],
+                                       revision: GuideGridRevision(programmes: 2, loadedAt: nil))
+            controller.view.layoutIfNeeded()
+            XCTAssertEqual(controller.lastApplyKindForTesting, "extend", "in place, never the whole grid again")
+            XCTAssertEqual(grid.numberOfItems(inSection: 0), 3, "the tile, A and B")
+            XCTAssertEqual(grid.numberOfItems(inSection: 1), beside ? 5 : 4)
+            XCTAssertEqual(controller.visibleProgrammesForTesting().filter { $0.section == 0 }.map(\.title), ["A", "B"])
+        }
+    }
 }
