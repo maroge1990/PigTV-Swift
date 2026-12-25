@@ -159,7 +159,7 @@ extension SportPhoneListRow {
     /// A row of Coming up.
     init(upcoming row: SportScheduleRules.Row, front: SportFront, client: APIClient?) {
         let content: Content
-        if let game = row.game, game.competitors.count == 2, !row.multiSession {
+        if let game = row.twoSided {
             let stars = SportFrontLayout.cardStars(game, names: front.follows.map(\.name), firstWhenUnknown: true).sides
             content = Self.content(game, stars: stars, scores: nil)
         } else {
