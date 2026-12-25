@@ -499,6 +499,9 @@ nonisolated package struct ScheduleBody: Encodable, Sendable {
     package let postBufferMin: Int?
     /// C-M since 0440 (#217): the Sport card's game (its `id`), so the recording stops when the game ends. nil: left out.
     package var gameId: String? = nil
+    /// #479 (server 1154): the channel's own identity, which decides over `channelItemId`, a position another channel may
+    /// have taken since; left out when not known.
+    package var stableId: String? = nil
 
     package init(
         sourceId: Int,
@@ -511,8 +514,10 @@ nonisolated package struct ScheduleBody: Encodable, Sendable {
         programEnd: Double,
         preBufferMin: Int?,
         postBufferMin: Int?,
-        gameId: String? = nil
+        gameId: String? = nil,
+        stableId: String? = nil
     ) {
+        self.stableId = stableId
         self.sourceId = sourceId
         self.channelItemId = channelItemId
         self.channelName = channelName
@@ -737,6 +742,8 @@ nonisolated package struct RuleBody: Encodable, Sendable {
     /// server is never sent them (nil fields are left out of the body).
     package var espnId: String? = nil
     package var league: String? = nil
+    /// #479 (server 1154), `series`: the channel's own identity, which decides over `channelId`; left out when not known.
+    package var stableId: String? = nil
 
     package init(
         kind: String,
@@ -750,8 +757,10 @@ nonisolated package struct RuleBody: Encodable, Sendable {
         sport: String? = nil,
         gameId: String? = nil,
         espnId: String? = nil,
-        league: String? = nil
+        league: String? = nil,
+        stableId: String? = nil
     ) {
+        self.stableId = stableId
         self.kind = kind
         self.match = match
         self.sourceId = sourceId
@@ -799,8 +808,11 @@ nonisolated package struct FavouriteBody: Encodable, Sendable {
     package let sourceId: Int
     package let itemId: String
     package let itemType = "channel"
+    /// #646: the channel's own identity, which decides over `itemId`; left out when not known.
+    package var stableId: String? = nil
 
-    package init(sourceId: Int, itemId: String) {
+    package init(sourceId: Int, itemId: String, stableId: String? = nil) {
+        self.stableId = stableId
         self.sourceId = sourceId
         self.itemId = itemId
     }
@@ -907,13 +919,15 @@ nonisolated package enum GuideNavigation {
     package static func trimmed(_ programmes: [GuideProgramme], keepFrom: Date) -> [GuideProgramme] {
         programmes.filter { $0.end > keepFrom }
     }
-    /// #360 (G7, C3): a forward extension's slice (programmes by channel id) merged into every row and the past trimmed,
+    /// #646: a row takes the slice's programmes of its own channel, by identity (the list may have been put in another order
+    /// since the row was loaded); a channel the slice names without an identity is under its position.
+    /// #360 (G7, C3): a forward extension's slice (programmes by channel identity) merged into every row and the past trimmed,
     /// as one pure step on value copies, so `BrowseModel.extendGuideForward` runs it off the main actor.
     package static func extended(_ guide: [GuideChannel], with slice: [String: [GuideProgramme]], keepFrom: Date) -> [GuideChannel] {
         var updated = guide
         for index in updated.indices {
             var programmes = updated[index].programmes
-            if let additions = slice[updated[index].id] {
+            if let additions = slice[updated[index].identityKey] ?? slice[updated[index].id] {
                 programmes = mergeProgrammes(programmes, adding: additions)
             }
             updated[index] = updated[index].withProgrammes(trimmed(programmes, keepFrom: keepFrom))
@@ -1024,5 +1038,30 @@ nonisolated extension RecordingRule {
     package var recordsGame: String? {
         guard kind == "game", isOn, waiting != false || (upcoming ?? 0) > 0 else { return nil }
         return gameId
+    }
+}
+
+/// #646: a set of channels to look others up in, by `Channel.isSame`'s rule: the stable identity when both have one, else the
+/// position (which another channel may have taken since, so it decides only for a channel without an identity).
+nonisolated package struct ChannelSet: Equatable, Sendable {
+    /// Each channel's own key: its identity, or its position when it has none.
+    private var keys = Set<String>()
+    /// The positions of those that have an identity.
+    private var positions = Set<String>()
+    package var isEmpty: Bool { keys.isEmpty }
+
+    package init() {}
+    @MainActor package init(_ channels: some Sequence<Channel>) { for channel in channels { add(id: channel.id, identityKey: channel.identityKey) } }
+    package init(_ rows: some Sequence<GuideChannel>) { for row in rows { add(id: row.id, identityKey: row.identityKey) } }
+
+    private mutating func add(id: String, identityKey: String) {
+        keys.insert(identityKey)
+        if identityKey != id { positions.insert(id) }
+    }
+
+    @MainActor package func contains(_ channel: Channel) -> Bool { contains(id: channel.id, identityKey: channel.identityKey) }
+    package func contains(_ row: GuideChannel) -> Bool { contains(id: row.id, identityKey: row.identityKey) }
+    private func contains(id: String, identityKey: String) -> Bool {
+        keys.contains(identityKey) || (identityKey == id ? positions.contains(id) : keys.contains(id))
     }
 }

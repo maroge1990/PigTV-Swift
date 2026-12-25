@@ -457,7 +457,7 @@ package struct SearchTabPage: View {
                      recording.status == "recording" ? "Recording now" : nil]
         case .channel(let channel):
             // The loaded guide's copy has the schedule (the search's row may not).
-            let programmes = browse.guideChannel(id: channel.id)?.programmes ?? channel.programmes
+            let programmes = browse.programmes(of: channel)
             let current = OnNowRow.make(programmes: programmes, now: now).current
             parts = ["Channel", current.map { "On now: \($0.title)" }]
         case .programme(let hit):
