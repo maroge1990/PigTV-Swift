@@ -256,7 +256,6 @@ final package class RecordingsData {
             recordingStore.uncertainRemovals[key] = nil
             if gone, removalSaid == key, actionError == PageWords.removeFailed {
                 actionError = nil
-                actionMessage = Self.recordingDeleted
             }
         }
     }
@@ -419,8 +418,6 @@ final package class RecordingsData {
                 // #12 (D-28): a clash is said when scheduling, never found later as a wait or a miss.
                 scheduleClash = clash
                 actionMessage = "Recording scheduled. \(clash)"
-            } else {
-                actionMessage = "Recording scheduled. You can review it in Recordings."
             }
             PigHaptic.play(.record)
             return true
@@ -713,7 +710,6 @@ final package class RecordingsData {
             guard !updated.canCancel else {
                 throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
             }
-            actionMessage = "Schedule cancelled or recording stopped."
             if isFixture { schedules.removeAll { $0.id == item.id } } else { await loadRecordings(startedAfter: Date()) }
             return nil
         } catch {
@@ -737,7 +733,6 @@ final package class RecordingsData {
         defer { mutationBusy = false }
         do {
             let _: ScheduledRecording = try await client.request("recordings/scheduled/\(item.id)", method: "PUT", body: change)
-            actionMessage = "Recording changed."
             await loadRecordings(startedAfter: Date())
             return true
         } catch PigTVError.http(405) {
@@ -1166,7 +1161,6 @@ final package class RecordingsData {
                                                     takesSlot: !insideRecord)
             // #620: a delete that got no answer may have been made: the recordings are asked before its row comes back.
             if case .unknown = outcome, kind == .recording, await self.recordingIsGone(id) {
-                self.actionMessage = Self.recordingDeleted
                 outcome = .done
             }
             switch outcome {
@@ -1292,7 +1286,6 @@ final package class RecordingsData {
         do { return try await statusOnServer(.recording, id: id) == nil } catch { return false }
     }
 
-    private static let recordingDeleted = "Recording deleted."
     /// The removal whose failure was said last: only its own settling takes the words away (`settleLostDeletes`).
     private var removalSaid: String?
 
@@ -1325,11 +1318,10 @@ final package class RecordingsData {
             case .recording:
                 #if DEBUG
                 // UI tests (Mac gate, 1.18.1): no server; the toast's end deletes it from the fixture's library.
-                if isFixture { recordings.removeAll { $0.id == id }; actionMessage = Self.recordingDeleted; return .done }
+                if isFixture { recordings.removeAll { $0.id == id }; return .done }
                 #endif
                 let result: ActionResult = try await client.request("recordings/\(id)", method: "DELETE")
                 guard result.success else { throw PigTVError.message("The server did not confirm the change.") }
-                actionMessage = Self.recordingDeleted
             case .cancelSchedule:
                 // 1.18.0 (Codex R1, high): sent after its Undo (or replayed later), a cancel only: one that has failed or
                 // been missed meanwhile answers 409 and is never deleted with its files (Needs attention's Delete is
@@ -1338,14 +1330,13 @@ final package class RecordingsData {
                 guard !updated.canCancel else {
                     throw PigTVError.message("The server still lists this recording as active. Refresh, then try again.")
                 }
-                actionMessage = "Schedule cancelled or recording stopped."
-            case .deleteSchedule:
+                case .deleteSchedule:
                 _ = try await client.response("recordings/scheduled/\(id)", method: "DELETE")
-                actionMessage = "Schedule deleted."
             case .rule:
                 let result: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
                 let n = result.cancelled ?? 0
-                actionMessage = n == 0 ? "Rule deleted." : "Rule deleted; \(n) upcoming recording\(n == 1 ? "" : "s") cancelled."
+                // #682: said only when it cancelled something.
+                actionMessage = n == 0 ? nil : "Rule deleted; \(n) upcoming recording\(n == 1 ? "" : "s") cancelled."
             }
             return .done
         } catch PigTVError.http(404) {
@@ -1764,7 +1755,6 @@ final package class RecordingsData {
         defer { mutationBusy = false }
         do {
             let _: RecordingRule = try await client.request("recordings/rules/\(rule.id)", method: "PUT", body: RuleEnabledBody(enabled: enabled))
-            actionMessage = enabled ? "Rule turned on." : "Rule turned off."
             await loadRecordings()
             await reloadRules()
             return true
@@ -1836,8 +1826,7 @@ final package class RecordingsData {
             let body = RuleBody(kind: "game", match: game.title, preBufferMin: before, postBufferMin: after, gameId: game.id)
             let rule: RecordingRule = try await client.request("recordings/rules", method: "POST", body: body)
             // 1.4.2 (server 1045): a rule Record re-armed may schedule its listing at once
-            actionMessage = (rule.scheduled ?? 0) > 0 ? "Recording scheduled. You can review it in Recordings."
-                : "It will record once it's in the TV guide."
+            actionMessage = (rule.scheduled ?? 0) > 0 ? nil : "It will record once it's in the TV guide."
             PigHaptic.play(.record)
             return rule.id
         } catch {
@@ -1864,27 +1853,25 @@ final package class RecordingsData {
     }
 
     /// #234: a rule known only by its id (a card's `recordWhenListed`). `game`: its game. One already deleted elsewhere (404)
-    /// is done, unless another rule records the game now (#540, Codex R2): that is said, never "It won't be recorded."
+    /// is done, unless another rule records the game now (#540, Codex R2): that is said.
     @discardableResult
     package func deleteRule(id: Int, game: String? = nil) async -> Bool {
         struct Deleted: Decodable { let cancelled: Int? }
         guard !mutationBusy else { return false }
         mutationBusy = true
         actionError = nil
+        actionMessage = nil
         defer { mutationBusy = false }
         do {
-            var message = "It won't be recorded."
             do {
                 let _: Deleted = try await client.request("recordings/rules/\(id)", method: "DELETE")
             } catch PigTVError.http(404) {
-                if await readRules() == .failed {
-                    message = "That was already removed." // what is set now is not known
-                } else if let game, recordingStore.rules.contains(where: { $0.recordsGame == game }) {
+                // Rules that cannot be read leave what is set now unknown: gone is gone (#682: nothing to say).
+                if await readRules() != .failed, let game, recordingStore.rules.contains(where: { $0.recordsGame == game }) {
                     actionError = PageWords.recordSetAgain
                     return false
                 }
             }
-            actionMessage = message
             await loadRecordings()
             return true
         } catch {
