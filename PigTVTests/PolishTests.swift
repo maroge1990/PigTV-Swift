@@ -181,7 +181,7 @@ final class PolishTests: XCTestCase {
     // MARK: 8. Timers that stood in for events (#49)
 
     func testAPendingStepWaitsForItsEventNotATimer() {
-        // Settings › Sport: the new sport's page opens when Add a sport's page has closed (its onDismiss), once.
+        // What was asked for opens when the page over it has closed (its onDismiss), once.
         var afterClose = PendingUntil<String>()
         XCTAssertNil(afterClose.take(), "nothing asked: the page closing opens nothing")
         afterClose.request("Tennis")

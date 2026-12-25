@@ -358,7 +358,6 @@ package struct SettingsSportHomePage: View {
             .detailCover(item: $route) { route in
                 switch route {
                 case .scoreDelay: SportScoreDelayScreen(delay: delay)
-                case .addSport: SportAddSportScreen(model: model) { _ in self.route = nil }
                 // Codex R1 (M6): on this page `.sport` is an older server's name picker for the sport (Add favourite).
                 case .sport(let sport): SportNameSearchScreen(model: model, sport: sport)
                 }

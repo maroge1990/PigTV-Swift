@@ -6,8 +6,8 @@ import PlayerCore
 import SportCore
 import SportUI
 
-// 1.11.0 R9 (iPad): Settings' right side is the live page, edited in place. A deeper step (a sport's page, Add a sport,
-// a sport's Follow search) replaces the right side, with "‹ <where it goes back to>" above it (rose, 14 pt semibold,
+// 1.11.0 R9 (iPad): Settings' right side is the live page, edited in place. A deeper step (a
+// sport's Follow search) replaces the right side, with "‹ <where it goes back to>" above it (rose, 14 pt semibold,
 // as 1.8.0 A5's "‹ Sport"); the tab bar stays on every step (nothing is pushed). The menu rows each carry a value line.
 // The Apple TV has its own Settings; the iPhone's menu is `SettingsPhone`.
 
@@ -104,7 +104,7 @@ nonisolated struct SettingsPadDetail: Equatable, Sendable {
         if !opened.isEmpty { opened.removeLast() }
     }
 
-    /// Codex r1: a step finishing (a sport no longer followed, a sport added, a name followed) closes only itself, and
+    /// Codex r1: a step finishing (a name followed) closes only itself, and
     /// only while it is the one shown. A slow save that completes after its step was left (and another opened, even the
     /// same step again) changes nothing, and closing the same step twice goes back once.
     mutating func close(_ id: StepID) {
