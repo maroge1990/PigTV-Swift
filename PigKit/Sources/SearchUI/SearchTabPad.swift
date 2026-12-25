@@ -127,7 +127,7 @@ package struct SearchTabPad: View {
 
     @State private var search: SearchTouchModel
     @State private var filter: SearchTabFilter = .all
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     @FocusState private var fieldFocused: Bool
     /// The keyboard's end frame in the screen's coordinates (nil when hidden), and the window this page is in, so the
     /// page measures how far the keyboard covers that window (a Stage Manager window need not reach the screen's foot).
@@ -139,7 +139,7 @@ package struct SearchTabPad: View {
         self.browse = browse
         let search = SearchTouchModel(app: app, browse: browse)
         _search = State(initialValue: search)
-        _runner = StateObject(wrappedValue: search.runner)
+        _runner = State(initialValue: search.runner)
     }
 
     package var body: some View {
@@ -236,6 +236,7 @@ package struct SearchTabPad: View {
     /// Under the field: the recent searches before typing, else the search's state, else the pills and the list.
     @ViewBuilder
     private func below(_ layout: SearchPadLayout) -> some View {
+        let _ = runner.busy // a press on an ended row checks again: redrawn at once, and also when that fails
         let results = runner.results(for: search.query)
         let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
                                      guide: runner.usesGuide ? browse.guideState : .content,

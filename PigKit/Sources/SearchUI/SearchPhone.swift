@@ -126,7 +126,7 @@ nonisolated enum SearchPhoneRules {
 #if os(iOS)
 package struct SearchPhonePage: View {
     @State private var search: SearchTouchModel
-    @StateObject private var runner: LibrarySearchRunner
+    @State private var runner: LibrarySearchRunner
     @State private var expanded: Set<LibrarySearchSection> = []
     @State private var team: SearchPhoneTeam?
     @FocusState private var typing: Bool
@@ -141,7 +141,7 @@ package struct SearchPhonePage: View {
 
     init(_ search: SearchTouchModel, close: @escaping () -> Void) {
         _search = State(initialValue: search)
-        _runner = StateObject(wrappedValue: search.runner)
+        _runner = State(initialValue: search.runner)
         self.close = close
     }
 
@@ -225,6 +225,7 @@ package struct SearchPhonePage: View {
 
     @ViewBuilder
     private var page: some View {
+        let _ = runner.busy // a press on an ended row checks again: redrawn at once, and also when that fails
         let results = runner.results(for: search.query)
         let state = PageState.search(query: search.query, searched: results?.query, found: results.map { !$0.isEmpty } ?? false,
                                      guide: runner.usesGuide ? browse.guideState : .content,
