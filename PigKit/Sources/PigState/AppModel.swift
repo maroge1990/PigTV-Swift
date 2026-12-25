@@ -500,6 +500,7 @@ final package class AppModel: ChangeSuppressing {
         cancelHandoff()
         pendingLink = nil
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         if let shown = shownReleaseAlert, error == shown { error = nil }
         shownReleaseAlert = nil
         var ended = 0
@@ -527,6 +528,7 @@ final package class AppModel: ChangeSuppressing {
         categoriesTask = nil
         cancelPairing()
         cancelPendingWatch()
+        ReminderAlertGate.drop()
         cancelHandoff()
         pendingLink = nil
         sessionGeneration &+= 1
@@ -1136,7 +1138,10 @@ final package class AppModel: ChangeSuppressing {
         #if os(tvOS)
         let before = currentPlayback // the step-down goes only on the play made below
         #endif
-        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id { cancelPendingWatch() }
+        if pendingWatch?.eventID == event.id || askedWatch?.event.id == event.id {
+            cancelPendingWatch()
+            ReminderAlertGate.drop()
+        }
         // 1.10.0 (Codex): the game and list the switch leaves, for the iPad's Last channel.
         if let shownPlayback, shownPlayback.channel.id != chosen.id {
             leavingContext = PlayContext(channelID: shownPlayback.channel.id, sportPlay: sportPlay, zapList: zapList)
@@ -1228,6 +1233,7 @@ final package class AppModel: ChangeSuppressing {
         // Apple 89 (Codex round 2): an airing that has ended is never waited for (it would tune what follows).
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: false)
         // #20: when the chosen channel starts showing it, not the earliest of every channel.
         let start = event.start(on: chosen)
         if start.timeIntervalSince(now) <= SportRows.watchNowWindow {
@@ -1248,6 +1254,7 @@ final package class AppModel: ChangeSuppressing {
         guard let chosen = channel ?? event.best else { return }
         guard SportRows.channelAction(event, on: chosen, now: now) != .ended else { return }
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: gameID ?? cardID(of: event), asks: true)
         remind(event, on: chosen, card: startCard(gameID), moves: 0)
     }
 
@@ -1259,15 +1266,18 @@ final package class AppModel: ChangeSuppressing {
     private func remind(_ event: SportEvent, on channel: SportEventChannel, card: SportStartCheck.Card?, moves: Int) {
         whenItStarts(event, on: channel, card: card, moves: moves) { app, event, channel, card in
             guard !SportStartCheck.isWatching(app.shownPlayback?.channel.id, event: event, on: channel, now: Date()) else {
+                ReminderAlertGate.answered()
                 app.pendingWatchTask = nil
                 return
             }
+            ReminderAlertGate.shown()
             let asked = WatchReminder(event: event, channel: channel, card: card)
             app.askedWatch = asked
             // The question goes with the airing: Watch could no longer play it.
             app.pendingWatchTask = Task { [weak app] in
                 do { try await Task.sleep(for: .seconds(max(0, asked.ends.timeIntervalSinceNow))) } catch { return }
                 guard !Task.isCancelled, let app, app.askedWatch == asked else { return }
+                ReminderAlertGate.answered()
                 app.cancelPendingWatch()
             }
         }
@@ -1279,6 +1289,7 @@ final package class AppModel: ChangeSuppressing {
     package func answerWatchReminder(_ asked: WatchReminder, watch: Bool, now: Date = Date()) {
         guard askedWatch == asked else { return }
         cancelPendingWatch()
+        ReminderAlertGate.answered()
         guard watch else { return }
         let shown = shownPlayback, page = presenter.generation
         pendingWatchTask = Task { [weak self] in
@@ -1317,6 +1328,7 @@ final package class AppModel: ChangeSuppressing {
                               then: @escaping @MainActor (AppModel, SportEvent, SportEventChannel, SportStartCheck.Card?) -> Void) {
         let pending = PendingWatch(eventID: event.id, title: event.title, channelName: channel.name, at: event.start(on: channel))
         pendingWatch = pending
+        ReminderAlertGate.due(pending.at)
         pendingWatchTask = Task { [weak self] in
             let wait = max(0, pending.at.timeIntervalSinceNow)
             do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -1330,7 +1342,11 @@ final package class AppModel: ChangeSuppressing {
                 then(self, event, channel, card)
             case .later(let event, let channel) where moves < SportStartCheck.maxMoves:
                 self.whenItStarts(event, on: channel, card: card, moves: moves + 1, then: then)
-            case .later, .off:
+            case .later: // moved too often: it is not waited for again
+                ReminderAlertGate.wait(for: nil, asks: false)
+                self.pendingWatchTask = nil
+            case .off:
+                ReminderAlertGate.drop()
                 self.pendingWatchTask = nil
             }
         }
@@ -1410,6 +1426,7 @@ final package class AppModel: ChangeSuppressing {
         cancelPairing()
         // Returning to the foreground never starts playback by itself.
         cancelPendingWatch()
+        ReminderAlertGate.wait(for: nil, asks: false) // the app can't ask now: an alert held back for it shows
         cancelHandoff() // #178: nor does a Top Shelf or timer play that was waiting for pages to close
         #if os(iOS)
         // Picture in Picture keeps playing until its window is closed (which
