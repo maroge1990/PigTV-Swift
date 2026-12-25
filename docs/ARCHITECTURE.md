@@ -625,6 +625,9 @@ controls are not used for live play.
   tint, the others with no backing and a line between, `SportPhoneRowLook`; Coming up's carry the competition over the
   two sides); a filter opens its choices as a sheet over the list, and a weekend's sessions come up over it.
   A hold opens the card's menu as a sheet (`pigHoldMenu`), never one with nothing in it (`SportCardMenu.offers`).
+- **All coming up › All events, a competition chosen (#544)**: the sport and league filters offer every followed competition,
+  with rows or not (`SportScheduleRules.competitions`), and a chosen one has pages of its own (`league=`, C-AC: its whole
+  season, where the list without one stops at 14 days). They own the list's paging, its spinner and its Try again.
 - **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
   `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
   `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
