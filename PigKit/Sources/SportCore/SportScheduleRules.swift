@@ -364,13 +364,59 @@ nonisolated package enum SportScheduleRules {
         }
     }
 
-    /// The sports among the rows, in the order they first appear.
-    package static func sports(_ rows: [Row]) -> [String] { unique(rows.map(\.sport)) }
+    /// #544: a followed competition the menus offer before a row of it has loaded, in the rows' own words (`competition`
+    /// and `sport` as `Row` has them).
+    package struct Competition: Equatable, Sendable {
+        /// Canonical (C-U): the server's `league=`.
+        package let league: String
+        package let name: String
+        package let sport: String
 
-    /// The competitions within the sport chosen, in the order they first appear.
-    package static func leagues(_ rows: [Row], _ filter: Filter) -> [String] {
-        unique(filtered(rows, Filter(sport: filter.sport)).map(\.competition))
+        package init(league: String, name: String, sport: String) {
+            self.league = league
+            self.name = name
+            self.sport = sport
+        }
     }
+
+    /// The account's followed competitions (`GET sports/front` `sports[]`), in its order.
+    package static func competitions(_ front: SportFront, labels: [String: String]) -> [Competition] {
+        front.sports.map { Competition(league: $0.league, name: SportLabels.label($0.league, in: labels),
+                                       sport: SportFrontLayout.sport(of: $0.league, in: front)) }
+    }
+
+    /// The sports among the rows, in the order they first appear, then those of `offered` (#544).
+    package static func sports(_ rows: [Row], offered: [Competition] = []) -> [String] {
+        unique(rows.map(\.sport) + offered.map(\.sport))
+    }
+
+    /// The competitions within the sport chosen, in the order they first appear, then those of `offered` (#544).
+    package static func leagues(_ rows: [Row], _ filter: Filter, offered: [Competition] = []) -> [String] {
+        unique(filtered(rows, Filter(sport: filter.sport)).map(\.competition)
+            + offered.filter { filter.sport == nil || $0.sport == filter.sport }.map(\.name))
+    }
+
+    /// The league filter's choices (#544): `leagues`, but with no sport chosen a name that two of `offered` share
+    /// ("International (men)", cricket's and football's) is one choice per sport, so each can be asked for.
+    package static func leagueChoices(_ rows: [Row], _ filter: Filter, offered: [Competition]) -> [String] {
+        leagues(rows, filter, offered: offered).flatMap { name -> [String] in
+            let named = offered.filter { $0.name == name }
+            return filter.sport == nil && named.count > 1 ? named.map(shared) : [name]
+        }
+    }
+
+    /// The filter once `choice` (one of `leagueChoices`, nil: all) is chosen: a shared name chooses its sport too.
+    package static func choosing(league choice: String?, in filter: Filter, offered: [Competition]) -> Filter {
+        var out = filter
+        out.league = choice
+        if filter.sport == nil, let one = offered.first(where: { shared($0) == choice }) {
+            out.sport = one.sport
+            out.league = one.name
+        }
+        return out
+    }
+
+    private static func shared(_ one: Competition) -> String { "\(one.name) · \(one.sport)" }
 
     /// The teams within the sport and competition chosen, followed teams' first, then by name.
     package static func teams(_ rows: [Row], _ filter: Filter) -> [String] {
@@ -384,11 +430,13 @@ nonisolated package enum SportScheduleRules {
     }
 
     /// A refreshed list (or a changed choice above) drops a choice that no longer has rows: a sport that has gone, a
-    /// competition outside the sport, a team outside both.
-    package static func normalized(_ filter: Filter, rows: [Row]) -> Filter {
+    /// competition outside the sport, a team outside both. One of `offered` stays without rows (#544).
+    package static func normalized(_ filter: Filter, rows: [Row], offered: [Competition] = []) -> Filter {
         var out = filter
-        if let sport = out.sport, !sports(rows).contains(sport) { out.sport = nil }
-        if let league = out.league, !leagues(rows, out).contains(league) { out.league = nil }
+        if let sport = out.sport, !sports(rows, offered: offered).contains(sport) { out.sport = nil }
+        if let league = out.league, !leagues(rows, out, offered: offered).contains(league) { out.league = nil }
+        // #544: nor a name two of `offered` share, once no sport says which (All sports again, or chosen in Following).
+        if out.sport == nil, let league = out.league, offered.filter({ $0.name == league }).count > 1 { out.league = nil }
         if let team = out.team, !teams(rows, out).contains(team) { out.team = nil }
         return out
     }

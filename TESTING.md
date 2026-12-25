@@ -274,7 +274,8 @@ data, not the real feed.
 | `PIGTV_UI_TEST_CLASH` | `1`: the Recordings fixture adds two schedules that clash; one loses (`beatenBy`) and offers "Record this one instead" (#12) |
 | `PIGTV_UI_TEST_FRONT_F1` | `1` (with `front`): the Motorsport page embeds the F1 fixture's weekend |
 | `PIGTV_UI_TEST_GAME_LINK` | `<game id>` (with `front`): each Darwin notification `au.markrogers.PigTV.uiTest.gameLink` delivers `pigtv://game?id=<game id>` as the Top Shelf's game button does (`SportHomeUITests`, #412) |
-| `PIGTV_UI_TEST_UPCOMING_JSON` | #437: Upcoming's `sports/upcoming` pages, base64 `{ "<scope>[\|team:<follow name>]": [page, …] }`, each `nextCursor` the next page's index or null; a query with no key answers 404 (today's Upcoming). `SportUpcomingPagedUITests` |
+| `PIGTV_UI_TEST_UPCOMING_JSON` | #437: Upcoming's `sports/upcoming` pages, base64 `{ "<scope>[\|league:<league>][\|team:<follow name>]": [page, …] }`, each `nextCursor` the next page's index or null; a query with no key answers 404 (today's Upcoming). `SportUpcomingPagedUITests` |
+| `PIGTV_UI_TEST_UPCOMING_LEAGUE_WAIT` | #544: seconds a chosen competition's first page takes; the first one asked for then fails. `SportSeasonUITests` |
 | `PIGTV_UI_TEST_UPCOMING_TEAM` | #437: Upcoming opens with this team chosen in its team filter (a competitor's name, e.g. `Packers`) |
 | `PIGTV_UI_TEST_TABPROBE` | `1`: measure the longest stall after each tab switch (`debug.tabSwitch`) |
 | `PIGTV_UI_TEST_GUIDE_SHAPE` | `production` (with `guide`): the speed tests' guide, 1,250 channels unless `PIGTV_UI_TEST_CHANNELS` says otherwise, served by an in-app fake server (`ProductionGuideServer`) through the app's own client |
