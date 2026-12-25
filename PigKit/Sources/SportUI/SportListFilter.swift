@@ -79,6 +79,17 @@ nonisolated enum SportListFilter {
     /// The pill's words, the same on the TV and the iPad: the chosen value, else the filter's name (#451, 1.21.0: before,
     /// its "All …").
     static func label(_ kind: Kind, value: String?) -> String { value ?? kind.name }
+
+    /// PigTV#672: the Apple TV pill's one width, whatever is chosen, so a long value never takes room from the pills beside
+    /// it (its own words are cut instead). Wide enough for "American football" and for nearly every league and team; the
+    /// three and the scope switch fit side by side in the card.
+    static func tvWidth(_ kind: Kind) -> CGFloat {
+        switch kind {
+        case .sport, .order: 290
+        case .league: 370
+        case .team: 400
+        }
+    }
 }
 
 /// One filter: the pill and its choices (`SportListFilter`): on the iPad the system Menu, on the Apple TV (#451,
@@ -102,9 +113,15 @@ struct SportListFilterPill: View {
     private var words: some View {
         HStack(spacing: PigSpacing.xs) {
             Text(SportListFilter.label(kind, value: value)).lineLimit(1)
+            #if os(tvOS)
+            Spacer(minLength: 0)
+            #endif
             Image(systemName: "chevron.down").imageScale(.small)
         }
         .font(.system(size: SportUpcomingMetrics.pill, weight: .semibold))
+        #if os(tvOS)
+        .frame(width: SportListFilter.tvWidth(kind) - 2 * SportUpcomingMetrics.pillInset)
+        #endif
     }
 
     var body: some View {
