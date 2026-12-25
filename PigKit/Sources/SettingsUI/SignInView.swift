@@ -35,6 +35,8 @@ nonisolated enum SignInStep: Equatable, Sendable {
 
 package struct OnboardingView: View {
     @Bindable package var model: AppModel
+    /// #647: opened from the Offline screen ("Use a different server"): the server step goes back to it.
+    private let back: (() -> Void)?
     @State private var step: SignInStep? = OnboardingView.fixtureStep
     #if os(tvOS)
     @FocusState private var focus: SignInFocus?
@@ -137,6 +139,14 @@ package struct OnboardingView: View {
                     .pigPrimaryButton()
                     .disabled(model.authBusy || model.serverText.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("signin.continue")
+                #if os(iOS)
+                // N5 (D-85): no Back button on the television; Menu goes back.
+                if let back {
+                    Button("Back", action: back)
+                        .disabled(model.authBusy)
+                        .accessibilityIdentifier("signin.server.back")
+                }
+                #endif
                 if model.authBusy { SignInWait("Checking…") }
             }
             StepHeading(number: 2, title: "How to sign in", active: false).padding(.top, PigSpacing.s)
@@ -144,6 +154,9 @@ package struct OnboardingView: View {
         .padding(SignInMetrics.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
+        #if os(tvOS)
+        .onExitCommand(perform: back.map { back in { if !model.authBusy { back() } } })
+        #endif
     }
 
     private func continueToMethod() {
@@ -310,7 +323,8 @@ package struct OnboardingView: View {
         .background(Color.pigRaised, in: RoundedRectangle(cornerRadius: PigRadius.hero, style: .continuous))
     }
 
-    package init(model: AppModel) {
+    package init(model: AppModel, back: (() -> Void)? = nil) {
+        self.back = back
         _model = Bindable(wrappedValue: model)
     }
 }
