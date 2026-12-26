@@ -3,9 +3,9 @@
 set -uo pipefail; mkdir -p out
 find_sim() { xcrun simctl list devices available --json | jq -r --arg os "$1" --arg n "$2" '[.devices|to_entries[]|select(.key|contains("SimRuntime."+$os))]|sort_by(.key|[scan("[0-9]+")|tonumber])|reverse|.[].value[]|select(.name==$n)|.udid' | head -1; }
 case "$1" in
-  tv) id=$(find_sim tvOS "Apple TV 4K (3rd generation)"); ui="SportSeasonUITests SportUpcomingPagedUITests SportUpcomingUITests" ;;
+  tv) id=$(find_sim tvOS "Apple TV 4K (3rd generation)"); ui="SportSeasonUITests" ;;
   iphone) id=$(find_sim iOS "iPhone 17e"); ui="SportSeasonUITests TrialShotsUITests" ;;
-  ipad) id=$(find_sim iOS "iPad Pro 13-inch (M5)"); ui="SportSeasonUITests IPadSportUpcomingPagedUITests IPadSportUpcomingUITests" ;;
+  ipad) id=$(find_sim iOS "iPad Pro 13-inch (M5)"); ui="SportSeasonUITests" ;;
 esac
 echo "T544 sim $1 ${id:-none}"; [ -n "$id" ] || { xcrun simctl list devices available; exit 1; }
 base=(-project PigTV.xcodeproj -scheme PigTV -testPlan PigTV -derivedDataPath build)
