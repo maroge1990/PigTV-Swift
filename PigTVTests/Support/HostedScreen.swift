@@ -34,7 +34,9 @@ final class HostedScreen {
     let window: UIWindow
     private let previousKey: UIWindow?
 
-    init(_ view: some View, size: CGSize? = nil) throws {
+    /// `keepsSize`: the page stays `size` whatever becomes of its window. An iPhone's scene can still be turning back upright
+    /// from an earlier test's player, and UIKit then turns a window that filled it too: 844 x 390 became 390 x 844.
+    init(_ view: some View, size: CGSize? = nil, keepsSize: Bool = false) throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         try AccessibilityTree.on()
         previousKey = scene.windows.first(where: \.isKeyWindow)
@@ -48,7 +50,8 @@ final class HostedScreen {
         }
         #endif
         if let frame { window.frame = CGRect(origin: .zero, size: frame) }
-        window.rootViewController = UIHostingController(rootView: view)
+        let page = UIHostingController(rootView: view)
+        if keepsSize, let frame { window.rootViewController = FixedSize(page, size: frame) } else { window.rootViewController = page }
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
     }
@@ -68,6 +71,34 @@ final class HostedScreen {
     /// nil back in tearDown.
     static var way: Way?
     #endif
+
+    /// Holds a page at one size in a window of any other.
+    private final class FixedSize: UIViewController {
+        private let page: UIViewController
+        private let size: CGSize
+
+        init(_ page: UIViewController, size: CGSize) {
+            self.page = page
+            self.size = size
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            addChild(page)
+            page.view.autoresizingMask = []
+            page.view.frame = CGRect(origin: .zero, size: size)
+            view.addSubview(page.view)
+            page.didMove(toParent: self)
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            page.view.frame = CGRect(origin: .zero, size: size)
+        }
+    }
 
     // MARK: Reading
 
