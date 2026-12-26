@@ -11,7 +11,7 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  fresh1:
+  cure1:
     runs-on: xcode-27
     timeout-minutes: 180
     outputs: { started: '${{ steps.start.outputs.started }}' }
@@ -22,15 +22,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh2:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure2:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1]
-    if: always() && needs.fresh1.outputs.started != 'yes'
+    needs: [cure1]
+    if: always() && needs.cure1.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -39,15 +39,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh3:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure3:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes'
+    needs: [cure1, cure2]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -56,15 +56,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh4:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure4:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -73,15 +73,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh5:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure5:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -90,15 +90,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh6:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure6:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4, fresh5]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes' && needs.fresh5.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4, cure5]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes' && needs.cure5.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -107,15 +107,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh7:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure7:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4, fresh5, fresh6]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes' && needs.fresh5.outputs.started != 'yes' && needs.fresh6.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4, cure5, cure6]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes' && needs.cure5.outputs.started != 'yes' && needs.cure6.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -124,15 +124,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh8:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure8:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4, fresh5, fresh6, fresh7]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes' && needs.fresh5.outputs.started != 'yes' && needs.fresh6.outputs.started != 'yes' && needs.fresh7.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4, cure5, cure6, cure7]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes' && needs.cure5.outputs.started != 'yes' && needs.cure6.outputs.started != 'yes' && needs.cure7.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -141,15 +141,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh9:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure9:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4, fresh5, fresh6, fresh7, fresh8]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes' && needs.fresh5.outputs.started != 'yes' && needs.fresh6.outputs.started != 'yes' && needs.fresh7.outputs.started != 'yes' && needs.fresh8.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4, cure5, cure6, cure7, cure8]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes' && needs.cure5.outputs.started != 'yes' && needs.cure6.outputs.started != 'yes' && needs.cure7.outputs.started != 'yes' && needs.cure8.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -158,15 +158,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  fresh10:
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+  cure10:
     runs-on: xcode-27
     timeout-minutes: 180
-    needs: [fresh1, fresh2, fresh3, fresh4, fresh5, fresh6, fresh7, fresh8, fresh9]
-    if: always() && needs.fresh1.outputs.started != 'yes' && needs.fresh2.outputs.started != 'yes' && needs.fresh3.outputs.started != 'yes' && needs.fresh4.outputs.started != 'yes' && needs.fresh5.outputs.started != 'yes' && needs.fresh6.outputs.started != 'yes' && needs.fresh7.outputs.started != 'yes' && needs.fresh8.outputs.started != 'yes' && needs.fresh9.outputs.started != 'yes'
+    needs: [cure1, cure2, cure3, cure4, cure5, cure6, cure7, cure8, cure9]
+    if: always() && needs.cure1.outputs.started != 'yes' && needs.cure2.outputs.started != 'yes' && needs.cure3.outputs.started != 'yes' && needs.cure4.outputs.started != 'yes' && needs.cure5.outputs.started != 'yes' && needs.cure6.outputs.started != 'yes' && needs.cure7.outputs.started != 'yes' && needs.cure8.outputs.started != 'yes' && needs.cure9.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -175,175 +175,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh fresh iOS "iPhone 17e" fresh.txt
+      - run: bash .github/scripts/player.sh cure iOS "iPhone 17e" cure.txt
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'fresh', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base1:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base2:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1]
-    if: always() && needs.base1.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base3:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base4:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base5:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base6:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4, base5]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes' && needs.base5.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base7:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4, base5, base6]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes' && needs.base5.outputs.started != 'yes' && needs.base6.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base8:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4, base5, base6, base7]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes' && needs.base5.outputs.started != 'yes' && needs.base6.outputs.started != 'yes' && needs.base7.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base9:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4, base5, base6, base7, base8]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes' && needs.base5.outputs.started != 'yes' && needs.base6.outputs.started != 'yes' && needs.base7.outputs.started != 'yes' && needs.base8.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  base10:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [base1, base2, base3, base4, base5, base6, base7, base8, base9]
-    if: always() && needs.base1.outputs.started != 'yes' && needs.base2.outputs.started != 'yes' && needs.base3.outputs.started != 'yes' && needs.base4.outputs.started != 'yes' && needs.base5.outputs.started != 'yes' && needs.base6.outputs.started != 'yes' && needs.base7.outputs.started != 'yes' && needs.base8.outputs.started != 'yes' && needs.base9.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh base iOS "iPhone 17e" base.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'base', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
+        with: { name: 'cure', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }

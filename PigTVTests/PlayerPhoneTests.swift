@@ -179,17 +179,12 @@ final class PlayerPhoneTests: XCTestCase {
         XCTAssertTrue(element.press(), "\(identifier) does nothing", file: file, line: line)
     }
 
-    /// 1.35.0 on the MacBook: a player closed by an earlier test was still turning the phone upright, this window turned
-    /// with it, and the card was drawn for an upright phone, 159 high in two tiers.
-    func testTheScreenKeepsItsSizeWhileThePhoneTurnsBack() async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        func sideways() -> Bool { scene.effectiveGeometry.interfaceOrientation.isLandscape }
-        let phone = UIDevice.current.userInterfaceIdiom == .phone
-        let player = try HostedScreen(Color.black.forcesLandscapeOnPhone())
-        if phone { try await player.until("the phone sideways") { sideways() } }
-        player.close()
+    /// 1.35.0 on the MacBook: the window was upright, 390 x 844, and the card was drawn for an upright phone, 159 high in two
+    /// tiers. The page keeps its size in a window of any other.
+    func testTheScreenKeepsItsSizeInAnUprightWindow() async throws {
         let (shown, _) = try live(sport: true)
-        if phone { try await shown.until("the phone upright again") { !sideways() } }
+        shown.window.frame = CGRect(x: 0, y: 0, width: Self.size.height, height: Self.size.width)
+        shown.window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         let card = try await shown.find("player.pad.card").frame
         XCTAssertEqual(card.height, PlayerPhoneLayout.cardHeight(cardWidth: PlayerPhoneLayout.oneTierWidth), accuracy: 1)

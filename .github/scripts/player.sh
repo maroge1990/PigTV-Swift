@@ -35,6 +35,9 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   for i in 1 2 3; do run "calm-$i" $ui; done ;;
+cure) run ui -only-testing:PigTVUITests/TouchPlayerButtonsUITests; run touch-after -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests -only-testing:PigTVTests/PlayerPhoneTests; run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests
+  sed -i '' 's/, keepsSize: true)/)/' PigTVTests/PlayerPhoneTests.swift; compile -destination "id=$id" -derivedDataPath build || exit 1
+  run old -only-testing:PigTVTests/PlayerPhoneTests/testTheScreenKeepsItsSizeInAnUprightWindow; grep -q '^FAILED' out/old.txt && echo 'UNITS PROVEN' || echo 'UNITS NOT PROVEN' ;;
 fresh) run touch-first -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; run touch-after -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; again units PigTVTests ;;
 base) run touch-first -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; for c in TouchPlayerButtonsUITests PlayerSlowStartUITests OutsidePlayUITests; do run "ui-$c" -only-testing:PigTVUITests/$c; run "touch-after-$c" -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; done ;;
 card) touch /tmp/pig-turn; for i in 1 2 3; do run "turning-$i" -only-testing:PigTVTests/PlayerPhoneTests; done; rm /tmp/pig-turn
