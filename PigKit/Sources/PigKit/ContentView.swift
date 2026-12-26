@@ -483,7 +483,7 @@ struct PlayerScreen: View {
                         ZStack {
                             Color.pigMediaCanvas.ignoresSafeArea()
                             VStack(spacing: PigSpacing.l) {
-                                TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay(of: playback)?.eventID,
+                                TuningCard(playback: playback, browse: app.browse, sportEventID: app.sportPlay?.eventID,
                                            message: playback.reconnecting ? "Reconnecting…" : "Tuning…")
                                     .tuningCardFocus($stateFocus)
                                 // 1.12.0 (T17, TC4): Apple TV has no Close player here (Menu/Back closes the player);

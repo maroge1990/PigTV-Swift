@@ -11,174 +11,6 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  tv1:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv2:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1]
-    if: always() && needs.tv1.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv3:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv4:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv5:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv6:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4, tv5]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv7:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv8:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv9:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7, tv8]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes' && needs.tv8.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  tv10:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7, tv8, tv9]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes' && needs.tv8.outputs.started != 'yes' && needs.tv9.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing tvOS "Apple TV 4K" tv.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'tv', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
   phone1:
     runs-on: xcode-27
     timeout-minutes: 180
@@ -190,7 +22,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -207,7 +39,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -224,7 +56,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -241,7 +73,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -258,7 +90,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -275,7 +107,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -292,7 +124,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -309,7 +141,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -326,7 +158,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
@@ -343,175 +175,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPhone 17e" phone.txt
+      - run: bash .github/scripts/player.sh turn iOS "iPhone 17e" phone.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'phone', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad1:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad2:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1]
-    if: always() && needs.ipad1.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad3:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad4:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad5:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad6:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad7:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad8:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad9:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }
-  ipad10:
-    runs-on: xcode-27
-    timeout-minutes: 180
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8, ipad9]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes' && needs.ipad9.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/player.sh closing iOS "iPad Pro 11-inch (M5)" ipad.txt
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ipad', path: out, retention-days: 3, if-no-files-found: ignore, overwrite: true }

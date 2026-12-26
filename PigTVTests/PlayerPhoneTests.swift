@@ -179,6 +179,36 @@ final class PlayerPhoneTests: XCTestCase {
         XCTAssertTrue(element.press(), "\(identifier) does nothing", file: file, line: line)
     }
 
+    /// Trial only: what the turn back to upright, asked for as a player goes, does to a window opened meanwhile.
+    func testDiagLeftoverTurn() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func way() -> String { "\(scene.effectiveGeometry.interfaceOrientation.rawValue) \(Int(scene.screen.bounds.width))x\(Int(scene.screen.bounds.height))" }
+        for leftover in [false, true] {
+            for delay in [0, 100, 200, 400, 600, 800, 1000, 1500] {
+                if leftover {
+                    let player = try HostedScreen(Color.black.forcesLandscapeOnPhone())
+                    try await Task.sleep(for: .seconds(2))
+                    print("DIAG player up: \(way())")
+                    player.close()
+                } else { try await Task.sleep(for: .seconds(1)) }
+                if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                let before = way()
+                let (shown, _) = try live(sport: true)
+                var log: [String] = []
+                var tall = false
+                for _ in 0..<15 {
+                    let card = shown.element("player.pad.card")?.frame ?? .zero
+                    if card.height > 130 { tall = true }
+                    let line = "\(Int(shown.window.frame.width))x\(Int(shown.window.frame.height)) card \(Int(card.height)) [\(way())]"
+                    if log.last != line { log.append(line) }
+                    try await Task.sleep(for: .milliseconds(60))
+                }
+                shown.close()
+                print("DIAG leftover=\(leftover) delay=\(delay) tall=\(tall) before=\(before) :: \(log.joined(separator: " > "))")
+            }
+        }
+    }
+
     func testAGameHasItsScoreAndButtonsOnOneCard() async throws {
         let (screen, _) = try live(sport: true)
         let score = try await screen.find("player.card.score")
@@ -203,30 +233,11 @@ final class PlayerPhoneTests: XCTestCase {
     func testQualityIsPressedOnlyWhenThereIsAChoice() async throws {
         for oneFeed in [false, true] {
             let (screen, app) = try live(sport: true, oneFeed: oneFeed)
-            XCTAssertEqual(app.gameChannels(of: try XCTUnwrap(app.playback)).count > 1, !oneFeed)
+            XCTAssertEqual(app.playerGameChannels.count > 1, !oneFeed)
             let quality = try await screen.find("player.pad.quality")
             XCTAssertEqual(quality.isEnabled, !oneFeed)
             screen.close()
         }
-    }
-
-    /// PigTV #687: the player is on screen while it closes, and its controls stay the game's: the same buttons, and an open
-    /// Quality list keeps its feeds. Before, they became the ordinary channel's as soon as it began to close.
-    func testAClosingPlayersControlsStayTheGames() async throws {
-        let (screen, app) = try live(sport: true)
-        try await press(screen, "player.pad.quality")
-        let rows = "player.pad.feed."
-        try await screen.until("the feeds") { screen.identifiers(startingWith: rows).count > 1 }
-        // The buttons exactly; of the list only that it still has its feeds (it makes its rows as they come into view).
-        func buttons() -> [String] { screen.identifiers(startingWith: "player.pad.").filter { !$0.hasPrefix(rows) } }
-        let before = buttons()
-        XCTAssertTrue(before.contains("player.pad.liveGames"), "control: the game's buttons")
-        XCTAssertTrue(app.playerPresented, "control: open")
-        app.playerPresented = false
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertNil(app.sportPlay, "control: the app itself has forgotten the game (#613)")
-        XCTAssertEqual(buttons(), before)
-        XCTAssertGreaterThan(screen.identifiers(startingWith: rows).count, 1, "the feeds")
     }
 
     /// The panel round the list a row is in: the scroll view as it is on the screen, and the panel's padding. (The panel's own

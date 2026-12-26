@@ -33,6 +33,10 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   for i in 1 2 3; do run "calm-$i" $ui; done ;;
+turn) run diagturn -only-testing:PigTVTests/PlayerPhoneTests/testDiagLeftoverTurn; grep -h DIAG out/diagturn.log | cut -c1-900
+  for i in 1 2 3 4 5; do run "order-$i" -only-testing:PigTVTests/PlayerCoverTests/testThePlayersViewStaysThroughAReconnect -only-testing:PigTVTests/PlayerPhoneTests/testAGameHasItsScoreAndButtonsOnOneCard; done
+  for i in 1 2; do run "alone-$i" -only-testing:PigTVTests/PlayerPhoneTests/testAGameHasItsScoreAndButtonsOnOneCard; done
+  run classes -only-testing:PigTVTests/PlayerCoverTests -only-testing:PigTVTests/PlayerGamesTests -only-testing:PigTVTests/PlayerLookTests -only-testing:PigTVTests/PlayerPhoneLayoutTests -only-testing:PigTVTests/PlayerPhoneTests ;;
 closing) run units -only-testing:PigTVTests/PlayerPhoneTests -only-testing:PigTVTests/ZapListTests -only-testing:PigTVTests/ChannelIdentityTests -only-testing:PigTVTests/PlayerCoverTests -only-testing:PigTVTests/PlayerGamesTests -only-testing:PigTVTests/PlayerTuningCardTests -only-testing:PigTVTests/PlayerButtonsTests -only-testing:PigTVTests/RealPlaybackTests -only-testing:PigTVTests/RecordingStopTests -only-testing:PigTVTests/BrandRulesTests; again units PigTVTests
   sed -i '' '/closedWith = PlayContext/d' PigKit/Sources/PigState/AppModel.swift; ! grep -q 'closedWith = PlayContext' PigKit/Sources/PigState/AppModel.swift || exit 1
   compile -destination "id=$id" -derivedDataPath build || exit 1

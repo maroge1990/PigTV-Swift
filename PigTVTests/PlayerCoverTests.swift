@@ -6,8 +6,6 @@ import SwiftUI
 @testable import PigKit
 @testable import PigState
 @testable import PlayerUI
-@testable import SportCore
-@testable import SportUI
 
 /// #301 (batch J review, lows): a recording's own full-screen cover rests the pages beneath it like the live player's,
 /// and the Top Shelf is written as the app goes to the background.
@@ -104,57 +102,6 @@ final class PlayerCoverTests: XCTestCase {
             if let left = app.playback { await app.endPlayback(left) }
             try await Task.sleep(for: .seconds(1))
         }
-    }
-
-    /// PigTV #687: going back from a game that is still tuning. The player is on screen while it closes, and its card stays
-    /// the game's; before, it became the ordinary card (channel and programme) as soon as the player began to close. The
-    /// player's screen without its cover, so that it stays to be read.
-    func testAClosingTuningCardKeepsItsGame() async throws {
-        let server = try FakePigTVServer(resolve: { _, _ in
-            var answer = FakePigTVServer.decision(session: "s1")
-            answer.delay = 10
-            return answer
-        })
-        defer { server.http.stop() }
-        let app = AppModel()
-        app.injectHomeFixture(sportFront: true)
-        let browse = try XCTUnwrap(app.browse)
-        app.configureClientForTesting(try server.client(), browse: browse)
-        let row = browse.guide[0]
-        let now = Date().timeIntervalSince1970 * 1000
-        let game: [String: Any] = [
-            "id": "g1", "league": "NFL", "title": "Packers at Bears", "start": now - 600_000, "status": "live",
-            "freshness": "fresh", "progress": ["clock": "5:00", "period": 2], "availability": "matched",
-            "broadcastStatus": "on-tv", "events": [], "canWatch": true, "followed": false,
-            "channels": [["sourceId": row.sourceId, "id": row.rawID, "name": row.name] as [String: Any]],
-            "competitors": [["id": "1", "name": "Green Bay Packers"], ["id": "2", "name": "Chicago Bears"]],
-        ]
-        let json: [String: Any] = ["now": now, "spoilerFree": false, "scores": "fresh", "sports": [], "follows": [],
-                                   "rails": [], "games": [game]]
-        let front = try JSONDecoder().decode(SportFront.self, from: JSONSerialization.data(withJSONObject: json))
-        browse.sportFront.setFixture(front)
-        app.playSportEvent(try XCTUnwrap(SportFrontText.event(front.games[0])))
-        XCTAssertNotNil(app.sportPlay, "control: a play from Sport")
-        let screen = try HostedScreen(PlayerHost(app: app))
-        defer { screen.close() }
-        func card() -> String? { screen.words.first { $0.contains("Tuning…") } }
-        try await until { card() != nil }
-        XCTAssertTrue(try XCTUnwrap(card()).contains("Green Bay Packers"), "control: the game's card")
-        let closing = try XCTUnwrap(app.playback)
-        app.playerPresented = false // what Menu, Back and Close player do
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertNil(app.sportPlay, "the app itself has forgotten the game (#613)")
-        XCTAssertFalse(closing.stopping, "control: still closing")
-        XCTAssertTrue(try XCTUnwrap(card(), "control: the card is still on screen").contains("Green Bay Packers"),
-                      "the ordinary card showed")
-        // A play that follows takes nothing over from it.
-        app.beginPlayback(browse.asChannel(browse.guide[3]))
-        let next = try XCTUnwrap(app.playback)
-        XCTAssertFalse(next === closing)
-        XCTAssertNil(app.sportPlay(of: next))
-        XCTAssertTrue(app.zapList(of: next).isEmpty)
-        app.playerPresented = false
-        if let left = app.playback { await app.endPlayback(left) }
     }
 
     /// PigTV #616: the player's own Close goes at once. Before, the Apple TV's cover stayed, black, until the server had
