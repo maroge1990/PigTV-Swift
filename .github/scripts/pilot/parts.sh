@@ -36,7 +36,7 @@ if [ -s "$PILOT_HERE/only.txt" ]; then  # just these tests (one xcodebuild id a 
         xc build-for-testing || return 1
         rm -rf build/only.xcresult; set --
         while read -r T; do set -- "$@" "-only-testing:$T"; done < "$PILOT_HERE/only.txt"
-        xc test-without-building -resultBundlePath build/only.xcresult "$@"
+        xc test-without-building -test-iterations 20 -resultBundlePath build/only.xcresult "$@"
     }
     step "only the named tests" only_part
     report only "$DEST"
