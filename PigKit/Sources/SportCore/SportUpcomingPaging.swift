@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 
 // #437 (1.20.0, server C-AC `sportUpcoming`): Upcoming to the end of each followed season. `GET sports/upcoming` answers a
@@ -282,34 +282,34 @@ nonisolated package struct SportUpcomingMoreKey: Hashable, Sendable {
 /// is `fallback`: the pop-up keeps `/front`'s near window. A cursor the server refuses restarts from the first page,
 /// once per query. Codex R1 (medium): a cursor already asked for ends the paging (never a loop); a later page that fails
 /// is `moreFailed` (the list's Try again, `retryMore`); a later page's 404 is `fallback` too.
-@MainActor
-final package class SportUpcomingLoader: ObservableObject {
+@MainActor @Observable
+final package class SportUpcomingLoader {
     package enum Phase: Equatable, Sendable {
         case idle, loading, loaded, fallback, failed
     }
 
     package typealias Fetch = @MainActor (SportUpcomingQuery, String?) async throws -> SportUpcomingPage
 
-    @Published private(set) package var phase: Phase
-    @Published private(set) package var items: [SportUpcomingItem] = []
-    @Published private(set) package var complete = true
-    @Published private(set) package var nextCursor: String? = nil
-    @Published private(set) package var loadingMore = false
+    private(set) package var phase: Phase
+    private(set) package var items: [SportUpcomingItem] = []
+    private(set) package var complete = true
+    private(set) package var nextCursor: String? = nil
+    private(set) package var loadingMore = false
     /// #437 (Codex R1, medium): a later page failed: no more is asked until `retryMore` (the list shows Try again).
-    @Published private(set) package var moreFailed = false
+    private(set) package var moreFailed = false
     private(set) package var query: SportUpcomingQuery?
     private let fetch: Fetch?
     /// Bumped by every first page: an answer for an earlier one is dropped.
-    private var generation = 0
-    private var restartedForCursor = false
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var restartedForCursor = false
     /// #437 (Codex R2, medium): the refused cursor's restart, owned by the loader (`restartFromFirstPage`), while it runs.
-    private(set) package var restart: Task<Void, Never>?
+    @ObservationIgnored private(set) package var restart: Task<Void, Never>?
     /// The first page's request, owned by the loader (`firstPage`); a newer one cancels it.
-    private var first: Task<Void, Never>?
+    @ObservationIgnored private var first: Task<Void, Never>?
     /// The restart failed: Try again restarts again.
-    private var restartFailed = false
+    @ObservationIgnored private var restartFailed = false
     /// The cursors this query's pages have asked for: one given again ends the paging.
-    private var asked: Set<String> = []
+    @ObservationIgnored private var asked: Set<String> = []
     /// Codex fix check (medium): bumped by every first page that lands (a restart's included): part of `moreKey`.
     private(set) package var revision = 0
 

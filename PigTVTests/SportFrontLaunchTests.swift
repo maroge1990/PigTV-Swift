@@ -1,4 +1,3 @@
-import Combine
 import XCTest
 @testable import PigBase
 @testable import SportCore
@@ -57,16 +56,16 @@ private final class TimedSportRoutes: URLProtocol, @unchecked Sendable {
 /// before.
 @MainActor
 final class SportFrontLaunchTests: XCTestCase {
-    private func models() throws -> (SportFrontModel, F1PageModel) {
+    private func models() throws -> (SportFrontModel, HideScoresModel) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [TimedSportRoutes.self]
         let client = APIClient(address: try ServerAddress("https://fixture.invalid"), token: "fixture",
                                session: URLSession(configuration: configuration))
-        return (SportFrontModel(client: client), F1PageModel(client: client))
+        return (SportFrontModel(client: client), HideScoresModel(client: client))
     }
 
     /// The page's first refresh, as the launch runs it (`keepFresh`'s first pass), and how long it took.
-    private func firstRefresh(_ front: SportFrontModel, _ prefs: F1PageModel) async -> TimeInterval {
+    private func firstRefresh(_ front: SportFrontModel, _ prefs: HideScoresModel) async -> TimeInterval {
         prefs.invalidatePreferences()
         let began = Date()
         await front.refresh(preferences: prefs)
@@ -100,6 +99,16 @@ final class SportFrontLaunchTests: XCTestCase {
         XCTAssertEqual(front.state, .loading)
         _ = await refresh.value
         XCTAssertNotNil(front.front)
+    }
+
+    /// 1.15.0 (Codex fix check, medium): `receivedAt` is when the answer arrived, not when it was published after the
+    /// preferences: a scheduled list asked for between the two is newer than its recording marks.
+    func testTheAnswerKeepsWhenItArrivedBeforeThePreferences() async throws {
+        TimedSportRoutes.reset(preferences: .init(delay: 0.6), front: .init(delay: 0.05))
+        let (front, prefs) = try models()
+        _ = await firstRefresh(front, prefs)
+        let arrived = try XCTUnwrap(front.receivedAt), published = try XCTUnwrap(front.updatedAt)
+        XCTAssertGreaterThan(published.timeIntervalSince(arrived), 0.3)
     }
 
     func testAFailedPreferencesReadStillShowsThePageWithTheScoresHidden() async throws {
@@ -143,12 +152,13 @@ final class SportFrontLaunchTests: XCTestCase {
     /// Overlapping callers while the preferences are pending: `second` runs 150 ms into a refresh whose preferences take
     /// 600 ms. Exactly one front page request and one publish (6eece63 sent the front page ahead without registering the
     /// load, so the second caller sent its own).
-    private func overlap(_ second: @escaping @MainActor (SportFrontModel, F1PageModel) async -> Void) async throws {
+    private func overlap(_ second: @escaping @MainActor (SportFrontModel, HideScoresModel) async -> Void) async throws {
         TimedSportRoutes.reset(preferences: .init(delay: 0.6), front: .init(delay: 0.05))
         let (front, prefs) = try models()
-        var publishes = 0
-        let watch = front.$updatedAt.dropFirst().sink { if $0 != nil { publishes += 1 } }
-        defer { watch.cancel() }
+        var published: Set<Date> = []
+        let watch = Invalidations(observing: [front]) { _ = front.updatedAt }
+        watch.afterEachChange = { if let at = front.updatedAt { published.insert(at) } }
+        defer { watch.stop() }
         prefs.invalidatePreferences()
         let first = Task { await front.refresh(preferences: prefs) }
         try await Task.sleep(for: .milliseconds(150))
@@ -156,7 +166,8 @@ final class SportFrontLaunchTests: XCTestCase {
         await second(front, prefs)
         await first.value
         XCTAssertEqual(TimedSportRoutes.requests.filter { $0.path == "front" }.count, 1, "\(TimedSportRoutes.requests.map(\.path))")
-        XCTAssertEqual(publishes, 1)
+        try await Task.sleep(for: .milliseconds(50)) // the last change's own check
+        XCTAssertEqual(published.count, 1)
         XCTAssertNotNil(front.front)
         XCTAssertTrue(prefs.preferencesKnown)
     }

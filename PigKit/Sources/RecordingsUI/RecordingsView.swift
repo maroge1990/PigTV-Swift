@@ -57,7 +57,7 @@ package struct RecordingsView: View {
     private let store: RecordingsStore
     private let actions: ActionState
     /// 1.12.0 (fix 4): the tab bar's request to show the home page.
-    @ObservedObject private var navigation: RecordingsNavigation
+    private let navigation: RecordingsNavigation
     @State private var path: [RecordingsRoute] = []
     @State private var playing: RecordingPlay?
     /// 1.5.0 (R4): the Watch card on a recording partly watched.
@@ -78,7 +78,7 @@ package struct RecordingsView: View {
         self.openGuide = openGuide
         self.store = model.recordingStore
         self.actions = model.actions
-        _navigation = ObservedObject(wrappedValue: model.recordingsNavigation)
+        navigation = model.recordingsNavigation
     }
 
     private var shelf: [Recording] { RecordingsHome.shelf(model.recordings, hidden: store.pendingRemovals) }

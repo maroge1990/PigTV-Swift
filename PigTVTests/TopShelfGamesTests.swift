@@ -96,7 +96,7 @@ final class TopShelfGamesTests: XCTestCase {
         defer { server.http.stop() }
         let browse = BrowseModel(client: try server.client())
         browse.sportFront.setFixture(front, answeredAt: Self.now)
-        XCTAssertEqual(PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page).map(\.id), expected)
+        XCTAssertEqual(PlayerGames.current(front: browse.sportFront, preferences: browse.hideScores).map(\.id), expected)
         let shelf = try XCTUnwrap(browse.topShelfGames(now: Self.now)).map(\.id)
         XCTAssertEqual(shelf, Array(expected.prefix(TopShelfSnapshot.gameLimit)), "the cap keeps the account's first sports")
         XCTAssertFalse(shelf.contains("nfl5"))
@@ -189,7 +189,7 @@ final class TopShelfGamesTests: XCTestCase {
         let server = try FakePigTVServer()
         defer { server.http.stop() }
         let browse = BrowseModel(client: try server.client())
-        XCTAssertTrue(browse.f1Page.hidesSpoilers, "control: the choice is not known yet")
+        XCTAssertTrue(browse.hideScores.hidesSpoilers, "control: the choice is not known yet")
         browse.sportFront.setFixture(try Self.front([Self.game("g")]), answeredAt: Self.now)
         let game = try XCTUnwrap(browse.topShelfGames(now: Self.now)?.first)
         XCTAssertNil(game.scores)
@@ -401,7 +401,7 @@ final class TopShelfGamesTests: XCTestCase {
         let browse = BrowseModel(client: try server.client(extraFeatures: #""sportFront":true"#))
         await AppFreshness.refreshSportFrontIfStale(browse, topShelf: true)
         XCTAssertEqual(server.http.requests(path: "/api/sports/pages/preferences").count, 1, "read as the app opens")
-        XCTAssertTrue(browse.f1Page.hidesSpoilers, "the fake server does not answer it: unknown, so hidden")
+        XCTAssertTrue(browse.hideScores.hidesSpoilers, "the fake server does not answer it: unknown, so hidden")
         await AppFreshness.refreshSportFrontIfStale(browse, topShelf: true)
         XCTAssertEqual(server.http.requests(path: "/api/sports/pages/preferences").count, 1, "once per session")
     }

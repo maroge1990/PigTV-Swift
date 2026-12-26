@@ -264,12 +264,23 @@ struct SportLaneCards: Layout {
     }
 }
 
+/// #452 (Codex R2, high): hears whether the sport presenter has a page up (Choose quality), now and as it changes. A
+/// modifier of its own, so a page that comes or goes redraws this and not the Sport home.
+private struct SportPageWatch: ViewModifier {
+    let presenter: SportPresenter?
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: presenter?.presented != nil, initial: true) { _, up in changed(up) }
+    }
+}
+
 struct SportHomePage: View {
     let app: AppModel
     let browse: BrowseModel
-    @ObservedObject private var model: SportFrontModel
-    @ObservedObject private var f1: F1PageModel
-    @StateObject private var flow = SportRecordFlow()
+    private let model: SportFrontModel
+    private let hideScores: HideScoresModel
+    @State private var flow = SportRecordFlow()
     @State private var list: SportHomeListRequest?
     /// The list's filters (Mock 5 B: All sports, Following first).
     @State private var sport: String?
@@ -316,12 +327,12 @@ struct SportHomePage: View {
     init(app: AppModel, browse: BrowseModel) {
         self.app = app
         self.browse = browse
-        _model = ObservedObject(wrappedValue: browse.sportFront)
-        _f1 = ObservedObject(wrappedValue: browse.f1Page)
+        model = browse.sportFront
+        hideScores = browse.hideScores
     }
 
     /// Scores hidden when the answer or the account's preference says so (#278), as every Sport page decides it.
-    private var hidden: Bool { Self.scoresHidden(preference: f1.hidesSpoilers, front: model.front) }
+    private var hidden: Bool { Self.scoresHidden(preference: hideScores.hidesSpoilers, front: model.front) }
 
     nonisolated static func scoresHidden(preference: Bool, front: SportFront?) -> Bool {
         SportSpoilers.hidden(preference: preference, answer: front?.spoilerFree, page: false)
@@ -349,6 +360,9 @@ struct SportHomePage: View {
     }
 
     var body: some View {
+        // What the full list's pop-up is drawn from: SwiftUI draws it with the page's values as this body last ran, so the
+        // body follows them. Without it a Top Shelf link's list opened on its first game (`arrival` was still nil).
+        let _ = (arrival, sport, order, generation, model.labels)
         TimelineView(.periodic(from: .now, by: 30)) { context in
             #if os(iOS)
             if SportFrontView.phone(width: sizeClass) {
@@ -368,13 +382,13 @@ struct SportHomePage: View {
         #if os(tvOS)
         .pigTabRootTop("sport")
         #endif
-        .whileVisible { await model.keepFresh(preferences: f1) }
+        .whileVisible { await model.keepFresh(preferences: hideScores) }
         // #342: the splash lands once the first answer (or error) is in, never on the placeholders.
         .splashPageReady("Sport", when: model.state != .loading && (model.front == nil || settled || known))
         .task { await model.loadLabels(enabled: browse.sportFollowsEnabled) }
         // Catch up is this login's recordings: read when the page appears (the shared list, if not fresh).
         .task { await browse.loadRecordingsIfStale(quietly: true) }
-        .onChange(of: f1.hidesSpoilers) { Task { await model.load() } }
+        .onChange(of: hideScores.hidesSpoilers) { Task { await model.load() } }
         // #489: Coming up's later games, asked after each `/front` answer (only when due).
         .task(id: SportHomeLaterAsk(answered: model.front != nil, at: model.updatedAt)) { await loadLater() }
         .onChange(of: known, initial: true) { _, now in if now { settled = true } }
@@ -420,9 +434,9 @@ struct SportHomePage: View {
         .onChange(of: app.presenter.idle) { _, idle in
             if idle { listUncovered(sportPageUp: presenter?.presented != nil) }
         }
-        .onReceive(sportPageChanges) { up in
+        .modifier(SportPageWatch(presenter: presenter) { up in
             if !up { listUncovered(sportPageUp: false) }
-        }
+        })
         .onReceive(NotificationCenter.default.publisher(for: .pigCloseCovers)) { _ in
             chosen = nil
             pendingMenu = nil
@@ -435,12 +449,6 @@ struct SportHomePage: View {
     /// opening, up, closing or queued), or Choose quality (`sportPageUp`, the sport presenter's).
     private func listCovered(sportPageUp: Bool) -> Bool {
         !app.presenter.idle || sportPageUp
-    }
-
-    /// #452 (Codex R2, high): whether the sport presenter has a page up (Choose quality), as it changes.
-    private var sportPageChanges: AnyPublisher<Bool, Never> {
-        guard let presenter else { return Just(false).eraseToAnyPublisher() }
-        return presenter.$presented.map { $0 != nil }.removeDuplicates().eraseToAnyPublisher()
     }
 
     /// #452 (Codex R2, high): nothing is over the list now: All live games, emptied by a refresh while something was,
@@ -624,15 +632,9 @@ struct SportHomePage: View {
     }
 
     /// A Top Shelf game link (`SportFrontModel.reveal`): focus goes to its card when the home shows it, else to the column.
-    private func reveal(_ value: SportFrontBannerRules.Reveal?, live: [SportsGame], comingUp: [SportsGame],
+    private func reveal(_ value: SportsGame.ID?, live: [SportsGame], comingUp: [SportsGame],
                         limits: (live: Int, comingUp: Int)) {
-        guard let value else { return }
-        // Codex 1.14.0 R1 (medium): the game asked for, not the banner's id (a banner reveal names the banner).
-        let id: String
-        switch value {
-        case .row(let game): id = model.homeReveal ?? game
-        case .banner(let banner, _, _): id = model.homeReveal ?? banner
-        }
+        guard let id = value else { return }
         switch SportHomeRules.revealTarget(id, live: live, comingUp: comingUp, liveLimit: limits.live,
                                            comingUpLimit: limits.comingUp) {
         case .card(let column)?:

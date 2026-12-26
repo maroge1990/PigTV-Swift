@@ -160,10 +160,10 @@ final class BrowseModelCrossingTests: XCTestCase {
         let http = try LocalHTTPServer { request in log.value.append("asked"); return .json(#"{"spoilerFree":false}"#) }
         defer { http.stop() }
         let sport = SportData(session: AccountSession(client: APIClient(address: try ServerAddress(http.baseURL), token: "fixture", accountID: 1)))
-        await sport.f1Page.revalidatePreferences()
-        XCTAssertTrue(sport.f1Page.preferencesKnown)
+        await sport.hideScores.revalidatePreferences()
+        XCTAssertTrue(sport.hideScores.preferencesKnown)
         log.value = []
-        sport.hideShelfScores = { log.value.append(sport.f1Page.preferencesKnown ? "hidden, old choice kept" : "hidden, choice unknown") }
+        sport.hideShelfScores = { log.value.append(sport.hideScores.preferencesKnown ? "hidden, old choice kept" : "hidden, choice unknown") }
         sport.exportTopShelf = { log.value.append("written") }
         sport.sportFollows.onSpoilerFreeChange?()
         XCTAssertEqual(log.value.first, "hidden, choice unknown")

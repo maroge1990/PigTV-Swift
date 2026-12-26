@@ -105,13 +105,8 @@
 		C51A00023056B8D20018450A /* Exceptions for "PigTVTests" folder in "PigTVUITests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"Fixtures/cricket-page-0387-live.json",
-				"Fixtures/cricket-page-0387-stumps.json",
-				"Fixtures/f1-page-0346.json",
-				"Fixtures/nfl-page-0379.json",
 				"Fixtures/sport-front-0381.json",
 				"Fixtures/sport-front-0427.json",
-				"Fixtures/sport-front-banners.json",
 				"Fixtures/sport-pages-d43.json",
 			);
 			target = B2FE9A013056B8D20018450A /* PigTVUITests */;

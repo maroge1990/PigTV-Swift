@@ -285,8 +285,8 @@ package struct SettingsSportHomePage: View {
     package let frontFollows: [SportFront.Follow]
     package let frontGames: [SportsGame]
     private let look: SettingsSportLook
-    @ObservedObject private var model: SportFollowSettingsModel
-    @ObservedObject private var delay: ScoreDelaySetting
+    private let model: SportFollowSettingsModel
+    private let delay: ScoreDelaySetting
     @State private var popUp: SettingsSportPopUp?
     /// What runs once the pop-up has gone (an action that offers Undo).
     @State private var afterClose: (@MainActor () -> Void)?
@@ -337,8 +337,8 @@ package struct SettingsSportHomePage: View {
         self.frontFollows = frontFollows
         self.frontGames = frontGames
         let model = browse.sportFollows
-        _model = ObservedObject(wrappedValue: model)
-        _delay = ObservedObject(wrappedValue: model.scoreDelay)
+        self.model = model
+        delay = model.scoreDelay
     }
 
     package var body: some View {
@@ -358,7 +358,6 @@ package struct SettingsSportHomePage: View {
             .detailCover(item: $route) { route in
                 switch route {
                 case .scoreDelay: SportScoreDelayScreen(delay: delay)
-                case .addSport: SportAddSportScreen(model: model) { _ in self.route = nil }
                 // Codex R1 (M6): on this page `.sport` is an older server's name picker for the sport (Add favourite).
                 case .sport(let sport): SportNameSearchScreen(model: model, sport: sport)
                 }
@@ -380,7 +379,7 @@ package struct SettingsSportHomePage: View {
                 afterClose = nil
                 popUp = nil
             }
-            .onReceive(model.$follows) { follows in
+            .onChange(of: model.follows, initial: true) { _, follows in
                 // The offline fixtures apply theirs after the page has appeared.
                 if model.isFixture { delay.useFixture() }
                 closeIfGone(follows)
@@ -979,7 +978,7 @@ package struct SettingsSportHomePage: View {
         guard model.isFixture, !fixtureLifted, let sport = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SPORT_LIFTED"],
               follows?.entry(sport) != nil else { return }
         fixtureLifted = true
-        // `$follows` publishes before the model holds the new value: lift once it does.
+        // After the redraw that showed the follows, never during it.
         Task { @MainActor in lift(sport) }
     }
     #endif
@@ -1289,7 +1288,7 @@ extension View {
 /// booked (none: no section). Favourite off unfollows at once with Undo (Q4, no question); Record all games on adds or
 /// turns on the team rule (with its ESPN id where the server keeps them), off removes it with Undo.
 struct SettingsTeamPopUp: View {
-    @ObservedObject var model: SportFollowSettingsModel
+    let model: SportFollowSettingsModel
     let browse: BrowseModel
     let sport: String
     let name: String
@@ -1415,7 +1414,7 @@ struct SettingsTeamPopUp: View {
 /// each with its switch, saved at once. The sport's last competition can't be switched off here (a sport keeps at least
 /// one, the server's rule): Following stops the sport. No search (D1).
 struct SettingsCompetitionsPopUp: View {
-    @ObservedObject var model: SportFollowSettingsModel
+    let model: SportFollowSettingsModel
     let sport: String
     /// This account.
     let me: String?
@@ -1517,19 +1516,19 @@ struct SettingsCompetitionsPopUp: View {
 /// Search across sports (`GET sports/names/search`): rows of badge, name (S4 star when followed), competition and the
 /// Favourite switch, saved at once. Only with the server's `sportTeamIds` (an older server's is the sport's name picker).
 struct SettingsAddFavouritePopUp: View {
-    @ObservedObject var model: SportFollowSettingsModel
+    let model: SportFollowSettingsModel
     let presenter: AppPresenter
     let closeThen: @MainActor (@escaping @MainActor () -> Void) -> Void
-    @StateObject private var search: SportNameSearchModel
+    @State private var search: SportNameSearchModel
     @State private var text = ""
     @FocusState private var searchFocused: Bool
 
     init(model: SportFollowSettingsModel, presenter: AppPresenter,
          closeThen: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
         self.presenter = presenter
         self.closeThen = closeThen
-        _search = StateObject(wrappedValue: SportNameSearchModel(fetch: { [model] query in try await model.searchNames(query) }))
+        _search = State(initialValue: SportNameSearchModel(fetch: { [model] query in try await model.searchNames(query) }))
     }
 
     var body: some View {
@@ -1584,7 +1583,7 @@ struct SettingsAddFavouritePopUp: View {
         let competition = model.label(result.league)
         let id = "settings.addFavourite.result.\(result.league).\(result.name)"
         let label = HStack(spacing: PigSpacing.m) {
-            if let logo = SportBanners.cached(result.logo) {
+            if let logo = FixtureText.cached(result.logo) {
                 SportBadge(name: result.name, logo: logo, league: result.league, client: model.client, size: M.resultBadge)
             }
             Text(result.name).font(M.rowTitle).foregroundStyle(Color.pigText).lineLimit(1)
