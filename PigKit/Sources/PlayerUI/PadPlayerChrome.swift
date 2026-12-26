@@ -35,7 +35,7 @@ struct PadScreen {
 // MARK: Live
 
 package struct PadLivePlayerChrome: View {
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package let app: AppModel
     /// Not observed (audit R05): the controls draw the favourite heart and the EPG logo fallback.
     package let browse: BrowseModel
@@ -57,13 +57,15 @@ package struct PadLivePlayerChrome: View {
     private var sportMode: Bool { app.showsGames(for: playback) }
 
     package var body: some View {
+        // The icon reads the player itself, inside the timeline: a pause nobody here pressed (a call, Siri) redraws it from here.
+        let _ = playback.paused
         // Codex 1.10.0: the safe area's top is read outside the reader that ignores it (that one reports none).
         GeometryReader { safe in
             GeometryReader { geometry in
                 let screen = PadScreen(size: geometry.size, safe: safe.safeAreaInsets)
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     if sportMode {
-                        PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+                        PlayerGamesReader(front: browse.sportFront, preferences: browse.hideScores) { games in
                             content(screen: screen, now: context.date, games: games)
                         }
                     } else {
@@ -82,11 +84,11 @@ package struct PadLivePlayerChrome: View {
         // #334: the live games are read again when a play from Sport begins, and kept fresh while Live games is open.
         .task(id: app.sportPlay(of: playback)) {
             guard sportMode else { return }
-            await browse.sportFront.refresh(preferences: browse.f1Page)
+            await browse.sportFront.refresh(preferences: browse.hideScores)
         }
         .task(id: state.list == .liveGames) {
             guard state.list == .liveGames else { return }
-            await browse.sportFront.keepFresh(preferences: browse.f1Page)
+            await browse.sportFront.keepFresh(preferences: browse.hideScores)
         }
         .onChange(of: app.playerNotice) { _, text in
             guard let text else { return }
@@ -516,7 +518,7 @@ package struct PadLivePlayerChrome: View {
         close: @escaping () -> Void,
         touch: @escaping () -> Void
     ) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
         self.app = app
         self.browse = browse
         self.pip = pip
@@ -534,8 +536,8 @@ package struct PadLivePlayerChrome: View {
 /// has a choice); Pause in the middle transport; Skip break and Go to live (while recording) keep fixed slots on the
 /// progress row; thumbnails ride above the knob when the server has them.
 struct PadRecordingChrome: View {
-    @ObservedObject var model: RecordingPlayerModel
-    @ObservedObject var pip: PiPHandle
+    let model: RecordingPlayerModel
+    let pip: PiPHandle
     /// The iPhone's slim card (PlayerPhone.swift) in place of the iPad's card.
     var slim = false
     @Binding var state: PadPlayerChromeState
@@ -548,6 +550,7 @@ struct PadRecordingChrome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let _ = model.paused // as in the live player's
         GeometryReader { safe in
             GeometryReader { geometry in
                 let screen = PadScreen(size: geometry.size, safe: safe.safeAreaInsets)

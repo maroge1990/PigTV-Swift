@@ -537,7 +537,7 @@ controls are not used for live play.
   games list `PlayerGames.list`: followed teams' games first, at most 10), written into the same snapshot (`games`,
   `gamesAt`; absent in older snapshots). Title: both teams, the score between them only when allowed; above it the
   league, the clock (`SportFrontText.cardClock`) and "Recording" for a game anyone in the household records (C-R
-  `recording`, any form), which never shows its score. Scores follow Hide scores (`F1PageModel.hidesSpoilers`, unknown
+  `recording`, any form), which never shows its score. Scores follow Hide scores (`HideScoresModel.hidesSpoilers`, unknown
   hides; the answer's `spoilerFree` too); switching it (`onSpoilerFreeChange`) rewrites the saved file without scores at
   once (`TopShelfExport.hideScores`), then exports again once the choice is read. Picture: a 960×540 pt card at scale 2
   (`TopShelfGameCardView`: both badges, logo on a light disc or the team code, the names; no score or clock, so it is
@@ -545,7 +545,7 @@ controls are not used for live play.
   `pigtv://game?id=…` (`AppModel.showGame`: an open player is closed first through `endPlayback`, then the Sport tab with
   that game as the hero, as a long press would). The extension shows the games only while their answer is under 15 min
   old, else the channels; the foreground minute pass asks for the front page when it is older than 55 s (tvOS,
-  `sportFront` servers) and, once per session, for Hide scores (`F1PageModel.revalidatePreferences`; a failure hides). Tests `TopShelfGamesTests`.
+  `sportFront` servers) and, once per session, for Hide scores (`HideScoresModel.revalidatePreferences`; a failure hides). Tests `TopShelfGamesTests`.
 
 ## Sport
 
@@ -572,19 +572,18 @@ controls are not used for live play.
   height, quality buttons in columns of one width, focus rules in `SportChannelCardRules`, tests
   `SportChannelCardTests`); iPhone keeps `SportChannelPicker`.
 
-### Sport pages: Formula 1 (C-P, builds 74–75)
+### Airing times and Hide scores
 
 - **Per-channel airing times (build 74, #20).** `SportEventChannel` decodes C-I's per-channel `start`/`end` (server 0337);
   `SportEvent.airing(on:)` answers the chosen channel's times, else the event's (an older server). The Watch-now rule
   (`SportRows.playsChannelNow(_:on:now:)`), `watchWhenStarts`, `recordingRow`/`isScheduled` and every `RecordSheet` use it,
   so a channel showing a session late is never played or recorded on another channel's hour.
-- **F1 and NFL data (C-P, C-Q).** `F1PageModels.swift` decodes C-P tolerantly (`F1Page`, sessions in time order, a
-  broken session or row dropped) and holds the pure rules (`F1PageText`: the focus session, "Sat 31 Oct · 5:30 am", the
-  session as a C-I `SportEvent`); `NFLPageModels.swift` does the same for C-Q. `F1PageModel` (`BrowseModel.f1Page`)
-  also loads the household's preferences (`sports/pages/preferences`) every 60 s while visible. No page draws either since the
-  sport pages went (Mark, 22 Dec 2026); Hide scores is still read from `F1PageModel`. Tests `F1PageTests`.
+- **Hide scores.** `HideScoresModel` (`BrowseModel.hideScores`) reads the account's preferences
+  (`sports/pages/preferences`), and hides scores until they are known; only Settings › Sport writes them. Tests
+  `HideScoresModelTests`, `SportSpoiler*Tests`. The server's sport pages (C-P, C-Q, C-S, C-T, C-V) are for earlier versions
+  of the app: this one reads none of them (#624).
 
-### Sport home (C-R, C-Z)
+### Sport home (C-R)
 
 - **Sport home (1.14.0, SPEC-sport-home)**: on Apple TV and iPad `SportFrontView` draws `SportHomePage`: three columns
   (Catch up, Live now, Coming up; stacked on an iPad in portrait), three cards each (four on a 13-inch iPad in
@@ -629,11 +628,9 @@ controls are not used for live play.
 - **All coming up › All events, a competition chosen (#544)**: the sport and league filters offer every followed competition,
   with rows or not (`SportScheduleRules.competitions`), and a chosen one has pages of its own (`league=`, C-AC: its whole
   season, where the list without one stops at 14 days). They own the list's paging, its spinner and its Try again.
-- **Follow cards' data (D-84, Apple 421)**: one card per follow from C-Z (`SportBanners`,
-  `SportFrontBannerModels.swift`), built from C-R (`SportFrontBannerRules.fallback`) when the server has no
-  `sportFrontBanners` flag or C-Z has not answered. Pure rules (`SportFrontBannerRules`): the shown event and session,
-  buttons, watched dots, result chips. The model asks C-Z beside C-R (`SportFrontModel.load`); a failed C-Z refresh keeps
-  the cards without results, scores or ladders (`banners(previous:refreshed:)`), whatever C-R's outcome.
+- **A Top Shelf game link** (`SportFrontModel.requestHero`): the page goes to the game when it has it (`reveal`,
+  `SportFrontBannerRules.shows`: a followed name's game, or one on now or soon); a game in neither is dropped with the next
+  answer. C-Z's banners (`sports/front/banners`) are for earlier versions of the app: this one never asks (#624).
 - **A game card's select and hold (#345, Mark 18 Nov)**: one rule for every card (front page, league, fixture and event
   pages, the cricket page's other competitions, F1's session tiles, the iPhone's carousel and rows), pure in
   `SportCardRules`, decided again at the press (`SportGamePress`). Live means on air on any of its channels: select
@@ -706,20 +703,14 @@ controls are not used for live play.
   and opens its competitions at once when the catalogue has more than one (`opensCompetitions`). The T3 shots' hook
   `PIGTV_UI_TEST_SPORT_LIFTED=<sport>` opens the fixture with that tile lifted. Then My favourites. The
   iPhone's is the same page (`SettingsSportLook.phone`; iPhone design spec, section 8): Scores first, tiles and favourites
-  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. A sport's page (`SportFollowScreen`, a
-  `detailCover` on tvOS, a NavigationLink on iOS): Stop following, its leagues (Remove, Add a league under the catalogue's headings; none for a one-league sport), its teams or players with "Record every
-  game" (a C-M `team` rule; only with `recordingRules` and for team sports) and Unfollow (on Apple TV and iPad since
-  1.12.0, item 12, Q5b C, `SportTeamRow.isSwitch`: the row is the switch, disc, name and the rose recording mark,
-  filled for every game recorded and a ring for not; Select or a tap toggles it, Unfollow is hold Select, confirmed on
-  the TV, or the context menu or swipe on iPad; no buttons and no star, the overview's names drop it too; a toggle for
-  VoiceOver with Unfollow as an action; the iPhone keeps its row), and "Follow a team…" (a search over
-  the followed leagues' `sports/names`, 30 at most). `SportFollowLogic` (`SportFollowModels.swift`) is the web's
+  two across, no chevron, and a tile not followed is followed with Undo and opens no pop-up. "Follow a team…"
+  (`SportNameSearchScreen`, on an older server) is a search over the followed leagues' `sports/names`, 30 at most. `SportFollowLogic` (`SportFollowModels.swift`) is the web's
   `SportFollowModel` rule for rule; `SportFollowSettingsModel` (`BrowseModel.sportFollows`) loads the follows, catalogue,
   rules, suggestions and names each time the section appears, and sends each change as a whole-list `PUT sports/follows`
   one after another, each built from the state its turn finds; the server's answer is what shows ("Not saved: …" and a
-  re-read otherwise). Unfollowing asks whether to keep a "Record every game" (`forgetRules`). Questions are alerts on the
+  re-read otherwise). Unfollowing asks whether to keep a "Record every game" (`unfollowTeam`). Questions are alerts on the
   screen that asked (`SportQuestionPresenter`). A spoiler-free change makes the sport pages' preferences
-  (`BrowseModel.f1Page`) unknown until read again. The last answer is kept per server and account (`UserDefaults`, key
+  (`BrowseModel.hideScores`) unknown until read again. The last answer is kept per server and account (`UserDefaults`, key
   `sportFollows.lastCopy.<CacheScope digest>`): offline it is shown read-only. Fixture `PIGTV_UI_TEST_SCREEN=settings-sport`
   (`SportFollowFixtures`); tests `SportFollowLogicTests`, `SportFollowSettingsModelTests`, `SportSettingsUITests`.
 

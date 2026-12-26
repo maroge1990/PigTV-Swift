@@ -17,6 +17,7 @@ private struct GoldenFailure: Error, CustomStringConvertible {
 
 @MainActor
 enum GoldenChecks {
+    private static let oldPage = "a sport page earlier versions of the app show; this one has no such page (#624)"
     /// The files the client models (by name, without `.json`), and the ones it does not, with why.
     static let notModelled: [String: String] = [
         "info-fallback": "no `version`: ServerInfo requires it (the client rejects this answer; reported to the lead)",
@@ -26,6 +27,17 @@ enum GoldenChecks {
         "playback-resolve-error": "an error body, read as text (C-B)",
         "recordings-watch-409": "an error body",
         "sports-page-events-400": "an error body",
+        "sports-front-banners": "the banners earlier versions of the app show; this one has none (#624)",
+        "sports-page-f1": oldPage,
+        "sports-page-cricket": oldPage,
+        "sports-page-nfl": oldPage,
+        "sports-page-league-afl": oldPage,
+        "sports-page-events-ufc": oldPage,
+        "sports-page-events-nascar": oldPage,
+        "sports-page-events-pga-tour": oldPage,
+        "sports-page-events-atp-tour": oldPage,
+        "sports-page-events-wta-tour": oldPage,
+        "sports-page-events-majors": oldPage,
     ]
 
     static func folder() -> URL? {
@@ -134,40 +146,7 @@ enum GoldenChecks {
         _ = try decode(SportPagePreferences.self, "sports-pages-preferences"); mark("sports-pages-preferences")
         let front = try decode(SportFront.self, "sports-front"); mark("sports-front")
         try expect(!front.games.isEmpty && !front.follows.isEmpty, "sports-front: games and follows")
-        // 1.4.0 (C-Z): the banners, an event with its opponent, ground and stage
-        let banners = try decode(SportBanners.self, "sports-front-banners"); mark("sports-front-banners")
-        try expect(banners.banners.contains { $0.events.contains { $0.opponent != nil && $0.homeAway != nil && $0.stage != nil } },
-                   "sports-front-banners: an event with its opponent, ground and stage")
         try expect(front.games.contains { $0.stage?.value == "Round 20" }, "sports-front: a card with its stage (1.4.0)")
-        let f1 = try decode(F1Page.self, "sports-page-f1"); mark("sports-page-f1")
-        try expect(f1.available && f1.weekend != nil && !(f1.weekend?.sessions.isEmpty ?? true), "sports-page-f1: the weekend's sessions")
-        let cricket = try decode(CricketPage.self, "sports-page-cricket"); mark("sports-page-cricket")
-        try expect(cricket.available && cricket.lead != nil, "sports-page-cricket: the lead")
-        let nfl = try decode(NFLPage.self, "sports-page-nfl"); mark("sports-page-nfl")
-        try expect(nfl.available && !nfl.weeks.isEmpty, "sports-page-nfl: the weeks")
-        let afl = try decode(LeaguePage.self, "sports-page-league-afl"); mark("sports-page-league-afl")
-        try expect(afl.available && afl.rounds.count == 2 && afl.rounds[1].current && afl.following == "17"
-                   && afl.teams["17"]?.name == "Collingwood" && afl.standings.first?.columns.first?.label == "P",
-                   "sports-page-league-afl: rounds, teams by id, the followed team, standings")
-        let fixture = FixtureText.league(afl, league: "AFL", following: [], spoilerFree: false)
-        try expect(fixture.rounds.count == 2 && fixture.views.count == 1, "sports-page-league-afl: as a fixture league")
-
-        let ufc = try decode(SportEventsPage.self, "sports-page-events-ufc"); mark("sports-page-events-ufc")
-        try expect(ufc.kind == "fight" && ufc.events.count == 2 && ufc.events[1].bouts.contains { $0.card == "main" }
-                   && ufc.events[0].bouts.first?.result?.clock == "3:20", "events-ufc: bouts with their card and result")
-        let nascar = try decode(SportEventsPage.self, "sports-page-events-nascar"); mark("sports-page-events-nascar")
-        try expect(nascar.kind == "race" && nascar.lastWinner?.name == "Kyle Larson" && nascar.next?.start != nil
-                   && nascar.events.first?.entryList == ["Austin Cindric", "Denny Hamlin"], "events-nascar: entry list, last winner, next")
-        let pga = try decode(SportEventsPage.self, "sports-page-events-pga-tour"); mark("sports-page-events-pga-tour")
-        try expect(pga.kind == "golf" && pga.events.first?.leaderboard.count == 3 && pga.events.first?.leaderboard[2].pos == nil
-                   && pga.events.first?.leaderboard[0].rounds.count == 3, "events-pga-tour: the leaderboard")
-        for name in ["sports-page-events-atp-tour", "sports-page-events-wta-tour"] {
-            let tennis = try decode(SportEventsPage.self, name); mark(name)
-            try expect(tennis.kind == "tennis" && tennis.events.allSatisfy { !$0.matches.isEmpty && !$0.draws.isEmpty },
-                       "\(name): matches and draws")
-        }
-        let majors = try decode(SportEventsPage.self, "sports-page-events-majors"); mark("sports-page-events-majors")
-        try expect(majors.available && majors.events.isEmpty, "events-majors: an empty week")
 
         // #57: the search answer, with the models Search uses. Its lists decode leniently (a bad row is skipped), so each
         // check also proves no row was dropped.

@@ -101,7 +101,7 @@ final class SportHomePhoneHostedTests: XCTestCase {
             browse.recordings += try JSONDecoder().decode([Recording].self, from: JSONSerialization.data(withJSONObject: recordings))
         }
         browse.sportFront.setFixture(try JSONDecoder().decode(SportFront.self, from: front))
-        browse.f1Page.setFixture(F1Page(available: false))
+        browse.hideScores.setFixture()
         let shown = try HostedScreen(SportFrontView(app: app, browse: browse)
             .appPresentations(app.presenter, app: app, browse: browse)
             .pigPopUpHost(PigPopUpHost()), size: phone)

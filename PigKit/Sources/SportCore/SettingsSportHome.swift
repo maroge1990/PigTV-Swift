@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import PigBase
 
 // 1.16.0 (SPEC-sport-home.md › Settings › Sport, Mock 8; Team pop-up, Mock 9; Choose competitions, Mock 10; Add favourite,
@@ -269,7 +269,7 @@ nonisolated package enum SettingsSportHome {
                 }
                 return cards.map { card -> Favourite in
                     let ids = card.ids, competition = card.competition
-                    let logo = ids.compactMap { SportBanners.cached($0.logo) }.first
+                    let logo = ids.compactMap { FixtureText.cached($0.logo) }.first
                         ?? kept[keptLogoKey(sport: entry.sport, team: ids.first, name: named.name)]
                         ?? named.logo
                     return Favourite(sport: entry.sport, name: named.name, logo: logo,
@@ -772,25 +772,25 @@ nonisolated package enum SettingsSportHome {
 /// 1.16.0 (Add favourite): the search under the field. A query is asked once it has rested `debounce` (300 ms) and has 2
 /// to 60 characters; only the latest query's answer is shown (an older one arriving late is dropped), and a shorter query
 /// clears the list. `fetch` is the model's `searchNames` (tests give their own).
-@MainActor
-final package class SportNameSearchModel: ObservableObject {
+@MainActor @Observable
+final package class SportNameSearchModel {
     package typealias Fetch = @MainActor (String) async throws -> [SportNameSearch.Result]
 
-    @Published private(set) package var results: [SportNameSearch.Result] = []
+    private(set) package var results: [SportNameSearch.Result] = []
     /// The latest query's search failed (its words: `failedWords`).
-    @Published private(set) package var failed = false
+    private(set) package var failed = false
     /// A query is waiting or being asked.
-    @Published private(set) package var searching = false
+    private(set) package var searching = false
     /// The query whose answer `results` is ("" before any).
-    @Published private(set) package var answered = ""
+    private(set) package var answered = ""
 
     package static let failedWords = "Search isn't working right now. Try again."
     package static let noneWords = "No matches"
 
-    package var debounce: Duration = .milliseconds(300)
+    @ObservationIgnored package var debounce: Duration = .milliseconds(300)
     private let fetch: Fetch
-    private var generation = 0
-    private var task: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var task: Task<Void, Never>?
 
     package init(fetch: @escaping Fetch) { self.fetch = fetch }
 

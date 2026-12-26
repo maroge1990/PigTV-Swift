@@ -221,13 +221,9 @@ final class UITestAppearance {
 
 // C-R (#21, D-39, Apple 89): the app on the Home fixture with the server's Sport front page, opening where the app opens
 // (Sport), on the server's own answer given base64 in PIGTV_UI_TEST_FRONT_JSON (PigTVTests/Fixtures/sport-front-0381.json).
-// C-S (Apple 90): with PIGTV_UI_TEST_CRICKET_JSON (the Cricket page's answer, base64) the server also has the Cricket
-// page, and a Watch reaches the real player, whose resolve goes to a non-routable TEST-NET address (the tuning card).
-// D-43 (Apple 99): with PIGTV_UI_TEST_PAGES_JSON (PigTVTests/Fixtures/sport-pages-d43.json, base64: `front`, `leagues`,
-// `events`, `cricket`) every sport page has its server page: the C-T leagues, the C-V events and two cricket leagues, the
+// PIGTV_UI_TEST_PAGES_JSON (PigTVTests/Fixtures/sport-pages-d43.json, base64: its `front` part) is the same with the
 // catalogue's labels and the followed names; PIGTV_UI_TEST_SPOILERS=1 turns spoiler-free on.
 private struct SportFrontTestScreen: View {
-    static let cricket = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_CRICKET_JSON"].flatMap { Data(base64Encoded: $0) }
     static let pages = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_PAGES_JSON"].flatMap { Data(base64Encoded: $0) }
         .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     @State private var model = AppModel()
@@ -249,91 +245,38 @@ private struct SportFrontTestScreen: View {
                 UITestAppearance.shared.attach()
                 UITestGameLink.attach(model) // #412: PIGTV_UI_TEST_GAME_LINK
                 if let pages = Self.pages { injectPages(pages); return }
-                model.injectHomeFixture(sportFront: true, cricket: Self.cricket != nil)
+                model.injectHomeFixture(sportFront: true)
                 guard let browse = model.browse,
                       let base64 = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FRONT_JSON"],
                       let data = Data(base64Encoded: base64),
                       let front = try? JSONDecoder().decode(SportFront.self, from: data) else { return }
                 browse.sportFront.setFixture(front)
                 UITestFrontNext.attach(browse.sportFront) // #489: PIGTV_UI_TEST_FRONT_NEXT_JSON
-                // C-Z: PIGTV_UI_TEST_BANNERS_JSON gives the front page the server's banners (else they are built from C-R).
-                if let banners = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_BANNERS_JSON"].flatMap({ Data(base64Encoded: $0) })
-                    .flatMap({ try? JSONDecoder().decode(SportBanners.self, from: $0) }) {
-                    browse.sportFront.setFixtureBanners(banners)
-                }
-                // D-43: PIGTV_UI_TEST_FRONT_F1=1 gives the Motorsport page the F1 fixture's weekend to embed.
-                browse.f1Page.setFixture(ProcessInfo.processInfo.environment["PIGTV_UI_TEST_FRONT_F1"] == "1"
-                                         ? F1PageFixtures.page(live: false, guide: browse.guide) : F1Page(available: false))
-                browse.nflPage.setFixture(NFLPage(available: false))
-                if let cricket = Self.cricket, let page = try? JSONDecoder().decode(CricketPage.self, from: cricket) {
-                    browse.cricketPage.setFixture(page)
-                    browse.f1Page.setFixture(F1Page(available: false), preferences: SportPagePreferences(
-                        sports: ["Cricket"], teams: ["Cricket": ["Australia"]]))
-                    if let address = try? ServerAddress("http://192.0.2.1:3000") {
-                        model.configureClientForTesting(APIClient(address: address, token: "fixture", info: model.serverInfo))
-                    }
-                }
-            }
-            .fullScreenCover(isPresented: Binding(get: { Self.cricket != nil && model.playerPresented },
-                                                  set: { model.playerPresented = $0 })) {
-                PlayerHost(app: model).tint(Color("AccentColor"))
-                    .environment(\.pigCoveredByPlayer, false)
+                browse.hideScores.setFixture()
             }
     }
 
     private func injectPages(_ pages: [String: Any]) {
-        let leagues = pages["leagues"] as? [String: Any] ?? [:]
-        let events = pages["events"] as? [String: Any] ?? [:]
         // #280: PIGTV_UI_TEST_SPORT_FOLLOWS=1: the server has per-account follows (C-U), so the empty page offers Settings › Sport.
-        model.injectHomeFixture(sportFront: true, cricket: pages["cricket"] != nil,
-                                sportFollows: ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SPORT_FOLLOWS"] == "1",
-                                pageLeagues: Array(leagues.keys).sorted(), events: !events.isEmpty)
+        model.injectHomeFixture(sportFront: true, sportFollows: ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SPORT_FOLLOWS"] == "1")
         guard let browse = model.browse, let front: SportFront = Self.part(pages["front"]) else { return }
         browse.sportFront.setFixture(front)
         browse.sportFront.setLabels(["F1": "Formula 1", "NASCAR": "NASCAR Cup", "Cricket": "International (men)",
                                      "Sheffield Shield": "Sheffield Shield", "BBL": "BBL", "EPL": "Premier League"])
-        for (league, value) in leagues { if let page: LeaguePage = Self.part(value) { browse.leaguePages.setFixture(page, league: league) } }
-        for (league, value) in events { if let page: SportEventsPage = Self.part(value) { browse.eventPages.setFixture(page, league: league) } }
-        if let cricket: CricketPage = Self.part(pages["cricket"]) { browse.cricketPage.setFixture(cricket) }
-        // #243 (Apple 168): the NFL's page (C-Q) from PIGTV_UI_TEST_NFL_JSON (base64), its followed team from
-        // PIGTV_UI_TEST_NFL_FOLLOW; the retired NFLPageView's tests run on the D-43 page.
         let environment = ProcessInfo.processInfo.environment
-        if let base64 = environment["PIGTV_UI_TEST_NFL_JSON"], let data = Data(base64Encoded: base64),
-           let nfl = try? JSONDecoder().decode(NFLPage.self, from: data) {
-            browse.nflPage.setFixture(nfl)
-        } else {
-            browse.nflPage.setFixture(NFLPage(available: false))
-        }
         var teams: [String: [String]] = [:]
         for follow in front.follows { teams[follow.league, default: []].append(follow.name) }
-        // PIGTV_UI_TEST_FRONT_F1=1: the F1 fixture's weekend; =live: the same weekend with its race on now.
-        let f1Mode = environment["PIGTV_UI_TEST_FRONT_F1"]
-        let f1 = f1Mode == "1" || f1Mode == "live"
-            ? F1PageFixtures.page(live: f1Mode == "live", guide: browse.guide) : F1Page(available: false)
-        browse.f1Page.setFixture(f1, preferences: SportPagePreferences(
+        browse.hideScores.setFixture(SportPagePreferences(
             spoilerFree: environment["PIGTV_UI_TEST_SPOILERS"] == "1",
-            nflFollowing: environment["PIGTV_UI_TEST_NFL_FOLLOW"],
             sports: front.sports.map(\.league), teams: teams))
-        Self.applyStates(browse, front: front, leagues: Array(leagues.keys) + Array(events.keys))
+        Self.applyStates(browse, front: front)
     }
 
-    /// #280: the pages' states for the simulator and UI tests. PIGTV_UI_TEST_SPORT_STATE=loading|empty|failed|stale puts
-    /// the front page's answer, and so the front page and every sport page, in that state; PIGTV_UI_TEST_LEAGUE_STATE=
-    /// loading|empty|failed|unavailable|stale puts every league's own page (Formula 1, the NFL, cricket, the C-T leagues
-    /// and the C-V events) in it, the front page's answer as given.
-    static func applyStates(_ browse: BrowseModel, front: SportFront, leagues: [String]) {
-        let environment = ProcessInfo.processInfo.environment
-        if let state = environment["PIGTV_UI_TEST_SPORT_STATE"] {
+    /// #280: PIGTV_UI_TEST_SPORT_STATE=loading|empty|failed|stale puts the front page's answer in that state, for the simulator
+    /// and UI tests.
+    static func applyStates(_ browse: BrowseModel, front: SportFront) {
+        if let state = ProcessInfo.processInfo.environment["PIGTV_UI_TEST_SPORT_STATE"] {
             browse.sportFront.setFixtureState(state, front: front)
-        }
-        guard let state = environment["PIGTV_UI_TEST_LEAGUE_STATE"] else { return }
-        browse.f1Page.setFixtureState(state)
-        browse.nflPage.setFixtureState(state)
-        browse.cricketPage.setFixtureState(state)
-        let named = leagues + [environment["PIGTV_UI_TEST_OPEN_LEAGUE"]].compactMap { $0 }
-        for league in Set(named) {
-            browse.leaguePages.setFixtureState(state, league: league)
-            browse.eventPages.setFixtureState(state, league: league)
         }
     }
 }

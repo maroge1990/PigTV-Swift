@@ -44,7 +44,7 @@ enum PlayerChrome: Equatable {
 package struct CustomPlayerView: View {
     /// The switcher's rows: `PlayerSwitcherLayout.rowWidth`.
     package static let channelListWidth: CGFloat = PlayerSwitcherLayout.rowWidth
-    @ObservedObject package var playback: PlaybackModel
+    package let playback: PlaybackModel
     package let app: AppModel
     package let exit: () -> Void
     @State private var chrome: PlayerChrome = .info
@@ -86,7 +86,7 @@ package struct CustomPlayerView: View {
     /// The live games as they are now, the one playing included (read at a press; the switcher itself observes the models).
     private var allGames: [PlayerGame] {
         guard let browse else { return [] }
-        return PlayerGames.current(front: browse.sportFront, preferences: browse.f1Page)
+        return PlayerGames.current(front: browse.sportFront, preferences: browse.hideScores)
     }
     /// L4: the Live games section's rows: every live game but the one playing.
     private var gameRows: [PlayerGame] {
@@ -145,6 +145,8 @@ package struct CustomPlayerView: View {
     package var body: some View {
         // A Button owns the primary (Select) action: on tvOS this fires on the first click, where `.onTapGesture` needed
         // a second press and felt slow. Held and swiped presses are read in UIKit (`PlayerRemoteInput`).
+        // The tracks are drawn only inside the once-a-second timeline: read here too, so a change is drawn at once.
+        let _ = (playback.audioTracks, playback.subtitleTracks)
         Button(action: select) {
             ZStack {
                 PlayerLayerView(player: playback.player, criteria: playback.displayCriteria, mode: playback.displayCriteriaMode,
@@ -213,11 +215,11 @@ package struct CustomPlayerView: View {
         // and kept fresh while the switcher is open.
         .task(id: app.sportPlay(of: playback)) {
             guard gamesMode, let browse else { return }
-            await browse.sportFront.refresh(preferences: browse.f1Page)
+            await browse.sportFront.refresh(preferences: browse.hideScores)
         }
         .task(id: chrome == .channels && gamesMode) {
             guard chrome == .channels, gamesMode, let browse else { return }
-            await browse.sportFront.keepFresh(preferences: browse.f1Page)
+            await browse.sportFront.keepFresh(preferences: browse.hideScores)
         }
         .onMoveCommand(perform: move)
         .onPlayPauseCommand(perform: togglePause)
@@ -778,7 +780,7 @@ package struct CustomPlayerView: View {
 
     @ViewBuilder private func switcher(now: Date) -> some View {
         if gamesMode, let browse {
-            PlayerGamesReader(front: browse.sportFront, preferences: browse.f1Page) { games in
+            PlayerGamesReader(front: browse.sportFront, preferences: browse.hideScores) { games in
                 // L4: the game playing is not a Live games row. 1.12.0 (Q9 C): Live games only, no pills.
                 let rows = PlayerGames.switcherGames(games, playing: playingGame(in: games))
                 PlayerSwitcher(count: rows.count, conveyor: conveyor, gameRows: true) { index in
@@ -823,7 +825,7 @@ package struct CustomPlayerView: View {
     }
 
     package init(playback: PlaybackModel, app: AppModel, exit: @escaping () -> Void) {
-        _playback = ObservedObject(wrappedValue: playback)
+        self.playback = playback
         self.app = app
         self.exit = exit
     }
@@ -833,7 +835,7 @@ package struct CustomPlayerView: View {
 // dropped frames, stalls, the server's route and build, refreshed every
 // second while the info card is up (the task ends when it hides).
 private struct StreamInfoLine: View {
-    @ObservedObject var playback: PlaybackModel
+    let playback: PlaybackModel
     @State private var stats: StreamStats?
     var body: some View {
         Text(stats?.line ?? " ")
