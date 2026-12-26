@@ -128,13 +128,6 @@ final class PlayerPhoneTests: XCTestCase {
     private static let size = CGSize(width: 844, height: 390)
     private var screen: HostedScreen?
 
-    override func setUp() async throws { // trial only
-        guard FileManager.default.fileExists(atPath: "/tmp/pig-turn") else { return }
-        let player = try HostedScreen(Color.black.forcesLandscapeOnPhone())
-        try await Task.sleep(for: .seconds(1.5))
-        player.close()
-    }
-
     override func tearDown() async throws {
         screen?.close()
         screen = nil

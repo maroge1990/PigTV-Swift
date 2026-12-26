@@ -7,6 +7,8 @@ export PIGTV_GOLDEN_DIR="$PWD/server-golden/test/golden" SIMULATOR_PIGTV_GOLDEN_
 sign=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=)
 compile() { xcodebuild build-for-testing -IDEBuildingContinueBuildingAfterErrors=YES -project PigTV.xcodeproj -scheme PigTV -testPlan PigTV "$@" "${sign[@]}" > out/build.log 2>&1 \
   || { echo "COMPILE FAILED $*"; grep -E "error:" out/build.log | sort -u | head -80; tail -15 out/build.log; return 1; }; echo "COMPILED $1 $2"; }
+[ "$mode" != base ] || cp .github/scripts/old-tests/PlayerPhoneTests.swift PigTVTests/ || exit 1
+[ "$mode" != base ] || cp .github/scripts/old-tests/HostedScreen.swift PigTVTests/Support/ || exit 1
 [ "$mode" != proof ] || python3 $H/mutate.py || exit 1
 if [ "$mode" = quick ]; then sh Tools/test-contracts.sh > out/contracts.log 2>&1 && echo "PASSED contracts" || { bad=1; echo "FAILED contracts"; tail -30 out/contracts.log; }; fi
 if [ "$mode" = quick ]; then compile -destination 'generic/platform=tvOS Simulator' ARCHS=arm64 -derivedDataPath build-tv || bad=1; rm -rf build-tv; fi
@@ -33,6 +35,8 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   for i in 1 2 3; do run "calm-$i" $ui; done ;;
+fresh) run touch-first -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; run touch-after -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; again units PigTVTests ;;
+base) run touch-first -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; for c in TouchPlayerButtonsUITests PlayerSlowStartUITests OutsidePlayUITests; do run "ui-$c" -only-testing:PigTVUITests/$c; run "touch-after-$c" -only-testing:PigTVTests/TouchJourneyRulesTests -only-testing:PigTVTests/TouchPagesJourneyRulesTests; done ;;
 card) touch /tmp/pig-turn; for i in 1 2 3; do run "turning-$i" -only-testing:PigTVTests/PlayerPhoneTests; done; rm /tmp/pig-turn
   run screens -only-testing:PigTVUITests/TouchPlayerButtonsUITests -only-testing:PigTVUITests/PlayerSlowStartUITests -only-testing:PigTVUITests/OutsidePlayUITests
   run after -only-testing:PigTVTests/PlayerPhoneTests; run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests
