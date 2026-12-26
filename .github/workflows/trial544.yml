@@ -1,0 +1,151 @@
+# Trial only, never merged: #544 on GitHub's Macs.
+name: Trial 544
+on:
+  push:
+    branches: ['claude/project-thread-kv0yfu']
+permissions:
+  contents: read
+concurrency: { group: trial-544, cancel-in-progress: true }
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+jobs:
+  tv1:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  tv2:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [tv1]
+    if: always() && needs.tv1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  tv3:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [tv1, tv2]
+    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  tv4:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [tv1, tv2, tv3]
+    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  tv5:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [tv1, tv2, tv3, tv4]
+    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  tv6:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [tv1, tv2, tv3, tv4, tv5]
+    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh tv
+  ipad1:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
+  ipad2:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [ipad1]
+    if: always() && needs.ipad1.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
+  ipad3:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [ipad1, ipad2]
+    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
+  ipad4:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [ipad1, ipad2, ipad3]
+    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
+  ipad5:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [ipad1, ipad2, ipad3, ipad4]
+    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
+  ipad6:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    needs: [ipad1, ipad2, ipad3, ipad4, ipad5]
+    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes'
+    outputs: { started: '${{ steps.start.outputs.started }}' }
+    steps:
+      - id: start
+        run: echo started=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - run: bash .github/scripts/t544.sh ipad
