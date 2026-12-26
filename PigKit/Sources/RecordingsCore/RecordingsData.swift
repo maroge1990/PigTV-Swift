@@ -370,7 +370,8 @@ final package class RecordingsData {
     /// it was refused with no reason. A cancel of this very recording is still refused at once.
     package func schedule(channel: GuideChannel, programme: GuideProgramme, guideEnd: Double? = nil, before: Int?, after: Int?,
                   gameId: String? = nil, context: (request: RecordRequest, airing: RecordRequest.Airing)? = nil,
-                  ownsSlot: Bool = false) async -> Bool {
+                  ownsSlot: Bool = false, refusedBefore: Int? = nil) async -> Bool {
+        let refused = refusedBefore ?? refusals
         let waits = { [self] in
             context.map { cancellingEarlier($0.request, airing: $0.airing) }
                 ?? cancellingEarlier(gameId: gameId, channel: channel, start: programme.startTime, end: guideEnd ?? programme.endTime)
@@ -382,19 +383,19 @@ final package class RecordingsData {
         // The request is checked before anything else happens (Codex review of 320: never settle a cancellation for a
         // request that is then refused).
         guard programme.end > Date(), programme.end > programme.start else {
-            actionError = "This programme has ended. Refresh the guide to choose another programme."
+            refuse("This programme has ended. Refresh the guide to choose another programme.")
             return false
         }
         // Mark, 19 Nov 2026: while an earlier recording of this (the same game, or this channel's overlapping airing) is
         // being cancelled, recording it again is not offered; a path that still gets here is refused, never raced.
         if waits() {
-            actionError = PageWords.cancellingEarlierText
+            refuse(PageWords.cancellingEarlierText)
             return false
         }
         // #357 (Codex sign-off of 359-364, high): never on a retired session's token.
         guard !isRetired else { return false }
         mutationBusy = true
-        actionError = nil
+        clearForBooking(since: refused)
         actionMessage = nil
         scheduleClash = nil
         scheduleAlready = nil
@@ -409,7 +410,7 @@ final package class RecordingsData {
             // Codex sign-off of #347 (high): an older server answers with the existing schedule of the channel and start,
             // whatever its game. One naming another game is not this game's recording: nothing was made for it.
             if let gameId, let named = made.game, named != gameId {
-                actionError = PageWords.slotTakenText
+                refuse(PageWords.slotTakenText)
                 return false
             }
             // #329: the game was already set to record (perhaps on another channel): that one stands, nothing new.
@@ -447,10 +448,10 @@ final package class RecordingsData {
                 startReconciling(key)
             }
             await loadRecordings(startedAfter: Date())
-            actionError = code == "cancelling" ? PageWords.cancellingEarlierText : PageWords.slotTakenText
+            refuse(code == "cancelling" ? PageWords.cancellingEarlierText : PageWords.slotTakenText)
             return false
         } catch {
-            actionError = Self.actionText(PageWords.scheduleUnconfirmed, error)
+            refuse(Self.actionText(PageWords.scheduleUnconfirmed, error))
             return false
         }
     }
@@ -462,7 +463,7 @@ final package class RecordingsData {
     /// page shows Cancelling… for that airing and stays open.
     /// #347 finding 1 (Codex sign-off, high): only the press-time read's own answer authorizes the write. One that loses
     /// its ticket check to a newer list (a poll answered first) is discarded, and the list on show is then not what the
-    /// press read: it is read once more, and if that is superseded too (or any read fails) nothing is sent.
+    /// press read: it is read again until one is published (#688). A read with no answer sends nothing.
     /// Signed out or switched while a read was out (#357, Codex sign-off of 359-364, high): nothing is sent and nothing
     /// is said (the session has gone).
     /// `keepsBooking` (1.15.0, Codex R2 high): a press that records one session at once (the Upcoming sessions panel)
@@ -470,6 +471,7 @@ final package class RecordingsData {
     /// it keeps it and says it is already set; a move is the Record pop-up's own choice.
     package func record(_ request: RecordRequest, airing: RecordRequest.Airing, before: Int?, after: Int?,
                 keepsBooking: Bool = false) async -> Bool {
+        let refused = refusals // #688: a refusal said after this press stays
         // 1.12.0 (Codex R2 #3, high): the held cancel this Record depends on is reserved at the press, before anything is
         // awaited, so its Undo cannot run out and send the cancel while the press-time read or the wait for the slot is
         // out (the Record then found it in flight and made nothing: the game lost). The read below is the revalidation;
@@ -488,25 +490,26 @@ final package class RecordingsData {
                 await waitForMutation()
                 guard !isRetired else { return false }
             }
-            var outcome = await readSchedulesOnce()
-            guard !isRetired else { return false }
-            if outcome == .superseded {
+            // #688: a read overtaken by a newer one is read again, however often: only no answer refuses. It ends, because
+            // each overtaking is another read being published.
+            var outcome: ScheduleReadOutcome
+            repeat {
                 outcome = await readSchedulesOnce()
                 guard !isRetired else { return false }
-            }
+            } while outcome == .superseded
             guard outcome == .published else {
-                actionError = PageWords.scheduleCheckFailed
+                refuse(PageWords.scheduleCheckFailed)
                 return false
             }
             // 1.12.0 (item 1, fix 3): this device's own cancel, still held by its open Undo, is dealt with below; anything
             // else being cancelled (another device's, or one of this device's already sent) waits, as before.
             if cancellingEarlier(request, airing: airing, exceptHeld: true) {
-                actionError = PageWords.cancellingEarlierText
+                refuse(PageWords.cancellingEarlierText)
                 return false
             }
             // Codex 1.6.2 round 1 (high): an airing that has ended never replaces a schedule (nor makes one).
             guard airing.programme.end > Date() else {
-                actionError = "This programme has ended. Refresh the guide to choose another programme."
+                refuse("This programme has ended. Refresh the guide to choose another programme.")
                 return false
             }
         } while mutationBusy
@@ -528,7 +531,7 @@ final package class RecordingsData {
         // change already in flight: the wait above) before the cancel is committed and held across its send, the refresh
         // after it and the write, so no other write can come between them and leave the game cancelled with nothing made.
         if keepsBooking, heldCancel(request, airing: airing) != nil {
-            actionError = PageWords.cancellingEarlierText
+            refuse(PageWords.cancellingEarlierText)
             return false
         }
         var cancelled: Int?
@@ -544,23 +547,23 @@ final package class RecordingsData {
             // held stop is taken back, as Undo does).
             if case .recordingNow(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
-                actionError = PageWords.cannotMoveRecordingText(live.channel_name)
+                refuse(PageWords.cannotMoveRecordingText(live.channel_name))
                 return false
             }
             if case .changed(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
-                actionError = PageWords.bookingMovedText
+                refuse(PageWords.bookingMovedText)
                 return false
             }
             // Nothing says the page's times are the game's now (`.unlisted`): the cancel is the viewer's and stands, and no other
             // booking is made for those times until it has gone and Record is pressed again (Codex, high).
             if case .unlisted(let live)? = sameGame, live.id == held.id {
-                actionError = PageWords.cancellingEarlierText
+                refuse(PageWords.cancellingEarlierText)
                 return false
             }
             if moves, !keepsBooking, case .move(let live)? = sameGame, live.id == held.id {
                 withdrawHeldCancel(held)
-                return await moveSchedule(live, to: airing)
+                return await moveSchedule(live, to: airing, refusedBefore: refused)
             }
             // Not recording yet and no move available: nothing has been captured, so the cancel goes first and a new
             // schedule is made (below), as for any other Record after a held cancel.
@@ -569,15 +572,18 @@ final package class RecordingsData {
             slotHeldFor = PendingRemoval.key(.cancelSchedule, held.id)
             let confirmed = await commitHeldCancel(held)
             slotHeldFor = nil
-            guard confirmed else { return false }
+            guard confirmed else {
+                refusals += 1 // its failure is this Record's refusal
+                return false
+            }
             guard !isRetired else { return false }
             cancelled = held.id
             if cancellingEarlier(request, airing: airing) {
-                actionError = PageWords.cancellingEarlierText
+                refuse(PageWords.cancellingEarlierText)
                 return false
             }
             guard airing.programme.end > Date() else {
-                actionError = "This programme has ended. Refresh the guide to choose another programme."
+                refuse("This programme has ended. Refresh the guide to choose another programme.")
                 return false
             }
         }
@@ -585,30 +591,30 @@ final package class RecordingsData {
         let listed = cancelled.map { gone in schedules.filter { $0.id != gone } } ?? schedules
         // 1.15.0 (Codex R2 high): whatever the move capability, a booking of this game found now on another feed is kept.
         if keepsBooking, let found = RecordPlan.move(request, to: airing, schedules: listed) {
-            actionError = RecordPlan.keptText(found)
+            refuse(RecordPlan.keptText(found))
             return false
         }
         let found = RecordPlan.move(request, to: airing, schedules: listed)
         if case .changed? = found {
-            actionError = PageWords.bookingMovedText
+            refuse(PageWords.bookingMovedText)
             return false
         }
         if case .unlisted(let live)? = found, moves {
-            actionError = RecordPlan.keptText(.unlisted(live)) + " Cancel that recording first to record it here."
+            refuse(RecordPlan.keptText(.unlisted(live)) + " Cancel that recording first to record it here.")
             return false
         }
         switch moves ? found : nil {
         case .recordingNow(let live)?:
-            actionError = PageWords.cannotMoveRecordingText(live.channel_name)
+            refuse(PageWords.cannotMoveRecordingText(live.channel_name))
             return false
         case .move(let live)?:
-            return await moveSchedule(live, to: airing, ownsSlot: holdsSlot)
+            return await moveSchedule(live, to: airing, ownsSlot: holdsSlot, refusedBefore: refused)
         case .changed?, .unlisted?, nil:
             break
         }
         return await schedule(channel: airing.channel, programme: airing.programme, guideEnd: airing.guideEnd,
                               before: before, after: after, gameId: request.gameId, context: (request, airing),
-                              ownsSlot: holdsSlot)
+                              ownsSlot: holdsSlot, refusedBefore: refused)
     }
 
     /// 1.12.0 (Codex R1 #3): the held cancel `record` is committing while it holds the mutation slot: its send runs inside
@@ -757,10 +763,11 @@ final package class RecordingsData {
     /// game and padding. A move that works says nothing (#682: no descriptors). A refusal says why in the server's words
     /// (it started recording meanwhile, or something else has that slot).
     /// `ownsSlot` (1.12.0, Codex R1 #3): as `schedule`'s.
-    package func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false) async -> Bool {
+    package func moveSchedule(_ schedule: ScheduledRecording, to airing: RecordRequest.Airing, ownsSlot: Bool = false, refusedBefore: Int? = nil) async -> Bool {
+        let refused = refusedBefore ?? refusals
         guard ownsSlot || !mutationBusy, !isRetired else { return false }
         mutationBusy = true
-        actionError = nil
+        clearForBooking(since: refused)
         actionMessage = nil
         scheduleClash = nil
         scheduleAlready = nil
@@ -776,9 +783,9 @@ final package class RecordingsData {
             return true
         } catch PigTVError.serverMessage(let text, _) {
             await loadRecordings()
-            actionError = text
+            refuse(text)
         } catch {
-            actionError = Self.actionText(PageWords.changeFailed, error)
+            refuse(Self.actionText(PageWords.changeFailed, error))
         }
         return false
     }
@@ -789,6 +796,17 @@ final package class RecordingsData {
     package func cancelCommitted(_ item: ScheduledRecording) async -> String? {
         await waitForMutation()
         return await cancel(item)
+    }
+
+    /// #688: how many bookings have been refused with words. A booking clears the last message only when none has been
+    /// refused since it was asked for, so one press never takes away what another said.
+    private var refusals = 0
+    private func refuse(_ words: String?) {
+        actionError = words
+        if words != nil { refusals += 1 }
+    }
+    private func clearForBooking(since refused: Int) {
+        if refusals == refused { actionError = nil }
     }
 
     /// Until no other change is in flight (each mutation returns at once while one is).
@@ -1196,7 +1214,7 @@ final package class RecordingsData {
             // (A delete of several counts it as done: another send of it is under way.)
             if let op, !self.removalLog.contains(op) { self.answerRemovalWaiters(key, nil); reported?(.done); return }
             var outcome = await self.performRemoval(kind, id: id, onlyFailed: onlyFailed, stops: stops, condition: condition,
-                                                    takesSlot: !insideRecord, replay: replay)
+                                                    takesSlot: !insideRecord, replay: replay, forRecord: forRecord)
             // #620: a delete that got no answer may have been made: the recordings are asked before its row comes back.
             if case .unknown = outcome, kind == .recording, await self.recordingIsGone(id) {
                 outcome = .done
@@ -1367,11 +1385,12 @@ final package class RecordingsData {
     /// server (409); an older server ignores it.
     /// `takesSlot` false (1.12.0, Codex R1 #3): sent inside `record`'s operation, which holds the slot and releases it.
     private func performRemoval(_ kind: PendingRemoval.Kind, id: Int, onlyFailed: Bool = false, stops: Bool, condition: CancelCondition? = nil,
-                                takesSlot: Bool = true, replay: Replay? = nil) async -> RemovalOutcome {
+                                takesSlot: Bool = true, replay: Replay? = nil,
+                                forRecord: Bool = false) async -> RemovalOutcome {
         struct Deleted: Decodable { let cancelled: Int? }
         if takesSlot { mutationBusy = true }
         if replay == nil {
-            actionError = nil
+            if takesSlot, !forRecord { actionError = nil } // #688: a booking's own removal never takes away what another press said
             actionMessage = nil
         }
         defer { if takesSlot { mutationBusy = false } }
@@ -1818,10 +1837,11 @@ final package class RecordingsData {
     /// Adds a rule; the message says how many it scheduled. False on failure. #618: it waits for a change in flight.
     @discardableResult
     package func addRule(_ body: RuleBody) async -> Bool {
+        let refused = refusals
         await waitForMutation()
         guard !isRetired else { return false }
         mutationBusy = true
-        actionError = nil
+        clearForBooking(since: refused)
         actionMessage = nil
         defer { mutationBusy = false }
         do {
@@ -1832,7 +1852,7 @@ final package class RecordingsData {
             await loadRecordings()
             return true
         } catch {
-            actionError = Self.actionText(PageWords.ruleAddFailed, error)
+            refuse(Self.actionText(PageWords.ruleAddFailed, error))
             return false
         }
     }
@@ -1903,17 +1923,18 @@ final package class RecordingsData {
 
     /// #234: "Record when it's listed": the game's `game` rule; its id, or nil (actionError says why).
     package func addGameRule(_ game: SportsGame, before: Int? = nil, after: Int? = nil) async -> Int? {
+        let refused = refusals
         // #618: a change in flight is waited for; a removal of this game's rule begun meanwhile then goes first too.
         repeat {
             await waitForMutation()
             guard await finishRuleRemoval(of: game.id) else {
-                actionError = PageWords.recordWhenListedFailed
+                refuse(PageWords.recordWhenListedFailed)
                 return nil
             }
             guard !isRetired else { return nil }
         } while mutationBusy
         mutationBusy = true
-        actionError = nil
+        clearForBooking(since: refused)
         defer { mutationBusy = false }
         do {
             let body = RuleBody(kind: "game", match: game.title, preBufferMin: before, postBufferMin: after, gameId: game.id)
@@ -1923,7 +1944,7 @@ final package class RecordingsData {
             PigHaptic.play(.record)
             return rule.id
         } catch {
-            actionError = Self.actionText(PageWords.recordWhenListedFailed, error)
+            refuse(Self.actionText(PageWords.recordWhenListedFailed, error))
             return nil
         }
     }
