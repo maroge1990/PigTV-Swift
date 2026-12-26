@@ -10,6 +10,9 @@ final class TouchPlayerButtonsUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    /// The simulator stays as it was last held, after the app and a restart too: left sideways, it turned the unit tests' pages.
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait }
+
     private func launch(_ screen: String, _ env: [String: String] = [:]) throws -> XCUIApplication {
         guard FileManager.default.fileExists(atPath: Self.media) else {
             throw XCTSkip("Generate local review media with Tools/generate-brand-review-media.sh first.")
