@@ -8,7 +8,7 @@ import XCTest
 // #347 finding 1 (Codex sign-off, high): the press-time read authorized Record whenever it answered, even when its answer
 // lost the ticket check to a poll published first and was discarded. Record then checked the poll's list, which can
 // predate a cancellation the discarded read showed, and the POST went ahead. Now only a published press-time read
-// authorizes the write: a superseded one is read once more, and a second superseded read sends nothing.
+// authorizes the write: a superseded one is read again until one is published (#688), and no answer sends nothing.
 @MainActor
 final class RecordPressSupersededReadTests: XCTestCase {
     private let start = Int64((Date().timeIntervalSince1970 + 3600) * 1000)
@@ -75,23 +75,29 @@ final class RecordPressSupersededReadTests: XCTestCase {
         XCTAssertEqual(http.requests(path: "/api/recordings/scheduled").count, 3, "the press read once more")
     }
 
-    func testTwoSupersededPressReadsFailClosed() async throws {
-        let posted = Locked(false)
-        // Both press reads (1 and 3) are overtaken by polls (2 and 4).
-        let press1 = Locked(true), press3 = Locked(true)
-        let (browse, request, http) = try server(slow: [1: press1, 3: press3], posted: posted)
-        defer { press1.value = false; press3.value = false; http.stop() }
-        let press = Task { await browse.record(request, airing: request.airings[0], before: nil, after: nil) }
-        try await waitForReads(http, 1)
-        let first = await browse.readSchedulesNow()
-        press1.value = false
-        try await waitForReads(http, 3)
-        let second = await browse.readSchedulesNow()
-        press3.value = false
-        XCTAssertTrue(first && second)
-        let made = await press.value
-        XCTAssertFalse(made)
-        XCTAssertFalse(posted.value, "nothing sent")
-        XCTAssertEqual(browse.actionError, PageWords.scheduleCheckFailed)
+    /// maroge1990/PigTV#688: a press read overtaken twice is read again, and that answer decides. Fails on the old code,
+    /// which gave up after the second ("couldn't check what's set to record") without asking again.
+    func testAPressReadOvertakenTwiceIsReadAgain() async throws {
+        for cancelling in [true, false] {
+            let posted = Locked(false)
+            // Both first press reads (1 and 3) are overtaken by polls (2 and 4); read 5 is the server's state now.
+            let press1 = Locked(true), press3 = Locked(true)
+            var slow = [1: press1, 3: press3]
+            if cancelling { slow[5] = Locked(false) }
+            let (browse, request, http) = try server(slow: slow, posted: posted)
+            defer { press1.value = false; press3.value = false; http.stop() }
+            let press = Task { await browse.record(request, airing: request.airings[0], before: nil, after: nil) }
+            try await waitForReads(http, 1)
+            let first = await browse.readSchedulesNow()
+            press1.value = false
+            try await waitForReads(http, 3)
+            let second = await browse.readSchedulesNow()
+            press3.value = false
+            XCTAssertTrue(first && second)
+            let made = await press.value
+            XCTAssertEqual(made, !cancelling, "\(String(describing: browse.actionError))")
+            XCTAssertEqual(posted.value, !cancelling, "only what the fifth read allows is sent")
+            XCTAssertEqual(browse.actionError, cancelling ? PageWords.cancellingEarlierText : nil)
+        }
     }
 }

@@ -77,7 +77,7 @@ final package class SportRecordFlow: ObservableObject {
         switch item {
         case .recordThis:
             // #357 (Codex review of 359-360): through the record page's own press, so the scheduled list is read at the
-            // press (a superseded read once more), and nothing is sent without a usable answer.
+            // press (a superseded read is read again), and nothing is sent without a usable answer.
             Task {
                 guard await browse.record(request, airing: first, before: nil, after: nil) else {
                     // Signed out or switched meanwhile (#357): no page for a session that has gone. #452 (Codex R2,

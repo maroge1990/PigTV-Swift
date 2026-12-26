@@ -112,6 +112,9 @@ final class RecordWhileSavingTests: XCTestCase {
         XCTAssertFalse(made.0)
         XCTAssertTrue(made.1, "\(String(describing: browse.actionError))")
         XCTAssertEqual(dvr.booked.value, ["two"])
+        // maroge1990/PigTV#688: the second booking, pressed before the first failed, leaves what the first said. Fails on
+        // the old code, which cleared it.
+        XCTAssertEqual(browse.actionError, PageWords.scheduleUnconfirmed)
     }
 
     func testARecordWaitsForARuleAndARuleForARecord() async throws {
