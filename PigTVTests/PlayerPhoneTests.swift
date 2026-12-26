@@ -158,7 +158,7 @@ final class PlayerPhoneTests: XCTestCase {
         if oneFeed { app.zapList = [try XCTUnwrap(app.playback).channel] }
         if sport { app.injectPlayerGamesFixture(PlayerGamesFixture.front(), playing: PlayerGamesFixture.playing) }
         let shown = try HostedScreen(Live(app: app, playback: try XCTUnwrap(app.playback), browse: try XCTUnwrap(app.browse)),
-                                     size: Self.size)
+                                     size: Self.size, keepsSize: true)
         screen = shown
         return (shown, app)
     }
@@ -169,7 +169,7 @@ final class PlayerPhoneTests: XCTestCase {
         let client = APIClient(address: try ServerAddress(AppModel.unreachableFixtureServer), token: "fixture")
         let model = RecordingPlayerModel(recording: recording, client: client)
         model.playReviewMedia(URL(fileURLWithPath: "/dev/null"), live: live)
-        let shown = try HostedScreen(Recorded(model: model), size: Self.size)
+        let shown = try HostedScreen(Recorded(model: model), size: Self.size, keepsSize: true)
         screen = shown
         return shown
     }
@@ -177,6 +177,22 @@ final class PlayerPhoneTests: XCTestCase {
     private func press(_ screen: HostedScreen, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) async throws {
         let element = try await screen.find(identifier, file: file, line: line)
         XCTAssertTrue(element.press(), "\(identifier) does nothing", file: file, line: line)
+    }
+
+    /// 1.35.0 on the MacBook: a player closed by an earlier test was still turning the phone upright, this window turned
+    /// with it, and the card was drawn for an upright phone, 159 high in two tiers.
+    func testTheScreenKeepsItsSizeWhileThePhoneTurnsBack() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func sideways() -> Bool { scene.effectiveGeometry.interfaceOrientation.isLandscape }
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let player = try HostedScreen(Color.black.forcesLandscapeOnPhone())
+        if phone { try await player.until("the phone sideways") { sideways() } }
+        player.close()
+        let (shown, _) = try live(sport: true)
+        if phone { try await shown.until("the phone upright again") { !sideways() } }
+        try await Task.sleep(for: .milliseconds(200))
+        let card = try await shown.find("player.pad.card").frame
+        XCTAssertEqual(card.height, PlayerPhoneLayout.cardHeight(cardWidth: PlayerPhoneLayout.oneTierWidth), accuracy: 1)
     }
 
     func testAGameHasItsScoreAndButtonsOnOneCard() async throws {
