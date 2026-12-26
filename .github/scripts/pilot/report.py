@@ -27,6 +27,9 @@ def walk(node, target, suite):
     if kind == "Test Case":
         test, result = "%s/%s/%s" % (target, suite, name.replace("()", "")), node.get("result")
         count[result] += 1
+        times = [c.get("result") for c in node.get("children") or [] if c.get("nodeType") == "Repetition"]
+        if times:
+            print("PILOT REPEAT", test, dict(collections.Counter(times)), "".join("F" if r == "Failed" else "." for r in times))
         print("RESULT", part, test, result, seconds(node), sep="\t")
         if result == "Failed":
             failed.append(test)
