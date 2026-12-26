@@ -1,5 +1,5 @@
 # Advisory, this trial branch only (never merged, not a gate).
-# The internal steps on 1.36.2, all together: unit tests on the three devices, then the screen tests the steps touch.
+# One unit test, a hundred times without the internal steps and a hundred times with them, on one Mac.
 name: Internal steps trial
 on:
   push:
@@ -9,26 +9,26 @@ permissions:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  steps:
-    name: ${{ matrix.device }}
+  records-iphone:
     runs-on: xcode-27
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: tvOS, device: Apple TV 4K (3rd generation), screens: SportJourneysUITests SportSeasonUITests SportUpcomingPagedUITests }
-          - { os: iOS, device: iPhone 17e, screens: "" }
-          - { os: iOS, device: iPad Pro 13-inch, screens: PadPlayerUITests }
+    timeout-minutes: 60
+    env: { REPEAT: '100' }
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden }
-      - name: unit tests
-        run: bash .github/scripts/one.sh ${{ matrix.os }} "${{ matrix.device }}"
-      - name: screen tests
-        if: always() && matrix.screens != ''
-        env: { BUNDLE: PigTVUITests }
+      - name: before the steps
+        if: always()
         run: |
+          git rm -rq PigKit PigTV PigTVTests PigTVUITests
+          git checkout 78f73d2df7988c3891fb1d51fbdb39e7c06526de -- PigKit PigTV PigTVTests PigTVUITests
           rm -rf units.xcresult
-          bash .github/scripts/one.sh ${{ matrix.os }} "${{ matrix.device }}" "${{ matrix.screens }}"
+          bash .github/scripts/one.sh iOS "iPhone 17e" RecordWhileSavingTests/testTwoRecordsPressedTogetherBothEndUpBooked | grep -vE ' passed ' 
+      - name: with the steps
+        if: always()
+        run: |
+          git rm -rq PigKit PigTV PigTVTests PigTVUITests
+          git checkout 1ce3e9359885c2035ad38d363c6f4c119fdd9817 -- PigKit PigTV PigTVTests PigTVUITests
+          rm -rf units.xcresult
+          bash .github/scripts/one.sh iOS "iPhone 17e" RecordWhileSavingTests/testTwoRecordsPressedTogetherBothEndUpBooked | grep -vE ' passed ' 
