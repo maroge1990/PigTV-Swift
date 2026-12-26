@@ -33,6 +33,12 @@ diag) run diag -only-testing:PigTVTests/RealPlaybackTests/testDiagLatePause; gre
   for i in 1 2 3; do run "start-$i" -only-testing:PigTVTests/RealPlaybackTests/testTheStartWaitFollowsThePlayer; done ;;
 pad) ui="-only-testing:PigTVUITests/TouchPlayerButtonsUITests"; [[ "$m" != iPad* ]] || ui="$ui -only-testing:PigTVUITests/PadPlayerUITests"
   for i in 1 2 3; do run "calm-$i" $ui; done ;;
+card) touch /tmp/pig-turn; for i in 1 2 3; do run "turning-$i" -only-testing:PigTVTests/PlayerPhoneTests; done; rm /tmp/pig-turn
+  run screens -only-testing:PigTVUITests/TouchPlayerButtonsUITests -only-testing:PigTVUITests/PlayerSlowStartUITests -only-testing:PigTVUITests/OutsidePlayUITests
+  run after -only-testing:PigTVTests/PlayerPhoneTests; run units -only-testing:PigTVTests -skip-testing:PigTVTests/PigTVTests/testServerContracts; again units PigTVTests
+  sed -i '' 's/, keepsSize: true)/)/' PigTVTests/PlayerPhoneTests.swift; compile -destination "id=$id" -derivedDataPath build || exit 1
+  run old -only-testing:PigTVTests/PlayerPhoneTests/testTheScreenKeepsItsSizeWhileThePhoneTurnsBack; grep -q '^FAILED' out/old.txt && echo "UNITS PROVEN" || echo "UNITS NOT PROVEN"
+  touch /tmp/pig-turn; run oldcard -only-testing:PigTVTests/PlayerPhoneTests/testAGameHasItsScoreAndButtonsOnOneCard ;;
 turn) run diagturn -only-testing:PigTVTests/PlayerPhoneTests/testDiagLeftoverTurn; grep -h DIAG out/diagturn.log | cut -c1-900
   for i in 1 2 3 4 5; do run "order-$i" -only-testing:PigTVTests/PlayerCoverTests/testThePlayersViewStaysThroughAReconnect -only-testing:PigTVTests/PlayerPhoneTests/testAGameHasItsScoreAndButtonsOnOneCard; done
   for i in 1 2; do run "alone-$i" -only-testing:PigTVTests/PlayerPhoneTests/testAGameHasItsScoreAndButtonsOnOneCard; done
