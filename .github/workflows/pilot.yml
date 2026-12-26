@@ -12,7 +12,7 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 jobs:
-  tv1:
+  ipad111:
     runs-on: xcode-27
     timeout-minutes: 350
     outputs: { started: '${{ steps.start.outputs.started }}' }
@@ -23,22 +23,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv2:
+            pictures-out/
+  ipad112:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1]
-    if: always() && needs.tv1.outputs.started != 'yes'
+    needs: [ipad111]
+    if: always() && needs.ipad111.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -47,22 +45,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv3:
+            pictures-out/
+  ipad113:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes'
+    needs: [ipad111, ipad112]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -71,22 +67,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv4:
+            pictures-out/
+  ipad114:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -95,22 +89,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv5:
+            pictures-out/
+  ipad115:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -119,22 +111,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv6:
+            pictures-out/
+  ipad116:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4, tv5]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114, ipad115]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes' && needs.ipad115.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -143,22 +133,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv7:
+            pictures-out/
+  ipad117:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114, ipad115, ipad116]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes' && needs.ipad115.outputs.started != 'yes' && needs.ipad116.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -167,22 +155,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv8:
+            pictures-out/
+  ipad118:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114, ipad115, ipad116, ipad117]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes' && needs.ipad115.outputs.started != 'yes' && needs.ipad116.outputs.started != 'yes' && needs.ipad117.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -191,22 +177,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv9:
+            pictures-out/
+  ipad119:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7, tv8]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes' && needs.tv8.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114, ipad115, ipad116, ipad117, ipad118]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes' && needs.ipad115.outputs.started != 'yes' && needs.ipad116.outputs.started != 'yes' && needs.ipad117.outputs.started != 'yes' && needs.ipad118.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -215,22 +199,20 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  tv10:
+            pictures-out/
+  ipad1110:
     runs-on: xcode-27
     timeout-minutes: 350
-    needs: [tv1, tv2, tv3, tv4, tv5, tv6, tv7, tv8, tv9]
-    if: always() && needs.tv1.outputs.started != 'yes' && needs.tv2.outputs.started != 'yes' && needs.tv3.outputs.started != 'yes' && needs.tv4.outputs.started != 'yes' && needs.tv5.outputs.started != 'yes' && needs.tv6.outputs.started != 'yes' && needs.tv7.outputs.started != 'yes' && needs.tv8.outputs.started != 'yes' && needs.tv9.outputs.started != 'yes'
+    needs: [ipad111, ipad112, ipad113, ipad114, ipad115, ipad116, ipad117, ipad118, ipad119]
+    if: always() && needs.ipad111.outputs.started != 'yes' && needs.ipad112.outputs.started != 'yes' && needs.ipad113.outputs.started != 'yes' && needs.ipad114.outputs.started != 'yes' && needs.ipad115.outputs.started != 'yes' && needs.ipad116.outputs.started != 'yes' && needs.ipad117.outputs.started != 'yes' && needs.ipad118.outputs.started != 'yes' && needs.ipad119.outputs.started != 'yes'
     outputs: { started: '${{ steps.start.outputs.started }}' }
     steps:
       - id: start
@@ -239,490 +221,12 @@ jobs:
         with: { fetch-depth: 80, persist-credentials: false }
       - uses: actions/checkout@v5
         with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh tv
+      - run: bash .github/scripts/pilot/pictures-run.sh ipad11 078d1efb612ed742dcd1175001ffc3cd4776abce 8b1c03aa1d48e1faf5caa19fb291dab11a98f37c dark
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tv-results
+          name: ipad11-results
           retention-days: 7
           if-no-files-found: ignore
           path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone1:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone2:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1]
-    if: always() && needs.iphone1.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone3:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone4:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone5:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone6:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4, iphone5]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes' && needs.iphone5.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone7:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4, iphone5, iphone6]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes' && needs.iphone5.outputs.started != 'yes' && needs.iphone6.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone8:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4, iphone5, iphone6, iphone7]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes' && needs.iphone5.outputs.started != 'yes' && needs.iphone6.outputs.started != 'yes' && needs.iphone7.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone9:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4, iphone5, iphone6, iphone7, iphone8]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes' && needs.iphone5.outputs.started != 'yes' && needs.iphone6.outputs.started != 'yes' && needs.iphone7.outputs.started != 'yes' && needs.iphone8.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  iphone10:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [iphone1, iphone2, iphone3, iphone4, iphone5, iphone6, iphone7, iphone8, iphone9]
-    if: always() && needs.iphone1.outputs.started != 'yes' && needs.iphone2.outputs.started != 'yes' && needs.iphone3.outputs.started != 'yes' && needs.iphone4.outputs.started != 'yes' && needs.iphone5.outputs.started != 'yes' && needs.iphone6.outputs.started != 'yes' && needs.iphone7.outputs.started != 'yes' && needs.iphone8.outputs.started != 'yes' && needs.iphone9.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh iphone
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: iphone-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad1:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad2:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1]
-    if: always() && needs.ipad1.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad3:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad4:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad5:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad6:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad7:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad8:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad9:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
-  ipad10:
-    runs-on: xcode-27
-    timeout-minutes: 350
-    needs: [ipad1, ipad2, ipad3, ipad4, ipad5, ipad6, ipad7, ipad8, ipad9]
-    if: always() && needs.ipad1.outputs.started != 'yes' && needs.ipad2.outputs.started != 'yes' && needs.ipad3.outputs.started != 'yes' && needs.ipad4.outputs.started != 'yes' && needs.ipad5.outputs.started != 'yes' && needs.ipad6.outputs.started != 'yes' && needs.ipad7.outputs.started != 'yes' && needs.ipad8.outputs.started != 'yes' && needs.ipad9.outputs.started != 'yes'
-    outputs: { started: '${{ steps.start.outputs.started }}' }
-    steps:
-      - id: start
-        run: echo started=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 80, persist-credentials: false }
-      - uses: actions/checkout@v5
-        with: { repository: maroge1990/PigTV, path: server-golden, sparse-checkout: test/golden, persist-credentials: false }
-      - run: bash .github/scripts/pilot/run.sh ipad
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ipad-results
-          retention-days: 7
-          if-no-files-found: ignore
-          path: |
-            build/results-*.json
-            build/again-*.log
-            build/again-*.xcresult
+            pictures-out/
