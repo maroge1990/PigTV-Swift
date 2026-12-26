@@ -548,7 +548,9 @@ struct SportUpcomingCard: View {
             HStack(alignment: .center, spacing: PigSpacing.m) {
                 title
                 Spacer(minLength: PigSpacing.m)
-                controls
+                // PigTV#672: their own width (this row is chosen only when that fits). Without it the spacer took half of the
+                // room and the filters' words were cut to a letter on an upright iPad.
+                controls.fixedSize(horizontal: true, vertical: false)
             }
             VStack(alignment: .leading, spacing: PigSpacing.s) {
                 title
